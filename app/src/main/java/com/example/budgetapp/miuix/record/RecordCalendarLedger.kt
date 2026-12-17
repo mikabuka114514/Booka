@@ -1,0 +1,91 @@
+package com.example.budgetapp.miuix.record
+
+import androidx.compose.runtime.Immutable
+import com.example.budgetapp.database.Transaction
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+private val overtimeHoursPattern = Regex("时长:\\s*([0-9.]+)\\s*小时")
+
+@Immutable
+internal data class RecordDayBudget(val limit: Double, val spent: Double) {
+    val exceeded get() = spent > limit
+    val progress get() = (spent / limit).coerceIn(0.0, 1.0).toFloat()
+}
+
+internal fun recordDayBudget(
+    date: LocalDate,
+    monthlyBudgets: Map<YearMonth, Float>,
+    totals: RecordCalendarTotals?,
+): RecordDayBudget? {
+    val monthly = monthlyBudgets[YearMonth.from(date)] ?: return null
+    if (!monthly.isFinite() || monthly <= 0f) return null
+    return RecordDayBudget(monthly.toDouble() / date.lengthOfMonth(), totals?.budgetExpense ?: 0.0)
+}
+
+@Immutable
+internal class RecordCalendarTotals {
+    var income = 0.0
+        private set
+    var expense = 0.0
+        private set
+    var budgetExpense = 0.0
+        private set
+    var overtimePay = 0.0
+        private set
+    var overtimeHours = 0.0
+        private set
+    val balance get() = income - expense
+
+    fun add(tx: Transaction, hours: Double) {
+        if (tx.type == 2 || tx.category == "资产互转") return
+        if (tx.excludeFromStats) {
+            // “不计收支”与“不计预算”相互独立：预算口径仍按 excludeFromBudget 记录。
+            if (tx.type == 0 && tx.isSettled && !tx.excludeFromBudget) {
+                budgetExpense += tx.effectiveAmount
+            }
+            return
+        }
+        when {
+            tx.type == 0 -> {
+                val net = tx.effectiveAmount
+                expense += net
+                if (tx.isSettled && !tx.excludeFromBudget) budgetExpense += net
+            }
+            tx.type == 1 && tx.category == "加班" -> {
+                overtimePay += tx.amount
+                overtimeHours += hours
+            }
+            tx.type == 1 -> income += tx.amount
+        }
+    }
+}
+
+@Immutable
+internal class RecordCalendarLedger private constructor(
+    val billsByDay: Map<LocalDate, List<Transaction>>,
+    val dailyTotals: Map<LocalDate, RecordCalendarTotals>,
+    val monthlyTotals: Map<YearMonth, RecordCalendarTotals>,
+) {
+    companion object {
+        val Empty = RecordCalendarLedger(emptyMap(), emptyMap(), emptyMap())
+
+        fun from(transactions: List<Transaction>, zone: ZoneId): RecordCalendarLedger {
+            val bills = mutableMapOf<LocalDate, MutableList<Transaction>>()
+            val days = mutableMapOf<LocalDate, RecordCalendarTotals>()
+            val months = mutableMapOf<YearMonth, RecordCalendarTotals>()
+            for (tx in transactions) {
+                val date = Instant.ofEpochMilli(tx.date).atZone(zone).toLocalDate()
+                val overtimeHours = if (tx.type == 1 && tx.category == "加班") {
+                    overtimeHoursPattern.find(tx.note.orEmpty())?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+                } else 0.0
+                bills.getOrPut(date) { mutableListOf() }.add(tx)
+                days.getOrPut(date, ::RecordCalendarTotals).add(tx, overtimeHours)
+                months.getOrPut(YearMonth.from(date), ::RecordCalendarTotals).add(tx, overtimeHours)
+            }
+            return RecordCalendarLedger(bills, days, months)
+        }
+    }
+}
