@@ -24,7 +24,7 @@ if (keystorePropertiesFile.exists()) {
 }
 val abiSplitsEnabled = providers.gradleProperty("abiSplits").orNull?.toBoolean() == true
 val featurePackBaseUrl = (providers.gradleProperty("featurePackBaseUrl").orNull
-    ?: "https://github.com/cypressincloud/Tally/releases/latest/download")
+    ?: "https://github.com/mikabuka114514/Booka/releases/latest/download")
     .trim()
     .trimEnd('/')
     .replace("\\", "\\\\")

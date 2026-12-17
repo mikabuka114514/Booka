@@ -12,7 +12,7 @@
 standard 版与 NPU 版共用 `vector` / `ocr` 组件目录，但应用会按产品风味选择各自的原生库与对应离线包文件名：
 standard 版下载 `vector-pack-v1.zip`，NPU 版下载 `vector-pack-qnn-v1.zip` 与 `paddle-pack-v1.zip`。
 
-默认下载地址为 `https://github.com/cypressincloud/Tally/releases/latest/download/<文件名>`，
+默认下载地址为 `https://github.com/mikabuka114514/Booka/releases/latest/download/<文件名>`，
 也可以在构建时通过 `-PfeaturePackBaseUrl=https://你的静态目录` 覆盖。
 
 应用内会把下载或用户选择的离线 zip 复制到 `filesDir/feature_packs/` 私有目录，
