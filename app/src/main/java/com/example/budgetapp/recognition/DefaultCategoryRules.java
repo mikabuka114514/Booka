@@ -44,14 +44,15 @@ public final class DefaultCategoryRules {
 
     /**
      * 规则优先级（数值越大越优先）：
-     * 明确品类/动作词(60) > 带上下文子类(45) > 品牌商户(40) > 时段词(35) > 场景词(30) >
-     * 容器/渠道词(20) > 通用品类词(10)。同优先级再按关键词长度降序，保证复合词压过短词。
+     * 具体品类/动作词、上下文子类、品牌商户、场景词均为 60，按关键词长度再排序；
+     * 时段词 35 > 容器/渠道词 20 > 通用品类词 10。
+     * 同优先级按关键词长度降序，保证复合词压过短词；容器/通用词让位给具体商品词。
      */
+    private static final int PRIORITY_CONTEXT = 60;
     private static final int PRIORITY_ITEM = 60;
-    private static final int PRIORITY_CONTEXT = 45;
-    private static final int PRIORITY_BRAND = 40;
+    private static final int PRIORITY_BRAND = 60;
+    private static final int PRIORITY_SCENE = 60;
     private static final int PRIORITY_TIME = 35;
-    private static final int PRIORITY_SCENE = 30;
     private static final int PRIORITY_CONTAINER = 20;
     private static final int PRIORITY_GENERIC = 10;
 
@@ -59,6 +60,11 @@ public final class DefaultCategoryRules {
     private static final Set<String> CONTAINER_KEYWORDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "超市", "便利店", "百货", "日用", "商场", "购物中心", "网购", "拼单", "拼团",
             "快递", "邮寄", "寄件", "邮寄费"
+    )));
+
+    /** 纯时段词优先级低于具体食物词；像「鸡蛋灌饼」这种落到早餐二级的食物词仍按具体品类处理。 */
+    private static final Set<String> PURE_TIME_KEYWORDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "早餐", "午餐", "晚餐", "夜宵", "早饭", "午饭", "晚饭"
     )));
 
     private static final List<RankedRule> RANKED_EXPENSE_RULES = buildRankedRules(0);
@@ -117,7 +123,7 @@ public final class DefaultCategoryRules {
             if (!tree.containsKey(category)) continue;
             String ruleSub = rule.getSubCategory() == null ? "" : rule.getSubCategory();
             // 上下文门控与否定词针对规则原本的目标二级判断，再按用户启用树决定是否保留二级。
-            if (!CategoryTaxonomy.allowsText(type, category, ruleSub, normalized)) continue;
+            if (!CategoryTaxonomy.allowsText(type, category, ruleSub, normalized, keyword)) continue;
             String sub = ruleSub;
             List<String> subs = tree.get(category);
             if (!sub.isEmpty() && (subs == null || !subs.contains(sub))) sub = "";
@@ -204,7 +210,8 @@ public final class DefaultCategoryRules {
         if (CONTAINER_KEYWORDS.contains(keyword)) return PRIORITY_CONTAINER;
         String category = rule.getCategory() == null ? "" : rule.getCategory();
         String sub = rule.getSubCategory() == null ? "" : rule.getSubCategory();
-        if (CategoryTaxonomy.isTimeSub(type, category, sub)) return PRIORITY_TIME;
+        if (PURE_TIME_KEYWORDS.contains(keyword)) return PRIORITY_TIME;
+        if (CategoryTaxonomy.isTimeSub(type, category, sub)) return PRIORITY_ITEM;
         if (CategoryTaxonomy.isSceneSub(type, category, sub)) return PRIORITY_SCENE;
         if (CategoryTaxonomy.isContextGated(type, category, sub)) return PRIORITY_CONTEXT;
         return PRIORITY_ITEM;
@@ -231,6 +238,7 @@ public final class DefaultCategoryRules {
         brand(rules, "交通", "加油充电", "中国石化", "中石化", "中石油", "中国石油加油站",
                 "中国石油销售", "壳牌", "道达尔", "特来电", "星星充电", "小桔充电");
         brand(rules, "交通", "火车高铁", "12306", "铁路12306");
+        brand(rules, "交通", "", "面包车");
         brand(rules, "交通", "机票船票", "中国国航", "国航", "南方航空", "南航", "东方航空",
                 "东航", "海南航空", "海航", "春秋航空", "吉祥航空", "厦门航空");
         brand(rules, "购物", "快递运费", "顺丰", "顺丰速运", "中通快递", "圆通速递", "申通快递",
@@ -378,12 +386,13 @@ public final class DefaultCategoryRules {
      */
     private static List<CategoryRule> buildGenericExpenseRules() {
         List<CategoryRule> rules = new ArrayList<>();
-        general(rules, "餐饮", "", "饭店", "餐厅", "餐馆", "快餐", "小吃", "面馆", "酒楼", "炒菜",
-                "盒饭", "盖浇饭", "炒饭", "面条", "拉面", "牛肉面", "麻辣烫", "米线", "米粉", "桂林米粉",
-                "螺蛳粉", "酸辣粉", "河粉", "肠粉", "凉皮", "凉粉", "汉堡", "披萨", "炸鸡", "面包",
-                "餐费", "工作餐");
+        general(rules, "餐饮", "", "饭店", "餐厅", "餐馆", "小吃", "面馆", "酒楼", "炒菜",
+                "面包", "餐费", "工作餐");
+        general(rules, "餐饮", "快餐简餐", "盒饭", "盖浇饭", "炒饭", "面条", "拉面", "牛肉面",
+                "麻辣烫", "米线", "米粉", "桂林米粉", "螺蛳粉", "酸辣粉", "河粉", "肠粉",
+                "凉皮", "凉粉", "汉堡", "披萨", "炸鸡");
         general(rules, "购物", "", "商场", "购物中心");
-        general(rules, "交通", "", "车费", "面包车");
+        general(rules, "交通", "", "车费");
         general(rules, "医疗", "", "医药费", "医疗费");
         general(rules, "数码", "", "数码");
         general(rules, "服饰", "", "服饰");

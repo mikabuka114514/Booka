@@ -224,6 +224,7 @@ public final class CategoryPredictor {
 
         String bestSub = null;
         float bestSubScore = -1f;
+        int bestSubCount = 0;
         String secondSub = null;
         float secondSubScore = -1f;
 
@@ -261,6 +262,7 @@ public final class CategoryPredictor {
                 secondSub = bestSub;
                 bestSubScore = score;
                 bestSub = sub;
+                bestSubCount = cnt;
             } else if (score > secondSubScore) {
                 secondSubScore = score;
                 secondSub = sub;
@@ -269,21 +271,17 @@ public final class CategoryPredictor {
 
         if (bestSub == null || bestSubScore <= 0) return p;
 
-        boolean subAccepted;
-        if (bestSubScore >= tSubHigh) {
-            subAccepted = true;
-        } else if (bestSubScore >= tSubLow && (bestSubScore - Math.max(0, secondSubScore)) >= 0.06f) {
-            // margin 0.06 来自实测：二级误差多为"高置信错误"（同一商户堂食/外卖标签矛盾），
-            // 提高阈值只能牺牲覆盖率、换不来精确率，所以这里只做小幅领先约束。
-            subAccepted = true;
-        } else {
-            subAccepted = false;
-        }
+        // margin 0.06 来自实测：二级误差多为“高置信错误”（同一商户堂食/外卖标签矛盾），
+        // 提高阈值只能牺牲覆盖率、换不来精确率，所以这里只做小幅领先约束。
+        com.example.budgetapp.recognition.SubcategoryPolicy.Decision subDecision =
+                com.example.budgetapp.recognition.SubcategoryPolicy.decide(
+                        type, bestCat, bestSub, bestSubCount, bestSubScore, secondSubScore,
+                        tSubHigh, tSubLow, 0.06f);
+        boolean subAccepted = subDecision.accepted;
 
         if (subAccepted) {
-            // 分类体系元数据：兜底二级不自动预测；跨大类子类必须有上下文词，且不能被否定词否决。
-            if (!com.example.budgetapp.recognition.CategoryTaxonomy.isAutoPredictable(type, bestCat, bestSub)
-                    || !com.example.budgetapp.recognition.CategoryTaxonomy.allowsText(type, bestCat, bestSub, coreText)) {
+            // 分类体系元数据：跨大类子类必须有上下文词，且不能被否定词否决。
+            if (!com.example.budgetapp.recognition.CategoryTaxonomy.allowsText(type, bestCat, bestSub, coreText)) {
                 subAccepted = false;
                 Log.d(TAG, "sub reject by taxonomy: " + bestCat + "/" + bestSub);
             }
@@ -292,7 +290,8 @@ public final class CategoryPredictor {
             p.subCategory = bestSub;
             p.subScore = bestSubScore;
         } else {
-            Log.d(TAG, "sub reject: " + bestSub + " " + bestSubScore + " vs " + secondSub + " " + secondSubScore);
+            Log.d(TAG, "sub reject: " + bestSub + " " + bestSubScore + " vs " + secondSub + " " + secondSubScore
+                    + " samples=" + bestSubCount + " highOnly=" + subDecision.highConfidenceOnly);
         }
         return p;
     }

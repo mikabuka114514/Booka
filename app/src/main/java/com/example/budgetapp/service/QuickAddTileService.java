@@ -676,14 +676,25 @@ public class QuickAddTileService extends TileService {
                                     finalTxTime
                             );
                     if (res != null) {
-                        String tip = String.format(
-                                Locale.CHINA,
-                                "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
-                                res.getLedgerName(), amount, res.getPayerName(), res.getMemberCount()
-                        );
-                        new Handler(Looper.getMainLooper()).post(() ->
-                                Toast.makeText(getApplicationContext(), tip, Toast.LENGTH_SHORT).show()
-                        );
+                        Transaction aaTx = new Transaction();
+                        aaTx.date = finalTxTime;
+                        aaTx.type = type;
+                        aaTx.category = category;
+                        aaTx.subCategory = subCategory;
+                        aaTx.amount = amount;
+                        aaTx.note = note;
+                        aaTx.currencySymbol = currencySymbol;
+                        aaTx.ledgerId = ledgerId;
+                        if (!com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSavedSync(getApplicationContext(), aaTx)) {
+                            String tip = String.format(
+                                    Locale.CHINA,
+                                    "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
+                                    res.getLedgerName(), amount, res.getPayerName(), res.getMemberCount()
+                            );
+                            new Handler(Looper.getMainLooper()).post(() ->
+                                    Toast.makeText(getApplicationContext(), tip, Toast.LENGTH_SHORT).show()
+                            );
+                        }
                     }
                     return;
                 }

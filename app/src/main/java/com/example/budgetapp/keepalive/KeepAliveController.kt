@@ -40,6 +40,12 @@ object KeepAliveController {
         } catch (t: Throwable) {
             Log.w(TAG, "onActivityStarted failed", t)
         }
+        try {
+            // 截图后 AI 识别悬浮窗：应用回到前台时顺带确保监听服务在运行（已开启开关且已授权时）。
+            com.example.budgetapp.service.ScreenshotBubbleService.startIfEnabled(context)
+        } catch (t: Throwable) {
+            Log.w(TAG, "ensure screenshot bubble service failed", t)
+        }
     }
 
     @JvmStatic

@@ -78,6 +78,9 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.PrivacyPolicy> { content(it as T) }
         entry<MiuixSettingsRoute.OpenSourceLicense> { content(it as T) }
         entry<MiuixSettingsRoute.KeywordSetting> { content(it as T) }
+        entry<MiuixSettingsRoute.StatsSections> { content(it as T) }
+        entry<MiuixSettingsRoute.AccuracyMetrics> { content(it as T) }
+        entry<MiuixSettingsRoute.TagManager> { content(it as T) }
     }
 }
 
@@ -112,6 +115,9 @@ internal sealed interface MiuixSettingsRoute : NavKey {
     data object PrivacyPolicy : MiuixSettingsRoute
     data object OpenSourceLicense : MiuixSettingsRoute
     data object KeywordSetting : MiuixSettingsRoute
+    data object StatsSections : MiuixSettingsRoute
+    data object AccuracyMetrics : MiuixSettingsRoute
+    data object TagManager : MiuixSettingsRoute
 }
 
 internal val LocalMiuixSettingsNavigator = compositionLocalOf<((MiuixSettingsRoute) -> Unit)?> { null }

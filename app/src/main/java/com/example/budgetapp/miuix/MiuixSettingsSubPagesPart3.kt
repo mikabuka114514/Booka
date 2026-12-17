@@ -57,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.KeywordSettingActivity
 import com.example.budgetapp.ai.AiConfig
+import com.example.budgetapp.ai.AutoTrackAiRefiner
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.RecurringRule
 import com.example.budgetapp.database.RenewalItem
@@ -115,7 +116,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
     val appPrefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
 
     var enabled by remember { mutableStateOf(initial.enabled) }
-    var silentRecording by remember { mutableStateOf(appPrefs.getBoolean("ai_silent_recording", false)) }
+    var silentRecording by remember { mutableStateOf(AiConfig.isSilentAiRecordingEnabled(context)) }
     var screenshotAutoSave by remember { mutableStateOf(screenshotMgr.isEnabled) }
     var saveChatHistory by remember {
         mutableStateOf(com.example.budgetapp.ai.AiChatHistoryManager.isSaveHistoryEnabled(context))
@@ -183,7 +184,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             checked = silentRecording,
                             onCheckedChange = {
                                 silentRecording = it
-                                appPrefs.edit().putBoolean("ai_silent_recording", it).apply()
+                                AiConfig.setSilentAiRecordingEnabled(context, it)
                             }
                         )
                         SwitchPreference(
@@ -522,6 +523,7 @@ private fun MiuixAssistantManagerScreen(
     var assetsEnabled by remember { mutableStateOf(config.isAssetsEnabled) }
     var detailsEnabled by remember { mutableStateOf(config.isDetailsEnabled) }
     var vectorEnabled by remember { mutableStateOf(VectorConfig.isEnabled(context)) }
+    var autoTrackAiPrecise by remember { mutableStateOf(AutoTrackAiRefiner.isEnabled(context)) }
     var pendingVectorEnable by remember { mutableStateOf(false) }
     var packTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -675,7 +677,7 @@ private fun MiuixAssistantManagerScreen(
                             summary = if (vectorPackReady) {
                                 "离线语义模型自动预测账单分类"
                             } else {
-                                "需先下载约 22.8 MB 向量模型组件，点击开启后前往下载"
+                                "需先下载约 ${FeaturePackManager.Pack.VECTOR.approximateSize()} 向量模型组件，点击开启后前往下载"
                             },
                             checked = vectorEnabled && vectorPackReady,
                             onCheckedChange = {
@@ -694,6 +696,15 @@ private fun MiuixAssistantManagerScreen(
                                 }
                             }
                         )
+                        SwitchPreference(
+                            title = "自动记账 AI 精确记账",
+                            summary = "自动记账确认窗顶部显示「使用 AI 进行精确记账」入口，点击后调用已配置的 AI 文本模型重新识别页面文本（需先启用 AI 记账）",
+                            checked = autoTrackAiPrecise,
+                            onCheckedChange = {
+                                autoTrackAiPrecise = it
+                                AutoTrackAiRefiner.setEnabled(context, it)
+                            }
+                        )
                         ArrowPreference(
                             title = "向量学习与样本管理",
                             summary = if (vectorPackReady) null else "向量模型组件未下载，进入后可查看下载状态",
@@ -701,7 +712,7 @@ private fun MiuixAssistantManagerScreen(
                         )
                         ArrowPreference(
                             title = "离线识别组件",
-                            summary = "向量模型 / OCR 引擎按需下载与离线包导入",
+                            summary = "向量模型 / OCR / PaddleOCR 组件按需下载与离线包导入",
                             onClick = {
                                 FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
                             }

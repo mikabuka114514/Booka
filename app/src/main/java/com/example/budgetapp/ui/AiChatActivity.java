@@ -74,6 +74,11 @@ import java.util.List;
 import java.util.Locale;
 
 public class AiChatActivity extends AppCompatActivity {
+    /** 是否以底部弹窗（不进入全屏页面）的形式展示；由 AiChatDialogActivity 覆写为 true。 */
+    protected boolean isDialogPresentation() {
+        return false;
+    }
+
     private static final int TYPE_AI_TEXT = 0;
     private static final int TYPE_MINE = 1;
     private static final int TYPE_AI_DRAFTS = 2;
@@ -204,7 +209,7 @@ public class AiChatActivity extends AppCompatActivity {
             public void onDraftSaved(@NonNull TransactionDraft draft) {
                 addMessage(ChatMessage.aiText("这笔我已经帮你入账了。"), false);
             }
-        });
+        }, isDialogPresentation());
 
         initInitialMessages();
         handleIncomingIntent(getIntent());
@@ -1894,6 +1899,8 @@ public class AiChatActivity extends AppCompatActivity {
         }
 
         private void saveDraft() {
+            // 【准确率度量】在 model.draft 被覆盖前保留初始建议，供保存后计算采纳率。
+            final TransactionDraft originalDraft = model.draft;
             TransactionDraft updatedDraft = collectDraft();
             if (updatedDraft == null) return;
 
@@ -1968,6 +1975,25 @@ public class AiChatActivity extends AppCompatActivity {
                     com.example.budgetapp.util.BookkeepingToastHelper.show(
                             AiChatActivity.this, "AI对话记账", updatedDraft.type, updatedDraft.amount,
                             updatedDraft.category, updatedDraft.subCategory, updatedDraft.note);
+                }
+
+                // 【准确率度量】AI/离线截图草稿卡片：初始建议 vs 用户最终提交。
+                // 仅普通记账（非转账、非 AA 单独分支）计入；AA 分支无分类采纳语义。
+                try {
+                    if (originalDraft != null && originalDraft.category != null
+                            && !originalDraft.category.isEmpty() && !updatedDraft.isTransfer && !isAaSelected) {
+                        com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.record(
+                                getApplicationContext(),
+                                com.example.budgetapp.metrics.AccuracyEvent.builder()
+                                        .source("ai_chat_draft")
+                                        .suggestedCategory(originalDraft.category)
+                                        .suggestedSubCategory(originalDraft.subCategory)
+                                        .finalCategory(updatedDraft.category)
+                                        .finalSubCategory(updatedDraft.subCategory)
+                                        .modelAssisted(true)
+                                        .build());
+                    }
+                } catch (Throwable ignored) {
                 }
             }
 

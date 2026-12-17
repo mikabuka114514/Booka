@@ -26,6 +26,51 @@ public class DailyInterestService extends BroadcastReceiver {
     private static final String PREFS_NAME = "daily_interest_prefs";
     private static final String KEY_LAST_DATE_PREFIX = "last_interest_date_";
     private static final String KEY_ALARM_SCHEDULED = "daily_interest_alarm_scheduled";
+    private static final String KEY_ENABLED = "daily_interest_enabled";
+
+    /** 每日活期计息开关，默认开启（保持老用户行为不变）。 */
+    public static boolean isEnabled(Context context) {
+        if (context == null) return false;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, true);
+    }
+
+    /**
+     * 设置每日活期计息开关：
+     * - 关闭时取消每日计息闹钟；
+     * - 重新开启时以当天为基准日，避免把关闭期间漏掉的天数一次性补记利息。
+     */
+    public static void setEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        boolean wasEnabled = prefs.getBoolean(KEY_ENABLED, true);
+        prefs.edit().putBoolean(KEY_ENABLED, enabled).apply();
+        if (!enabled) {
+            cancelAlarm(context);
+            return;
+        }
+        scheduleAlarm(context);
+        if (wasEnabled) return;
+
+        final Context appContext = context.getApplicationContext();
+        final long todayStart = getTodayStartMillisStatic();
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                List<AssetAccount> deposits = AppDatabase.getDatabase(appContext)
+                        .assetAccountDao().getCurrentDepositAssetsSync();
+                if (deposits == null || deposits.isEmpty()) return;
+                SharedPreferences.Editor editor = appContext
+                        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+                for (AssetAccount asset : deposits) {
+                    if (asset.interestRate > 0) {
+                        editor.putLong(KEY_LAST_DATE_PREFIX + asset.id, todayStart);
+                    }
+                }
+                editor.apply();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -33,10 +78,14 @@ public class DailyInterestService extends BroadcastReceiver {
             return;
         }
 
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_ENABLED, true)) {
+            return;
+        }
+
         AppDatabase database = AppDatabase.getDatabase(context);
         AssetAccountDao assetDao = database.assetAccountDao();
         TransactionDao transactionDao = database.transactionDao();
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         List<AssetAccount> currentDeposits = assetDao.getCurrentDepositAssetsSync();
         if (currentDeposits == null || currentDeposits.isEmpty()) {
@@ -99,6 +148,10 @@ public class DailyInterestService extends BroadcastReceiver {
     }
 
     private long getTodayStartMillis() {
+        return getTodayStartMillisStatic();
+    }
+
+    private static long getTodayStartMillisStatic() {
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, 0);
         cal.set(Calendar.MINUTE, 0);
@@ -117,6 +170,7 @@ public class DailyInterestService extends BroadcastReceiver {
      * 安排每日计息闹钟（凌晨 1 点执行）
      */
     public static void scheduleAlarm(Context context) {
+        if (!isEnabled(context)) return;
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
@@ -156,5 +210,24 @@ public class DailyInterestService extends BroadcastReceiver {
     public static boolean isAlarmScheduled(Context context) {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_ALARM_SCHEDULED, false);
+    }
+
+    /**
+     * 取消每日计息闹钟
+     */
+    public static void cancelAlarm(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager != null) {
+            Intent intent = new Intent(context, DailyInterestService.class);
+            intent.setAction(ACTION_DAILY_INTEREST);
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                    context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            alarmManager.cancel(pendingIntent);
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ALARM_SCHEDULED, false)
+                .apply();
     }
 }

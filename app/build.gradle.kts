@@ -130,11 +130,12 @@ android {
         jniLibs {
             // 压缩 .so 可显著减小下载体积；安装时由系统解压。
             useLegacyPackaging = true
-            // 仅保留轻量占位库；真实 ONNX/OCR 原生库由按需下载包提供。
+            // 仅保留轻量占位库；真实 ONNX / OpenCV / libc++ 原生库由按需下载包提供。
             pickFirsts += setOf(
                 "lib/arm64-v8a/libonnxruntime.so",
                 "lib/arm64-v8a/libonnxruntime4j_jni.so",
                 "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so",
+                "lib/arm64-v8a/libopencv_java4.so",
                 "**/libc++_shared.so"
             )
         }

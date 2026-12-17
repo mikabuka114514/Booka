@@ -101,6 +101,11 @@ private fun FeatureCenterScreen(onBack: () -> Unit) {
                             summary = "把多张垫付账单归到一个报销项目，一次到账自动分摊，支持撤销整单到账",
                             onClick = { MiuixReimbursementClaimsActivity.start(context) }
                         )
+                        MiuixArrowPreference(
+                            title = "财务体检报告",
+                            summary = "按月度或年度汇总收支结构、储蓄率与消费习惯，生成可翻阅的财务体检报告",
+                            onClick = { MiuixFinancialReportActivity.start(context) }
+                        )
                     }
                 }
             }

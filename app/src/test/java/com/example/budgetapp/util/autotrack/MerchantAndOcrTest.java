@@ -2,6 +2,8 @@ package com.example.budgetapp.util.autotrack;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -96,5 +98,42 @@ public class MerchantAndOcrTest {
         assertEquals("", OcrLineCleaner.cleanLine(null));
         assertEquals("", OcrLineCleaner.cleanLine(""));
         assertEquals(0, OcrLineCleaner.cleanLines(null).length);
+    }
+
+    // ==================== 自动记账 OCR 兜底解析 ====================
+
+    @Test
+    public void screenOcrFallback_cleansLinesAndExtractsBill() {
+        ChannelRule channel = new ChannelRule.Builder("test-channel", "测试渠道")
+                .category("购物")
+                .expense("支付成功")
+                .build();
+        ParsedBill bill = ScreenOcrFallback.parseOcrLines(channel, Arrays.asList(
+                "「支付成功」",
+                "Y28.50",
+                "收款方：益禾堂"
+        ));
+        assertTrue(bill.isValid());
+        assertEquals(28.50, bill.amount, 0.001);
+        assertEquals(0, bill.type);
+        assertEquals("益禾堂", bill.merchant);
+    }
+
+    @Test
+    public void screenOcrFallback_returnsInvalidBillWhenNoAmount() {
+        ChannelRule channel = new ChannelRule.Builder("test-channel", "测试渠道")
+                .category("购物")
+                .expense("支付成功")
+                .build();
+        ParsedBill bill = ScreenOcrFallback.parseOcrLines(channel, Arrays.asList("支付成功", "暂无金额"));
+        assertFalse(bill.isValid());
+    }
+
+    @Test
+    public void screenOcrFallback_needsFallbackMatchesShortOrBlankText() {
+        assertTrue(ScreenOcrFallback.needsFallback(null));
+        assertTrue(ScreenOcrFallback.needsFallback("   "));
+        assertTrue(ScreenOcrFallback.needsFallback("支付成功"));
+        assertFalse(ScreenOcrFallback.needsFallback("支付成功 ¥28.50 收款方：益禾堂"));
     }
 }

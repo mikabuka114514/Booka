@@ -56,12 +56,14 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
     val darkModeItems = remember { ThemeConfig.MIUIX_DARK_MODE_LABELS.toList() }
     val colorSourceItems = remember { ThemeConfig.MIUIX_COLOR_SOURCE_LABELS.toList() }
     val paletteStyleItems = remember { ThemeConfig.MIUIX_PALETTE_STYLE_LABELS.toList() }
+    val topBarStyleItems = remember { ThemeConfig.MIUIX_TOPBAR_STYLE_LABELS.toList() }
     val presetSeeds = remember { ThemeConfig.MIUIX_PRESET_SEED_COLORS.toList() }
 
     var selectedDarkMode by remember { mutableIntStateOf(ThemeConfig.getMiuixDarkMode(context)) }
     var selectedColorSource by remember { mutableIntStateOf(ThemeConfig.getMiuixColorSource(context)) }
     var seedColorArgb by remember { mutableIntStateOf(ThemeConfig.getMiuixSeedColor(context)) }
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
+    var topBarStyle by remember { mutableIntStateOf(ThemeConfig.getMiuixTopBarStyle(context)) }
     var monetUsePalette by remember { mutableStateOf(ThemeConfig.isMiuixMonetUsePaletteStyle(context)) }
     var tiltLightEnabled by remember { mutableStateOf(ThemeConfig.isMiuixTiltLightEnabled(context)) }
 
@@ -126,6 +128,22 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                                 selectedColorSource = index
                                 ThemeConfig.setMiuixColorSource(context, index)
                                 ThemeConfig.applyNightMode(context)
+                            }
+                        )
+                        GlassDropdownPreference(
+                            title = "顶栏样式",
+                            summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
+                            items = topBarStyleItems,
+                            selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
+                            backdrop = backdrop,
+                            onSelectedIndexChange = { index ->
+                                topBarStyle = index
+                                ThemeConfig.setMiuixTopBarStyle(context, index)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
                     }

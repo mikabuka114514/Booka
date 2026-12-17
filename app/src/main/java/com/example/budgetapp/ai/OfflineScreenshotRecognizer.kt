@@ -24,14 +24,26 @@ object OfflineScreenshotRecognizer {
         @JvmField var elapsedMs: Long = 0L
     }
 
+    /** 仅取字阶段的结果；供自动记账的 OCR 兜底直接复用。 */
+    class TextOutcome {
+        @JvmField var rawText: String = ""
+        @JvmField var engineLabel: String = "本地离线识别"
+        @JvmField var error: String? = null
+        @JvmField var elapsedMs: Long = 0L
+    }
+
+    /**
+     * 仅执行离线取字（PaddleOCR 优先，ML Kit 兜底），不解析账单。
+     *
+     * <p>必须在后台线程调用；截图识别与自动记账 OCR 兜底共用这一入口，
+     * 避免两套引擎策略（NPU/CPU、ML Kit 回退）漂移。</p>
+     */
     @JvmStatic
-    fun recognizeBlocking(context: Context, bitmap: Bitmap): Outcome {
+    fun extractTextBlocking(context: Context, bitmap: Bitmap): TextOutcome {
         val started = System.currentTimeMillis()
-        val outcome = Outcome()
+        val outcome = TextOutcome()
         try {
             val appContext = context.applicationContext
-            ensureFallbackCategories(appContext)
-
             val text = runBlocking(Dispatchers.IO) {
                 val paddleText = runCatching { PaddleOcrEngine.recognizeText(appContext, bitmap) }
                     .onFailure { Log.w(TAG, "PaddleOCR failed", it) }
@@ -49,11 +61,38 @@ object OfflineScreenshotRecognizer {
                 legacy.rawText
             }
             outcome.rawText = text.trim()
+            if (outcome.rawText.isBlank()) {
+                outcome.error = "未能从截图中提取到文字"
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Offline OCR text extraction failed", t)
+            outcome.error = "离线识别失败：${t.message ?: t.javaClass.simpleName}"
+        } finally {
+            outcome.elapsedMs = System.currentTimeMillis() - started
+        }
+        return outcome
+    }
+
+    @JvmStatic
+    fun recognizeBlocking(context: Context, bitmap: Bitmap): Outcome {
+        val started = System.currentTimeMillis()
+        val outcome = Outcome()
+        try {
+            val appContext = context.applicationContext
+            ensureFallbackCategories(appContext)
+
+            val textOutcome = extractTextBlocking(appContext, bitmap)
+            outcome.rawText = textOutcome.rawText
+            outcome.engineLabel = textOutcome.engineLabel
             if (com.example.budgetapp.BuildConfig.DEBUG) {
                 Log.d(TAG, "OCR[${outcome.engineLabel}]: " + outcome.rawText.replace('\n', '|'))
             }
             if (outcome.rawText.isBlank()) {
-                outcome.error = "未能从截图中提取到文字，请换一张更清晰的账单截图重试。"
+                outcome.error = if (textOutcome.error != null && textOutcome.error!!.startsWith("离线识别失败")) {
+                    textOutcome.error
+                } else {
+                    "未能从截图中提取到文字，请换一张更清晰的账单截图重试。"
+                }
                 return outcome
             }
             val drafts = LocalReceiptParser.parse(appContext, outcome.rawText)
