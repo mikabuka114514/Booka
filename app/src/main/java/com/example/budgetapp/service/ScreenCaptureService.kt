@@ -30,7 +30,7 @@ import com.example.budgetapp.MainActivity
 import com.example.budgetapp.R
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.RootHelper
-import com.example.budgetapp.ui.AiChatActivity
+import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -233,7 +233,7 @@ class ScreenCaptureService : Service() {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(this, AiChatActivity::class.java).apply {
+            val intent = Intent(this, AiChatDialogActivity::class.java).apply {
                 action = Intent.ACTION_SEND
                 type = "image/jpeg"
                 putExtra(Intent.EXTRA_STREAM, uri)

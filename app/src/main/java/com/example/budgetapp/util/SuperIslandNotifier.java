@@ -68,14 +68,25 @@ public final class SuperIslandNotifier {
         EXECUTOR.execute(() -> post(app, transaction));
     }
 
-    private static void post(Context context, Transaction transaction) {
+    /**
+     * 记账成功后同步发送（请在后台线程调用）。
+     * @return true 表示已按小米超级岛形式展示，调用方可据此跳过 Toast 等重复提醒
+     */
+    public static boolean notifyRecordSavedSync(Context context, Transaction transaction) {
+        if (context == null || transaction == null) return false;
+        final Context app = context.getApplicationContext();
+        if (!isEnabled(app)) return false;
+        return post(app, transaction);
+    }
+
+    private static boolean post(Context context, Transaction transaction) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-            return;
+            return false;
         }
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
+        if (manager == null) return false;
 
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "记账提醒", NotificationManager.IMPORTANCE_DEFAULT);
@@ -102,14 +113,20 @@ public final class SuperIslandNotifier {
                 .setContentIntent(contentIntent)
                 .setTimeoutAfter(60_000L);
 
+        boolean islandShown = false;
         if (canShowIsland(context)) {
-            attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title, content);
+            islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title, content);
         }
 
-        manager.notify(NOTIFICATION_ID, builder.build());
+        try {
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception e) {
+            return false;
+        }
+        return islandShown;
     }
 
-    private static void attachIslandParams(Context context,
+    private static boolean attachIslandParams(Context context,
                                            Notification.Builder builder,
                                            PendingIntent contentIntent,
                                            String typeLabel,
@@ -173,8 +190,10 @@ public final class SuperIslandNotifier {
             extras.putBundle("miui.focus.pics", pics);
             extras.putBundle("miui.focus.actions", actions);
             builder.addExtras(extras);
+            return true;
         } catch (Exception ignored) {
             // 岛参数构建失败时退回普通通知
+            return false;
         }
     }
 

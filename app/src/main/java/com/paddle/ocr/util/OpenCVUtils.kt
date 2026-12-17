@@ -16,6 +16,7 @@ package com.paddle.ocr.util
 
 import android.content.Context
 import android.util.Log
+import com.example.budgetapp.pack.FeaturePackManager
 
 object OpenCVUtils {
 
@@ -23,6 +24,12 @@ object OpenCVUtils {
 
     fun init(context: Context): Boolean {
         if (initialized) return true
+        // PaddleOCR 组件已通过 System.load 从按需下载目录加载真实 opencv_java4，
+        // 避免再次 loadLibrary 命中 APK 里的占位库。
+        if (FeaturePackManager.isPaddleRuntimeLoaded()) {
+            initialized = true
+            return true
+        }
         try {
             System.loadLibrary("opencv_java4")
             initialized = true

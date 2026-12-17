@@ -169,6 +169,7 @@ fun MiuixSettingsScreen(
             when (route) {
                 MiuixSettingsRoute.Root -> key(customBgActive) {
                     var showMultiLedgerHintDialog by remember { mutableStateOf(false) }
+                    var showAaServerDialog by remember { mutableStateOf(false) }
                     MiuixAdaptiveScaffold(
                         title = "设置",
                         onBack = onBack,
@@ -283,11 +284,16 @@ fun MiuixSettingsScreen(
                                 ).show()
                             }
                         )
+                        ArrowPreference(
+                            title = "统计模块显示",
+                            summary = "统计页 9 个板块（概览、趋势、饼图、标签、习惯等）的显示开关",
+                            onClick = { navState.push(MiuixSettingsRoute.StatsSections) }
+                        )
                     }
                 }
 
                 item {
-                    SmallTitle(text = "记账与财务")
+                    SmallTitle(text = "记账与账本")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         SwitchPreference(
                             title = "多账本",
@@ -310,20 +316,18 @@ fun MiuixSettingsScreen(
                             }
                         )
                         ArrowPreference(
+                            title = "账本管理",
+                            summary = "切换、新建、归档账本，管理 AA 多人记账",
+                            onClick = { MiuixLedgerManagerActivity.start(context) }
+                        )
+                        ArrowPreference(
                             title = "分类预设设置",
                             onClick = { navState.push(MiuixSettingsRoute.CategorySettings) }
                         )
                         ArrowPreference(
-                            title = "预算管理设置",
-                            onClick = { navState.push(MiuixSettingsRoute.BudgetManagement) }
-                        )
-                        ArrowPreference(
-                            title = "资产设置",
-                            onClick = { navState.push(MiuixSettingsRoute.AutoAsset) }
-                        )
-                        ArrowPreference(
-                            title = "货币单位设置",
-                            onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
+                            title = "标签管理",
+                            summary = "统一查看、重命名或移除全部 #场景标签",
+                            onClick = { navState.push(MiuixSettingsRoute.TagManager) }
                         )
                         ArrowPreference(
                             title = "周期记账设置",
@@ -333,17 +337,41 @@ fun MiuixSettingsScreen(
                             title = "自动续费设置",
                             onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                         )
-                        MiuixArrowPreference(
-                            title = "效率工具箱",
-                            summary = "记账模板、批量编辑、净资产趋势与存钱计划",
-                            onClick = { context.startActivity(Intent(context, MiuixFeatureCenterActivity::class.java)) }
-                        )
                         if (!hideOvertime) {
                             ArrowPreference(
                                 title = "加班薪资标准",
                                 onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
                             )
                         }
+                        ArrowPreference(
+                            title = "AA 同步服务器",
+                            summary = if (com.example.budgetapp.aa.AaSyncConfig.isConfigured(context)) {
+                                "已配置 · 点击修改服务器地址与建房口令"
+                            } else {
+                                "Cloudflare Worker 自建服务（选填）"
+                            },
+                            onClick = { showAaServerDialog = true }
+                        )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "预算与资产")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = "预算管理设置",
+                            onClick = { navState.push(MiuixSettingsRoute.BudgetManagement) }
+                        )
+                        ArrowPreference(
+                            title = "资产设置",
+                            summary = "默认资产、活期计息与自动关联规则",
+                            onClick = { navState.push(MiuixSettingsRoute.AutoAsset) }
+                        )
+                        ArrowPreference(
+                            title = "货币单位设置",
+                            summary = "多币种支持、默认货币与汇率刷新",
+                            onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
+                        )
                     }
                 }
 
@@ -373,8 +401,9 @@ fun MiuixSettingsScreen(
                             onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
                         )
                         ArrowPreference(
-                            title = "日志",
-                            onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
+                            title = "自动记账准确率",
+                            summary = "本地统计分类建议的采纳率与纠错率，可清空度量",
+                            onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
                         )
                         ArrowPreference(
                             title = "后台隐藏与保活",
@@ -404,6 +433,10 @@ fun MiuixSettingsScreen(
                                     com.example.budgetapp.util.SuperIslandNotifier.setEnabled(context, checked)
                                 }
                             }
+                        )
+                        ArrowPreference(
+                            title = "日志",
+                            onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
                         )
                     }
                 }
@@ -456,8 +489,13 @@ fun MiuixSettingsScreen(
                 }
 
                 item {
-                    SmallTitle(text = "其他")
+                    SmallTitle(text = "工具与关于")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        MiuixArrowPreference(
+                            title = "效率工具箱",
+                            summary = "记账模板、批量编辑、报销单、财务报告、净资产趋势与存钱计划",
+                            onClick = { context.startActivity(Intent(context, MiuixFeatureCenterActivity::class.java)) }
+                        )
                         ArrowPreference(
                             title = "关于",
                             onClick = { navState.push(MiuixSettingsRoute.About) }
@@ -492,6 +530,11 @@ fun MiuixSettingsScreen(
                                 )
                             }
                         }
+
+                        AaServerConfigDialog(
+                            show = showAaServerDialog,
+                            onDismiss = { showAaServerDialog = false }
+                        )
 
                     }
                 }
@@ -554,6 +597,12 @@ fun MiuixSettingsScreen(
                 MiuixSettingsRoute.PrivacyPolicy -> MiuixPrivacyPolicyScreen(onBack = popPage)
                 MiuixSettingsRoute.OpenSourceLicense -> MiuixOpenSourceLicenseScreen(onBack = popPage)
                 MiuixSettingsRoute.KeywordSetting -> MiuixKeywordSettingScreen(onBack = popPage)
+                MiuixSettingsRoute.StatsSections -> MiuixStatsSectionsScreen(onBack = popPage)
+                MiuixSettingsRoute.AccuracyMetrics -> MiuixAccuracyMetricsScreen(onBack = popPage)
+                MiuixSettingsRoute.TagManager -> MiuixTagManagerScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
             }
         }
     }

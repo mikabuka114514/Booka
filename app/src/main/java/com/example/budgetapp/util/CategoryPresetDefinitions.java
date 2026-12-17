@@ -42,7 +42,7 @@ public final class CategoryPresetDefinitions {
 
     static {
         // ==================== 支出 20 大类（首字全唯一） ====================
-        EXPENSE_TREE.put("餐饮", Arrays.asList("早餐", "午餐", "晚餐", "夜宵", "外卖", "聚餐", "咖啡饮品", "零食水果", "买菜生鲜", "烟酒茶"));
+        EXPENSE_TREE.put("餐饮", Arrays.asList("早餐", "午餐", "晚餐", "夜宵", "外卖", "聚餐", "快餐简餐", "咖啡饮品", "零食水果", "买菜生鲜", "烟酒茶"));
         EXPENSE_TREE.put("交通", Arrays.asList("公交地铁", "打车网约", "共享单车", "加油充电", "停车过路", "火车高铁", "机票船票", "长途客运", "租车代驾", "车辆保养", "违章罚款"));
         EXPENSE_TREE.put("购物", Arrays.asList("日用百货", "美妆护肤", "家居用品", "个护清洁", "箱包配饰", "网购拼单", "快递运费"));
         EXPENSE_TREE.put("服饰", Arrays.asList("上衣外套", "裤装裙装", "鞋靴", "内衣袜子", "配饰帽子", "洗衣干洗", "裁缝修补"));
@@ -50,7 +50,7 @@ public final class CategoryPresetDefinitions {
         EXPENSE_TREE.put("娱乐", Arrays.asList("电影演出", "游戏充值", "桌游密室", "影音会员", "动漫周边", "足疗按摩", "休闲玩乐"));
         EXPENSE_TREE.put("医疗", Arrays.asList("挂号诊费", "买药保健", "体检疫苗", "牙科眼科", "住院手术", "医疗器械"));
         EXPENSE_TREE.put("教育", Arrays.asList("书籍资料", "网课培训", "考试报名", "文具耗材", "学费杂费", "知识付费"));
-        EXPENSE_TREE.put("数码", Arrays.asList("手机电脑", "配件外设", "软件订阅", "云盘服务", "AI 工具", "维修贴膜", "摄影器材"));
+        EXPENSE_TREE.put("数码", Arrays.asList("手机电脑", "配件外设", "智能穿戴", "软件订阅", "云盘服务", "AI 工具", "维修贴膜", "摄影器材"));
         EXPENSE_TREE.put("通讯", Arrays.asList("手机话费", "流量包", "国际漫游", "号码月租"));
         EXPENSE_TREE.put("运动", Arrays.asList("健身房", "球类场馆", "游泳瑜伽", "运动装备", "户外徒步", "私教课程"));
         EXPENSE_TREE.put("旅游", Arrays.asList("酒店民宿", "景点门票", "跟团导游", "签证保险", "当地交通", "特产伴手"));
@@ -78,6 +78,7 @@ public final class CategoryPresetDefinitions {
         // ==================== 支出本地同义词字典 ====================
         putExpSyn("外卖", "餐饮", "外卖");
         putExpSyn("食堂", "餐饮", "午餐");
+        putExpSyn("快餐", "餐饮", "快餐简餐");
         putExpSyn("奶茶", "餐饮", "咖啡饮品");
         putExpSyn("咖啡", "餐饮", "咖啡饮品");
         putExpSyn("饮料", "餐饮", "咖啡饮品");
@@ -640,9 +641,9 @@ public final class CategoryPresetDefinitions {
         putExpSyn("手机电池", "数码", "配件外设");
         putExpSyn("手机贴膜", "数码", "维修贴膜");
         putExpSyn("电脑配件", "数码", "配件外设");
-        putExpSyn("智能手表", "数码", "配件外设");
-        putExpSyn("智能手环", "数码", "配件外设");
-        putExpSyn("手环", "数码", "配件外设");
+        putExpSyn("智能手表", "数码", "智能穿戴");
+        putExpSyn("智能手环", "数码", "智能穿戴");
+        putExpSyn("手环", "数码", "智能穿戴");
         putExpSyn("移动硬盘", "数码", "配件外设");
         putExpSyn("u盘", "数码", "配件外设");
         // 「手机」是数码/手机电脑，但「手机话费/流量/套餐」属于通讯，需用复合词压过。
@@ -757,9 +758,6 @@ public final class CategoryPresetDefinitions {
         putExpSyn("粉条", "餐饮", "买菜生鲜");
         putExpSyn("粉丝", "餐饮", "买菜生鲜");
         putExpSyn("食用油", "餐饮", "买菜生鲜");
-        putExpSyn("猪肉", "餐饮", "买菜生鲜");
-        putExpSyn("牛肉", "餐饮", "买菜生鲜");
-        putExpSyn("羊肉", "餐饮", "买菜生鲜");
         putExpSyn("包子", "餐饮", "早餐");
         putExpSyn("油条", "餐饮", "早餐");
         putExpSyn("豆浆", "餐饮", "早餐");

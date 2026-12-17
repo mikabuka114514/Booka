@@ -8,12 +8,15 @@ import com.Badnng.moe.npu.NpuAccelerator
 import com.Badnng.moe.npu.NpuDeviceQuery
 import com.Badnng.moe.npu.NpuSupport
 import com.example.budgetapp.BuildConfig
+import com.example.budgetapp.pack.FeaturePackManager
 import com.paddle.ocr.AccelBackend
 import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
+import com.paddle.ocr.util.OpenCVUtils
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 
 /**
  * 布卡记账的离线文字识别引擎。
@@ -63,6 +66,18 @@ object PaddleOcrEngine {
 
     private suspend fun ensureEngine(context: Context): PaddleOCR? {
         ocr?.let { return it }
+        try {
+            FeaturePackManager.requirePaddleRuntime(context)
+        } catch (e: FeaturePackManager.PackNotReadyException) {
+            // 组件未下载/校验失败：触发后台下载通知，但不要标记永久失败，下载完成后可重试。
+            Log.i(TAG, "PaddleOCR 识别组件未就绪: ${e.message}")
+            FeaturePackManager.requestBackgroundPack(context, FeaturePackManager.Pack.PADDLE)
+            return null
+        }
+        OpenCVUtils.init(context)
+        val detModel = File(FeaturePackManager.getPackDir(context, FeaturePackManager.Pack.PADDLE), DET_MODEL)
+        val recModel = File(FeaturePackManager.getPackDir(context, FeaturePackManager.Pack.PADDLE), REC_MODEL)
+        val recConfig = File(FeaturePackManager.getPackDir(context, FeaturePackManager.Pack.PADDLE), REC_CONFIG)
         val npuEnabled = NpuAccelerator.isEnabled(context)
         var npuActive = false
         if (npuEnabled) {
@@ -91,9 +106,9 @@ object PaddleOcrEngine {
                     numThreads = 4,
                     accel = backend,
                 ),
-                DET_MODEL,
-                REC_MODEL,
-                REC_CONFIG,
+                detModel.absolutePath,
+                recModel.absolutePath,
+                recConfig.absolutePath,
             )
             ocr = created
             lastActiveBackend = created.activeBackend

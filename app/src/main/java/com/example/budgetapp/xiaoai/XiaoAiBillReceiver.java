@@ -21,6 +21,7 @@ import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.AutoAssetManager;
 import com.example.budgetapp.util.AutoTrackLogManager;
 import com.example.budgetapp.util.BookkeepingToastHelper;
+import com.example.budgetapp.util.SuperIslandNotifier;
 
 import org.json.JSONObject;
 
@@ -238,7 +239,10 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             wakeWalletToFetchDetail(context, billId, timestamp);
         }
 
-        BookkeepingToastHelper.show(context, "小爱AI记账", txType, amount, tx.category, tx.subCategory, rawCategory);
+        // 开启「记账成功提醒」且设备支持超级岛时用岛展示，未展示时才退回悬浮 Toast
+        if (!SuperIslandNotifier.notifyRecordSavedSync(context, tx)) {
+            BookkeepingToastHelper.show(context, "小爱AI记账", txType, amount, tx.category, tx.subCategory, rawCategory);
+        }
     }
 
     /**
@@ -370,8 +374,11 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                         billId, existingTxId, txType == 1 ? "收入" : "支出", amount,
                         existing.category, existing.subCategory, existing.note, fast.source));
 
-                BookkeepingToastHelper.show(context, fromAutoBookkeeping ? "小爱自动记账" : "小爱AI记账",
-                        txType, amount, existing.category, existing.subCategory, cleanRemark);
+                // 秒补后用完善后的分类/备注刷新超级岛；未展示超级岛时保留原 Toast 提醒
+                if (!SuperIslandNotifier.notifyRecordSavedSync(context, existing)) {
+                    BookkeepingToastHelper.show(context, fromAutoBookkeeping ? "小爱自动记账" : "小爱AI记账",
+                            txType, amount, existing.category, existing.subCategory, cleanRemark);
+                }
             } else {
                 targetTxId = insertDetailTransaction(context, db, billId, timestamp, txType, amount, sourcePkg, rawNote, fast, fromAutoBookkeeping, receivedAt);
             }
@@ -421,7 +428,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 sourceTag, billId, localId, txType == 1 ? "收入" : "支出", amount,
                 tx.category, tx.subCategory, tx.note, matched.source));
 
-        BookkeepingToastHelper.show(context, sourceTag, txType, amount, tx.category, tx.subCategory, cleanRemark);
+        if (!SuperIslandNotifier.notifyRecordSavedSync(context, tx)) {
+            BookkeepingToastHelper.show(context, sourceTag, txType, amount, tx.category, tx.subCategory, cleanRemark);
+        }
         return localId;
     }
 
@@ -601,7 +610,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
 
     /**
      * 三指上滑未触发小爱原生记账时的截图兜底重定向：
-     * - 默认（静默入库关闭）：直接拉起 AiChatActivity，展示识别出的账单确认卡片（向量优先分类 + AI 兜底）；
+     * - 默认（静默入库关闭）：以弹窗形式拉起 AiChatDialogActivity，展示识别出的账单确认卡片（向量优先分类 + AI 兜底）；
      * - 开启静默入库后：后台调用内置 AI（视觉优先，OCR+文本降级）+ 本地向量模型优先分类，直接静默入账并联动资产与云同步。
      */
     private void handleFallbackScreenshot(Context context, Intent intent, long receivedAt) {
@@ -778,15 +787,15 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                             + (hasAaExpenseDraft ? "（AA 接管预选 ledgerId=" + aaTakeoverLedgerId + "）" : ""));
                     FloatingConfirmWindowHelper.showDrafts(context, validDrafts);
                 } else {
-                    logTrack(context, "[AI兜底] 未授予悬浮窗权限，回退打开 AI 记账确认页");
+                    logTrack(context, "[AI兜底] 未授予悬浮窗权限，回退打开 AI 记账弹窗");
                     MAIN_HANDLER.post(() -> {
                         try {
-                            Intent chatIntent = new Intent(context, com.example.budgetapp.ui.AiChatActivity.class);
+                            Intent chatIntent = new Intent(context, com.example.budgetapp.ui.AiChatDialogActivity.class);
                             chatIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                             chatIntent.putExtra(XiaoAiHookConfig.EXTRA_SCREENSHOT_PATH, path);
                             context.startActivity(chatIntent);
                         } catch (Throwable t) {
-                            Log.e(TAG, "Failed to open AiChatActivity fallback", t);
+                            Log.e(TAG, "Failed to open AiChatDialogActivity fallback", t);
                         }
                     });
                 }
@@ -798,6 +807,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             Map<String, Integer> occurrences = new HashMap<>();
             Map<String, Integer> fpOccurrences = new HashMap<>();
             int savedCount = 0;
+            int islandShownCount = 0;
             String lastSummary = "";
             for (com.example.budgetapp.ai.TransactionDraft draft : validDrafts) {
                 Transaction tx = draft.toTransaction();
@@ -848,13 +858,19 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 String typeStr = tx.type == 1 ? "收入" : "支出";
                 lastSummary = String.format(Locale.CHINA, "%s ¥%.2f [%s]", typeStr, tx.amount, formatCatLabel(tx.category, tx.subCategory));
                 logTrack(context, String.format(Locale.CHINA, "[AI兜底静默入账] txId=%d %s 备注=%s", txId, lastSummary, tx.note));
+                if (txId > 0 && SuperIslandNotifier.notifyRecordSavedSync(context, tx)) {
+                    islandShownCount++;
+                }
             }
 
             if (savedCount > 0) {
                 BackupManager.triggerAutoUploadIfEnabled(context);
-                showQuickToast(context, savedCount == 1
-                        ? "AI兜底已入账：" + lastSummary
-                        : "AI兜底已入账 " + savedCount + " 笔账单");
+                // 单笔已由超级岛提醒时不再重复弹 Toast；多笔时岛只能展示最后一笔，保留汇总 Toast
+                if (!(savedCount == 1 && islandShownCount > 0)) {
+                    showQuickToast(context, savedCount == 1
+                            ? "AI兜底已入账：" + lastSummary
+                            : "AI兜底已入账 " + savedCount + " 笔账单");
+                }
             }
         } catch (Throwable t) {
             logTrack(context, "[AI兜底] 识别异常: " + t.getMessage());

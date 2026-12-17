@@ -21,6 +21,24 @@ public class AutoTrackConfirmState {
     public boolean excludeFromBudget = false;
     public boolean isReimbursable = false;
 
+    // ===== 自动记账准确率度量的“初始建议快照”：reset 时冻结，用户编辑不覆盖 =====
+    /** 展示给用户的初始一级分类建议，为空表示无建议（不计入采纳率分母）。 */
+    public String suggestedCategory = "";
+    /** 展示给用户的初始二级分类建议，为空表示未建议二级。 */
+    public String suggestedSubCategory = "";
+    /** 该建议是否来自向量/模型辅助（而非用户规则/内置规则/渠道兜底）。 */
+    public boolean suggestedModelAssisted = false;
+    /** 度量来源标签（无障碍确认窗 / 离线截图等）。 */
+    public String accuracySource = "";
+
+    // ===== 自动记账弹窗「AI 精确记账」使用的页面上下文 =====
+    /** 触发自动记账时从目标页面捕获的文本（节点清洗文本或 OCR 文本）。 */
+    public String sourceText = "";
+    /** 来源应用包名，可用于排查与提示。 */
+    public String sourcePackage = "";
+    /** 来源应用可读名称（如 微信 / 支付宝）。 */
+    public String sourceApp = "";
+
     private static AutoTrackConfirmState instance;
 
     public static synchronized AutoTrackConfirmState getInstance() {
@@ -48,6 +66,32 @@ public class AutoTrackConfirmState {
         this.transactionTime = transactionTime;
         this.excludeFromBudget = false;
         this.isReimbursable = false;
+        // 初始建议快照在 freezeSuggested 中单独设置；此处先清空，避免上一次会话残留。
+        this.suggestedCategory = "";
+        this.suggestedSubCategory = "";
+        this.suggestedModelAssisted = false;
+        this.accuracySource = "";
+        this.sourceText = "";
+        this.sourcePackage = "";
+        this.sourceApp = "";
+    }
+
+    /** 设置触发本次自动记账的页面上下文，供确认窗内的 AI 精确记账复用。 */
+    public synchronized void setSourceContext(String text, String packageName, String appName) {
+        this.sourceText = text == null ? "" : text;
+        this.sourcePackage = packageName == null ? "" : packageName;
+        this.sourceApp = appName == null ? "" : appName;
+    }
+
+    /**
+     * 冻结展示给用户的初始建议，用于“建议 → 最终提交”的采纳度量。
+     * 在分类细化/向量预测完成、确认窗弹出之前调用；之后用户编辑不会改写这些字段。
+     */
+    public synchronized void freezeSuggested(String cat, String sub, boolean modelAssisted, String source) {
+        this.suggestedCategory = cat == null ? "" : cat;
+        this.suggestedSubCategory = sub == null ? "" : sub;
+        this.suggestedModelAssisted = modelAssisted;
+        this.accuracySource = source == null ? "" : source;
     }
 
     public synchronized void clear() {
@@ -55,5 +99,12 @@ public class AutoTrackConfirmState {
         this.photoPath = null;
         this.subCategory = null;
         this.selectedAssetId = -1;
+        this.suggestedCategory = "";
+        this.suggestedSubCategory = "";
+        this.suggestedModelAssisted = false;
+        this.accuracySource = "";
+        this.sourceText = "";
+        this.sourcePackage = "";
+        this.sourceApp = "";
     }
 }

@@ -6,14 +6,20 @@ import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,17 +55,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +100,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.icon.symbol.Mic
@@ -98,6 +109,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -167,7 +179,8 @@ object MiuixAiChatEntry {
         activity: AppCompatActivity,
         viewModel: FinanceViewModel,
         state: MiuixAiChatState,
-        callbacks: MiuixAiChatCallbacks
+        callbacks: MiuixAiChatCallbacks,
+        dialogMode: Boolean = false
     ) {
         val composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -180,7 +193,8 @@ object MiuixAiChatEntry {
                         onBack = { activity.finish() },
                         onOpenSettings = {
                             activity.startActivity(Intent(activity, AiSettingActivity::class.java))
-                        }
+                        },
+                        dialogMode = dialogMode
                     )
                 }
             }
@@ -195,7 +209,8 @@ private fun MiuixAiChatScreen(
     state: MiuixAiChatState,
     callbacks: MiuixAiChatCallbacks,
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    dialogMode: Boolean = false
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -214,33 +229,42 @@ private fun MiuixAiChatScreen(
         }
     }
 
-    CompositionLocalProvider(
-        LocalMiuixBackdrop provides chatBackdrop,
-        LocalMiuixInRootScaffold provides true
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+    val chatSurface: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalMiuixBackdrop provides chatBackdrop,
+            LocalMiuixInRootScaffold provides true
+        ) {
             Scaffold(
                 containerColor = bgColor,
                 topBar = {
-                    MiuixAdaptiveTopAppBar(
-                        title = "AI 记账",
-                        onBack = onBack,
-                        scrollBehavior = scrollBehavior,
-                        actions = {
-                            if (state.isSaveHistoryEnabled) {
+                    if (dialogMode) {
+                        AiChatDialogHeader(
+                            isSaveHistoryEnabled = state.isSaveHistoryEnabled,
+                            onClose = onBack,
+                            onClearHistory = { showClearDialog = true },
+                            onOpenSettings = onOpenSettings
+                        )
+                    } else {
+                        MiuixAdaptiveTopAppBar(
+                            title = "AI 记账",
+                            onBack = onBack,
+                            scrollBehavior = scrollBehavior,
+                            actions = {
+                                if (state.isSaveHistoryEnabled) {
+                                    MiuixTopBarCircleButton(
+                                        symbol = MiuixIcons.Symbol.Delete,
+                                        contentDescription = "删除历史记录",
+                                        onClick = { showClearDialog = true }
+                                    )
+                                }
                                 MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Delete,
-                                    contentDescription = "删除历史记录",
-                                    onClick = { showClearDialog = true }
+                                    symbol = MiuixIcons.Symbol.Settings,
+                                    contentDescription = "AI 设置",
+                                    onClick = onOpenSettings
                                 )
                             }
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Settings,
-                                contentDescription = "AI 设置",
-                                onClick = onOpenSettings
-                            )
-                        }
-                    )
+                        )
+                    }
                 }
             ) { innerPadding ->
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
@@ -249,7 +273,7 @@ private fun MiuixAiChatScreen(
                             .fillMaxSize()
                             .layerBackdrop(chatBackdrop)
                             .background(bgColor)
-                            .imePadding()
+                            .then(if (dialogMode) Modifier else Modifier.imePadding())
                     ) {
                         LazyColumn(
                             state = listState,
@@ -321,86 +345,232 @@ private fun MiuixAiChatScreen(
                     }
                 }
             }
+        }
+    }
 
-            if (state.isRecordingVoice) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.56f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Card(
-                        cornerRadius = 24.dp,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            MiuixSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Mic,
-                                contentDescription = null,
-                                tint = if (state.isCancelingVoice) {
-                                    MiuixTheme.colorScheme.error
-                                } else {
-                                    MiuixTheme.colorScheme.primary
-                                },
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                text = if (state.isCancelingVoice) "松开手指，取消发送" else "松开发送，上滑取消",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (state.isCancelingVoice) {
-                                    MiuixTheme.colorScheme.error
-                                } else {
-                                    MiuixTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                    }
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (dialogMode) {
+            AiChatDialogFrame(onDismiss = onBack) {
+                chatSurface()
             }
+        } else {
+            chatSurface()
+        }
 
-            if (showClearDialog) {
-                WindowDialog(
-                    show = true,
-                    title = "清空聊天记录",
-                    onDismissRequest = { showClearDialog = false }
+        if (state.isRecordingVoice) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "确定要删除所有本地保存的 AI 对话记录吗？",
-                            fontSize = 14.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Mic,
+                            contentDescription = null,
+                            tint = if (state.isCancelingVoice) {
+                                MiuixTheme.colorScheme.error
+                            } else {
+                                MiuixTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(36.dp)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            TextButton(
-                                text = "取消",
-                                onClick = { showClearDialog = false },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                text = "删除",
-                                onClick = {
-                                    showClearDialog = false
-                                    callbacks.onClearHistoryConfirm()
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary()
-                            )
-                        }
+                        Text(
+                            text = if (state.isCancelingVoice) "松开手指，取消发送" else "松开发送，上滑取消",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (state.isCancelingVoice) {
+                                MiuixTheme.colorScheme.error
+                            } else {
+                                MiuixTheme.colorScheme.onSurface
+                            }
+                        )
                     }
                 }
             }
         }
+
+        if (showClearDialog) {
+            WindowDialog(
+                show = true,
+                title = "清空聊天记录",
+                onDismissRequest = { showClearDialog = false }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "确定要删除所有本地保存的 AI 对话记录吗？",
+                        fontSize = 14.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showClearDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "删除",
+                            onClick = {
+                                showClearDialog = false
+                                callbacks.onClearHistoryConfirm()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 弹窗形态的 AI 记账外壳：半透明遮罩 + 底部圆角弹窗卡片 + 下滑关闭手势。
+ * 仅调整视觉容器，不改变聊天/记账交互逻辑。
+ */
+@Composable
+private fun AiChatDialogFrame(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val scrimAlpha = remember { Animatable(0f) }
+    val sheetOffsetY = remember { Animatable(with(density) { 56.dp.toPx() }) }
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val dragThresholdPx = with(density) { 72.dp.toPx() }
+
+    LaunchedEffect(Unit) {
+        launch { scrimAlpha.animateTo(0.42f, tween(220)) }
+        launch { sheetOffsetY.animateTo(0f, tween(280)) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().imePadding()) {
+        // 遮罩：与弹窗卡片为兄弟节点，点击遮罩关闭弹窗
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+
+        // 底部圆角弹窗卡片
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .graphicsLayer { translationY = sheetOffsetY.value }
+                .clip(sheetShape)
+                .background(MiuixTheme.colorScheme.background)
+                .border(
+                    width = 0.5.dp,
+                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
+                    shape = sheetShape
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .navigationBarsPadding()
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 拖拽手柄：按住下滑可关闭弹窗
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { delta ->
+                                scope.launch {
+                                    sheetOffsetY.snapTo((sheetOffsetY.value + delta).coerceAtLeast(0f))
+                                }
+                            },
+                            onDragStopped = { velocity ->
+                                if (sheetOffsetY.value > dragThresholdPx || velocity > 900f) {
+                                    onDismiss()
+                                } else {
+                                    scope.launch { sheetOffsetY.animateTo(0f, tween(240)) }
+                                }
+                            }
+                        )
+                        .padding(top = 10.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                    )
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiChatDialogHeader(
+    isSaveHistoryEnabled: Boolean,
+    onClose: () -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MiuixTopBarCircleButton(
+            symbol = MiuixIcons.Symbol.Close1,
+            contentDescription = "关闭",
+            onClick = onClose
+        )
+        Text(
+            text = "AI 记账",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp)
+        )
+        if (isSaveHistoryEnabled) {
+            MiuixTopBarCircleButton(
+                symbol = MiuixIcons.Symbol.Delete,
+                contentDescription = "删除历史记录",
+                onClick = onClearHistory
+            )
+        }
+        MiuixTopBarCircleButton(
+            symbol = MiuixIcons.Symbol.Settings,
+            contentDescription = "AI 设置",
+            onClick = onOpenSettings
+        )
     }
 }
 

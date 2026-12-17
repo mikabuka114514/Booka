@@ -8,6 +8,7 @@ import android.os.ResultReceiver
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -15,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -28,18 +30,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +52,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -67,6 +72,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -74,36 +80,37 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.budgetapp.ai.AiConfig
+import com.example.budgetapp.ai.AutoTrackAiRefiner
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.ui.AutoTrackConfirmState
+import com.example.budgetapp.ui.MinimizedAutoTrackHandle
 import com.example.budgetapp.ui.PhotoActionActivity
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.CurrencyUtils
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.vector.SampleFilter
-import com.example.budgetapp.ui.MinimizedAutoTrackHandle
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Camera1
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -111,6 +118,15 @@ import java.util.Date
 import java.util.Locale
 
 private val HyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+
+private fun sanitizeAmountInput(input: String): String {
+    val filtered = input.filter { it.isDigit() || it == '.' }
+    val dotIdx = filtered.indexOf('.')
+    if (dotIdx < 0) return filtered
+    val before = filtered.substring(0, dotIdx + 1)
+    val after = filtered.substring(dotIdx + 1).replace(".", "").take(2)
+    return before + after
+}
 
 @Stable
 class MiuixAutoTrackController {
@@ -200,6 +216,8 @@ private fun MiuixAutoTrackConfirmScreen(
     var transactionTime by remember { mutableLongStateOf(state.transactionTime) }
     var excludeFromBudget by remember { mutableStateOf(state.excludeFromBudget) }
     var isReimbursable by remember { mutableStateOf(state.isReimbursable) }
+    var aiRefining by remember { mutableStateOf(false) }
+    val aiEntryEnabled = remember { AutoTrackAiRefiner.isEnabled(context) }
     val isCurrencyEnabled = remember {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .getBoolean("enable_currency", false)
@@ -250,7 +268,94 @@ private fun MiuixAutoTrackConfirmScreen(
         state.isReimbursable = isReimbursable
     }
 
-    var cardHeightPx by remember { mutableFloatStateOf(with(density) { 520.dp.toPx() }) }
+    fun runAiRefine() {
+        if (aiRefining) return
+        val cfg = AiConfig.load(context)
+        if (!cfg.enabled) {
+            Toast.makeText(context, "请先在「设置 → AI 记账配置」中启用 AI 记账", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!cfg.isTextReady()) {
+            Toast.makeText(context, "请先在「设置 → AI 记账配置」中填写 Base URL、API Key 与文本模型", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sourceText = state.sourceText.orEmpty()
+        if (sourceText.trim().isEmpty()) {
+            Toast.makeText(context, "未捕获到当前页面文本，无法使用 AI 精确识别", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val curAmount = amountText.trim().toDoubleOrNull() ?: 0.0
+        val curType = currentType
+        val curNote = noteText
+        val curSourceApp = state.sourceApp.orEmpty()
+        HapticUtils.tap(hostView)
+        aiRefining = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    AutoTrackAiRefiner.refine(
+                        context.applicationContext,
+                        sourceText,
+                        curSourceApp,
+                        curAmount,
+                        curType,
+                        curNote
+                    )
+                }
+                if (result.amount > 0.0 && result.amountText.isNotBlank()) {
+                    amountText = result.amountText
+                }
+                var transferNotice = false
+                if (result.type == 0 || result.type == 1) {
+                    currentType = result.type
+                    val validParents = if (result.type == 1) incomeCategories else expenseCategories
+                    val aiCategory = result.category.orEmpty().trim()
+                    val nextCategory = if (validParents.contains(aiCategory)) {
+                        aiCategory
+                    } else {
+                        validParents.firstOrNull { it == "其他" } ?: validParents.firstOrNull() ?: selectedCategory
+                    }
+                    selectedCategory = nextCategory
+                    val aiSub = result.subCategory.orEmpty().trim()
+                    val validSubs = CategoryManager.getSubCategories(context, nextCategory).orEmpty()
+                    selectedSubCategory = if (aiSub.isNotEmpty() && validSubs.contains(aiSub)) aiSub else null
+                } else if (result.isTransfer) {
+                    transferNotice = true
+                }
+                if (result.note.isNotBlank()) {
+                    noteText = result.note
+                }
+                if (result.assetId > 0 && loadedAssets.any { it.id == result.assetId }) {
+                    selectedAssetId = result.assetId
+                }
+                // AI 未识别到页面时间时会回落到当前时间，此时保留原交易时间，避免覆盖用户已选的时间。
+                if (result.time > 0L && Math.abs(result.time - System.currentTimeMillis()) > 60_000L) {
+                    transactionTime = result.time
+                }
+                Toast.makeText(
+                    context,
+                    if (transferNotice) "AI 识别为转账，已更新金额与摘要，请核对类型" else "AI 已重新识别，请核对后保存",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "AI 精确识别失败：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+            } finally {
+                aiRefining = false
+            }
+        }
+    }
+
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val maxBodyHeight = if (imeVisible) 200.dp else (screenHeight * 0.60f).coerceIn(320.dp, 560.dp)
+    val pickerMaxHeight = if (imeVisible) 280.dp else (screenHeight * 0.68f).coerceIn(380.dp, 560.dp)
+
+    val sheetBg = MiuixTheme.colorScheme.background
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val backdrop = rememberLayerBackdrop(backgroundColor = sheetBg)
+
+    var cardHeightPx by remember { mutableFloatStateOf(with(density) { 560.dp.toPx() }) }
     val peekPx = remember { MinimizedAutoTrackHandle.getPeekContentHeightPx(context).toFloat() }
     val cardOffsetY = remember { Animatable(if (fromPeek) (cardHeightPx - peekPx).coerceAtLeast(0f) else cardHeightPx) }
     val scrimAlpha = remember { Animatable(0f) }
@@ -289,258 +394,361 @@ private fun MiuixAutoTrackConfirmScreen(
     val dragThresholdPx = with(density) { 64.dp.toPx() }
     val minorDragPx = with(density) { 16.dp.toPx() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Scrim: strict sibling of Card; drag/collapse/expand ONLY adjusts scrimAlpha
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { triggerMinimize() }
-        )
+    CompositionLocalProvider(LocalMiuixBackdrop provides backdrop) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Scrim: strict sibling of Card; drag/collapse/expand ONLY adjusts scrimAlpha
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { triggerMinimize() }
+            )
 
-        // BottomSheet Card: strict sibling of Scrim; alpha NEVER fades during drag
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .imePadding()
-                .onSizeChanged { cardHeightPx = it.height.toFloat() }
-                .graphicsLayer { translationY = cardOffsetY.value }
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(MiuixTheme.colorScheme.surfaceContainer)
-                .navigationBarsPadding()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Drag Handle
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            state = rememberDraggableState { delta ->
-                                val next = (cardOffsetY.value + delta).coerceAtLeast(0f)
-                                val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
-                                scope.launch {
-                                    cardOffsetY.snapTo(next)
-                                    scrimAlpha.snapTo(0.45f * (1f - (next / maxSpan).coerceIn(0f, 1f)))
-                                }
-                            },
-                            onDragStopped = { velocity ->
-                                if (cardOffsetY.value > dragThresholdPx ||
-                                    (velocity > 900f && cardOffsetY.value > minorDragPx)
-                                ) {
-                                    triggerMinimize()
-                                } else {
-                                    scope.launch {
-                                        launch { cardOffsetY.animateTo(0f, tween(260, easing = HyperOsEase)) }
-                                        launch { scrimAlpha.animateTo(0.45f, tween(260, easing = HyperOsEase)) }
-                                    }
-                                }
-                            }
-                        )
-                        .padding(top = 10.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            // OS4 style BottomSheet surface: strict sibling of Scrim; alpha NEVER fades during drag
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .onSizeChanged { cardHeightPx = it.height.toFloat() }
+                    .graphicsLayer { translationY = cardOffsetY.value }
+                    .clip(sheetShape)
+                    .layerBackdrop(backdrop)
+                    .background(sheetBg)
+                    .border(
+                        width = 0.5.dp,
+                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
+                        shape = sheetShape
+                    )
+                    .navigationBarsPadding()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Drag Handle
                     Box(
                         modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.45f))
-                    )
-                }
-
-                AnimatedContent(
-                    targetState = controller.currentPage,
-                    transitionSpec = {
-                        val forward = targetState > initialState
-                        slideInHorizontally(
-                            animationSpec = tween(260, easing = HyperOsEase),
-                            initialOffsetX = { w -> if (forward) w else -w }
-                        ) togetherWith slideOutHorizontally(
-                            animationSpec = tween(260, easing = HyperOsEase),
-                            targetOffsetX = { w -> if (forward) -w else w }
-                        )
-                    },
-                    label = "autotrack_inner_pages"
-                ) { page ->
-                    when (page) {
-                        1 -> AutoTrackCategoryPickerPage(
-                            currentType = currentType,
-                            parents = activeParents,
-                            selectedCategory = selectedCategory,
-                            selectedSubCategory = selectedSubCategory,
-                            isSearchOpen = controller.isCatSearchOpen,
-                            onToggleSearch = { controller.isCatSearchOpen = !controller.isCatSearchOpen },
-                            onBack = { controller.currentPage = 0 },
-                            onSelect = { parent, sub ->
-                                selectedCategory = parent
-                                selectedSubCategory = sub
-                                controller.currentPage = 0
-                            },
-                            onCategoriesChanged = {
-                                expenseCategories = loadFilteredCategories(context, 0)
-                                incomeCategories = loadFilteredCategories(context, 1)
-                            }
-                        )
-                        2 -> AutoTrackAssetPickerPage(
-                            assets = loadedAssets,
-                            selectedAssetId = selectedAssetId,
-                            isSearchOpen = controller.isAssetSearchOpen,
-                            onToggleSearch = { controller.isAssetSearchOpen = !controller.isAssetSearchOpen },
-                            onBack = { controller.currentPage = 0 },
-                            onSelect = { id ->
-                                selectedAssetId = id
-                                controller.currentPage = 0
-                            }
-                        )
-                        else -> AutoTrackMainPage(
-                            activity = activity,
-                            currentType = currentType,
-                            onTypeChange = { t ->
-                                currentType = t
-                                selectedSubCategory = null
-                            },
-                            isCurrencyEnabled = isCurrencyEnabled,
-                            currencySymbol = currencySymbol,
-                            onCurrencyClick = {
-                                val next = CurrencyUtils.getNextCurrency(currencySymbol)
-                                currencySymbol = next
-                            },
-                            amountText = amountText,
-                            onAmountChange = { amountText = it },
-                            activeParents = activeParents,
-                            selectedCategory = selectedCategory,
-                            selectedSubCategory = selectedSubCategory,
-                            onSelectCategory = { cat ->
-                                selectedCategory = cat
-                                selectedSubCategory = null
-                            },
-                            onSelectSubCategory = { sub -> selectedSubCategory = sub },
-                            onOpenCategoryPicker = { controller.currentPage = 1 },
-                            customCategory = customCategory,
-                            onCustomCategoryChange = { customCategory = it },
-                            targetObject = targetObject,
-                            onTargetObjectChange = { targetObject = it },
-                            showAssetRow = config.isAssetsEnabled,
-                            assetName = loadedAssets.firstOrNull { it.id == selectedAssetId }?.name ?: "不关联资产",
-                            onOpenAssetPicker = { controller.currentPage = 2 },
-                            noteText = noteText,
-                            onNoteChange = { noteText = it },
-                            remarkText = remarkText,
-                            onRemarkChange = { remarkText = it },
-                            transactionTime = transactionTime,
-                            onPickTime = {
-                                val cal = Calendar.getInstance().apply {
-                                    if (transactionTime > 0L) timeInMillis = transactionTime
-                                }
-                                MiuixDatePickerHelper.showDatePicker(
-                                    activity,
-                                    cal.get(Calendar.YEAR),
-                                    cal.get(Calendar.MONTH) + 1,
-                                    cal.get(Calendar.DAY_OF_MONTH)
-                                ) { y, m, d ->
-                                    MiuixDatePickerHelper.showTimePicker(
-                                        activity,
-                                        cal.get(Calendar.HOUR_OF_DAY),
-                                        cal.get(Calendar.MINUTE)
-                                    ) { h, min ->
-                                        val picked = Calendar.getInstance().apply {
-                                            set(y, m - 1, d, h, min, 0)
+                            .fillMaxWidth()
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    val next = (cardOffsetY.value + delta).coerceAtLeast(0f)
+                                    val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
+                                    scope.launch {
+                                        cardOffsetY.snapTo(next)
+                                        scrimAlpha.snapTo(0.45f * (1f - (next / maxSpan).coerceIn(0f, 1f)))
+                                    }
+                                },
+                                onDragStopped = { velocity ->
+                                    if (cardOffsetY.value > dragThresholdPx ||
+                                        (velocity > 900f && cardOffsetY.value > minorDragPx)
+                                    ) {
+                                        triggerMinimize()
+                                    } else {
+                                        scope.launch {
+                                            launch { cardOffsetY.animateTo(0f, tween(260, easing = HyperOsEase)) }
+                                            launch { scrimAlpha.animateTo(0.45f, tween(260, easing = HyperOsEase)) }
                                         }
-                                        transactionTime = picked.timeInMillis
                                     }
                                 }
-                            },
-                            excludeFromBudget = excludeFromBudget,
-                            onToggleExcludeBudget = { excludeFromBudget = !excludeFromBudget },
-                            isReimbursable = isReimbursable,
-                            onToggleReimburse = { isReimbursable = !isReimbursable },
-                            photoPath = photoPath,
-                            onPickPhoto = {
-                                val intent = Intent(activity, PhotoActionActivity::class.java).apply {
-                                    putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, PhotoActionActivity.ACTION_SELECT)
-                                    putExtra(PhotoActionActivity.EXTRA_RECEIVER, object : ResultReceiver(Handler(Looper.getMainLooper())) {
-                                        override fun onReceiveResult(resultCode: Int, resultData: android.os.Bundle?) {
-                                            if (resultCode == 1 && resultData != null) {
-                                                photoPath = resultData.getString(PhotoActionActivity.KEY_RESULT_URI)
+                            )
+                            .padding(top = 10.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                        )
+                    }
+
+                    // Fixed sheet header: back (sub pages) + centered title + search (sub pages)
+                    val page = controller.currentPage
+                    val title = when (page) {
+                        1 -> "选择分类"
+                        2 -> "选择账户"
+                        else -> "确认记账"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (page != 0) {
+                                        Modifier.clickable {
+                                            HapticUtils.tap(hostView)
+                                            controller.currentPage = 0
+                                        }
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (page != 0) {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Back,
+                                    contentDescription = "返回",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (page != 0) {
+                                        Modifier.clickable {
+                                            HapticUtils.tap(hostView)
+                                            if (page == 1) {
+                                                controller.isCatSearchOpen = !controller.isCatSearchOpen
+                                            } else {
+                                                controller.isAssetSearchOpen = !controller.isAssetSearchOpen
                                             }
                                         }
-                                    })
-                                }
-                                activity.startActivity(intent)
-                            },
-                            onViewPhoto = {
-                                val p = photoPath ?: return@AutoTrackMainPage
-                                val intent = Intent(activity, PhotoActionActivity::class.java).apply {
-                                    putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, PhotoActionActivity.ACTION_VIEW)
-                                    putExtra(PhotoActionActivity.EXTRA_IMAGE_URI, p)
-                                }
-                                activity.startActivity(intent)
-                            },
-                            onCancel = {
-                                SelectToSpeakService.clearLastContentSignature()
-                                SelectToSpeakService.dismissAutoTrackSession()
-                                onDismissed()
-                            },
-                            onSave = {
-                                val finalAmount = amountText.trim().toDoubleOrNull()
-                                if (finalAmount == null || finalAmount <= 0.0) {
-                                    Toast.makeText(context, "金额错误", Toast.LENGTH_SHORT).show()
-                                    return@AutoTrackMainPage
-                                }
-                                var finalCat = selectedCategory
-                                var targetObj: String? = null
-                                var liabilityLoanType = -1
-                                if (currentType == 3) {
-                                    targetObj = targetObject.trim()
-                                    if (targetObj.isEmpty()) {
-                                        Toast.makeText(context, "请输入负债对象", Toast.LENGTH_SHORT).show()
-                                        return@AutoTrackMainPage
-                                    }
-                                    liabilityLoanType = 1
-                                } else if (currentType == 4) {
-                                    targetObj = targetObject.trim()
-                                    if (targetObj.isEmpty()) {
-                                        Toast.makeText(context, "请输入借出对象", Toast.LENGTH_SHORT).show()
-                                        return@AutoTrackMainPage
-                                    }
-                                    liabilityLoanType = 2
-                                } else if (finalCat == "自定义") {
-                                    val c = customCategory.trim()
-                                    finalCat = if (c.isNotEmpty()) c else if (currentType == 1) "退款" else "其他"
-                                }
-                                var finalRemark = remarkText.trim()
-                                if (isReimbursable && !finalRemark.contains("报销")) {
-                                    finalRemark = if (finalRemark.isEmpty()) "[可报销]" else "$finalRemark [可报销]"
-                                }
-                                val assetIdInt = if (config.isAssetsEnabled) selectedAssetId else 0
-                                val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
-
-                                HapticUtils.confirm(hostView)
-                                SelectToSpeakService.saveTransactionToDatabase(
-                                    context.applicationContext,
-                                    finalAmount,
-                                    currentType,
-                                    finalCat,
-                                    selectedSubCategory,
-                                    noteText,
-                                    finalRemark,
-                                    assetIdInt,
-                                    finalSymbol,
-                                    photoPath,
-                                    transactionTime,
-                                    targetObj,
-                                    liabilityLoanType,
-                                    excludeFromBudget
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (page != 0) {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Search,
+                                    contentDescription = "搜索",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(21.dp)
                                 )
-                                SelectToSpeakService.dismissAutoTrackSession()
-                                Toast.makeText(context, "已记账", Toast.LENGTH_SHORT).show()
-                                onDismissed()
                             }
-                        )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = controller.currentPage,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            slideInHorizontally(
+                                animationSpec = tween(260, easing = HyperOsEase),
+                                initialOffsetX = { w -> if (forward) w else -w }
+                            ) togetherWith slideOutHorizontally(
+                                animationSpec = tween(260, easing = HyperOsEase),
+                                targetOffsetX = { w -> if (forward) -w else w }
+                            )
+                        },
+                        label = "autotrack_inner_pages"
+                    ) { pageIndex ->
+                        when (pageIndex) {
+                            1 -> AutoTrackCategoryPickerPage(
+                                currentType = currentType,
+                                parents = activeParents,
+                                selectedCategory = selectedCategory,
+                                selectedSubCategory = selectedSubCategory,
+                                isSearchOpen = controller.isCatSearchOpen,
+                                onSelect = { parent, sub ->
+                                    selectedCategory = parent
+                                    selectedSubCategory = sub
+                                    controller.currentPage = 0
+                                },
+                                onCategoriesChanged = {
+                                    expenseCategories = loadFilteredCategories(context, 0)
+                                    incomeCategories = loadFilteredCategories(context, 1)
+                                },
+                                maxPanelHeight = pickerMaxHeight
+                            )
+                            2 -> AutoTrackAssetPickerPage(
+                                assets = loadedAssets,
+                                selectedAssetId = selectedAssetId,
+                                isSearchOpen = controller.isAssetSearchOpen,
+                                onSelect = { id ->
+                                    selectedAssetId = id
+                                    controller.currentPage = 0
+                                },
+                                maxPanelHeight = pickerMaxHeight
+                            )
+                            else -> AutoTrackMainPage(
+                                currentType = currentType,
+                                onTypeChange = { t ->
+                                    currentType = t
+                                    selectedSubCategory = null
+                                },
+                                showAiRefine = aiEntryEnabled,
+                                aiRefining = aiRefining,
+                                onAiRefine = { runAiRefine() },
+                                isCurrencyEnabled = isCurrencyEnabled,
+                                currencySymbol = currencySymbol,
+                                onCurrencyClick = {
+                                    val next = CurrencyUtils.getNextCurrency(currencySymbol)
+                                    currencySymbol = next
+                                },
+                                amountText = amountText,
+                                onAmountChange = { amountText = sanitizeAmountInput(it) },
+                                activeParents = activeParents,
+                                selectedCategory = selectedCategory,
+                                selectedSubCategory = selectedSubCategory,
+                                onSelectCategory = { cat ->
+                                    selectedCategory = cat
+                                    selectedSubCategory = null
+                                },
+                                onSelectSubCategory = { sub -> selectedSubCategory = sub },
+                                onOpenCategoryPicker = { controller.currentPage = 1 },
+                                customCategory = customCategory,
+                                onCustomCategoryChange = { customCategory = it },
+                                targetObject = targetObject,
+                                onTargetObjectChange = { targetObject = it },
+                                showAssetRow = config.isAssetsEnabled,
+                                assetName = loadedAssets.firstOrNull { it.id == selectedAssetId }?.name ?: "不关联资产",
+                                onOpenAssetPicker = { controller.currentPage = 2 },
+                                noteText = noteText,
+                                onNoteChange = { noteText = it },
+                                remarkText = remarkText,
+                                onRemarkChange = { remarkText = it },
+                                transactionTime = transactionTime,
+                                onPickTime = {
+                                    val cal = Calendar.getInstance().apply {
+                                        if (transactionTime > 0L) timeInMillis = transactionTime
+                                    }
+                                    MiuixDatePickerHelper.showDatePicker(
+                                        activity,
+                                        cal.get(Calendar.YEAR),
+                                        cal.get(Calendar.MONTH) + 1,
+                                        cal.get(Calendar.DAY_OF_MONTH)
+                                    ) { y, m, d ->
+                                        MiuixDatePickerHelper.showTimePicker(
+                                            activity,
+                                            cal.get(Calendar.HOUR_OF_DAY),
+                                            cal.get(Calendar.MINUTE)
+                                        ) { h, min ->
+                                            val picked = Calendar.getInstance().apply {
+                                                set(y, m - 1, d, h, min, 0)
+                                            }
+                                            transactionTime = picked.timeInMillis
+                                        }
+                                    }
+                                },
+                                excludeFromBudget = excludeFromBudget,
+                                onToggleExcludeBudget = { excludeFromBudget = !excludeFromBudget },
+                                isReimbursable = isReimbursable,
+                                onToggleReimburse = { isReimbursable = !isReimbursable },
+                                photoPath = photoPath,
+                                onPickPhoto = {
+                                    val intent = Intent(activity, PhotoActionActivity::class.java).apply {
+                                        putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, PhotoActionActivity.ACTION_SELECT)
+                                        putExtra(PhotoActionActivity.EXTRA_RECEIVER, object : ResultReceiver(Handler(Looper.getMainLooper())) {
+                                            override fun onReceiveResult(resultCode: Int, resultData: android.os.Bundle?) {
+                                                if (resultCode == 1 && resultData != null) {
+                                                    photoPath = resultData.getString(PhotoActionActivity.KEY_RESULT_URI)
+                                                }
+                                            }
+                                        })
+                                    }
+                                    activity.startActivity(intent)
+                                },
+                                onViewPhoto = {
+                                    val p = photoPath ?: return@AutoTrackMainPage
+                                    val intent = Intent(activity, PhotoActionActivity::class.java).apply {
+                                        putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, PhotoActionActivity.ACTION_VIEW)
+                                        putExtra(PhotoActionActivity.EXTRA_IMAGE_URI, p)
+                                    }
+                                    activity.startActivity(intent)
+                                },
+                                maxBodyHeight = maxBodyHeight,
+                                onCancel = {
+                                    HapticUtils.tap(hostView)
+                                    SelectToSpeakService.clearLastContentSignature()
+                                    SelectToSpeakService.dismissAutoTrackSession()
+                                    onDismissed()
+                                },
+                                onSave = {
+                                    val finalAmount = amountText.trim().toDoubleOrNull()
+                                    if (finalAmount == null || finalAmount <= 0.0) {
+                                        HapticUtils.reject(hostView)
+                                        Toast.makeText(context, "金额错误", Toast.LENGTH_SHORT).show()
+                                        return@AutoTrackMainPage
+                                    }
+                                    var finalCat = selectedCategory
+                                    var targetObj: String? = null
+                                    var liabilityLoanType = -1
+                                    if (currentType == 3) {
+                                        targetObj = targetObject.trim()
+                                        if (targetObj.isEmpty()) {
+                                            Toast.makeText(context, "请输入负债对象", Toast.LENGTH_SHORT).show()
+                                            return@AutoTrackMainPage
+                                        }
+                                        liabilityLoanType = 1
+                                    } else if (currentType == 4) {
+                                        targetObj = targetObject.trim()
+                                        if (targetObj.isEmpty()) {
+                                            Toast.makeText(context, "请输入借出对象", Toast.LENGTH_SHORT).show()
+                                            return@AutoTrackMainPage
+                                        }
+                                        liabilityLoanType = 2
+                                    } else if (finalCat == "自定义") {
+                                        val c = customCategory.trim()
+                                        finalCat = if (c.isNotEmpty()) c else if (currentType == 1) "退款" else "其他"
+                                    }
+                                    var finalRemark = remarkText.trim()
+                                    if (isReimbursable && !finalRemark.contains("报销")) {
+                                        finalRemark = if (finalRemark.isEmpty()) "[可报销]" else "$finalRemark [可报销]"
+                                    }
+                                    val assetIdInt = if (config.isAssetsEnabled) selectedAssetId else 0
+                                    val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
+
+                                    HapticUtils.confirm(hostView)
+                                    SelectToSpeakService.saveTransactionToDatabase(
+                                        context.applicationContext,
+                                        finalAmount,
+                                        currentType,
+                                        finalCat,
+                                        selectedSubCategory,
+                                        noteText,
+                                        finalRemark,
+                                        assetIdInt,
+                                        finalSymbol,
+                                        photoPath,
+                                        transactionTime,
+                                        targetObj,
+                                        liabilityLoanType,
+                                        excludeFromBudget
+                                    )
+                                    // 【准确率度量】对比“初始建议快照”与用户最终提交，记录一次采纳事件。
+                                    // 仅记录分类采纳相关字段，不含备注/金额/商户；失败静默，不影响记账。
+                                    try {
+                                        if (!state.suggestedCategory.isNullOrEmpty()) {
+                                            com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.record(
+                                                context.applicationContext,
+                                                com.example.budgetapp.metrics.AccuracyEvent.builder()
+                                                    .source(state.accuracySource)
+                                                    .suggestedCategory(state.suggestedCategory)
+                                                    .suggestedSubCategory(state.suggestedSubCategory)
+                                                    .finalCategory(finalCat)
+                                                    .finalSubCategory(selectedSubCategory)
+                                                    .modelAssisted(state.suggestedModelAssisted)
+                                                    .build()
+                                            )
+                                        }
+                                    } catch (_: Throwable) {
+                                    }
+                                    SelectToSpeakService.dismissAutoTrackSession()
+                                    Toast.makeText(context, "已记账", Toast.LENGTH_SHORT).show()
+                                    onDismissed()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -551,9 +759,11 @@ private fun MiuixAutoTrackConfirmScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AutoTrackMainPage(
-    activity: AppCompatActivity,
     currentType: Int,
     onTypeChange: (Int) -> Unit,
+    showAiRefine: Boolean,
+    aiRefining: Boolean,
+    onAiRefine: () -> Unit,
     isCurrencyEnabled: Boolean,
     currencySymbol: String,
     onCurrencyClick: () -> Unit,
@@ -585,262 +795,604 @@ private fun AutoTrackMainPage(
     photoPath: String?,
     onPickPhoto: () -> Unit,
     onViewPhoto: () -> Unit,
+    maxBodyHeight: Dp,
     onCancel: () -> Unit,
     onSave: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
+    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
     val subs = remember(selectedCategory) {
         CategoryManager.getSubCategories(context, selectedCategory).orEmpty()
     }
     val timeLabel = remember(transactionTime) {
         val ts = if (transactionTime > 0L) transactionTime else System.currentTimeMillis()
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
     }
+    val categories = remember(activeParents) {
+        if (activeParents.contains("自定义")) activeParents else activeParents + "自定义"
+    }
+    val dividerColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
+    val chipUnselectedBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
+    val typeValues = remember { listOf(0, 1, 3, 4) }
+    val typeTabIndex = typeValues.indexOf(currentType).coerceAtLeast(0)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Type tabs
-        val types = listOf(0 to "支出", 1 to "收入", 3 to "负债", 4 to "借出")
-        Row(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .heightIn(max = maxBodyHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(top = 2.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            types.forEach { (t, label) ->
-                val selected = currentType == t
-                Box(
+            // 0. 可选：调用已配置的 AI 文本模型对当前页面做一次精确识别
+            if (showAiRefine) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) MiuixTheme.colorScheme.primary else Color.Transparent)
-                        .clickable { onTypeChange(t) }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f))
+                        .clickable(enabled = !aiRefining) {
+                            onAiRefine()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = label,
+                        text = if (aiRefining) "AI 正在精确识别页面…" else "使用 AI 进行精确记账",
                         fontSize = 13.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (aiRefining) "请稍候" else "点击重新识别",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.8f)
                     )
                 }
             }
-        }
 
-        // Amount row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (isCurrencyEnabled) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onCurrencyClick)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(currencySymbol, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.primary)
-                }
-            } else {
-                Text("¥", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-            }
-
-            BasicTextField(
-                value = amountText,
-                onValueChange = onAmountChange,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                textStyle = TextStyle(
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface
-                ),
-                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                modifier = Modifier.weight(1f)
-            )
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MiuixTheme.colorScheme.primaryContainer)
-                    .clickable(onClick = onOpenCategoryPicker)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                val catSummary = if (!selectedSubCategory.isNullOrBlank()) "$selectedCategory/$selectedSubCategory" else selectedCategory
-                Text(catSummary, fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onPrimaryContainer)
-            }
-        }
-
-        // Category pills or target input
-        if (currentType == 3 || currentType == 4) {
-            MiuixOs4TextField(
-                value = targetObject,
-                onValueChange = onTargetObjectChange,
-                label = if (currentType == 3) "负债对象（必填）" else "借出对象（必填）",
-                singleLine = true,
+            // 1. OS4 glass segmented tab row
+            MiuixSlidingTabRow(
+                tabs = listOf("支出", "收入", "负债", "借出"),
+                selectedTabIndex = typeTabIndex,
+                onTabSelected = { idx ->
+                    val type = typeValues.getOrElse(idx) { 0 }
+                    if (type != currentType) onTypeChange(type)
+                },
                 modifier = Modifier.fillMaxWidth()
             )
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(activeParents + "自定义") { cat ->
-                    val selected = selectedCategory == cat
-                    Box(
+
+            // 2. Hero card: amount + summary + remark (same language as MiuixRecordEditorActivity)
+            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { onSelectCategory(cat) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isCurrencyEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .clickable {
+                                        HapticUtils.tap(hostView)
+                                        onCurrencyClick()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = currencySymbol,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                        } else {
+                            Text(
+                                text = "¥",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        BasicTextField(
+                            value = amountText,
+                            onValueChange = onAmountChange,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = TextStyle(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (amountText.isEmpty()) {
+                                        Text(
+                                            text = "0.00",
+                                            fontSize = 32.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+
+                    // Summary row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = cat,
-                            fontSize = 13.sp,
-                            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+                            text = "摘要",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.width(42.dp)
+                        )
+                        BasicTextField(
+                            value = noteText,
+                            onValueChange = onNoteChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 14.5.sp,
+                                color = MiuixTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (noteText.isEmpty()) {
+                                        Text(
+                                            text = "账单摘要 / 商户名称",
+                                            fontSize = 14.5.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+
+                    // Remark row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "备注",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.width(42.dp)
+                        )
+                        BasicTextField(
+                            value = remarkText,
+                            onValueChange = onRemarkChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 14.5.sp,
+                                color = MiuixTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (remarkText.isEmpty()) {
+                                        Text(
+                                            text = "添加备注（可选）",
+                                            fontSize = 14.5.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
                         )
                     }
                 }
             }
 
-            if (selectedCategory == "自定义") {
-                MiuixOs4TextField(
-                    value = customCategory,
-                    onValueChange = onCustomCategoryChange,
-                    label = "输入自定义分类",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (subs.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    subs.forEach { sub ->
-                        val selected = selectedSubCategory == sub
-                        Box(
+            // 3. Category grid (expense / income) OR counterparty input (liability / lend)
+            if (currentType == 0 || currentType == 1) {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { onSelectSubCategory(if (selected) null else sub) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = sub,
-                                fontSize = 12.sp,
-                                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                text = "分类",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!selectedSubCategory.isNullOrBlank()) {
+                                    Text(
+                                        text = "$selectedCategory · $selectedSubCategory",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .widthIn(max = 170.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            .clickable {
+                                                HapticUtils.tap(hostView)
+                                                onSelectSubCategory(null)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "搜索 / 添加",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            HapticUtils.tap(hostView)
+                                            onOpenCategoryPicker()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        categories.chunked(4).forEach { rowCats ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowCats.forEach { cat ->
+                                    val isSelected = selectedCategory == cat
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(
+                                                if (isSelected) MiuixTheme.colorScheme.primary
+                                                else chipUnselectedBg
+                                            )
+                                            .clickable {
+                                                HapticUtils.tap(hostView)
+                                                onSelectCategory(cat)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = cat,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                            color = if (isSelected) MiuixTheme.colorScheme.onPrimary
+                                            else MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                                repeat(4 - rowCats.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = selectedCategory != "自定义" && subs.isNotEmpty()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(top = 2.dp),
+                                    thickness = 0.5.dp,
+                                    color = dividerColor
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "$selectedCategory · 二级分类",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    if (!selectedSubCategory.isNullOrEmpty()) {
+                                        Text(
+                                            text = "取消二级",
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    HapticUtils.tap(hostView)
+                                                    onSelectSubCategory(null)
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    subs.forEach { sub ->
+                                        val isSubSelected = sub == selectedSubCategory
+                                        val subShape = RoundedCornerShape(999.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(subShape)
+                                                .background(
+                                                    if (isSubSelected) {
+                                                        MiuixTheme.colorScheme.primary.copy(
+                                                            alpha = if (isDark) 0.24f else 0.14f
+                                                        )
+                                                    } else {
+                                                        chipUnselectedBg
+                                                    }
+                                                )
+                                                .then(
+                                                    if (isSubSelected) {
+                                                        Modifier.border(
+                                                            width = 1.dp,
+                                                            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                                            shape = subShape
+                                                        )
+                                                    } else Modifier
+                                                )
+                                                .clickable {
+                                                    HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                                    onSelectSubCategory(if (isSubSelected) null else sub)
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = sub,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isSubSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (isSubSelected) MiuixTheme.colorScheme.primary
+                                                else MiuixTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (selectedCategory == "自定义") {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            MiuixGlassTextField(
+                                value = customCategory,
+                                onValueChange = onCustomCategoryChange,
+                                label = "输入自定义分类名称",
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
                 }
+            } else {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.padding(14.dp)) {
+                        MiuixGlassTextField(
+                            value = targetObject,
+                            onValueChange = onTargetObjectChange,
+                            label = if (currentType == 3) "输入负债对象（必填）" else "输入借出对象（必填）",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
-        }
 
-        if (showAssetRow) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onOpenAssetPicker)
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("资产账户", fontSize = 13.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(assetName, fontSize = 13.5.sp, color = MiuixTheme.colorScheme.onSurface)
-                    MiuixSymbolIcon(
-                        symbol = MiuixIcons.Symbol.ChevronForward,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(16.dp)
+            // 4. Unified options card: time, asset, photo, budget / reimburse switches
+            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "日期与时间",
+                        endActions = {
+                            Text(
+                                text = timeLabel,
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        },
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onPickTime()
+                        }
+                    )
+                    if (showAssetRow) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = dividerColor
+                        )
+                        ArrowPreference(
+                            title = "关联资产",
+                            endActions = {
+                                Text(
+                                    text = assetName,
+                                    fontSize = 14.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 150.dp)
+                                )
+                            },
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                onOpenAssetPicker()
+                            }
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+                    if (photoPath == null) {
+                        ArrowPreference(
+                            title = "照片备注",
+                            endActions = {
+                                Text(
+                                    text = "添加",
+                                    fontSize = 14.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            },
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                onPickPhoto()
+                            }
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "照片备注",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = "查看",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        HapticUtils.tap(hostView)
+                                        onViewPhoto()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "更换",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        HapticUtils.tap(hostView)
+                                        onPickPhoto()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+                    SwitchPreference(
+                        title = "不计入预算",
+                        checked = excludeFromBudget,
+                        onCheckedChange = {
+                            HapticUtils.toggle(hostView, it)
+                            onToggleExcludeBudget()
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+                    SwitchPreference(
+                        title = "可报销",
+                        summary = "保存后标记为待报销",
+                        checked = isReimbursable,
+                        onCheckedChange = {
+                            HapticUtils.toggle(hostView, it)
+                            onToggleReimburse()
+                        }
                     )
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MiuixOs4TextField(
-                value = noteText,
-                onValueChange = onNoteChange,
-                label = "账单摘要",
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            MiuixOs4TextField(
-                value = remarkText,
-                onValueChange = onRemarkChange,
-                label = "备注",
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Action chips
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AssistChip(text = timeLabel, selected = transactionTime > 0L, onClick = onPickTime)
-            AssistChip(text = "不计入预算", selected = excludeFromBudget, onClick = onToggleExcludeBudget)
-            AssistChip(text = "可报销", selected = isReimbursable, onClick = onToggleReimburse)
-            AssistChip(text = if (photoPath != null) "重拍/换图" else "拍照/图", selected = photoPath != null, onClick = onPickPhoto)
-            if (photoPath != null) {
-                AssistChip(text = "看图", selected = false, onClick = onViewPhoto)
-            }
-        }
-
-        // Bottom buttons
+        // Sticky OS4 actions
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TextButton(
+            MiuixGlassTextButton(
                 text = "取消",
                 onClick = onCancel,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(
-                text = "保存",
+            MiuixGlassTextButton(
+                text = "保 存",
+                primary = true,
                 onClick = onSave,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary()
+                modifier = Modifier.weight(1.25f)
             )
         }
-    }
-}
-
-@Composable
-private fun AssistChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-        )
     }
 }
 
@@ -851,66 +1403,44 @@ private fun AutoTrackCategoryPickerPage(
     selectedCategory: String,
     selectedSubCategory: String?,
     isSearchOpen: Boolean,
-    onToggleSearch: () -> Unit,
-    onBack: () -> Unit,
     onSelect: (String, String?) -> Unit,
-    onCategoriesChanged: () -> Unit
+    onCategoriesChanged: () -> Unit,
+    maxPanelHeight: Dp
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     var focusedParent by remember(parents, selectedCategory) {
         mutableStateOf(if (parents.contains(selectedCategory)) selectedCategory else parents.firstOrNull().orEmpty())
     }
     var searchQuery by remember { mutableStateOf("") }
+    val filteredParents = remember(parents, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) parents else parents.filter { it.contains(q, ignoreCase = true) }
+    }
+    val subs = remember(focusedParent, searchQuery) {
+        val raw = CategoryManager.getSubCategories(context, focusedParent).orEmpty()
+        val q = searchQuery.trim()
+        if (q.isEmpty()) raw else raw.filter { it.contains(q, ignoreCase = true) }
+    }
+    val listShape = RoundedCornerShape(16.dp)
+    val rowShape = RoundedCornerShape(10.dp)
+    val selectedTint = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 380.dp, max = 500.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = minOf(340.dp, maxPanelHeight), max = maxPanelHeight)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Back,
-                    contentDescription = "返回",
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable(onClick = onBack)
-                )
-                Text("选择分类", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-            }
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Search,
-                contentDescription = "搜索",
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable(onClick = onToggleSearch)
-            )
-        }
-
         if (isSearchOpen) {
-            MiuixOs4TextField(
+            MiuixGlassTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = "搜索分类...",
+                label = "搜索分类",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-
-        val filteredParents = remember(parents, searchQuery) {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) parents else parents.filter { it.contains(q, ignoreCase = true) }
-        }
-        val subs = remember(focusedParent, searchQuery) {
-            val raw = CategoryManager.getSubCategories(context, focusedParent).orEmpty()
-            val q = searchQuery.trim()
-            if (q.isEmpty()) raw else raw.filter { it.contains(q, ignoreCase = true) }
         }
 
         Row(
@@ -920,23 +1450,35 @@ private fun AutoTrackCategoryPickerPage(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             LazyColumn(
-                modifier = Modifier.weight(0.42f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight()
+                    .clip(listShape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer),
+                contentPadding = PaddingValues(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredParents) { p ->
                     val focused = p == focusedParent
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (focused) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { focusedParent = p }
+                            .clip(rowShape)
+                            .background(if (focused) selectedTint else Color.Transparent)
+                            .clickable {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                focusedParent = p
+                            }
                             .padding(horizontal = 10.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = p,
                             fontSize = 13.5.sp,
-                            color = if (focused) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
+                            fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (focused) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -944,10 +1486,11 @@ private fun AutoTrackCategoryPickerPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .clip(rowShape)
                             .clickable {
-                                MiuixDialogHelper.showTextInputDialog(context as android.app.Activity, "添加分类", "输入分类名称", "确定", "取消") { name ->
+                                HapticUtils.tap(hostView)
+                                val act = context as? android.app.Activity ?: return@clickable
+                                MiuixDialogHelper.showTextInputDialog(act, "添加分类", "输入分类名称", "确定", "取消") { name ->
                                     val trimmed = name.trim()
                                     if (trimmed.isEmpty() || trimmed == "自定义" || SampleFilter.isExcludedChannelCategory(trimmed)) {
                                         Toast.makeText(context, "不支持该分类名称", Toast.LENGTH_SHORT).show()
@@ -968,19 +1511,30 @@ private fun AutoTrackCategoryPickerPage(
             }
 
             LazyColumn(
-                modifier = Modifier.weight(0.58f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxHeight()
+                    .clip(listShape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer),
+                contentPadding = PaddingValues(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { onSelect(focusedParent, null) }
+                            .clip(rowShape)
+                            .clickable {
+                                HapticUtils.tap(hostView)
+                                onSelect(focusedParent, null)
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text("${focusedParent}其它", fontSize = 13.5.sp, color = MiuixTheme.colorScheme.onSurface)
+                        Text(
+                            text = "${focusedParent}其它",
+                            fontSize = 13.5.sp,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 }
                 items(subs) { sub ->
@@ -988,15 +1542,23 @@ private fun AutoTrackCategoryPickerPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { onSelect(focusedParent, sub) }
+                            .clip(rowShape)
+                            .background(
+                                if (selected) MiuixTheme.colorScheme.primary
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                onSelect(focusedParent, sub)
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = sub,
                             fontSize = 13.5.sp,
-                            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            color = if (selected) MiuixTheme.colorScheme.onPrimary
+                            else MiuixTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -1004,10 +1566,11 @@ private fun AutoTrackCategoryPickerPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .clip(rowShape)
                             .clickable {
-                                MiuixDialogHelper.showTextInputDialog(context as android.app.Activity, "添加二级分类", "输入子分类名称", "确定", "取消") { name ->
+                                HapticUtils.tap(hostView)
+                                val act = context as? android.app.Activity ?: return@clickable
+                                MiuixDialogHelper.showTextInputDialog(act, "添加二级分类", "输入子分类名称", "确定", "取消") { name ->
                                     val trimmed = name.trim()
                                     if (trimmed.isEmpty() || trimmed == "自定义" || SampleFilter.isExcludedChannelCategory(trimmed)) {
                                         Toast.makeText(context, "不支持该分类名称", Toast.LENGTH_SHORT).show()
@@ -1034,76 +1597,73 @@ private fun AutoTrackAssetPickerPage(
     assets: List<AssetAccount>,
     selectedAssetId: Int,
     isSearchOpen: Boolean,
-    onToggleSearch: () -> Unit,
-    onBack: () -> Unit,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    maxPanelHeight: Dp
 ) {
+    val hostView = LocalView.current
     var searchQuery by remember { mutableStateOf("") }
     val filtered = remember(assets, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) assets else assets.filter { it.name.orEmpty().contains(q, ignoreCase = true) }
     }
+    val listShape = RoundedCornerShape(16.dp)
+    val rowShape = RoundedCornerShape(12.dp)
+    val selectedTint = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 340.dp, max = 480.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = minOf(320.dp, maxPanelHeight), max = maxPanelHeight)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Back,
-                    contentDescription = "返回",
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable(onClick = onBack)
-                )
-                Text("选择账户", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-            }
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Search,
-                contentDescription = "搜索",
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable(onClick = onToggleSearch)
-            )
-        }
-
         if (isSearchOpen) {
-            MiuixOs4TextField(
+            MiuixGlassTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = "搜索账户...",
+                label = "搜索账户",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(listShape)
+                .background(MiuixTheme.colorScheme.surfaceContainer),
+            contentPadding = PaddingValues(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(filtered, key = { it.id }) { acc ->
                 val selected = acc.id == selectedAssetId
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { onSelect(acc.id) }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .clip(rowShape)
+                        .background(if (selected) selectedTint else Color.Transparent)
+                        .clickable {
+                            HapticUtils.tap(hostView)
+                            onSelect(acc.id)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(acc.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+                    Text(
+                        text = acc.name.orEmpty(),
+                        fontSize = 14.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (acc.id != 0) {
                         Text(
-                            String.format(Locale.CHINA, "¥%.2f", acc.amount),
+                            text = String.format(Locale.CHINA, "¥%.2f", acc.amount),
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -60,8 +62,12 @@ import com.example.budgetapp.ui.AssetCategorySettingsActivity
 import com.example.budgetapp.util.AutoAssetManager
 import com.example.budgetapp.util.AutoTrackLogManager
 import com.example.budgetapp.util.CategoryManager
+import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.KeywordManager
 import com.example.budgetapp.util.ThemeConfig
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
@@ -98,6 +104,10 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
     var showAllAssets by remember { mutableStateOf(displayPrefs.getBoolean("show_all_assets_in_total", false)) }
     var rules by remember { mutableStateOf(AutoAssetManager.getRules(context)) }
     var assets by remember { mutableStateOf<List<AssetAccount>>(emptyList()) }
+    var allAssets by remember { mutableStateOf<List<AssetAccount>>(emptyList()) }
+    var defaultAssetId by remember { mutableIntStateOf(com.example.budgetapp.util.AssistantConfig(context).getDefaultAssetId()) }
+    var showDefaultAssetDialog by remember { mutableStateOf(false) }
+    var dailyInterestEnabled by remember { mutableStateOf(com.example.budgetapp.service.DailyInterestService.isEnabled(context)) }
 
     val supportedApps = remember { KeywordManager.getSupportedApps().entries.toList() }
     val appNameMap = remember { KeywordManager.getSupportedApps() }
@@ -114,6 +124,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                 db.assetAccountDao().getAssetsByTypeSync(1)?.let { addAll(it) }
             }
             assets = merged
+            allAssets = db.assetAccountDao().getAllAssetsSync() ?: emptyList()
         }
     }
 
@@ -166,6 +177,27 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             onCheckedChange = {
                                 showAllAssets = it
                                 displayPrefs.edit().putBoolean("show_all_assets_in_total", it).apply()
+                            }
+                        )
+                        val defaultAsset = allAssets.firstOrNull { it.id == defaultAssetId }
+                        ArrowPreference(
+                            title = "默认资产账户",
+                            summary = defaultAsset?.let { "${it.name} · 点击更换" }
+                                ?: "未设置（自动记账与 AI 导入时不关联支付账户）",
+                            onClick = { showDefaultAssetDialog = true }
+                        )
+                        SwitchPreference(
+                            title = "每日活期计息",
+                            summary = "每日凌晨按活期理财账户的利率自动计息，并生成一条「理财收益」记录",
+                            checked = dailyInterestEnabled,
+                            onCheckedChange = { checked ->
+                                dailyInterestEnabled = checked
+                                com.example.budgetapp.service.DailyInterestService.setEnabled(context, checked)
+                                Toast.makeText(
+                                    context,
+                                    if (checked) "已开启每日活期计息" else "已关闭每日活期计息",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
                         ArrowPreference(
@@ -314,6 +346,112 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            WindowDialog(
+                show = showDefaultAssetDialog,
+                title = "默认资产账户",
+                summary = "自动记账、快捷磁贴与 AI 导入个人账本时默认关联的支付账户；也可在资产页长按卡片设置。",
+                onDismissRequest = { showDefaultAssetDialog = false }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val noneSelected = defaultAssetId <= 0 || allAssets.none { it.id == defaultAssetId }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (noneSelected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                            )
+                            .clickable {
+                                defaultAssetId = -1
+                                com.example.budgetapp.util.AssistantConfig(context).setDefaultAssetId(-1)
+                                showDefaultAssetDialog = false
+                                Toast.makeText(context, "已取消默认资产设置", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "不设置默认资产",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "记账时不自动关联任何支付账户",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (noneSelected) {
+                            Text(
+                                text = "已选",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (allAssets.isEmpty()) {
+                        Text(
+                            text = "暂无资产账户，请先在资产页添加账户。",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                    allAssets.forEach { account ->
+                        val selected = account.id == defaultAssetId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                                )
+                                .clickable {
+                                    defaultAssetId = account.id
+                                    com.example.budgetapp.util.AssistantConfig(context).setDefaultAssetId(account.id)
+                                    showDefaultAssetDialog = false
+                                    Toast.makeText(context, "默认资产已设为：${account.name}", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "余额 ${String.format(java.util.Locale.CHINA, "%.2f", account.amount)}",
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            if (selected) {
+                                Text(
+                                    text = "已选",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 }
 
@@ -361,6 +499,10 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
     var defaultCode by remember { mutableStateOf(prefs.getString("default_currency_code", "CNY") ?: "CNY") }
     var defaultSymbol by remember { mutableStateOf(prefs.getString("default_currency_symbol", "¥") ?: "¥") }
     var showPicker by remember { mutableStateOf(false) }
+    val ratePrefs = remember { context.getSharedPreferences("exchange_rate_prefs", Context.MODE_PRIVATE) }
+    var rateLastUpdate by remember { mutableStateOf(ratePrefs.getLong("last_update_time", 0L)) }
+    var rateRefreshing by remember { mutableStateOf(false) }
+    var rateStatus by remember { mutableStateOf<String?>(null) }
 
     MiuixAdaptiveScaffold(
         title = "货币单位设置",
@@ -413,6 +555,76 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                                 summary = "$defaultCode ($defaultSymbol)",
                                 onClick = { showPicker = true }
                             )
+                        }
+                    }
+                    item {
+                        SmallTitle(text = "汇率管理")
+                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "汇率来自免费接口 exchangerate-api.com，用于统一货币汇总与跨币种换算，缓存 24 小时自动失效。",
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                                Text(
+                                    text = if (rateLastUpdate > 0) {
+                                        "上次更新：${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(rateLastUpdate))}" +
+                                            "（基准 ${ratePrefs.getString("base_currency", defaultCode) ?: defaultCode}）"
+                                    } else {
+                                        "尚未获取过汇率"
+                                    },
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                rateStatus?.let { status ->
+                                    Text(
+                                        text = status,
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                                TextButton(
+                                    text = if (rateRefreshing) "正在刷新…" else "立即刷新汇率",
+                                    onClick = {
+                                        if (rateRefreshing) return@TextButton
+                                        rateRefreshing = true
+                                        rateStatus = null
+                                        val manager = ExchangeRateManager(context)
+                                        val target = if (defaultCode == "USD") "CNY" else "USD"
+                                        manager.clearCache()
+                                        manager.getExchangeRate(
+                                            defaultCode,
+                                            target,
+                                            object : ExchangeRateManager.ExchangeRateCallback {
+                                                override fun onSuccess(rate: Double) {
+                                                    Handler(Looper.getMainLooper()).post {
+                                                        rateRefreshing = false
+                                                        rateLastUpdate = ratePrefs.getLong("last_update_time", 0L)
+                                                        rateStatus = "汇率已更新"
+                                                        Toast.makeText(context, "汇率已刷新", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+
+                                                override fun onError(error: String) {
+                                                    Handler(Looper.getMainLooper()).post {
+                                                        rateRefreshing = false
+                                                        rateStatus = "刷新失败：$error"
+                                                        Toast.makeText(context, "汇率刷新失败：$error", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }

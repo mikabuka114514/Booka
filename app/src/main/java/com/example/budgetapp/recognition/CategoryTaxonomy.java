@@ -27,14 +27,26 @@ public final class CategoryTaxonomy {
         public final boolean autoPredict;
         public final List<String> contextKeywords;
         public final List<String> negativeKeywords;
+        /** 自动预测该二级所需的最小样本数；样本不足时只接受高置信结果。初值需按真实数据校准。 */
+        public final int minSamplesForAutoSub;
+        /** 该二级在全局阈值上的额外提升量。初值需按真实数据校准。 */
+        public final float thresholdDelta;
 
         Meta(Dimension dimension, boolean requiresContext, boolean autoPredict,
              List<String> contextKeywords, List<String> negativeKeywords) {
+            this(dimension, requiresContext, autoPredict, contextKeywords, negativeKeywords, 0, 0f);
+        }
+
+        Meta(Dimension dimension, boolean requiresContext, boolean autoPredict,
+             List<String> contextKeywords, List<String> negativeKeywords,
+             int minSamplesForAutoSub, float thresholdDelta) {
             this.dimension = dimension == null ? Dimension.PRODUCT : dimension;
             this.requiresContext = requiresContext;
             this.autoPredict = autoPredict;
             this.contextKeywords = contextKeywords == null ? Collections.<String>emptyList() : contextKeywords;
             this.negativeKeywords = negativeKeywords == null ? Collections.<String>emptyList() : negativeKeywords;
+            this.minSamplesForAutoSub = Math.max(0, minSamplesForAutoSub);
+            this.thresholdDelta = Math.max(0f, thresholdDelta);
         }
     }
 
@@ -89,8 +101,8 @@ public final class CategoryTaxonomy {
                 "支架", "电池", "充电线", "充电头", "数据线", "耳机", "键盘", "鼠标",
                 "显示器", "路由器", "智能手表", "手环");
         negative(0, "购物", "日用百货",
-                "牛奶", "酸奶", "鸡蛋", "蔬菜", "水果", "大米", "面粉", "食用油", "猪肉",
-                "牛肉", "羊肉", "买菜", "生鲜", "零食", "咖啡", "奶茶", "香烟", "烟酒",
+                "牛奶", "酸奶", "鸡蛋", "蔬菜", "水果", "大米", "面粉", "食用油",
+                "买菜", "生鲜", "零食", "香烟", "烟酒",
                 "药品", "买药", "药房", "药店", "蛋糕", "面包", "饼干", "巧克力");
     }
 
@@ -122,23 +134,35 @@ public final class CategoryTaxonomy {
         return metaOf(type, parent, sub).autoPredict;
     }
 
+    public static int minSamplesForAutoSub(int type, String parent, String sub) {
+        return metaOf(type, parent, sub).minSamplesForAutoSub;
+    }
+
+    public static float thresholdDelta(int type, String parent, String sub) {
+        return metaOf(type, parent, sub).thresholdDelta;
+    }
+
     /**
      * 文本是否允许命中该二级分类：
      * 1) requiresContext 的子类必须出现任一上下文词；
      * 2) 出现否定词时拒绝该子类，让更具体的品类规则继续匹配。
      */
     public static boolean allowsText(int type, String parent, String sub, String text) {
+        return allowsText(type, parent, sub, text, null);
+    }
+
+    public static boolean allowsText(int type, String parent, String sub, String text, String ruleKeyword) {
         Meta m = metaOf(type, parent, sub);
         String t = text == null ? "" : text.toLowerCase(Locale.ROOT);
         if (m.requiresContext && !containsAny(t, m.contextKeywords)) return false;
-        if (containsAny(t, m.negativeKeywords)) return false;
+        if (containsNegative(t, m.negativeKeywords, ruleKeyword)) return false;
         return true;
     }
 
     /** 生成给 AI 提示词使用的二级边界说明，避免手写规则与元数据脱节。 */
     public static String buildPromptHints() {
         StringBuilder sb = new StringBuilder();
-        sb.append("\n8. 餐饮二级优先级：明确场景词（外卖/聚餐）优先于明确品类词（咖啡饮品/零食水果/买菜生鲜/烟酒茶），")
+        sb.append("\n8. 餐饮二级优先级：明确场景词（外卖/聚餐）优先于明确品类词（快餐简餐/咖啡饮品/零食水果/买菜生鲜/烟酒茶），")
                 .append("品类词优先于时段词（早餐/午餐/晚餐/夜宵）；只有餐厅/快餐品牌时归「餐饮」一级，不猜时段。");
         List<Map.Entry<String, Meta>> entries = new ArrayList<>(OVERRIDES.entrySet());
         Collections.sort(entries, new Comparator<Map.Entry<String, Meta>>() {
@@ -170,6 +194,19 @@ public final class CategoryTaxonomy {
     private static boolean containsAny(String text, List<String> keywords) {
         for (String k : keywords) {
             if (k != null && !k.isEmpty() && text.contains(k.toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsNegative(String text, List<String> negatives, String ruleKeyword) {
+        String kw = ruleKeyword == null ? "" : ruleKeyword.toLowerCase(Locale.ROOT);
+        for (String k : negatives) {
+            if (k == null || k.isEmpty()) continue;
+            String kk = k.toLowerCase(Locale.ROOT);
+            if (!text.contains(kk)) continue;
+            // 规则自身就是包含该词的复合词（如「水果刀」包含「水果」），说明它是更具体的商品，不再拦截。
+            if (!kw.isEmpty() && kw.contains(kk)) continue;
+            return true;
         }
         return false;
     }
@@ -216,17 +253,25 @@ public final class CategoryTaxonomy {
     }
 
     private static void context(int type, String parent, String sub, List<String> ctx, List<String> neg) {
-        put(type, parent, sub, Dimension.PRODUCT, true, true, ctx, neg);
+        // 跨大类子类先给保守初值：至少 3 条样本，阈值 +0.04；上线后按真实混淆矩阵校准。
+        put(type, parent, sub, Dimension.PRODUCT, true, true, ctx, neg, 3, 0.04f);
     }
 
     private static void negative(int type, String parent, String sub, String... negatives) {
-        put(type, parent, sub, Dimension.PRODUCT, false, true, null, neg(negatives));
+        put(type, parent, sub, Dimension.PRODUCT, false, true, null, neg(negatives), 0, 0f);
     }
 
     private static void put(int type, String parent, String sub, Dimension dim,
                             boolean requiresContext, boolean autoPredict,
                             List<String> ctx, List<String> neg) {
+        put(type, parent, sub, dim, requiresContext, autoPredict, ctx, neg, 0, 0f);
+    }
+
+    private static void put(int type, String parent, String sub, Dimension dim,
+                            boolean requiresContext, boolean autoPredict,
+                            List<String> ctx, List<String> neg,
+                            int minSamplesForAutoSub, float thresholdDelta) {
         OVERRIDES.put(key(type, parent, sub),
-                new Meta(dim, requiresContext, autoPredict, ctx, neg));
+                new Meta(dim, requiresContext, autoPredict, ctx, neg, minSamplesForAutoSub, thresholdDelta));
     }
 }

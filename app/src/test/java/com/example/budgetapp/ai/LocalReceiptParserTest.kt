@@ -244,7 +244,7 @@ class LocalReceiptParserTest {
         )
         assertEquals(1, foodDrafts.size)
         assertEquals("餐饮", foodDrafts[0].category)
-        assertEquals("", foodDrafts[0].subCategory)
+        assertEquals("快餐简餐", foodDrafts[0].subCategory)
 
         val phoneText = """
             支付成功

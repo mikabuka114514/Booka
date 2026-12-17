@@ -34,8 +34,10 @@ import java.net.UnknownHostException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,8 +64,11 @@ public final class FeaturePackManager {
     private static final Map<Pack, PackStatus> STATUS = new ConcurrentHashMap<>();
     private static final Map<Pack, Boolean> VERIFIED = new ConcurrentHashMap<>();
     private static final Map<Pack, Long> LAST_BACKGROUND_ATTEMPT = new ConcurrentHashMap<>();
+    private static final Set<String> LOADED_NATIVE_LIBS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private static boolean vectorNativeLoaded = false;
     private static boolean ocrNativeLoaded = false;
+    private static boolean paddleNativeLoaded = false;
+    private static boolean ortNativeLoaded = false;
 
     private FeaturePackManager() {
     }
@@ -84,19 +89,34 @@ public final class FeaturePackManager {
         VECTOR(
                 "vector",
                 "向量模型组件",
-                "bge-small-zh + ONNX Runtime，用于离线语义分类与向量学习",
-                "vector-pack-v1.zip",
-                22_841_906L,
-                "81a746d1091be95703fe39a6ad4743a123bc803f1d3888c99bf4879f7b2e7608",
+                BuildConfig.HAS_QNN_RUNTIME
+                        ? "bge-small-zh + QNN ONNX Runtime，用于离线语义分类与向量学习"
+                        : "bge-small-zh + ONNX Runtime，用于离线语义分类与向量学习",
+                BuildConfig.HAS_QNN_RUNTIME
+                        ? "vector-pack-qnn-v1.zip"
+                        : "vector-pack-v1.zip",
+                BuildConfig.HAS_QNN_RUNTIME ? 25_511_783L : 22_841_906L,
+                BuildConfig.HAS_QNN_RUNTIME
+                        ? "56c40f37ef86f24c00011a7f511ac295d5a47f6a31ca334dc33c9df6fa5bf11e"
+                        : "81a746d1091be95703fe39a6ad4743a123bc803f1d3888c99bf4879f7b2e7608",
                 1,
-                new PackFile[]{
-                        new PackFile("lib/arm64-v8a/libonnxruntime.so", 18_214_224L,
-                                "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"),
-                        new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 100_600L,
-                                "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"),
-                        new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
-                                "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
-                }
+                BuildConfig.HAS_QNN_RUNTIME
+                        ? new PackFile[]{
+                                new PackFile("lib/arm64-v8a/libonnxruntime.so", 23_990_744L,
+                                        "f1caf5448b86fb5ab6584f26c219786dc3c807d20b2bc02667782c2dd3c7a32c"),
+                                new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 111_504L,
+                                        "2483a05bd68484eb6f68cca5e4ff505184d0fb94cc576ef59592cfe072bc0c6e"),
+                                new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
+                                        "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
+                        }
+                        : new PackFile[]{
+                                new PackFile("lib/arm64-v8a/libonnxruntime.so", 18_214_224L,
+                                        "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"),
+                                new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 100_600L,
+                                        "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"),
+                                new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
+                                        "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
+                        }
         ),
         OCR(
                 "ocr",
@@ -109,6 +129,31 @@ public final class FeaturePackManager {
                 new PackFile[]{
                         new PackFile("lib/arm64-v8a/libmlkit_google_ocr_pipeline.so", 11_064_544L,
                                 "fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646")
+                }
+        ),
+        PADDLE(
+                "paddle",
+                "PaddleOCR 识别组件",
+                "PP-OCRv6 模型 + OpenCV + QNN ONNX Runtime，用于 NPU 版离线文字识别",
+                "paddle-pack-v1.zip",
+                20_026_491L,
+                "2f9a35859308dd510a535e38d599edfa55d2ad120931c40396fba3d961dd2242",
+                1,
+                new PackFile[]{
+                        new PackFile("lib/arm64-v8a/libc++_shared.so", 1_292_904L,
+                                "4397241b4bd20a8e579bfb41d21107857e12985f6a01ca0c2a5f83380d1270b4"),
+                        new PackFile("lib/arm64-v8a/libopencv_java4.so", 9_933_384L,
+                                "188770d78084e8dfbfb6aef6911fa065a3085d24cbf4011e614c78ded7928b3c"),
+                        new PackFile("lib/arm64-v8a/libonnxruntime.so", 23_990_744L,
+                                "f1caf5448b86fb5ab6584f26c219786dc3c807d20b2bc02667782c2dd3c7a32c"),
+                        new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 111_504L,
+                                "2483a05bd68484eb6f68cca5e4ff505184d0fb94cc576ef59592cfe072bc0c6e"),
+                        new PackFile("models/ppocrv6_tiny/det/inference.onnx", 1_780_590L,
+                                "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"),
+                        new PackFile("models/ppocrv6_tiny/rec/inference.onnx", 4_462_639L,
+                                "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"),
+                        new PackFile("models/ppocrv6_tiny/rec/inference.yml", 62_518L,
+                                "32c85d25fe160a0326dafc932332bb15c20df4cff0b5b814b7676ec7bb5abb5b")
                 }
         );
 
@@ -220,7 +265,15 @@ public final class FeaturePackManager {
         return new File(getPackDir(context, Pack.VECTOR), "models/bge-small-zh-v1.5-int8.onnx");
     }
 
-    /** 向量推理前调用：校验私有目录产物并预加载真实 JNI 库。 */
+    public static File paddleModelFile(Context context, String relativePath) {
+        return new File(getPackDir(context, Pack.PADDLE), relativePath);
+    }
+
+    public static boolean isPaddleRuntimeLoaded() {
+        return paddleNativeLoaded;
+    }
+
+    /** 向量推理前调用：校验私有目录产物并预加载真实 ONNX Runtime JNI 库。 */
     public static synchronized void requireVectorRuntime(Context context) throws PackNotReadyException {
         Context app = context.getApplicationContext();
         if (!isInstalled(app, Pack.VECTOR)) {
@@ -228,16 +281,30 @@ public final class FeaturePackManager {
         }
         if (vectorNativeLoaded) return;
         File dir = getPackDir(app, Pack.VECTOR);
-        File core = new File(dir, "lib/arm64-v8a/libonnxruntime.so");
-        File jni = new File(dir, "lib/arm64-v8a/libonnxruntime4j_jni.so");
         try {
-            ensureExecutable(core);
-            ensureExecutable(jni);
-            System.load(core.getAbsolutePath());
-            System.load(jni.getAbsolutePath());
+            loadOrtLibsIfNeeded(dir);
             vectorNativeLoaded = true;
         } catch (Throwable t) {
             throw new PackNotReadyException("向量模型组件加载失败：" + safeMessage(t));
+        }
+    }
+
+    /** PaddleOCR 推理前调用：校验私有目录产物并预加载 OpenCV / libc++ / ONNX Runtime 原生库。 */
+    public static synchronized void requirePaddleRuntime(Context context) throws PackNotReadyException {
+        Context app = context.getApplicationContext();
+        if (!isInstalled(app, Pack.PADDLE)) {
+            throw new PackNotReadyException("PaddleOCR 识别组件未下载或完整性校验失败，请前往下载或导入离线功能包");
+        }
+        if (paddleNativeLoaded) return;
+        File dir = getPackDir(app, Pack.PADDLE);
+        try {
+            // OpenCV 依赖 libc++_shared，必须先加载它，再加载 opencv_java4。
+            loadLibOnce(new File(dir, "lib/arm64-v8a/libc++_shared.so"));
+            loadLibOnce(new File(dir, "lib/arm64-v8a/libopencv_java4.so"));
+            loadOrtLibsIfNeeded(dir);
+            paddleNativeLoaded = true;
+        } catch (Throwable t) {
+            throw new PackNotReadyException("PaddleOCR 识别组件加载失败：" + safeMessage(t));
         }
     }
 
@@ -251,11 +318,33 @@ public final class FeaturePackManager {
         File lib = new File(getPackDir(app, Pack.OCR),
                 "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
         try {
-            ensureExecutable(lib);
-            System.load(lib.getAbsolutePath());
+            loadLibOnce(lib);
             ocrNativeLoaded = true;
         } catch (Throwable t) {
             throw new PackNotReadyException("OCR 识别组件加载失败：" + safeMessage(t));
+        }
+    }
+
+    private static void loadOrtLibsIfNeeded(File packDir) throws Throwable {
+        if (ortNativeLoaded) return;
+        loadLibOnce(new File(packDir, "lib/arm64-v8a/libonnxruntime.so"));
+        loadLibOnce(new File(packDir, "lib/arm64-v8a/libonnxruntime4j_jni.so"));
+        ortNativeLoaded = true;
+    }
+
+    /** 进程级去重的 System.load：同一路径重复加载会被跳过，失败时允许下次重试。 */
+    private static void loadLibOnce(File lib) throws Throwable {
+        if (lib == null || !lib.isFile()) {
+            throw new IOException("缺少组件文件：" + (lib == null ? "null" : lib.getName()));
+        }
+        String path = lib.getAbsolutePath();
+        if (!LOADED_NATIVE_LIBS.add(path)) return;
+        try {
+            ensureExecutable(lib);
+            System.load(path);
+        } catch (Throwable t) {
+            LOADED_NATIVE_LIBS.remove(path);
+            throw t;
         }
     }
 
@@ -543,6 +632,7 @@ public final class FeaturePackManager {
             VERIFIED.remove(pack);
             if (pack == Pack.VECTOR) vectorNativeLoaded = false;
             if (pack == Pack.OCR) ocrNativeLoaded = false;
+            if (pack == Pack.PADDLE) paddleNativeLoaded = false;
             File finalDir = getPackDir(app, pack);
             deleteRecursively(finalDir);
             if (!staging.renameTo(finalDir)) {

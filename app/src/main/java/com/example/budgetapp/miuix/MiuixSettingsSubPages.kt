@@ -433,13 +433,13 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                     AndroidView(
                         factory = { ctx ->
                             ImageView(ctx).apply {
-                                setImageResource(R.mipmap.ic_launcher)
-                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                setImageResource(R.drawable.ic_app_icon)
+                                scaleType = ImageView.ScaleType.CENTER_CROP
                             }
                         },
                         modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .size(76.dp)
+                            .clip(RoundedCornerShape(20.dp))
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     androidx.compose.foundation.text.BasicText(

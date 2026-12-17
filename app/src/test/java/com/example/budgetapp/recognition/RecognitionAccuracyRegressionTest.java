@@ -49,9 +49,9 @@ public class RecognitionAccuracyRegressionTest {
         assertExpense("餐巾纸", "购物", "个护清洁");
 
         // 「米粉」不能再落入育儿/奶粉辅食；婴儿米粉仍保持育儿。
-        assertExpense("米粉", "餐饮", "");
-        assertExpense("桂林米粉", "餐饮", "");
-        assertExpense("螺蛳粉", "餐饮", "");
+        assertExpense("米粉", "餐饮", "快餐简餐");
+        assertExpense("桂林米粉", "餐饮", "快餐简餐");
+        assertExpense("螺蛳粉", "餐饮", "快餐简餐");
         assertExpense("婴儿米粉", "育儿", "奶粉辅食");
         assertExpense("宝宝米粉", "育儿", "奶粉辅食");
 
@@ -76,11 +76,18 @@ public class RecognitionAccuracyRegressionTest {
         assertExpense("油费", "交通", "加油充电");
         assertExpense("补胎", "交通", "车辆保养");
         assertExpense("动车票", "交通", "火车高铁");
+        assertExpense("大巴", "交通", "长途客运");
+        assertExpense("长途汽车", "交通", "长途客运");
+        assertExpense("城际巴士", "交通", "长途客运");
+        assertExpense("租车", "交通", "租车代驾");
+        assertExpense("代驾", "交通", "租车代驾");
+        assertExpense("包车", "旅游", "当地交通");
+        assertExpense("境外打车", "旅游", "当地交通");
         assertExpense("船票", "交通", "机票船票");
-        assertExpense("代驾", "交通", "打车网约");
         assertExpense("顺风车", "交通", "打车网约");
 
-        assertExpense("小米手环", "数码", "配件外设");
+        assertExpense("小米手环", "数码", "智能穿戴");
+        assertExpense("智能手表", "数码", "智能穿戴");
         assertExpense("手机话费", "通讯", "手机话费");
         assertExpense("手机充值", "通讯", "手机话费");
         assertExpense("手机流量", "通讯", "流量包");
@@ -129,7 +136,7 @@ public class RecognitionAccuracyRegressionTest {
 
         assertExpense("火锅", "餐饮", "聚餐");
         assertExpense("烧烤", "餐饮", "聚餐");
-        assertExpense("快餐", "餐饮", "");
+        assertExpense("快餐", "餐饮", "快餐简餐");
         assertExpense("饭店", "餐饮", "");
         assertExpense("面包", "餐饮", "");
         assertExpense("蛋糕", "餐饮", "零食水果");
@@ -155,6 +162,13 @@ public class RecognitionAccuracyRegressionTest {
 
         assertExpense("书店", "教育", "书籍资料");
         assertExpense("图书", "教育", "书籍资料");
+        assertExpense("邮寄", "购物", "快递运费");
+        assertExpense("寄件", "购物", "快递运费");
+        assertExpense("公司寄件", "办公", "邮寄快递");
+        assertExpense("办公邮寄", "办公", "邮寄快递");
+        assertExpense("客户招待", "办公", "商务应酬");
+        assertExpense("业务招待", "办公", "商务应酬");
+        assertExpense("商务宴请", "办公", "商务应酬");
         assertExpense("补课", "教育", "网课培训");
         assertExpense("课程", "教育", "网课培训");
         assertExpense("演唱会", "娱乐", "电影演出");
@@ -233,6 +247,59 @@ public class RecognitionAccuracyRegressionTest {
         assertNull(DefaultCategoryRules.match("美团", 0, expenseTree()));
         assertNull(DefaultCategoryRules.match("京东", 0, expenseTree()));
         assertNull(DefaultCategoryRules.match("淘宝", 0, expenseTree()));
+    }
+
+    @Test public void contextGatingAndNegativeKeywordsLetSpecificItemWin() {
+        // 容器词/大类词遇到更具体的品类时让位。
+        assertExpense("超市 牛奶", "餐饮", "买菜生鲜");
+        assertExpense("永辉超市 牛奶", "餐饮", "买菜生鲜");
+        assertExpense("超市", "购物", "日用百货");
+        assertExpense("沃尔玛 洗衣液", "购物", "个护清洁");
+        assertExpense("手机 话费", "通讯", "手机话费");
+        assertExpense("手机", "数码", "手机电脑");
+
+        // 跨大类子类必须有上下文词。
+        assertExpense("旅游保险", "旅游", "签证保险");
+        assertExpense("签证", "旅游", "签证保险");
+        assertExpense("保险", "金融", "商业保险");
+        assertExpense("请客", "人情", "请客吃饭");
+        assertExpense("宠物医院", "宠物", "宠物医疗");
+        assertExpense("儿童医院", "育儿", "儿童医疗");
+        assertExpense("口腔医院", "医疗", "牙科眼科");
+        assertExpense("出差", "办公", "差旅垫付");
+    }
+
+    @Test public void taxonomyMetadataDrivesRuleGatingAndAiPrompt() {
+        org.junit.Assert.assertFalse(CategoryTaxonomy.allowsText(0, "购物", "日用百货", "超市 牛奶"));
+        org.junit.Assert.assertTrue(CategoryTaxonomy.allowsText(0, "购物", "日用百货", "超市"));
+        org.junit.Assert.assertFalse(CategoryTaxonomy.allowsText(0, "数码", "手机电脑", "手机 话费"));
+        org.junit.Assert.assertFalse(CategoryTaxonomy.allowsText(0, "人情", "请客吃饭", "商务宴请"));
+        org.junit.Assert.assertTrue(CategoryTaxonomy.allowsText(0, "人情", "请客吃饭", "请客"));
+        org.junit.Assert.assertFalse(CategoryTaxonomy.isAutoPredictable(0, "娱乐", "休闲玩乐"));
+        org.junit.Assert.assertTrue(CategoryPresetDefinitions.buildAiDisambiguationRules().contains("餐饮二级优先级"));
+        org.junit.Assert.assertTrue(CategoryPresetDefinitions.buildAiDisambiguationRules().contains("旅游/签证保险"));
+    }
+
+    @Test public void explicitCoarseCategoryIsRefinedOnlyWithinSameParent() {
+        Map<String, List<String>> exp = expenseTree();
+        DefaultCategoryRules.Match explicit = ExplicitCategoryRules.resolve("餐饮美食", 0, exp);
+        DefaultCategoryRules.Match refined = ExplicitCategoryRules.refineWithText("星巴克咖啡", 0, exp, explicit);
+        assertNotNull(refined);
+        assertEquals("餐饮", refined.category);
+        assertEquals("咖啡饮品", refined.subCategory);
+
+        // 跨一级时保持平台显式分类优先，不能被商户文本改到大类之外。
+        DefaultCategoryRules.Match shopping = ExplicitCategoryRules.resolve("购物消费", 0, exp);
+        DefaultCategoryRules.Match kept = ExplicitCategoryRules.refineWithText("星巴克咖啡", 0, exp, shopping);
+        assertNotNull(kept);
+        assertEquals("购物", kept.category);
+        assertEquals("", kept.subCategory);
+
+        // 已有明确二级时不被文本覆盖。
+        DefaultCategoryRules.Match specific = ExplicitCategoryRules.resolve("日用百货", 0, exp);
+        DefaultCategoryRules.Match unchanged = ExplicitCategoryRules.refineWithText("星巴克咖啡", 0, exp, specific);
+        assertEquals("购物", unchanged.category);
+        assertEquals("日用百货", unchanged.subCategory);
     }
 
     @Test public void newRulesRespectDisabledTreeAndDisabledSubcategories() {

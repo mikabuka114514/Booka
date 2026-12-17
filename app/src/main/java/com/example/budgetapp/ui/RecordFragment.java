@@ -1339,7 +1339,7 @@ public class RecordFragment extends Fragment {
 
     private boolean openQuickAi(int toastLength) {
         if (AiConfig.load(requireContext()).isEnabledAndReady()) {
-            startActivity(new Intent(requireContext(), AiChatActivity.class));
+            AiChatDialogActivity.launch(requireContext());
             return true;
         }
         Toast.makeText(getContext(), "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", toastLength).show();

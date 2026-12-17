@@ -1,0 +1,457 @@
+package com.example.budgetapp.miuix
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.budgetapp.BackupManager
+import com.example.budgetapp.database.AppDatabase
+import com.example.budgetapp.metrics.AutoTrackAccuracyMetrics
+import com.example.budgetapp.util.TagManager
+import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.viewmodel.FinanceViewModel
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.util.Locale
+
+// =====================================================================
+// 统计模块显示（原统计页右上角底部抽屉的常驻设置页版本）
+// =====================================================================
+
+private data class StatsSectionOption(
+    val key: String,
+    val title: String,
+    val subtitle: String
+)
+
+private val statsSectionOptions = listOf(
+    StatsSectionOption("show_overview", "周期环比概览", "总收支、结余、日均与上周期环比涨跌"),
+    StatsSectionOption("show_trend", "收支趋势", "收入、支出与净收支折线趋势图"),
+    StatsSectionOption("show_expense_pie", "支出构成", "各消费分类占比环形图"),
+    StatsSectionOption("show_income_pie", "收入构成", "各收入来源占比环形图"),
+    StatsSectionOption("show_top_expenses", "单笔大额 Top 5", "本周期金额最高的 5 笔支出"),
+    StatsSectionOption("show_frequent_places", "高频去处 Top 5", "按备注商户聚合最常光顾的 5 个地方"),
+    StatsSectionOption("show_tags", "场景标签专题", "按 #场景标签 跨分类汇总专题支出"),
+    StatsSectionOption("show_habits", "消费习惯", "年视图 365 天热力图 / 月周时段分布"),
+    StatsSectionOption("show_summary", "周期总结", "文字版收支、结余与加班汇总")
+)
+
+@Composable
+internal fun MiuixStatsSectionsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("stats_section_prefs", Context.MODE_PRIVATE) }
+    val states = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            statsSectionOptions.forEach { put(it.key, prefs.getBoolean(it.key, true)) }
+        }
+    }
+    val hideOvertime = remember { ThemeConfig.isHideOvertimeEnabled(context) }
+
+    MiuixAdaptiveScaffold(title = "统计模块显示", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "统计页板块")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    statsSectionOptions.forEach { item ->
+                        MiuixSwitchPreference(
+                            title = item.title,
+                            summary = if (item.key == "show_summary" && hideOvertime) {
+                                "文字版收支与结余汇总"
+                            } else {
+                                item.subtitle
+                            },
+                            checked = states[item.key] ?: true,
+                            onCheckedChange = { checked ->
+                                states[item.key] = checked
+                                prefs.edit().putBoolean(item.key, checked).apply()
+                            }
+                        )
+                    }
+                }
+            }
+            item {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        text = "恢复默认（全部显示）",
+                        onClick = {
+                            val editor = prefs.edit()
+                            statsSectionOptions.forEach {
+                                states[it.key] = true
+                                editor.putBoolean(it.key, true)
+                            }
+                            editor.apply()
+                            Toast.makeText(context, "已恢复全部统计板块", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+// =====================================================================
+// 自动记账准确率（AutoTrackAccuracyMetrics 的展示与清理入口）
+// =====================================================================
+
+private fun formatPercent(rate: Double): String =
+    String.format(Locale.CHINA, "%.1f%%", rate * 100)
+
+@Composable
+private fun MetricRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            color = MiuixTheme.colorScheme.onSurface
+        )
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(AutoTrackAccuracyMetrics.isEnabled(context)) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val stats = remember(refresh) { AutoTrackAccuracyMetrics.snapshot(context) }
+    val storedCount = remember(refresh) { AutoTrackAccuracyMetrics.storedEventCount(context) }
+    val report = remember(refresh) { AutoTrackAccuracyMetrics.buildAuditReport(context) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    MiuixAdaptiveScaffold(title = "自动记账准确率", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "本地度量")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixSwitchPreference(
+                        title = "记录自动记账采纳率",
+                        summary = "仅在本机保存分类建议与最终提交的一致结果（最多 500 条），不存备注、金额、商户，也不会上传",
+                        checked = enabled,
+                        onCheckedChange = { checked ->
+                            enabled = checked
+                            AutoTrackAccuracyMetrics.setEnabled(context, checked)
+                            refresh++
+                        }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "统计结果")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MetricRow("本地样本", "${stats.totalEvents} 条（已存 $storedCount 条）")
+                        MetricRow("有分类建议样本", "${stats.withSuggestion} 条")
+                        HorizontalDivider()
+                        MetricRow("端到端采纳率（目标 ≥90%）", formatPercent(stats.endToEndRate()))
+                        MetricRow("一级分类采纳率（目标 ≥95%）", formatPercent(stats.parentRate()))
+                        MetricRow("二级分类采纳率（目标 ≥85%）", formatPercent(stats.subRate()))
+                        MetricRow(
+                            "纠错率（目标 <10%）",
+                            if (stats.withSuggestion == 0L) "暂无样本" else formatPercent(stats.correctionRate())
+                        )
+                        HorizontalDivider()
+                        MetricRow("模型辅助子集", "${stats.modelWithSuggestion} 条")
+                        MetricRow(
+                            "模型一级 / 二级采纳率",
+                            "${formatPercent(stats.modelParentRate())} / ${formatPercent(stats.modelSubRate())}"
+                        )
+                        Text(
+                            text = "采纳率 = 建议分类被原样提交的样本 / 有建议的样本；样本不足时百分比不具统计意义。关闭上方开关后不再记录新样本，已有数据仍会保留。",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+
+            item {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        text = "复制审计报告",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("自动记账准确率审计报告", report))
+                            Toast.makeText(context, "已复制审计报告", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            item {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        text = "清空本地度量",
+                        onClick = { showClearConfirm = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    WindowDialog(
+        show = showClearConfirm,
+        title = "清空本地度量",
+        summary = "将删除本机保存的 $storedCount 条自动记账采纳样本，不影响任何账单记录。",
+        onDismissRequest = { showClearConfirm = false }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TextButton(
+                text = "取消",
+                onClick = { showClearConfirm = false },
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                text = "清空",
+                onClick = {
+                    AutoTrackAccuracyMetrics.clear(context)
+                    refresh++
+                    showClearConfirm = false
+                    Toast.makeText(context, "已清空本地度量", Toast.LENGTH_SHORT).show()
+                },
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+// =====================================================================
+// 标签管理（全部 #场景标签 的集中入口，支持查看详情与移除）
+// =====================================================================
+
+@Composable
+internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
+    var recentVersion by remember { mutableIntStateOf(0) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+
+    val tagItems = remember(allTransactions, recentVersion) {
+        val counts = LinkedHashMap<String, Int>()
+        for (tx in allTransactions) {
+            if (!tx.isSettled) continue
+            for (tag in TagManager.parseTags(tx.tags)) {
+                counts[tag] = (counts[tag] ?: 0) + 1
+            }
+        }
+        for (tag in TagManager.getRecentTags(context)) {
+            if (!counts.containsKey(tag)) counts[tag] = 0
+        }
+        counts.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Int>> { it.value }
+                    .thenBy { it.key.lowercase(Locale.ROOT) }
+            )
+            .map { it.key to it.value }
+    }
+
+    MiuixAdaptiveScaffold(title = "标签管理", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (tagItems.isEmpty()) {
+                item {
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "暂无场景标签",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "在记账备注中输入 #标签（如 #旅行 #报销）即可自动创建，添加后会出现在这里统一管理。",
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    SmallTitle(text = "全部场景标签（${tagItems.size}）")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            tagItems.forEachIndexed { index, (tag, count) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { MiuixTagDetailActivity.start(context, tag) }
+                                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "#$tag",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (count > 0) {
+                                                "$count 笔账单 · 点击查看详情、重命名"
+                                            } else {
+                                                "暂无账单关联 · 仅存在于常用标签"
+                                            },
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                    IconButton(onClick = { pendingDelete = tag }) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                                            contentDescription = "移除标签",
+                                            tint = MiuixTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                if (index < tagItems.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        text = "移除标签只会清掉账单上的标签，不会删除账单本身；点击某个标签可进入详情页重命名。",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    val deleteTarget = pendingDelete
+    WindowDialog(
+        show = deleteTarget != null,
+        title = "移除标签 #${deleteTarget.orEmpty()}",
+        summary = "将从本机所有关联账单中移除该标签，不会删除任何账单记录。",
+        onDismissRequest = { pendingDelete = null }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TextButton(
+                text = "取消",
+                onClick = { pendingDelete = null },
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                text = "移除",
+                onClick = {
+                    val target = deleteTarget ?: return@TextButton
+                    pendingDelete = null
+                    val snapshot = allTransactions.filter { TagManager.hasTag(it, target) }
+                    AppDatabase.databaseWriteExecutor.execute {
+                        val dao = AppDatabase.getDatabase(context).transactionDao()
+                        for (tx in snapshot) {
+                            val remaining = TagManager.parseTags(tx.tags)
+                                .filterNot { it.equals(target, ignoreCase = true) }
+                            tx.tags = TagManager.encodeTags(remaining)
+                            dao.update(tx)
+                        }
+                        TagManager.removeRecentTag(context, target)
+                        BackupManager.triggerAutoUploadIfEnabled(context)
+                    }
+                    recentVersion++
+                    Toast.makeText(context, "已移除标签 #$target", Toast.LENGTH_SHORT).show()
+                },
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}

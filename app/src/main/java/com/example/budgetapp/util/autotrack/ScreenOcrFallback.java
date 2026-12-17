@@ -1,111 +1,316 @@
 package com.example.budgetapp.util.autotrack;
 
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.annotation.TargetApi;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.hardware.HardwareBuffer;
+import android.os.Build;
 import android.util.Log;
-import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.Display;
 
+import com.example.budgetapp.BuildConfig;
+import com.example.budgetapp.ai.OfflineScreenshotRecognizer;
+import com.example.budgetapp.pack.FeaturePackManager;
+
+import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
- * 截屏 OCR 兜底通道接入点。
+ * 自动记账截屏 OCR 兜底通道。
  *
  * <p>设计依据：</p>
  * <ul>
- *   <li>附件4 base4_report.md R3.1 / 第三节 3.6：微信页无节点文本时走截图 OCR，
+ *   <li>附件4 base4_report.md R3.1 / 第三节 3.6：页面无节点文本时走截图 OCR，
  *       经行清洗后复用同一套字段解析规则。</li>
- *   <li>附件3 base3_report.md R1–R5：全屏 MediaProjection 截屏 + OCR/AI，
- *       去抖 500ms，结果按表格列解析。</li>
+ *   <li>附件3 base3_report.md R1–R5：全屏截屏 + OCR，去抖 500ms，结果按表格列解析。</li>
  * </ul>
  *
- * <p><b>本类只提供接入点与流程编排，不包含 OCR 引擎实现</b>。
- * 原因是报告中标注为「存疑/未获取」的内容不自行编造：</p>
- * <ul>
- *   <li>附件4 的 OCR 置信度阈值、按字号取主金额的阈值数值未知
- *       （{@code auto/ocr/l.p(List,F,List)} 以 float 参数传入，未见常量）；
- *       验证办法：运行时查看 {@code ocr#} 日志或反编译 {@code ocr/l}。</li>
- *   <li>附件3 的 OCR 疑似走云端（{@code Las.l}），提示词模板在服务器下发的 JSON 中，
- *       未在 APK 内获取；验证办法：抓 {@code Las.l} 网络请求或检查 {@code lf1} 配置来源。</li>
- * </ul>
- *
- * <p>项目已依赖 {@code com.google.mlkit:text-recognition-chinese}，
- * 若需落地，应在此处接入 MLKit 文本识别，并按下述 TODO 补齐阈值。</p>
+ * <p>联动方式：无障碍统一管道在渠道命中、但节点文本缺失/解析不出有效账单时，
+ * 通过 Android 11+ 的 {@link AccessibilityService#takeScreenshot} 取图，
+ * 复用离线截图识别的取字链路（PaddleOCR 优先，ML Kit 兜底），再走
+ * {@link #parseOcrLinesWithContext} 与既有 {@code DecisionEngine} 流程。
+ * 本通道只做 fallback，不覆盖节点文本完整的页面，且不保存截图。</p>
  */
 public final class ScreenOcrFallback {
 
     private static final String TAG = "ScreenOcrFallback";
 
     /**
-     * OCR 触发前的文本量阈值（字符数）。
-     *
-     * <p>TODO(待验证)：附件1 提到「无障碍文本不足」时切 OCR，但未给出具体字符数阈值
-     * （见 base1_report.md 第四节「OCR 触发阈值」）。
-     * 当前值仅为占位，需按报告给出的验证办法确认：
-     * 反编译 {@code pipeline/PaddleOcrNative} 与 {@code entry/OcrScanTileService} 的阈值常量。</p>
+     * 无障碍节点文本少于该字符数时视为不足，交由 OCR 兜底。
+     * 仅在节点解析不出有效账单时实际触发，正常页面不会仅因文本短就被 OCR 替换。
      */
-    public static final int OCR_TRIGGER_MIN_TEXT_LENGTH = 0; // TODO: 待确认，勿直接依赖
+    public static final int OCR_TRIGGER_MIN_TEXT_LENGTH = 8;
 
-    /** 截屏去抖间隔。出处：附件3 base3_report.md 1.3「postDelayed(500ms) 做去抖」。 */
-    public static final long SCREENSHOT_DEBOUNCE_MS = 500L;
+    /** 系统无障碍截屏调用间隔约 333ms；业务侧放宽到 600ms，避免短时间重复截屏。 */
+    private static final long MIN_REQUEST_INTERVAL_MS = 600L;
+
+    /** 同一页面（包名 + Activity）的兜底冷却，防止窗口内容频繁变化时反复 OCR。 */
+    private static final long SAME_PAGE_COOLDOWN_MS = 5000L;
+
+    private static final Object LOCK = new Object();
+    private static boolean sInFlight = false;
+    private static long sLastRequestTime = 0L;
+    private static String sLastPageKey = "";
+    private static long sLastPageTime = 0L;
+
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "auto-track-ocr");
+            t.setDaemon(true);
+            return t;
+        }
+    });
 
     private ScreenOcrFallback() {
     }
 
+    /** OCR 结果回调。始终在后台线程调用，调用方需自行切回主线程。 */
+    public interface Callback {
+        void onResult(ParsedBill bill, String engineLabel, long elapsedMs);
+    }
+
     /**
-     * 判断当前页面是否需要走 OCR 兜底。
-     *
-     * @param nodeText 已采集到的无障碍节点文本
-     * @return true 表示节点文本不足，建议走 OCR
+     * 判断节点文本是否不足（供调用方记录/门控使用）。
      */
     public static boolean needsFallback(String nodeText) {
         if (nodeText == null) return true;
-        int len = nodeText.trim().length();
-        // TODO(待验证)：阈值 0 为占位，实际值见 OCR_TRIGGER_MIN_TEXT_LENGTH 注释。
-        return len <= OCR_TRIGGER_MIN_TEXT_LENGTH;
+        return nodeText.trim().length() < OCR_TRIGGER_MIN_TEXT_LENGTH;
     }
 
     /**
-     * OCR 结果行 → 账单解析。
+     * 当前构建/设备是否至少有可用的本地 OCR 引擎：
+     * NPU 版 arm64 优先 PaddleOCR（按需组件包），否则要求已安装 ML Kit OCR 组件。
+     */
+    public static boolean isLocalOcrAvailable(Context context) {
+        if (context == null) return false;
+        try {
+            Context app = context.getApplicationContext();
+            if (BuildConfig.HAS_QNN_RUNTIME
+                    && Build.SUPPORTED_ABIS.length > 0
+                    && "arm64-v8a".equals(Build.SUPPORTED_ABIS[0])
+                    && FeaturePackManager.isInstalled(app, FeaturePackManager.Pack.PADDLE)) {
+                return true;
+            }
+            File lib = new File(
+                    FeaturePackManager.getPackDir(app, FeaturePackManager.Pack.OCR),
+                    "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
+            return lib.isFile() && lib.length() > 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Android 11+ 且无障碍服务声明了 android:canTakeScreenshot="true" 才能直接截屏。
+     */
+    public static boolean canCaptureScreen(AccessibilityService service) {
+        if (service == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
+        try {
+            AccessibilityServiceInfo info = service.getServiceInfo();
+            return info != null
+                    && (info.getCapabilities() & AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT) != 0;
+        } catch (Throwable t) {
+            Log.w(TAG, "读取无障碍截屏能力失败", t);
+            return false;
+        }
+    }
+
+    /**
+     * 请求一次异步截屏 OCR 兜底。
      *
-     * <p>流程（依据附件4 R3.1）：原始 OCR 行 → {@link OcrLineCleaner#cleanLine} 清洗
-     * → 拼接为文本 → 复用 {@link ParsedBill.Parser} 解析。</p>
+     * @return true 表示本次已由 OCR 兜底接管（已发起，或处于节流/同页冷却中，
+     *         调用方应跳过旧的泛化兜底避免重复弹窗）；false 表示当前环境不支持，可继续走旧逻辑。
+     */
+    public static boolean requestOcrFallback(AccessibilityService service,
+                                             ChannelRule channel,
+                                             String packageName,
+                                             String pageKey,
+                                             Callback callback) {
+        if (service == null || channel == null || callback == null) return false;
+        if (!canCaptureScreen(service)) return false;
+        if (!isLocalOcrAvailable(service)) return false;
+
+        String key = pageKey == null ? "" : pageKey;
+        long now = System.currentTimeMillis();
+        synchronized (LOCK) {
+            if (sInFlight) {
+                Log.d(TAG, "OCR 兜底已在进行中，合并本次请求");
+                return true;
+            }
+            if (now - sLastRequestTime < MIN_REQUEST_INTERVAL_MS) {
+                Log.d(TAG, "OCR 兜底节流中（间隔不足 " + MIN_REQUEST_INTERVAL_MS + "ms）");
+                return true;
+            }
+            if (!key.isEmpty() && key.equals(sLastPageKey) && now - sLastPageTime < SAME_PAGE_COOLDOWN_MS) {
+                Log.d(TAG, "OCR 兜底同页冷却中：" + key);
+                return true;
+            }
+            sInFlight = true;
+            sLastRequestTime = now;
+            sLastPageKey = key;
+            sLastPageTime = now;
+        }
+
+        try {
+            requestScreenshot(service, channel, packageName, callback);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "发起无障碍截屏失败，跳过 OCR 兜底", t);
+            synchronized (LOCK) {
+                sInFlight = false;
+            }
+            return false;
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.R)
+    private static void requestScreenshot(final AccessibilityService service,
+                                          final ChannelRule channel,
+                                          final String packageName,
+                                          final Callback callback) {
+        service.takeScreenshot(Display.DEFAULT_DISPLAY, EXECUTOR,
+                new AccessibilityService.TakeScreenshotCallback() {
+                    @Override
+                    public void onSuccess(AccessibilityService.ScreenshotResult screenshot) {
+                        long started = System.currentTimeMillis();
+                        Bitmap bitmap = null;
+                        try {
+                            HardwareBuffer buffer = null;
+                            try {
+                                buffer = screenshot.getHardwareBuffer();
+                                if (buffer == null) {
+                                    Log.w(TAG, "截屏结果没有 HardwareBuffer");
+                                    return;
+                                }
+                                Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
+                                if (wrapped != null) {
+                                    bitmap = wrapped.copy(Bitmap.Config.ARGB_8888, false);
+                                }
+                            } finally {
+                                if (buffer != null) {
+                                    try {
+                                        buffer.close();
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
+                            if (bitmap == null) {
+                                Log.w(TAG, "截屏结果无法转换为 Bitmap");
+                                return;
+                            }
+
+                            Context appContext = service.getApplicationContext();
+                            OfflineScreenshotRecognizer.TextOutcome textOutcome =
+                                    OfflineScreenshotRecognizer.extractTextBlocking(appContext, bitmap);
+                            if (textOutcome == null || textOutcome.rawText == null
+                                    || textOutcome.rawText.trim().isEmpty()) {
+                                logIfEnabled(service, packageName, "OCR 兜底未提取到文字"
+                                        + (textOutcome != null && textOutcome.error != null
+                                        ? "：" + textOutcome.error : ""));
+                                return;
+                            }
+                            List<String> rawLines = splitLines(textOutcome.rawText);
+                            ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
+                            if (bill == null || !bill.isValid()) {
+                                logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
+                                        + textOutcome.rawText.replace('\n', '|'));
+                                return;
+                            }
+                            long elapsed = System.currentTimeMillis() - started;
+                            Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
+                                    + " amount=" + bill.amount + " elapsed=" + elapsed + "ms");
+                            callback.onResult(bill, textOutcome.engineLabel, elapsed);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "截屏 OCR 兜底处理失败", t);
+                        } finally {
+                            if (bitmap != null) {
+                                try {
+                                    bitmap.recycle();
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                            releaseInFlight();
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(int errorCode) {
+                        Log.w(TAG, "无障碍截屏失败 errorCode=" + errorCode);
+                        logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
+                        releaseInFlight();
+                    }
+                });
+    }
+
+    private static void releaseInFlight() {
+        synchronized (LOCK) {
+            sInFlight = false;
+        }
+    }
+
+    private static void logIfEnabled(Context context, String packageName, String message) {
+        try {
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(context)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                        packageName == null ? "" : packageName, message);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static List<String> splitLines(String text) {
+        List<String> lines = new ArrayList<>();
+        if (text == null) return lines;
+        String[] parts = text.split("\\r?\\n");
+        for (String part : parts) {
+            if (part != null && !part.trim().isEmpty()) {
+                lines.add(part);
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * OCR 结果行 → 账单解析（无 Context 版本，供纯逻辑测试/无时间兜底场景）。
      *
-     * @param channel 已路由的渠道规则，可为 null
-     * @param rawLines OCR 原始文本行
+     * <p>流程：原始 OCR 行 → {@link OcrLineCleaner#cleanLine} 清洗
+     * → 拼接为文本并保留清洗后的行列表（用于标签→值配对）→ {@link ParsedBill.Parser} 解析。</p>
      */
     public static ParsedBill parseOcrLines(ChannelRule channel, List<String> rawLines) {
+        return parseOcrLinesWithContext(null, channel, rawLines);
+    }
+
+    /**
+     * OCR 结果行 → 账单解析（带 Context：启用 TimeExp 时间兜底与标签→值配对）。
+     */
+    public static ParsedBill parseOcrLinesWithContext(Context ctx, ChannelRule channel,
+                                                       List<String> rawLines) {
         if (rawLines == null || rawLines.isEmpty()) {
             return new ParsedBill();
         }
+        List<String> cleanedLines = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
         for (String line : rawLines) {
+            if (line == null) continue;
             String cleaned = OcrLineCleaner.cleanLine(line);
             if (cleaned.isEmpty()) continue;
+            cleanedLines.add(cleaned);
             if (sb.length() > 0) sb.append('\n');
             sb.append(cleaned);
         }
-        return ParsedBill.Parser.parse(channel, sb.toString());
-    }
-
-    /**
-     * 截屏 OCR 兜底的统一入口。
-     *
-     * <p>TODO(待实现)：接入实际 OCR 引擎。当前仅记录日志并返回 null，
-     * 表示「本通道未启用」，调用方应继续走原有逻辑。</p>
-     *
-     * <p>接入建议（不改变既有功能）：</p>
-     * <ol>
-     *   <li>在 {@code SelectToSpeakService} 中判断 {@link #needsFallback(String)}；</li>
-     *   <li>Android 11+ 用 {@code AccessibilityService#takeScreenshot} 取图；</li>
-     *   <li>用 MLKit {@code TextRecognition.getClient(ChineseTextRecognizerOptions)} 识别；</li>
-     *   <li>把识别行交给 {@link #parseOcrLines(ChannelRule, List)}；</li>
-     *   <li>解析结果走 {@code DecisionEngine} 与既有 {@code saveToDatabase}。</li>
-     * </ol>
-     */
-    public static ParsedBill tryOcrFallback(Context ctx, AccessibilityNodeInfo root,
-                                            ChannelRule channel) {
-        // TODO(待实现)：接入 MLKit 中文文本识别。
-        // 报告未给出可抄录的阈值与提示词模板，故此处不编造实现。
-        Log.d(TAG, "OCR 兜底通道未启用（阈值与提示词模板待验证，见类注释）");
-        return null;
+        if (sb.length() == 0) {
+            return new ParsedBill();
+        }
+        if (ctx != null) {
+            return ParsedBill.Parser.parse(ctx, channel, sb.toString(), cleanedLines);
+        }
+        return ParsedBill.Parser.parse(channel, sb.toString(), cleanedLines);
     }
 }

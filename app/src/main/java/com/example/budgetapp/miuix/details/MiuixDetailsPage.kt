@@ -72,7 +72,7 @@ import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
-import com.example.budgetapp.ui.AiChatActivity
+import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.ui.ImageViewerActivity
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
@@ -251,7 +251,7 @@ fun MiuixDetailsPage(
             2 -> {
                 val aiCfg = AiConfig.load(context)
                 if (aiCfg.isEnabledAndReady) {
-                    context.startActivity(Intent(context, AiChatActivity::class.java))
+                    AiChatDialogActivity.launch(context)
                 } else {
                     Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
                 }
@@ -264,7 +264,7 @@ fun MiuixDetailsPage(
         val aiCfg = AiConfig.load(context)
         if (aiCfg.isEnabledAndReady) {
             HapticUtils.longPress(hostView)
-            context.startActivity(Intent(context, AiChatActivity::class.java))
+            AiChatDialogActivity.launch(context)
         } else {
             Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
         }

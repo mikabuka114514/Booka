@@ -91,7 +91,7 @@ import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.isMiuixDarkTheme
-import com.example.budgetapp.ui.AiChatActivity
+import com.example.budgetapp.ui.AiChatDialogActivity
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -740,7 +740,7 @@ fun MiuixRecordTabScreen(
             1 -> MiuixRecordEditorActivity.startForNew(context, LocalDate.now())
             2 -> {
                 if (AiConfig.load(context).isEnabledAndReady) {
-                    context.startActivity(Intent(context, AiChatActivity::class.java))
+                    AiChatDialogActivity.launch(context)
                 } else {
                     Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
                 }
@@ -752,7 +752,7 @@ fun MiuixRecordTabScreen(
     val openQuickAi: () -> Boolean = {
         if (AiConfig.load(context).isEnabledAndReady) {
             HapticUtils.longPress(hostView)
-            context.startActivity(Intent(context, AiChatActivity::class.java))
+            AiChatDialogActivity.launch(context)
             true
         } else {
             Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_SHORT).show()

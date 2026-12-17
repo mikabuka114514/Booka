@@ -482,6 +482,10 @@ public class SelectToSpeakService extends AccessibilityService {
      *
      * <p>命中并完成记账返回 true，未命中返回 false 交由原有逻辑兜底。</p>
      *
+     * <p>当渠道命中但无障碍节点文本缺失/解析不出有效账单时，尝试走
+     * {@link com.example.budgetapp.util.autotrack.ScreenOcrFallback} 的离线截图 OCR 兜底；
+     * 若当前环境支持并已接管本次页面，返回 true 避免旧泛化逻辑重复弹窗。</p>
+     *
      * <p>规则依据：apk_analysis/自动记账规则汇总报告.md 第三节；
      * 渠道规则见 util/autotrack/ChannelRegistry（逐字取自四份反编译报告的「已确认」项）。</p>
      */
@@ -499,32 +503,106 @@ public class SelectToSpeakService extends AccessibilityService {
                 .collect(rootNode);
         String text = com.example.budgetapp.util.autotrack.NodeTextCollector
                 .collectCleaned(this, rootNode);
-        if (text == null || text.isEmpty()) return false;
 
         // 3. 解析：状态词判方向、金额、商户、时间（带 Context 以启用 TimeExp 全量正则兜底）
         //    传 lines 以启用「标签 → 值」配对（附件4 各 action 类的核心提取方式）
-        com.example.budgetapp.util.autotrack.ParsedBill bill =
-                com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(this, channel, text, rawLines);
-        if (!bill.isValid()) return false;
+        if (text != null && !text.isEmpty()) {
+            com.example.budgetapp.util.autotrack.ParsedBill bill =
+                    com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(this, channel, text, rawLines);
+            if (bill.isValid()) {
+                return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", text);
+            }
+        }
 
-        // 4. 决策：分类、账户、重复账单
+        // 4. 节点文本缺失或解析失败：尝试离线截图 OCR 兜底。
+        //    只在渠道命中后触发，且内部有节流/同页冷却/单飞保护，不会每个事件都截屏。
+        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
+        final String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
+        final String pageKey = packageName + "|" + capturedClassName;
+        boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                this, routedChannel, packageName, pageKey,
+                new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
+                    @Override
+                    public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                         String engineLabel, long elapsedMs) {
+                        // 回调在 OCR 工作线程，切回主线程后再读当前窗口/状态并进入确认流程。
+                        handler.post(() -> {
+                            if (config == null || !config.isEnabled()) return;
+                            if (isWindowShowing) {
+                                logOcrFallback(packageName, "OCR 兜底结果到达时确认窗已显示，忽略本次结果");
+                                return;
+                            }
+                            String currentPackage = "";
+                            try {
+                                AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
+                                if (currentRoot != null && currentRoot.getPackageName() != null) {
+                                    currentPackage = currentRoot.getPackageName().toString();
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            if (!packageName.equals(currentPackage)) {
+                                logOcrFallback(packageName, "OCR 兜底结果到达时页面已切换（当前="
+                                        + currentPackage + "），丢弃结果");
+                                return;
+                            }
+                            String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
+                            if (!capturedClassName.isEmpty() && !currentClassName.isEmpty()
+                                    && !capturedClassName.equals(currentClassName)) {
+                                logOcrFallback(packageName, "OCR 兜底结果到达时 Activity 已切换（当前="
+                                        + currentClassName + "），丢弃结果");
+                                return;
+                            }
+                            logOcrFallback(packageName, "OCR 兜底记账（" + engineLabel + "，"
+                                    + elapsedMs + "ms）：" + bill.amount + " 元 / "
+                                    + (bill.type == 1 ? "收入" : "支出") + " / " + bill.merchant);
+                            deliverUnifiedBill(routedChannel, packageName, bill,
+                                    "a11y_ocr_confirm", "统一管道·OCR兜底", bill.rawText);
+                        });
+                    }
+                });
+        if (ocrTakenOver) {
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                        "统一管道：节点文本不足或解析失败，转 OCR 兜底（nodeChars="
+                                + (text == null ? 0 : text.length()) + "）");
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 把统一管道解析出的有效账单送入既有决策/确认流程。
+     *
+     * @param accuracySource 准确率统计来源（a11y_confirm / a11y_ocr_confirm）
+     * @param sourceLabel    日志前缀，用于区分节点管道与 OCR 兜底
+     */
+    private boolean deliverUnifiedBill(com.example.budgetapp.util.autotrack.ChannelRule channel,
+                                       String packageName,
+                                       com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                       String accuracySource,
+                                       String sourceLabel,
+                                       String sourceText) {
+        if (bill == null || !bill.isValid()) return false;
+
+        // 决策：分类、账户、重复账单
         com.example.budgetapp.util.autotrack.DecisionEngine.Decision decision =
                 com.example.budgetapp.util.autotrack.DecisionEngine.decide(this, bill,
                         System.currentTimeMillis());
 
-        // 4.1 重复账单检查：金额相同 + 时间相近（1 分钟内）
+        // 重复账单检查：金额相同 + 时间相近（1 分钟内）
         if (com.example.budgetapp.util.autotrack.DecisionEngine.isDuplicate(
                 decision.amount, decision.time, lastAutoAmount, lastAutoTime)) {
-            Log.d(TAG, "统一管道：重复账单已跳过 " + decision.amount);
+            Log.d(TAG, sourceLabel + "：重复账单已跳过 " + decision.amount);
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                        "统一管道：重复账单已跳过 " + decision.amount);
+                        sourceLabel + "：重复账单已跳过 " + decision.amount);
             }
             return true;
         }
 
-        // 5. 落库：复用既有 showConfirmWindow（与旧分支一致：弹窗确认 + 向量分类预测），
-        //    不绕过用户确认。账户优先取标签配对结果，其次决策层结果。
+        // 落库：复用既有 showConfirmWindow（与旧分支一致：弹窗确认 + 向量分类预测），
+        // 不绕过用户确认。账户优先取标签配对结果，其次决策层结果。
         String note = decision.merchant != null && !decision.merchant.isEmpty()
                 ? decision.merchant : getAppNameReadable(packageName);
         int assetId = decision.assetId;
@@ -532,20 +610,34 @@ public class SelectToSpeakService extends AccessibilityService {
             assetId = AutoAssetManager.matchAsset(this, packageName, bill.account);
         }
         final int finalAssetId = assetId;
+        final String finalAccuracySource = accuracySource;
+        final String finalSourceText = (sourceText != null && !sourceText.trim().isEmpty())
+                ? sourceText : (bill.rawText == null ? "" : bill.rawText);
         handler.post(() -> showConfirmWindow(decision.amount, decision.type, decision.category,
-                decision.subCategory, note, finalAssetId, "¥", decision.time));
+                decision.subCategory, note, finalAssetId, "¥", decision.time,
+                finalAccuracySource, finalSourceText));
 
         lastAutoAmount = decision.amount;
         lastAutoTime = decision.time;
 
         if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
             com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                    "统一管道记账：" + decision.amount + " 元 / "
+                    sourceLabel + "记账：" + decision.amount + " 元 / "
                             + (decision.type == 1 ? "收入" : "支出") + " / "
                             + decision.category + " / " + decision.merchant
                             + (bill.account.isEmpty() ? "" : " / 账户:" + bill.account));
         }
         return true;
+    }
+
+    private void logOcrFallback(String packageName, String message) {
+        Log.i(TAG, message);
+        try {
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName, message);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     // ======================================================
@@ -768,14 +860,34 @@ public class SelectToSpeakService extends AccessibilityService {
      * 分类优先级：用户规则 > 有效向量预测 > 上游显式分类/内置识别数据 > 泛化兜底。
      */
     private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime) {
+        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId,
+                initialSymbol, transactionTime, "a11y_confirm");
+    }
+
+    /**
+     * 带准确率来源的重载：OCR 兜底结果使用 {@code a11y_ocr_confirm}，与节点管道的
+     * {@code a11y_confirm} 区分，便于用 AutoTrackAccuracyMetrics 对比采纳率。
+     */
+    private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime, String accuracySource) {
+        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId,
+                initialSymbol, transactionTime, accuracySource, null);
+    }
+
+    /**
+     * 带页面文本的重载：统一管道/OCR 兜底把捕获到的页面文本透传给确认窗，
+     * 供「使用 AI 进行精确记账」直接使用（避免异步预测期间被其他页面事件覆盖）。
+     */
+    private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime, String accuracySource, String sourceText) {
         if (isWindowShowing) return;
+        final String source = (accuracySource == null || accuracySource.isEmpty())
+                ? "a11y_confirm" : accuracySource;
 
         // 用户显式分类规则优先于平台兜底、向量和后续云端精排。
         com.example.budgetapp.util.CategoryRule userRule =
                 com.example.budgetapp.util.AiCategoryRuleManager.findMatchingRule(this, type, note);
         if (userRule != null) {
             showConfirmWindowInternal(amount, type, userRule.getCategory(), userRule.getSubCategory(),
-                    note, matchedAssetId, initialSymbol, transactionTime);
+                    note, matchedAssetId, initialSymbol, transactionTime, false, source, sourceText);
             return;
         }
 
@@ -799,7 +911,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             }
             showConfirmWindowInternal(amount, type, resolvedCategory, resolvedSub.isEmpty() ? null : resolvedSub,
-                    note, matchedAssetId, initialSymbol, transactionTime);
+                    note, matchedAssetId, initialSymbol, transactionTime, false, source, sourceText);
             return;
         }
 
@@ -835,14 +947,16 @@ public class SelectToSpeakService extends AccessibilityService {
                         }
                     }
                 }
+                boolean modelAssisted = fp != null && fp.category != null;
                 showConfirmWindowInternal(amount, type, cat, sub, predictText,
-                        matchedAssetId, initialSymbol, transactionTime);
+                        matchedAssetId, initialSymbol, transactionTime, modelAssisted, source, sourceText);
             });
         });
     }
 
     private void showConfirmWindowInternal(double amount, int type, String category, String subCategory,
-                                           String note, int matchedAssetId, String initialSymbol, long transactionTime) {
+                                           String note, int matchedAssetId, String initialSymbol, long transactionTime,
+                                           boolean modelAssisted, String accuracySource, String sourceOverride) {
         if (isWindowShowing) return;
         // 预测值（或兜底值）记下来，保存时用于判断用户是否修正过
         pendingSuggestedCat = category;
@@ -850,6 +964,13 @@ public class SelectToSpeakService extends AccessibilityService {
         pendingLearnSource = com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_WEAK;
 
         selectedSubCategory = subCategory;
+
+        // 【准确率度量】冻结展示给用户的初始建议快照，供确认窗保存时计算采纳率。
+        try {
+            com.example.budgetapp.ui.AutoTrackConfirmState.getInstance()
+                    .freezeSuggested(category, subCategory, modelAssisted, accuracySource);
+        } catch (Throwable ignored) {
+        }
 
         SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         boolean isCurrencyEnabled = prefs.getBoolean("enable_currency", false);
@@ -868,10 +989,32 @@ public class SelectToSpeakService extends AccessibilityService {
             return;
         }
 
+        // 优先使用统一管道 / OCR 兜底透传的页面文本；旧分支没有传入时，现场从当前页面节点采集。
+        String sourceText = sourceOverride;
+        String sourcePackage = "";
+        try {
+            AccessibilityNodeInfo sourceRoot = getRootInActiveWindow();
+            if (sourceRoot != null && sourceRoot.getPackageName() != null) {
+                sourcePackage = sourceRoot.getPackageName().toString();
+                if (getPackageName().equals(sourcePackage)) {
+                    sourcePackage = "";
+                } else if (sourceText == null || sourceText.trim().isEmpty()) {
+                    sourceText = com.example.budgetapp.util.autotrack.NodeTextCollector
+                            .collectCleaned(this, sourceRoot);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (sourceText == null) sourceText = "";
+        String sourceApp = sourcePackage.isEmpty() ? "" : getAppNameReadable(sourcePackage);
+        if ("自动记账".equals(sourceApp) && !sourcePackage.isEmpty()) sourceApp = sourcePackage;
+
         try {
             dismissMinimizedHandle();
-            com.example.budgetapp.ui.AutoTrackConfirmState.getInstance()
-                    .reset(amount, type, category, note, matchedAssetId, initialSymbol, transactionTime);
+            com.example.budgetapp.ui.AutoTrackConfirmState confirmState =
+                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+            confirmState.reset(amount, type, category, note, matchedAssetId, initialSymbol, transactionTime);
+            confirmState.setSourceContext(sourceText, sourcePackage, sourceApp);
             isWindowShowing = true;
             lastWindowLaunchTime = System.currentTimeMillis();
 
@@ -1562,12 +1705,23 @@ public class SelectToSpeakService extends AccessibilityService {
                                         transactionTime
                                 );
                         if (res != null) {
-                            String tip = String.format(
-                                    Locale.CHINA,
-                                    "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
-                                    res.getLedgerName(), amount, res.getPayerName(), res.getMemberCount()
-                            );
-                            new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(appContext, tip, Toast.LENGTH_SHORT).show());
+                            Transaction aaTx = new Transaction();
+                            aaTx.date = transactionTime;
+                            aaTx.type = type;
+                            aaTx.category = category;
+                            aaTx.subCategory = subCategory;
+                            aaTx.amount = amount;
+                            aaTx.note = note;
+                            aaTx.currencySymbol = currencySymbol;
+                            aaTx.ledgerId = ledgerId;
+                            if (!com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSavedSync(appContext, aaTx)) {
+                                String tip = String.format(
+                                        Locale.CHINA,
+                                        "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
+                                        res.getLedgerName(), amount, res.getPayerName(), res.getMemberCount()
+                                );
+                                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(appContext, tip, Toast.LENGTH_SHORT).show());
+                            }
                         }
                         return;
                     }

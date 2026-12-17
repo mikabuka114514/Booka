@@ -51,9 +51,11 @@ import com.example.budgetapp.capture.AccessibilityShortcutHelper
 import com.example.budgetapp.capture.CaptureActivity
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.RootHelper
+import com.example.budgetapp.capture.ScreenshotBubbleSettings
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.recognition.RecognitionSettings
 import com.example.budgetapp.service.KeepAliveService
+import com.example.budgetapp.service.ScreenshotBubbleService
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,9 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
     var rootReady by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(true) }
     var updating by remember { mutableStateOf(false) }
+    var bubbleEnabled by remember { mutableStateOf(ScreenshotBubbleSettings.isEnabled(context)) }
+    var overlayGranted by remember { mutableStateOf(ScreenshotBubbleSettings.canDrawOverlays(context)) }
+    var mediaGranted by remember { mutableStateOf(ScreenshotBubbleSettings.hasMediaPermission(context)) }
 
     suspend fun refreshAvailability() {
         val sh = withContext(Dispatchers.IO) { CaptureSettings.isShizukuReady() }
@@ -89,6 +94,15 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
         shizukuReady = sh
         rootReady = root
         checking = false
+        val bubblePrefEnabled = ScreenshotBubbleSettings.isEnabled(context)
+        val overlayNow = ScreenshotBubbleSettings.canDrawOverlays(context)
+        val mediaNow = ScreenshotBubbleSettings.hasMediaPermission(context)
+        bubbleEnabled = bubblePrefEnabled
+        overlayGranted = overlayNow
+        mediaGranted = mediaNow
+        if (bubblePrefEnabled && overlayNow && mediaNow) {
+            ScreenshotBubbleService.startIfEnabled(context)
+        }
         val stored = CaptureSettings.getMode(context)
         if ((stored == CaptureSettings.MODE_SHIZUKU && !sh) ||
             (stored == CaptureSettings.MODE_ROOT && !root)
@@ -241,6 +255,49 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        mediaGranted = granted
+        if (granted) {
+            Toast.makeText(context, "已授予读取截图权限", Toast.LENGTH_SHORT).show()
+            if (ScreenshotBubbleSettings.isEnabled(context) && ScreenshotBubbleSettings.canDrawOverlays(context)) {
+                ScreenshotBubbleService.start(context)
+            }
+        } else {
+            Toast.makeText(context, "未授予读取相册权限，无法发现新截图", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val openOverlaySettings: () -> Unit = {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Throwable) {
+            Toast.makeText(context, "无法打开悬浮窗设置，请手动前往系统设置", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val toggleBubble: (Boolean) -> Unit = { checked ->
+        HapticUtils.toggle(hostView, checked)
+        bubbleEnabled = checked
+        ScreenshotBubbleSettings.setEnabled(context, checked)
+        if (checked) {
+            when {
+                !overlayGranted -> {
+                    Toast.makeText(context, "请先授予悬浮窗权限，返回后自动生效", Toast.LENGTH_LONG).show()
+                    openOverlaySettings()
+                }
+                !mediaGranted -> mediaPermissionLauncher.launch(ScreenshotBubbleSettings.mediaPermissionName())
+                else -> ScreenshotBubbleService.start(context)
+            }
+        } else {
+            ScreenshotBubbleService.stop(context)
+        }
+    }
+
     MiuixAdaptiveScaffold(title = "截图方式", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
@@ -286,6 +343,45 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                         checked = shortcut,
                         enabled = shortcutEnabled,
                         onCheckedChange = toggleShortcut,
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "截图后 AI 识别悬浮窗")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixSwitchPreference(
+                        title = "截图后显示 AI 识别悬浮窗",
+                        summary = when {
+                            bubbleEnabled && overlayGranted && mediaGranted ->
+                                "已开启：系统截屏后右下角弹出「AI识别」悬浮窗，点击直接调用 AI 识别账单"
+                            bubbleEnabled ->
+                                "还需授予下方两项权限，授权后自动生效"
+                            else ->
+                                "系统截屏后右下角弹出「AI识别」悬浮窗，点击即可直接调用 AI 记账"
+                        },
+                        checked = bubbleEnabled,
+                        onCheckedChange = toggleBubble,
+                    )
+                    MiuixArrowPreference(
+                        title = "悬浮窗权限",
+                        summary = if (overlayGranted) "已授予" else "未授予；点击前往系统设置开启「显示在其他应用上层」",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            openOverlaySettings()
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "读取截图权限",
+                        summary = if (mediaGranted) "已授予" else "未授予；点击授权后才能发现刚截取的屏幕截图",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            if (!mediaGranted) {
+                                mediaPermissionLauncher.launch(ScreenshotBubbleSettings.mediaPermissionName())
+                            } else {
+                                Toast.makeText(context, "读取截图权限已授予", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                     )
                 }
             }
@@ -765,7 +861,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             color = MiuixTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "开启保活后，应用切到后台时会显示正在运行的常驻通知，并可按设置自动隐藏最近任务卡片，防止系统清理导致音量键截图识别、自动记账和周期提醒失效。",
+                            text = "开启保活后，应用切到后台时会显示今日支出与收入的常驻通知，并可按设置自动隐藏最近任务卡片，防止系统清理导致音量键截图识别、自动记账和周期提醒失效。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -779,7 +875,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "后台保活",
-                        summary = "使用前台服务保持截图识别、自动记账与周期提醒可用；关闭后立即停止保活服务",
+                        summary = "使用前台服务常驻显示今日支出与收入，保持截图识别、自动记账与周期提醒可用；关闭后立即停止保活服务",
                         checked = keepAlive,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
