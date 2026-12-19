@@ -36,13 +36,24 @@ public final class NodeTextCollector {
     private static void collectInto(AccessibilityNodeInfo node, List<String> out, int depth) {
         if (node == null || out.size() >= MAX_NODES || depth > 40) return;
 
-        CharSequence text = node.getText();
-        if (text != null) {
-            addLine(out, text.toString());
+        // 只采纳「对用户可见」的节点文本：抖音等 App 的 ViewPager/列表会预加载屏外页面，
+        // 不可见节点里的「支付方式」「退款成功」等文字会把视频流/直播页误判成账单页。
+        // 仍继续遍历子节点（个别容器自身不可见、但子节点可见）。
+        boolean visible = true;
+        try {
+            visible = node.isVisibleToUser();
+        } catch (Throwable ignored) {
+            visible = true;
         }
-        CharSequence desc = node.getContentDescription();
-        if (desc != null) {
-            addLine(out, desc.toString());
+        if (visible) {
+            CharSequence text = node.getText();
+            if (text != null) {
+                addLine(out, text.toString());
+            }
+            CharSequence desc = node.getContentDescription();
+            if (desc != null) {
+                addLine(out, desc.toString());
+            }
         }
 
         int count = node.getChildCount();
@@ -67,10 +78,14 @@ public final class NodeTextCollector {
 
     private static void addLine(List<String> out, String raw) {
         if (raw == null) return;
-        String s = raw.trim();
-        if (s.isEmpty() || s.length() > MAX_LINE_LEN) return;
-        if (out.contains(s)) return;
-        out.add(s);
+        // 单个节点可能包含多行文本（WebView/长 TextView），按行拆开，保证状态词/标签判定基于行
+        for (String part : raw.split("\\r?\\n")) {
+            String s = part.trim();
+            if (s.isEmpty() || s.length() > MAX_LINE_LEN) continue;
+            if (out.contains(s)) continue;
+            out.add(s);
+            if (out.size() >= MAX_NODES) return;
+        }
     }
 
     /**
@@ -91,7 +106,12 @@ public final class NodeTextCollector {
      * 出处：附件4 R3.1，节点文本同样存在噪声符号。
      */
     public static String collectCleaned(Context ctx, AccessibilityNodeInfo root) {
-        List<String> lines = collect(root);
+        return joinCleaned(collect(root));
+    }
+
+    /** 把已采集的行列表按 OCR 清洗规则归一后拼成单段文本（避免重复遍历节点树）。 */
+    public static String joinCleaned(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < lines.size(); i++) {
             String cleaned = OcrLineCleaner.cleanLine(lines.get(i));

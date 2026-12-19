@@ -47,6 +47,60 @@ public class ChannelRouterTest {
         assertFalse(ChannelRouter.isSupported("com.example.unknown"));
     }
 
+    @Test
+    public void route_douyinLiteHasDedicatedChannel() {
+        // 抖音极速版走独立渠道，不再和抖音主版共用一条规则
+        ChannelRule main = ChannelRouter.route("com.ss.android.ugc.aweme", null);
+        ChannelRule lite = ChannelRouter.route("com.ss.android.ugc.aweme.lite",
+                "com.ss.android.ugc.aweme.main.MainActivity");
+        assertNotNull(main);
+        assertNotNull(lite);
+        assertTrue(ChannelRouter.isSupported("com.ss.android.ugc.aweme.lite"));
+        assertEquals("douyin", main.id);
+        assertEquals("抖音", main.displayName);
+        assertEquals("douyin_lite", lite.id);
+        assertEquals("抖音极速版", lite.displayName);
+        assertFalse(main.id.equals(lite.id));
+    }
+
+    @Test
+    public void billEvidence_rejectsDouyinLiteVideoText() {
+        ChannelRule lite = ChannelRouter.route("com.ss.android.ugc.aweme.lite", null);
+        assertNotNull(lite);
+        String videoText = "龙泡泡Wiki\n共507位角色\n收入\n+10.5";
+        assertFalse("极速版视频文案不应命中账单信号", lite.hasBillSignal(videoText));
+        ParsedBill noise = ParsedBill.Parser.parse(lite, videoText);
+        assertFalse("缺少账单页证据的视频数字不能记账", noise.hasBillEvidence());
+
+        // 极速版金币/签到任务页：即使出现「到账成功 + 金额」也必须整页跳过
+        String coinTaskText = "金币到账成功\n+5000\n签到领金币";
+        assertFalse("金币任务页不应命中账单信号", lite.hasBillSignal(coinTaskText));
+        ParsedBill coin = ParsedBill.Parser.parse(lite, coinTaskText);
+        assertFalse("金币任务页应判为无效账单", coin.isValid());
+        // 主版规则不受极速版噪音词影响
+        ChannelRule main = ChannelRouter.route("com.ss.android.ugc.aweme", null);
+        assertNotNull(main);
+        assertTrue(main.hasBillSignal("到账成功\n￥20.00"));
+    }
+
+    @Test
+    public void billEvidence_rejectsVideoTextWithStrayAmount() {
+        ChannelRule douyin = ChannelRouter.route("com.ss.android.ugc.aweme", null);
+        assertNotNull(douyin);
+        assertFalse("视频文案不应命中账单信号", douyin.hasBillSignal("龙泡泡Wiki\n共507位角色\n收入\n+10.5"));
+
+        ParsedBill noise = ParsedBill.Parser.parse(douyin, "龙泡泡Wiki\n共507位角色\n收入\n+10.5");
+        assertTrue("金额与方向本身能解析", noise.isValid());
+        assertFalse("但缺少状态词/字段标签等账单页证据", noise.hasBillEvidence());
+
+        String realPage = "支付成功\n￥10.50\n支付方式\n抖音支付\n交易时间\n2026-12-17 19:46";
+        assertTrue(douyin.hasBillSignal(realPage));
+        ParsedBill real = ParsedBill.Parser.parse(douyin, realPage);
+        assertTrue(real.isValid());
+        assertTrue(real.hasBillEvidence());
+        assertEquals("支付成功", real.matchedState);
+    }
+
     // ==================== 同包名多候选：按 Activity 择一 ====================
 
     @Test

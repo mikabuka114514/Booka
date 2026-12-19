@@ -194,6 +194,8 @@ public class RecognitionAccuracyRegressionTest {
         assertIncome("津贴", "工资", "津贴补贴");
         assertIncome("货款", "经营", "店铺营收");
         assertIncome("转转", "闲置", "二手转卖");
+        // 平台活动红包比通用「红包→礼金/节日红包」更具体：应为补贴/平台返利
+        assertIncome("闲鱼惊喜红包", "补贴", "平台返利");
     }
 
     @Test public void preservesExistingCorrectClassifications() {

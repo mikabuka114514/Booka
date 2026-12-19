@@ -65,13 +65,37 @@ public final class SmsRuleEngine {
     /** 单条规则。 */
     public static final class Rule {
         public String bank = "";       // b
-        public int direction = 0;      // d
+        /** 方向：0 支出、1 收入、2 转账、3 其他；缺失记为 -1（未知），不再默认当支出。 */
+        public int direction = -1;     // d
         public String fieldCodes = ""; // r
         public String template = "";   // s
+
+        private volatile List<String> cachedSegments;
+        private volatile String[] cachedFieldCodes;
 
         /** 是否为过滤规则（r 为空）。 */
         public boolean isFilter() {
             return fieldCodes == null || fieldCodes.trim().isEmpty();
+        }
+
+        /** 预编译模板分段（按规则缓存，避免每次匹配热路径重新 split）。 */
+        List<String> segments() {
+            List<String> segs = cachedSegments;
+            if (segs == null) {
+                segs = splitTemplate(template);
+                cachedSegments = segs;
+            }
+            return segs;
+        }
+
+        /** 预编译字段码数组（按规则缓存）。 */
+        String[] fieldCodeArray() {
+            String[] codes = cachedFieldCodes;
+            if (codes == null) {
+                codes = fieldCodes == null ? new String[0] : fieldCodes.split(";");
+                cachedFieldCodes = codes;
+            }
+            return codes;
         }
     }
 
@@ -80,6 +104,8 @@ public final class SmsRuleEngine {
         public Rule rule;
         public double amount = -1d;
         public long time = -1L;
+        /** 短信时间精度（TimeRules.PRECISION_*）。 */
+        public int timePrecision = TimeRules.PRECISION_NONE;
         public String account = "";
         public String merchant = "";
         public int direction = 0;
@@ -109,7 +135,7 @@ public final class SmsRuleEngine {
                         if (o == null) continue;
                         Rule r = new Rule();
                         r.bank = o.optString("b", "");
-                        r.direction = o.optInt("d", 0);
+                        r.direction = o.optInt("d", -1);
                         r.fieldCodes = o.optString("r", "");
                         r.template = o.optString("s", "");
                         if (!r.template.isEmpty()) list.add(r);
@@ -189,7 +215,7 @@ public final class SmsRuleEngine {
         String sms = preprocess(rawSms);
 
         for (Rule r : ruleList) {
-            List<String> segments = splitTemplate(r.template);
+            List<String> segments = r.segments();
             if (!matchesTemplate(sms, segments)) continue;
 
             Match m = new Match();
@@ -250,7 +276,7 @@ public final class SmsRuleEngine {
      * <p>字段码与分段一一对应：第 i 个字段码对应第 i 个分段之后的文本（直到下一个分段）。</p>
      */
     private static void extractFields(String sms, List<String> segments, Rule rule, Match m) {
-        String[] codes = rule.fieldCodes.split(";");
+        String[] codes = rule.fieldCodeArray();
 
         // 计算每个分段的结束位置
         int pos = 0;
@@ -289,8 +315,11 @@ public final class SmsRuleEngine {
                     break;
                 case "d":
                     if (m.time < 0) {
-                        long t = TimeRules.parseTime(value);
-                        if (t > 0) m.time = t;
+                        long[] tp = TimeRules.parseTimeWithPrecision(value);
+                        if (tp[0] > 0) {
+                            m.time = tp[0];
+                            m.timePrecision = (int) tp[1];
+                        }
                     }
                     break;
                 case "a":

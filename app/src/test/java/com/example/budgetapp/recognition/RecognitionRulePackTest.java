@@ -107,4 +107,27 @@ public class RecognitionRulePackTest {
         assertFalse(signal.contains("优惠"));
         assertFalse(signal.contains("账单分类"));
     }
+
+    @Test public void strongIncomeFallbackFixesUnsignedExperienceReward() {
+        // 支付宝余额宝「体验金奖励发放」详情页金额节点是无符号 0.01，需要强收入关键词兜底。
+        String page = "账单详情\n全部账单\n余额宝\n0.01\n交易成功\n创建时间 2026-12-17 00:35:34\n"
+                + "付款方式 红包\n商品说明 体验金奖励发放";
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome(page));
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome("体验金奖励发放"));
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome("收益发放"));
+        assertFalse(RecognitionRulePack.looksLikeStrongIncome("账单详情\n余额宝\n0.01\n交易成功\n付款方式 红包"));
+        // 同时命中强支出短语时保持保守，不翻转方向。
+        assertFalse(RecognitionRulePack.looksLikeStrongIncome("实付 ¥35.50\n退款成功"));
+        // 「我的消费图鉴」是整行 UI 噪声，含「消费」也不应阻止收入判定。
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome("体验金奖励发放\n我的消费图鉴"));
+        assertTrue(RecognitionRulePack.containsStrongDirectionKeyword("收入 35.00"));
+        assertFalse(RecognitionRulePack.containsStrongDirectionKeyword("付款方式 红包"));
+    }
+
+    @Test public void categorySignalUsesRemarkValueButDropsRemarkLabel() {
+        String signal = RecognitionRulePack.buildCategorySignalText(
+                "账单详情\n杭州闲鱼信息技术有限公司\n+0.01\n转账备注 闲鱼惊喜红包");
+        assertTrue("备注内容应参与分类", signal.contains("闲鱼惊喜红包"));
+        assertFalse("备注标签本身不应污染分类", signal.contains("转账备注"));
+    }
 }

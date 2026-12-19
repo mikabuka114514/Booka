@@ -32,6 +32,7 @@ public final class RecognitionRulePack {
     public static final String PKG_PINDUODUO = "com.xunmeng.pinduoduo";
     public static final String PKG_DOUYIN = "com.ss.android.ugc.aweme";
     public static final String PKG_TAOBAO = "com.taobao.taobao";
+    public static final String PKG_IDLEFISH = "com.taobao.idlefish";
     public static final String PKG_MEITUAN = "com.sankuai.meituan";
     public static final String PKG_MEITUAN_WAIMAI = "com.sankuai.meituan.takeoutnew";
     public static final String PKG_UNIONPAY = "com.unionpay";
@@ -53,22 +54,29 @@ public final class RecognitionRulePack {
         addPair(PKG_WECHAT,
                 set("支付成功", "付款成功", "支付完成"),
                 set("收款成功", "已收款", "已收钱", "收款到账", "转账-来自", "经营收款-来自",
-                        "微信红包-来自", "二维码收款-", "已存入零钱", "退款到账", "退款成功"));
+                        "微信红包-来自", "二维码收款-", "已存入零钱", "已转入零钱", "已转入零钱通",
+                        "退款到账", "退款成功"));
 
         addPair(PKG_ALIPAY,
-                set("支付成功", "付款成功", "交易成功", "支付完成", "付款完成"),
+                set("支付成功", "付款成功", "交易成功", "支付完成", "付款完成",
+                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货"),
                 set("收款成功", "已收款", "收款到账", "到账提醒", "退款成功", "退款到账"));
 
         addPair(PKG_UNIONPAY,
                 set("支付成功", "付款成功", "交易成功", "消费成功"),
                 set("收款成功", "到账提醒", "退款成功"));
 
-        Set<String> shopExpense = set("支付成功", "付款成功", "支付完成", "订单支付成功");
+        Set<String> shopExpense = set("支付成功", "付款成功", "支付完成", "订单支付成功",
+                "等待确认收货", "等待卖家发货", "卖家已发货", "已发货");
         Set<String> shopIncome = set("退款成功", "退款到账", "已退款");
         addPair(PKG_JD, shopExpense, shopIncome);
         addPair(PKG_PINDUODUO, shopExpense, shopIncome);
         addPair(PKG_DOUYIN, shopExpense, shopIncome);
         addPair(PKG_TAOBAO, shopExpense, shopIncome);
+        addPair(PKG_IDLEFISH,
+                set("支付成功", "付款成功", "交易成功", "支付完成", "订单支付成功",
+                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货"),
+                set("已到账", "钱已到账", "收款成功", "已收款", "退款成功", "退款到账", "已退款"));
         addPair(PKG_MEITUAN, shopExpense, shopIncome);
         addPair(PKG_MEITUAN_WAIMAI, shopExpense, shopIncome);
         addPair(PKG_DOUSHENGSHENG, shopExpense, shopIncome);
@@ -174,17 +182,31 @@ public final class RecognitionRulePack {
             "付款方式", "支付方式", "交易方式", "创建时间", "支付时间", "交易时间", "到账时间", "订单时间",
             "标签", "账单分类", "交易分类", "消费分类", "计入收支", "不计入收支", "请选择", "更多",
             "使用记账本", "查看自定义分类", "标签统计", "我的消费图鉴", "优惠", "原价", "已省", "立减",
-            "折扣", "实付", "应付", "合计", "总计", "订单金额", "商品金额", "余额", "可用额度", "积分",
-            "满减", "代金券", "红包抵扣", "找零", "¥", "￥", "-¥", "+¥", "−¥"
+            "折扣", "实付", "应付", "合计", "总计", "订单金额", "商品金额", "可用额度", "积分",
+            "满减", "代金券", "红包抵扣", "找零", "¥", "￥", "-¥", "+¥", "−¥",
+            // 售后/退款页面入口与说明行：不是交易主体，避免「申请退款」页面被分类信号误判
+            "申请退款", "退款详情", "退款说明", "退款规则", "退款原因", "退换货", "申请售后", "退款进度",
+            "查看退款", "退款编号", "售后详情", "售后进度"
+    };
+
+    /** 「余额」只作为独立字段标签时剔除；不能前缀匹配，否则「余额宝」等真实交易对方会被整行删掉。 */
+    private static boolean isBalanceFieldLine(String line) {
+        return "余额".equals(line) || line.matches("^余额\\s*[:：].*");
+    }
+
+    /** 备注类字段前缀：只保留字段值参与分类，避免「转账备注」这个标签本身把备注里的红包误判成人情红包。 */
+    private static final String[] REMARK_LINE_PREFIXES = {
+            "转账备注", "转账说明", "付款备注", "收款理由", "订单备注", "收款方备注", "付款附言", "转账附言"
     };
 
     public static String buildCategorySignalText(String rawText) {
         if (rawText == null) return "";
         StringBuilder sb = new StringBuilder();
         for (String rawLine : rawText.replace('\r', '\n').split("\n")) {
-            String line = rawLine.trim();
+            String line = rawLine.replace('\u00A0', ' ')
+                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "").trim();
             if (line.isEmpty()) continue;
-            boolean drop = false;
+            boolean drop = isBalanceFieldLine(line);
             for (String prefix : NON_SUBJECT_LINE_PREFIXES) {
                 if (line.startsWith(prefix)) {
                     drop = true;
@@ -192,6 +214,19 @@ public final class RecognitionRulePack {
                 }
             }
             if (drop) continue;
+            // 备注类字段仅保留值（去掉标签字），让备注内容参与分类但不带入「转账」等标签词。
+            for (String prefix : REMARK_LINE_PREFIXES) {
+                if (line.startsWith(prefix)) {
+                    String rest = line.substring(prefix.length()).trim();
+                    while (!rest.isEmpty() && (rest.charAt(0) == '：' || rest.charAt(0) == ':'
+                            || rest.charAt(0) == ' ' || rest.charAt(0) == '\u3000')) {
+                        rest = rest.substring(1).trim();
+                    }
+                    line = rest;
+                    break;
+                }
+            }
+            if (line.isEmpty()) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(line);
         }
@@ -199,6 +234,68 @@ public final class RecognitionRulePack {
     }
     public static int getOcrNoiseLineCount() {
         return OCR_UI_NOISE_LINES.size();
+    }
+
+    // ======================= 强收支方向词（无符号金额的方向兜底） =======================
+
+    /**
+     * 足够强的收入结果短语：金额节点没有 +/- 符号时用于兜底判方向
+     * （如支付宝余额宝「体验金奖励发放」详情页金额显示为无符号 0.01）。
+     * 只收录入账事实短语；「付款方式」「交易成功」等页面字段/中性状态不能作为收支信号。
+     */
+    private static final List<String> STRONG_INCOME_PHRASES = Collections.unmodifiableList(Arrays.asList(
+            "收款成功", "已收款", "已收钱", "已到账", "到账金额", "入账成功", "已入账", "收入",
+            "退款成功", "已退款", "退款到账", "退款金额", "奖励发放", "体验金奖励", "体验金",
+            "返现", "收益发放", "收益到账", "分红到账", "利息收入", "工资到账", "奖金到账",
+            "报销到账", "保险理赔", "理赔到账", "收款到账", "转账-来自"));
+
+    private static final List<String> STRONG_EXPENSE_PHRASES = Collections.unmodifiableList(Arrays.asList(
+            "实付", "已支付", "支付成功", "付款成功", "支出", "消费", "付款金额", "交易金额",
+            "扣款成功", "扣费成功", "已扣款", "自动扣款", "自动续费扣款"));
+
+    /** 行内是否包含强收入/强支出短语（仅用于金额行标签识别，不单独决定收支方向）。 */
+    public static boolean containsStrongDirectionKeyword(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (String keyword : STRONG_INCOME_PHRASES) {
+            if (text.contains(keyword)) return true;
+        }
+        for (String keyword : STRONG_EXPENSE_PHRASES) {
+            if (text.contains(keyword)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 页面文本的强收入兜底判定：命中强收入短语、且未同时命中强支出短语时返回 true。
+     * 整行 UI 噪声（如「我的消费图鉴」含「消费」）先剔除，避免把收入误判成支出；
+     * 去掉「收款方」等字段标签，避免标签字样被当成收入关键词。
+     */
+    public static boolean looksLikeStrongIncome(String rawText) {
+        if (rawText == null || rawText.isEmpty()) return false;
+        StringBuilder direction = new StringBuilder();
+        for (String rawLine : rawText.replace('\r', '\n').split("\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty() || isOcrUiNoise(line)) continue;
+            if (direction.length() > 0) direction.append('\n');
+            direction.append(line);
+        }
+        String directionText = direction.toString();
+        String sanitized = directionText
+                .replace("收款方", "")
+                .replace("收款人", "")
+                .replace("收款商户", "");
+        boolean hasIncome = false;
+        for (String keyword : STRONG_INCOME_PHRASES) {
+            if (sanitized.contains(keyword)) {
+                hasIncome = true;
+                break;
+            }
+        }
+        if (!hasIncome) return false;
+        for (String keyword : STRONG_EXPENSE_PHRASES) {
+            if (directionText.contains(keyword)) return false;
+        }
+        return true;
     }
 
     // ======================= 银行 / 支付方式别名 =======================
@@ -298,5 +395,62 @@ public final class RecognitionRulePack {
         List<String> all = new ArrayList<>();
         for (Set<String> set : source.values()) all.addAll(set);
         return all;
+    }
+
+    // ======================= OCR 常见形近字纠偏 =======================
+
+    /**
+     * 仅用于 OCR 文本路径的轻量形近字纠偏（不用于无障碍原始节点）。
+     * 按关键词长度降序替换，避免短词破坏已修正的长词。
+     */
+    private static final Map<String, String> OCR_CONFUSABLES;
+    static {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("支付方万式", "支付方式");
+        m.put("支付万式", "支付方式");
+        m.put("付款万式", "付款方式");
+        m.put("收款万式", "收款方式");
+        m.put("付歆方式", "付款方式");
+        m.put("收欹方式", "收款方式");
+        m.put("收款方金称", "收款方全称");
+        m.put("二维码收歉", "二维码收款");
+        m.put("钱款己退回", "钱款已退回");
+        m.put("已存入零线", "已存入零钱");
+        m.put("退歉状态", "退款状态");
+        m.put("迟款时间", "退款时间");
+        m.put("诸蓄卡", "储蓄卡");
+        m.put("储盖卡", "储蓄卡");
+        OCR_CONFUSABLES = Collections.unmodifiableMap(m);
+    }
+
+    /** 修正 OCR 识别产生的常见形近字错误；null 返回空串。 */
+    public static String normalizeOcrConfusables(String rawText) {
+        if (rawText == null || rawText.isEmpty()) return "";
+        String result = rawText;
+        for (Map.Entry<String, String> e : OCR_CONFUSABLES.entrySet()) {
+            if (result.contains(e.getKey())) {
+                result = result.replace(e.getKey(), e.getValue());
+            }
+        }
+        return result;
+    }
+
+    // ======================= 简易成功页 → 详情页转交守卫 =======================
+
+    private static final String[] DETAIL_DELEGATE_KEYWORDS = {
+            "账单详情", "交易详情", "优惠", "退款", "订单金额", "原价",
+            "当前状态", "交易单号", "商户单号", "订单编号", "支付时间", "交易时间"
+    };
+
+    /**
+     * 简易“支付成功”页面若出现详情页复杂字段词（如优惠/退款/原价/账单详情），
+     * 应放弃简易规则并交由详情页规则或人工确认，避免把原价当实付。
+     */
+    public static boolean shouldDelegateToDetailPage(String rawText) {
+        if (rawText == null || rawText.isEmpty()) return false;
+        for (String kw : DETAIL_DELEGATE_KEYWORDS) {
+            if (rawText.contains(kw)) return true;
+        }
+        return false;
     }
 }

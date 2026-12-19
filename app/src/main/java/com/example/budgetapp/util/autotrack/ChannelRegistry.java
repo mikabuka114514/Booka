@@ -24,6 +24,7 @@ public final class ChannelRegistry {
     public static final String PKG_DIANPING = "com.dianping.v1";
     public static final String PKG_PINDUODUO = "com.xunmeng.pinduoduo";
     public static final String PKG_DOUYIN = "com.ss.android.ugc.aweme";
+    public static final String PKG_DOUYIN_LITE = "com.ss.android.ugc.aweme.lite";
     public static final String PKG_DOU_SHENG_SHENG = "com.ss.android.ugc.lifeservices";
     public static final String PKG_TAOBAO = "com.taobao.taobao";
     public static final String PKG_TMALL = "com.tmall.wireless";
@@ -68,17 +69,19 @@ public final class ChannelRegistry {
                 .category("其他")
                 .income(
                         "你已收款", "已收款", "已存入零钱", "已存入经营账户",
-                        "转账成功", "收款成功", "退款成功", "退款处理完成，微信已入账",
-                        "已转入", "到账成功", "充值成功")
+                        "收款成功", "退款成功", "退款处理完成，微信已入账",
+                        "到账成功")
                 .expense(
-                        "支付成功", "付款成功", "交易成功", "提现成功", "已转出",
-                        "当前状态")
+                        "支付成功", "付款成功", "交易成功", "已转出", "转账成功")
+                .flow(
+                        "提现成功", "已转入", "充值成功")
                 .labels(
                         "交易详情", "商品名称", "交易状态", "转账单号", "付款单号", "收款单号",
                         "退款状态", "退款单号", "赔付状态", "赔付单号", "付款商家", "付款备注",
                         "付款方留言", "支付场景", "商户简称", "收款账号", "收款方备注",
                         "二维码收款", "零钱通余额", "支付方式", "收款方式", "退款方式",
                         "支付时间", "转账时间", "收款时间", "到账时间", "退款时间", "交易时间",
+                        "提现金额", "提现银行", "提现单号", "申请时间", "服务费",
                         "优惠", "信用卡还款", "还款")
                 .accounts("零钱", "零钱通", "微信钱包", "微信零钱", "微信经营账户", "经营账户")
                 .activities(
@@ -112,13 +115,14 @@ public final class ChannelRegistry {
         ChannelRule rule = new ChannelRule.Builder("alipay", "支付宝")
                 .category("其他")
                 .income(
-                        "已收款", "你已收款", "收款成功", "资金待入账", "转账成功",
+                        "已收款", "你已收款", "收款成功", "资金待入账",
                         "退款成功", "已全额退款", "退回成功", "赔付成功", "有退款",
-                        "领取成功", "充值成功")
+                        "领取成功")
                 .expense(
                         "支付成功", "付款成功", "交易成功", "代付成功", "自动扣款成功",
                         "自动续费成功", "免密支付成功", "亲情卡付款成功", "支付宝小荷包付款成功",
-                        "扣款成功", "缴费中", "派送中", "领取中", "还款成功")
+                        "扣款成功", "缴费中", "领取中", "转账成功")
+                .flow("还款成功", "充值成功")
                 .labels(
                         "收款方", "付款方式", "付款信息", "交易方式", "退款方式", "支付时间",
                         "收款时间", "创建时间", "订单金额", "订单详情", "交易详情", "商品说明",
@@ -138,8 +142,9 @@ public final class ChannelRegistry {
     private static void registerUnionPay() {
         ChannelRule rule = new ChannelRule.Builder("unionpay", "云闪付")
                 .category("其他")
-                .income("收入金额", "转账成功", "转出成功", "收款成功", "退款成功")
-                .expense("支付成功", "付款方式", "本次还款金额", "立即还", "分期还")
+                .income("收款成功", "退款成功")
+                .expense("支付成功", "转账成功")
+                .flow("转出成功")
                 .labels(
                         "支出金额", "订单金额", "实付金额（元）", "实收金额（元）", "收入金额",
                         "商户名称", "乘车线路", "交易类型", "卡号", "尾号", "付款卡", "收款卡",
@@ -161,8 +166,8 @@ public final class ChannelRegistry {
     private static void registerJD() {
         ChannelRule mall = new ChannelRule.Builder("jd_mall", "京东购物")
                 .category("购物")
-                .income("退款成功", "已退款", "已全额退款至", "还款成功")
-                .expense("支付成功", "付款成功", "交易成功", "下单成功", "实付")
+                .income("退款成功", "已退款", "已全额退款至")
+                .expense("支付成功", "付款成功", "交易成功", "下单成功")
                 .labels(
                         "交易说明：", "交易说明", "支付方式：", "支付方式", "创建时间：",
                         "创建时间", "退款说明：", "退款说明", "退款至：", "退款至", "京东白条",
@@ -189,8 +194,9 @@ public final class ChannelRegistry {
 
         ChannelRule finance = new ChannelRule.Builder("jd_finance", "京东金融")
                 .category("转账")
-                .income("还款成功", "退款成功", "已退款", "已全额退款至")
-                .expense("交易成功", "支付成功", "向京东商城支付", "京东支付")
+                .income("退款成功", "已退款", "已全额退款至")
+                .expense("交易成功", "支付成功", "向京东商城支付")
+                .flow("还款成功")
                 .labels(
                         "交易说明：", "交易说明", "支付方式：", "支付方式", "创建时间：",
                         "创建时间", "京东白条", "支付立减", "收款方")
@@ -206,7 +212,7 @@ public final class ChannelRegistry {
     private static void registerMeituan() {
         ChannelRule rule = new ChannelRule.Builder("meituan", "美团")
                 .category("餐饮")
-                .income("退款成功", "已全额退款 ", "已退款", "退款处理完成，微信已入账",
+                .income("退款成功", "已全额退款", "已退款", "退款处理完成，微信已入账",
                         "退款处理完成，支付宝已入账")
                 .expense("支付成功", "先用后付自动扣款成功", "极速支付成功", "自动扣款成功")
                 .labels(
@@ -262,13 +268,38 @@ public final class ChannelRegistry {
         add(PKG_PINDUODUO, rule);
     }
 
-    /** 抖音 + 抖省省。出处：附件4 base4_report.md R8（action/o、n）。 */
+    /** 抖音 + 抖音极速版 + 抖省省。出处：附件4 base4_report.md R8（action/o、n）。 */
     private static void registerDouyin() {
-        ChannelRule douyin = new ChannelRule.Builder("douyin", "抖音")
+        ChannelRule douyin = buildDouyinRule("douyin", "抖音", false);
+        add(PKG_DOUYIN, douyin);
+
+        // 抖音极速版单独建一条渠道规则，不再靠 aweme.* 前缀混用主版规则。
+        // 极速版与主版共用同一套字节系页面类名与支付/退款文案，规则内容与主版一致；
+        // 但它有主版没有的金币/签到任务页，额外配置噪音词整页跳过。
+        // 是否真正是账单页仍由 ParsedBill.hasBillEvidence() 校验（状态词/字段标签/账户词），
+        // 视频流里的零散数字不会触发记账。
+        ChannelRule douyinLite = buildDouyinRule("douyin_lite", "抖音极速版", true);
+        add(PKG_DOUYIN_LITE, douyinLite);
+
+        ChannelRule dss = new ChannelRule.Builder("dou_sheng_sheng", "抖省省")
+                .category("餐饮")
+                .expense("支付成功")
+                .labels("已优惠", "¥", "元")
+                .activities(
+                        "com.ss.android.ugc.aweme.main.MainActivity",
+                        "com.bytedance.locallife.page.pdp.LifePdpActivity",
+                        "com.bytedance.ies.bullet.service.popup.ui.primary.PrimaryDialog")
+                .build();
+        add(PKG_DOU_SHENG_SHENG, dss);
+    }
+
+    /** 抖音主版 / 极速版共用的渠道规则内容，仅 id 与展示名不同。 */
+    private static ChannelRule buildDouyinRule(String id, String displayName, boolean lite) {
+        ChannelRule.Builder builder = new ChannelRule.Builder(id, displayName)
                 .category("购物")
-                .income("退款成功", "已全额退款", "入账成功", "到账成功", "充值成功",
-                        "自动还款成功", "还款成功")
-                .expense("支付成功", "自动付款成功", "已退款(￥")
+                .income("退款成功", "已全额退款", "入账成功", "到账成功")
+                .expense("支付成功", "自动付款成功", "充值成功")
+                .flow("自动还款成功", "还款成功")
                 .labels(
                         "支付方式", "付款方式", "充值方式", "到账方式", "退款方式", "交易方式",
                         "入账账户", "退款时间", "充值时间", "到账时间", "入账时间",
@@ -281,20 +312,15 @@ public final class ChannelRegistry {
                         "com.bytedance.android.shopping.buynow.container.BuyNowFullscreenDialog",
                         "com.ss.android.ugc.aweme.newdetail.DitoPoiDetailActivity",
                         "com.ss.android.ugc.aweme.detail.ui.DetailActivity",
-                        "com.ss.android.ugc.aweme.bullet.ui.BulletContainerActivity")
-                .build();
-        add(PKG_DOUYIN, douyin);
-
-        ChannelRule dss = new ChannelRule.Builder("dou_sheng_sheng", "抖省省")
-                .category("餐饮")
-                .expense("支付成功")
-                .labels("已优惠", "¥", "元")
-                .activities(
-                        "com.ss.android.ugc.aweme.main.MainActivity",
-                        "com.bytedance.locallife.page.pdp.LifePdpActivity",
-                        "com.bytedance.ies.bullet.service.popup.ui.primary.PrimaryDialog")
-                .build();
-        add(PKG_DOU_SHENG_SHENG, dss);
+                        "com.ss.android.ugc.aweme.bullet.ui.BulletContainerActivity");
+        if (lite) {
+            // 极速版独有的金币/签到/开宝箱任务页文案：整页跳过，避免奖励数字被当作金额
+            builder.noise("金币", "开宝箱", "签到领", "任务奖励", "看视频赚", "邀请好友得");
+        }
+        // 抖音直播间专属 UI 文案（评论输入框/观众入口等）：真实支付/订单页不会出现，
+        // 命中即整页跳过，避免把直播间画面里的价格、评论、日期识别成账单。
+        builder.noise("说点什么", "在线观众", "连麦", "清屏");
+        return builder.build();
     }
 
     /** 淘宝 / 天猫 / 阿里巴巴 / 闲鱼。出处：附件4 base4_report.md R4（action/a、m、h）。 */
@@ -323,7 +349,7 @@ public final class ChannelRegistry {
 
         ChannelRule alibaba = new ChannelRule.Builder("alibaba", "阿里巴巴购物")
                 .category("购物")
-                .expense("支付成功", "付款成功", "确认订单", "提交订单", "立即支付")
+                .expense("支付成功", "付款成功")
                 .labels("num:", "remark:", "有限公司")
                 .accounts("支付宝")
                 .activities(
@@ -352,7 +378,7 @@ public final class ChannelRegistry {
     private static void registerEleme() {
         ChannelRule rule = new ChannelRule.Builder("eleme", "饿了么点餐")
                 .category("餐饮")
-                .expense("提交订单", "下单成功，等待商家接单", "下单成功，商家已接单",
+                .expense("下单成功，等待商家接单", "下单成功，商家已接单",
                         "下单成功，商家正在备餐", "下单成功，商家备餐中", "下单成功，商家备货完成")
                 .labels("asset:", "num:", "已选")
                 .accounts("支付宝")
@@ -372,7 +398,7 @@ public final class ChannelRegistry {
     private static void registerHema() {
         ChannelRule rule = new ChannelRule.Builder("hema", "盒马购物")
                 .category("购物")
-                .expense("支付成功", "完成")
+                .expense("支付成功")
                 .labels("支付成功：¥")
                 .activities(
                         "com.wudaokou.hippo.launcher.splash.SplashActivity",
@@ -386,7 +412,7 @@ public final class ChannelRegistry {
     private static void registerKuaishouAndXhs() {
         ChannelRule rule = new ChannelRule.Builder("kuaishou", "快手")
                 .category("购物")
-                .expense("支付成功", "购买成功", "立即支付", "免密支付", "完成")
+                .expense("支付成功", "购买成功")
                 .labels("remark:", "num:", "asset:", "实付", "0元下单", "0元下单, 确认收货后付款")
                 .activities(
                         "com.yxcorp.gifshow.HomeActivity",
@@ -404,7 +430,7 @@ public final class ChannelRegistry {
 
         ChannelRule xhs = new ChannelRule.Builder("xiaohongshu", "小红书")
                 .category("购物")
-                .expense("支付成功", "购买成功", "立即支付", "完成")
+                .expense("支付成功", "购买成功")
                 .labels("remark:", "num:", "asset:", "与商家协商一致后留言", "退货包运费", "7天无理由")
                 .activities(
                         "com.xingin.xhs.index.v2.IndexActivityV2",
@@ -483,6 +509,7 @@ public final class ChannelRegistry {
     /** 按包名取得候选渠道规则列表，未注册返回空列表。 */
     public static List<ChannelRule> forPackage(String packageName) {
         if (packageName == null) return new ArrayList<>();
+        // 抖音极速版已作为独立渠道显式注册，优先走精确包名匹配，不再落入 aweme.* 前缀兜底。
         List<ChannelRule> direct = BY_PACKAGE.get(packageName);
         if (direct != null) return direct;
         // 前缀匹配兜底：处理 com.kuaishou.* / me.ele.* / com.ccb.* 等多包名渠道

@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.Calendar;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -150,61 +151,206 @@ public final class TimeRules {
         return "";
     }
 
+    // ==================== 账单时间提取（带上下文的收紧版） ====================
+
+    /** 账单页常见的时间字段标签（按优先级）。 */
+    private static final String[] BILL_TIME_LABELS = {
+            "支付时间", "交易时间", "付款时间", "收款时间", "创建时间", "下单时间",
+            "订单时间", "扣款时间", "到账时间", "入账时间", "退款时间", "退款受理时间",
+            "转账时间", "充值时间", "消费时间", "付款成功时间", "申请时间"
+    };
+
+    /** 无标签兜底：只认「完整日期 + 时分」的行内时间，避免把页面上的促销日期/预约日期当交易时间。 */
+    private static final Pattern FULL_DATE_TIME = Pattern.compile(
+            "(\\d{4}\\s*[-/.年]\\s*\\d{1,2}\\s*[-/.月]\\s*\\d{1,2}\\s*日?\\s*\\d{1,2}[:：点]\\d{2}(?:[:：分]\\d{2})?)");
+
+    /** 纯数字日期（带年份，无时间），仅用于带时间标签的值。 */
+    private static final Pattern NUM_DATE_ONLY = Pattern.compile(
+            "(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})");
+
+    /** 允许的交易时间下限：2000-01-01。 */
+    private static final long MIN_TXN_TIME_MS = 946656000000L;
+
+    /**
+     * 从账单页行列表中提取交易时间（毫秒），未识别返回 -1。
+     *
+     * <p>收紧规则：</p>
+     * <ol>
+     *   <li>优先只认带时间标签（支付时间/交易时间/创建时间…）的值（同行或下一行）；</li>
+     *   <li>无标签时只接受「完整日期+时分」格式，不接受页面上的裸「12月18日」等日期；</li>
+     *   <li>解析结果必须不在未来（允许 24 小时内设备时钟偏差），且不早于 2000 年。</li>
+     * </ol>
+     */
+    public static long parseBillTime(List<String> lines, long nowMs) {
+        return parseBillTimeWithPrecision(lines, nowMs)[0];
+    }
+
+    /** 时间精度：未识别。 */
+    public static final int PRECISION_NONE = 0;
+    /** 时间精度：仅日期（时/分/秒用 0 填充）。 */
+    public static final int PRECISION_DATE = 1;
+    /** 时间精度：分钟级（秒用 0 填充）。 */
+    public static final int PRECISION_MINUTE = 2;
+    /** 时间精度：秒级。 */
+    public static final int PRECISION_SECOND = 3;
+
+    /**
+     * 带时间精度的账单时间提取：返回 {时间戳毫秒, 精度}。
+     * 仅日期/仅分钟的 0 填充时间不得用于精确去重指纹或“过旧账单”熔断。
+     */
+    public static long[] parseBillTimeWithPrecision(List<String> lines, long nowMs) {
+        if (lines == null || lines.isEmpty()) return new long[]{-1L, PRECISION_NONE};
+
+        // 1. 带标签的时间
+        for (int i = 0; i < lines.size(); i++) {
+            String raw = lines.get(i);
+            if (raw == null) continue;
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            for (String label : BILL_TIME_LABELS) {
+                if (!line.startsWith(label)) continue;
+                String rest = line.substring(label.length()).trim();
+                if (!rest.isEmpty()) {
+                    char first = rest.charAt(0);
+                    if (first != '：' && first != ':' && first != ' ' && first != '\u3000'
+                            && first != '\t' && !Character.isDigit(first)) {
+                        continue; // 「支付时间说明」之类的标签词，不是字段
+                    }
+                }
+                String value = rest;
+                if (value.isEmpty()) {
+                    for (int j = i + 1; j < lines.size() && j <= i + 2; j++) {
+                        String next = lines.get(j);
+                        if (next != null && !next.trim().isEmpty()) {
+                            value = next.trim();
+                            break;
+                        }
+                    }
+                }
+                if (value.isEmpty()) continue;
+                long[] parsed = parseTimeValueWithPrecision(value);
+                if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
+            }
+        }
+
+        // 1.5 行内标签兜底：如「金额 12.00 交易时间 2026-12-18 12:30」（LABEL_TIME 不要求位于行首）
+        for (String raw : lines) {
+            if (raw == null) continue;
+            Matcher lm = LABEL_TIME.matcher(raw);
+            if (lm.find()) {
+                long[] parsed = parseTimeWithPrecision(lm.group(1));
+                if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
+            }
+        }
+
+        // 2. 无标签兜底：只认完整日期+时分（必须带年份与具体时间）
+        for (String raw : lines) {
+            if (raw == null) continue;
+            Matcher m = FULL_DATE_TIME.matcher(raw.trim());
+            if (m.find()) {
+                long[] parsed = parseTimeWithPrecision(m.group(1));
+                if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
+            }
+        }
+        return new long[]{-1L, PRECISION_NONE};
+    }
+
+    public static long parseBillTime(List<String> lines) {
+        return parseBillTime(lines, System.currentTimeMillis());
+    }
+
+    /** 解析一个时间字段值：先走 parseTime，失败再补数字日期（如 2026-12-09）。 */
+    private static long[] parseTimeValueWithPrecision(String value) {
+        long[] r = parseTimeWithPrecision(value);
+        if (r[0] > 0) return r;
+        Matcher m = NUM_DATE_ONLY.matcher(value);
+        if (m.find()) {
+            return new long[]{build(m.group(1), m.group(2), m.group(3), "0", "0", null), PRECISION_DATE};
+        }
+        return new long[]{-1L, PRECISION_NONE};
+    }
+
+    /**
+     * 交易时间是否可信：拒绝未来时间（如页面上「12月18日」的预告日期）与 2000 年之前的值。
+     */
+    public static boolean isPlausibleTxnTime(long ts, long nowMs) {
+        if (ts <= 0) return false;
+        if (ts < MIN_TXN_TIME_MS) return false;
+        // 允许几分钟的设备时钟误差；超过当前时间（如页面上「12月18日」的预告日期）一律视为非交易日期
+        return ts <= nowMs + 5L * 60L * 1000L;
+    }
+
     /**
      * 从文本中解析时间戳（毫秒）。按优先级依次尝试各模式，均失败返回 -1。
      *
      * <p>年份缺失时按当前年份补齐；月/日非法时返回 -1。</p>
      */
     public static long parseTime(String text) {
-        if (text == null || text.isEmpty()) return -1L;
+        return parseTimeWithPrecision(text)[0];
+    }
+
+    /**
+     * 从文本中解析时间戳（毫秒）并返回精度：{时间戳, PRECISION_*}。
+     * 按优先级依次尝试各模式，均失败返回 {-1, PRECISION_NONE}。
+     */
+    public static long[] parseTimeWithPrecision(String text) {
+        if (text == null || text.isEmpty()) return new long[]{-1L, PRECISION_NONE};
 
         Matcher m = CN_DATE_TIME_SEC.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6));
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6)),
+                    PRECISION_SECOND};
         }
         m = CN_DATE_TIME.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6));
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6)),
+                    m.group(6) != null ? PRECISION_SECOND : PRECISION_MINUTE};
         }
         m = NUM_DATE_TIME_SEC.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6));
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6)),
+                    PRECISION_SECOND};
         }
         m = NUM_DATE_TIME_DOT.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5),
-                    m.groupCount() >= 6 ? m.group(6) : null);
+            String sec = m.groupCount() >= 6 ? m.group(6) : null;
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), sec),
+                    sec != null ? PRECISION_SECOND : PRECISION_MINUTE};
         }
         m = NUM_DATE_TIME_MIN.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), null);
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), null),
+                    PRECISION_MINUTE};
         }
         m = CN_DATE_TIME_MIN.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), null);
+            return new long[]{build(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), null),
+                    PRECISION_MINUTE};
         }
         m = MONTH_DAY_TIME.matcher(text);
         if (m.find()) {
             int year = Calendar.getInstance().get(Calendar.YEAR);
-            return build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4),
-                    m.groupCount() >= 5 ? m.group(5) : null);
+            String sec = m.groupCount() >= 5 ? m.group(5) : null;
+            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4), sec),
+                    sec != null ? PRECISION_SECOND : PRECISION_MINUTE};
         }
         // 中文「M月D日 HH:mm」/「M月D日」（无年份）
         m = CN_MONTH_DAY_TIME.matcher(text);
         if (m.find()) {
             int year = Calendar.getInstance().get(Calendar.YEAR);
-            return build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4), null);
+            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4), null),
+                    PRECISION_MINUTE};
         }
         m = CN_DATE.matcher(text);
         if (m.find()) {
-            return build(m.group(1), m.group(2), m.group(3), "0", "0", null);
+            return new long[]{build(m.group(1), m.group(2), m.group(3), "0", "0", null), PRECISION_DATE};
         }
         m = CN_MONTH_DAY.matcher(text);
         if (m.find()) {
             int year = Calendar.getInstance().get(Calendar.YEAR);
-            return build(String.valueOf(year), m.group(1), m.group(2), "0", "0", null);
+            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), "0", "0", null), PRECISION_DATE};
         }
-        return -1L;
+        return new long[]{-1L, PRECISION_NONE};
     }
 
     private static long build(String y, String mo, String d, String h, String mi, String s) {

@@ -38,10 +38,32 @@ public final class LabelValueExtractor {
     private static final String[] MERCHANT_LABELS = {
             "收款方", "收款方全称", "商户全称", "商户名称", "商户简称", "商户名",
             "付款商家", "商家", "交易对方", "对方账户", "收款商户",
-            "商品名称", "商品说明", "商品"
+            "商品名称", "商品说明"
+            // 注意：不再包含裸标签「商品」——电商/直播间页面里「商品」常是 Tab 标题，
+            // 其后一行往往是「测评」「详情」等内容标签，会被误当成商户名。
+    };
+
+    /** 备注类标签（按优先级排列）。转账/付款备注通常比平台公司抬头更能说明这笔钱是什么。 */
+    private static final String[] REMARK_LABELS = {
+            "转账备注", "转账说明", "付款备注", "收款理由", "订单备注",
+            "收款方备注", "付款附言", "转账附言"
     };
 
     private LabelValueExtractor() {
+    }
+
+    /**
+     * 提取备注类字段：按 {@link #REMARK_LABELS} 的优先级逐个尝试「标签→值」配对。
+     *
+     * @return 命中的备注内容，未命中返回空串
+     */
+    public static String extractRemark(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return "";
+        for (String label : REMARK_LABELS) {
+            String v = MerchantNameFilter.sanitize(extract(lines, java.util.Collections.singleton(label)));
+            if (!v.isEmpty()) return v;
+        }
+        return "";
     }
 
     /**
@@ -52,7 +74,9 @@ public final class LabelValueExtractor {
     public static String extractMerchant(List<String> lines) {
         if (lines == null || lines.isEmpty()) return "";
         for (String label : MERCHANT_LABELS) {
-            String v = extract(lines, java.util.Collections.singleton(label));
+            // 命中标签后仍要校验值：微信账单的「商品说明」经常写成
+            // 「客服QQ：xxx；订单号：xxx」，这类噪声不能当商户名，继续尝试下一个标签。
+            String v = MerchantNameFilter.sanitize(extract(lines, java.util.Collections.singleton(label)));
             if (!v.isEmpty()) return v;
         }
         return "";
@@ -117,8 +141,8 @@ public final class LabelValueExtractor {
         // 账户类标签（取自各渠道 fieldLabels 中的账户相关项）
         String[] accountLabels = {
                 "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
-                "到账账户", "收款方式", "扣费方式", "提现到", "退款至", "转出至",
-                "入账账户", "转入账户", "到账银行卡", "银行卡", "付款信息", "支付工具"
+                "到账账户", "收款方式", "扣费方式", "提现到", "提现银行", "退款至", "转出至",
+                "入账账户", "转入账户", "到账银行卡", "到账银行", "银行卡", "付款信息", "支付工具"
         };
         Set<String> labelSet = new java.util.LinkedHashSet<>();
         for (String s : accountLabels) labelSet.add(s);

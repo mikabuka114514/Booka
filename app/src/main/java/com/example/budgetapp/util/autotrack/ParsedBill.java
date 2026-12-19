@@ -14,14 +14,33 @@ public final class ParsedBill {
     public int type = -1;
     /** 商户名。 */
     public String merchant = "";
+    /** 备注/转账备注（如「转账备注 闲鱼惊喜红包」），未识别为空串。 */
+    public String remark = "";
     /** 时间戳（毫秒），未识别为 -1。 */
     public long time = -1L;
+    /** 时间精度：0 无，1 仅日期（0 点填充），2 分钟级（秒=0），3 秒级。 */
+    public int timePrecision = 0;
     /** 命中的渠道规则，可为 null。 */
     public ChannelRule channel;
     /** 命中的状态词。 */
     public String matchedState = "";
-    /** 命中的字段标签。 */
+    /** 状态词所在行号（-1 表示未命中/无行信息）。 */
+    public int stateLineIndex = -1;
+    /** 命中的字段标签（仅「标签配对」代表真实商户字段配对；「页面标题」只是猜测，不算账单证据）。 */
     public String matchedLabel = "";
+    /** 页面文本中命中的渠道强字段标签（如「支付方式」「交易时间」），未命中为空串。 */
+    public String matchedFieldLabel = "";
+    /** 命中的强字段标签去重数量。 */
+    public int strongFieldLabelCount = 0;
+    /** 主金额所在行号（-1 表示未识别）。 */
+    public int amountLineIndex = -1;
+    /** 主金额是否带明确金额特征（货币符号 / 元 / 金额标签 / 显式正负号）。 */
+    public boolean amountExplicit = false;
+    /** 主金额是否带显式正号/负号。 */
+    public boolean amountPositiveSign = false;
+    public boolean amountNegativeSign = false;
+    /** 是否命中明确的本人账户互转特征（「账户互转」「资金划转」等，或转账+收付款账户标签）。 */
+    public boolean transferEvidence = false;
     /** 账户/付款方式（标签配对或渠道账户词），未识别为空串。 */
     public String account = "";
     /** 原始文本，便于排查。 */
@@ -34,6 +53,82 @@ public final class ParsedBill {
     /** 解析是否有效（金额与方向均识别成功）。 */
     public boolean isValid() {
         return amount > 0 && type >= 0;
+    }
+
+    /**
+     * 是否具备足够的账单页证据，避免把视频、直播、聊天等页面上的零散数字误判成账单。
+     *
+     * <p>收紧后的判定：</p>
+     * <ul>
+     *   <li>命中「状态行」（整行状态词，而非评论句子里的顺带字样），且状态词与金额在同一屏邻近
+     *       （≤8 行），并至少满足其一：有强字段标签、有商户标签配对、或带货币符号/正负号的金额
+     *       紧邻状态行（≤2 行）；</li>
+     *   <li>没有状态词时：至少 2 个强字段标签（时间/金额/账户/支付方式/商户/单号/详情等），
+     *       或 1 个真实商户标签配对 + 至少 1 个强字段标签；</li>
+     *   <li>或命中明确的本人账户互转特征。</li>
+     * </ul>
+     *
+     * <p>注意：仅凭「页面标题」猜测出来的 matchedLabel 不再算账单证据；
+     * 仅出现一个泛字段词（如「支付方式」「过期时间」）或仅出现渠道账户词也不再算证据。</p>
+     */
+    public boolean hasBillEvidence() {
+        if (channel != null && channel.hasNoiseKeyword(rawText)) return false;
+        // 账单列表/汇总页（一屏多笔交易）本身不是一笔账单，任何证据都不成立。
+        if (isBillListPage(rawText)) return false;
+
+        boolean hasState = matchedState != null && !matchedState.isEmpty();
+        if (hasState) {
+            if (stateLineIndex < 0 || amountLineIndex < 0) return false;
+            int distance = Math.abs(stateLineIndex - amountLineIndex);
+            if (distance > 8) return false;
+            if (strongFieldLabelCount > 0) return true;
+            if ("标签配对".equals(matchedLabel)) return true;
+            return amountExplicit && distance <= 2;
+        }
+
+        if (transferEvidence) return true;
+        if ("标签配对".equals(matchedLabel) && strongFieldLabelCount >= 1) return true;
+        return strongFieldLabelCount >= 2;
+    }
+
+    /** 交易行日期：微信「12月17日9点49分」、支付宝「12月17日 09:49」「12-17 09:49」。必须是行首，避免把「2026年12月13日」这类详情页时间当成列表行。 */
+    private static final java.util.regex.Pattern LIST_ROW_DATE = java.util.regex.Pattern.compile(
+            "^\\s*(\\d{1,2}月\\d{1,2}日|\\d{1,2}-\\d{1,2}\\s*\\d{1,2}:\\d{2})",
+            java.util.regex.Pattern.MULTILINE);
+
+    /** 「支出￥270.88 收入￥214.77」这类月度汇总行。 */
+    private static final java.util.regex.Pattern EXPENSE_SLASH_INCOME_SUMMARY =
+            java.util.regex.Pattern.compile("支出[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?[\\s\\S]{0,12}?收入[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?");
+
+    /**
+     * 是否为账单列表 / 汇总页（一屏多笔交易），而不是某一笔交易的详情页。
+     *
+     * <p>微信「账单」列表会把「支出￥270.88 收入￥214.77」的月度汇总和「零钱提现-到建设银行…」等
+     * 单笔行混在一屏里。旧逻辑只做单笔解析，会把汇总金额当成本笔金额、
+     * 把某一行的提现词当成整页的转账语义，于是弹出一笔并不存在的「转账 270.88」。</p>
+     */
+    public static boolean isBillListPage(String text) {
+        if (text == null || text.isEmpty()) return false;
+        String compact = text.replaceAll("\\s+", "");
+        if (compact.isEmpty()) return false;
+
+        // 列表页固定入口 + 汇总行：一屏多笔，不做单笔记账
+        boolean listEntry = compact.contains("查找交易") || compact.contains("筛选交易")
+                || compact.contains("全部账单") || compact.contains("账单管理");
+        if (compact.contains("收支统计") && (listEntry || EXPENSE_SLASH_INCOME_SUMMARY.matcher(compact).find())) {
+            return true;
+        }
+        if (EXPENSE_SLASH_INCOME_SUMMARY.matcher(compact).find()) {
+            return true;
+        }
+
+        // 一屏出现 3 笔以上「行首是日期」的交易行：列表页（详情页的时间字段都带年份或不在行首）
+        int rows = 0;
+        java.util.regex.Matcher m = LIST_ROW_DATE.matcher(text);
+        while (m.find()) {
+            if (++rows >= 3) return true;
+        }
+        return false;
     }
 
     @Override
@@ -82,56 +177,231 @@ public final class ParsedBill {
             bill.rawText = text != null ? text : "";
             if (text == null || text.isEmpty()) return bill;
 
-            // 1. 状态词判定方向（渠道规则优先）
+            // 0. 非账单页噪音词（如抖音极速版金币/签到任务页、抖音直播间评论输入框）：整页判无效
+            if (channel != null && channel.hasNoiseKeyword(text)) {
+                return bill;
+            }
+
+            List<String> normLines = normalizeLines(text, lines);
+            if (normLines.isEmpty()) return bill;
+
+            // 1. 状态词判定方向：只在「像状态行」的行里匹配，评论/聊天句子里的顺带字样不算。
+            //    P0-4/P1-2：遍历全部行并按状态词分级取最优，不再“第一个命中行即 break”；
+            //    命中资金流转状态词（还款成功/转出成功/提现成功等）时记为 type = 2（不计收支）。
             if (channel != null) {
-                String state = matchState(channel, text);
-                if (state != null) {
-                    bill.matchedState = state;
-                    bill.type = channel.isIncomeState(state) ? 1 : 0;
+                String bestState = "";
+                int bestTier = -1;
+                int bestLen = -1;
+                int bestLine = -1;
+                for (int i = 0; i < normLines.size(); i++) {
+                    String state = ChannelRule.matchStateWordInLine(channel, normLines.get(i));
+                    if (state == null || state.isEmpty()) continue;
+                    int tier = ChannelRule.stateTier(state);
+                    if (tier > bestTier || (tier == bestTier && state.length() > bestLen)) {
+                        bestState = state;
+                        bestTier = tier;
+                        bestLen = state.length();
+                        bestLine = i;
+                    }
+                }
+                if (!bestState.isEmpty()) {
+                    bill.matchedState = bestState;
+                    bill.stateLineIndex = bestLine;
+                    if (channel.isFlowState(bestState)) {
+                        bill.type = 2;
+                    } else {
+                        bill.type = channel.isIncomeState(bestState) ? 1 : 0;
+                    }
+                }
+                // 强字段标签（时间/金额/账户/支付方式/商户/单号/详情等）作为账单页辅助证据
+                java.util.Set<String> strongLabels = ChannelRule.findStrongFieldLabels(channel, normLines);
+                bill.strongFieldLabelCount = strongLabels.size();
+                if (!strongLabels.isEmpty()) {
+                    bill.matchedFieldLabel = strongLabels.iterator().next();
                 }
             }
 
-            // 2. 金额提取
-            bill.amount = AmountRules.firstAmount(text);
+            // 2. 金额提取：只接受带货币符号/元/金额标签/整行金额特征的数字，不再抓页面上的任意数字
+            AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(normLines);
+            if (cand != null) {
+                bill.amount = cand.value;
+                bill.amountLineIndex = cand.lineIndex;
+                bill.amountPositiveSign = cand.positiveSign;
+                bill.amountNegativeSign = cand.negativeSign;
+                bill.amountExplicit = cand.currencyMarked || cand.positiveSign || cand.negativeSign;
+            } else {
+                bill.amount = -1d;
+            }
 
-            // 3. 方向兜底：状态词未命中时按行首符号/「支出」「收入」判定
-            if (bill.type < 0) {
-                if (AmountRules.looksIncome(text)) {
+            // 3. 方向兜底：状态词未命中时，只看金额所在行及相邻行的符号/收支字样
+            if (bill.type < 0 && cand != null) {
+                int dir = directionFromAmountContext(normLines, cand);
+                if (dir >= 0) bill.type = dir;
+            }
+
+            // 3.0 显式正号 / 紧邻金额的强收入短语：
+            //     P1-1 资金状态一票否决——已命中明确状态词（如「支付成功」「退款成功」）时不再翻转方向；
+            //     仅「交易成功」这类中性通用状态词允许被显式正号纠正（如「+0.01 / 交易成功」），
+            //     营销词（「本单返现 3 元」等）不再把支出翻成收入。
+            if (cand != null) {
+                boolean neutralState = "交易成功".equals(bill.matchedState);
+                boolean noState = bill.matchedState == null || bill.matchedState.isEmpty();
+                if (bill.type == 0) {
+                    if (cand.positiveSign && (noState || neutralState)) {
+                        bill.type = 1;
+                    } else if (noState && !cand.negativeSign
+                            && strongIncomeNearAmount(normLines, cand.lineIndex)) {
+                        bill.type = 1;
+                    }
+                } else if (bill.type < 0 && strongIncomeNearAmount(normLines, cand.lineIndex)) {
                     bill.type = 1;
-                } else if (AmountRules.looksExpense(text)) {
-                    bill.type = 0;
+                }
+            }
+
+            // 3.1 自身账户互转识别（仅认明确的互转短语，或「转账」+ 收付款账户字段标签）。
+            //     已命中状态词时仅当状态词本身是转账/提现语义才允许改成 type = 2。
+            bill.transferEvidence = looksLikeInternalTransfer(normLines);
+            if (bill.transferEvidence) {
+                String st = bill.matchedState == null ? "" : bill.matchedState;
+                if (st.isEmpty() || st.contains("转") || st.contains("提现")) {
+                    bill.type = 2;
                 }
             }
 
             // 4. 商户提取（三层优先级）：
-            //    a) 标签 → 值配对（真实商户名，如「收款方：益禾堂」）
-            //    b) 通用商户正则
-            //    c) 渠道展示名兜底
-            //    出处：附件4各 action 类均以「标签取值」方式提取商户（base4_report.md R2–R15）
-            String merchantFromLabel = "";
-            if (lines != null && !lines.isEmpty()) {
-                merchantFromLabel = LabelValueExtractor.extractMerchant(lines);
-            }
+            //    a) 标签 → 值配对（真实商户名，如「商户全称：益禾堂」）
+            //    b) 金额上方紧邻标题兜底（如微信账单详情页的「链动小铺」）
+            //    c) 渠道展示名 / 通用商户正则兜底
+            //    微信「商户全称」常是「四川链动万商科技有限公司」「北京京邦达贸易有限公司」等
+            //    营业执照主体，而用户一眼认得的是页面上方展示名（链动小铺 / 京东快递），
+            //    所以当标签值是公司法人主体且页面有可用标题时，优先展示标题。
+            String merchantFromLabel = LabelValueExtractor.extractMerchant(normLines);
+            String titleMerchant = MerchantRules.extractFromLines(normLines);
             if (!merchantFromLabel.isEmpty()) {
-                bill.merchant = merchantFromLabel;
+                if (!titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
+                        && !titleMerchant.equals(merchantFromLabel)) {
+                    bill.merchant = titleMerchant;
+                } else {
+                    bill.merchant = merchantFromLabel;
+                }
                 bill.matchedLabel = "标签配对";
+            } else if (!titleMerchant.isEmpty()) {
+                bill.merchant = titleMerchant;
+                bill.matchedLabel = "页面标题";
             } else if (channel != null && channel.displayName != null
                     && !channel.displayName.isEmpty()) {
-                // 无标签时退化为渠道展示名（保持既有行为）
                 bill.merchant = channel.displayName;
             } else {
-                bill.merchant = MerchantRules.extract(text);
+                bill.merchant = MerchantNameFilter.sanitize(MerchantRules.extract(text));
+            }
+
+            // 4.0 提现页标题通常离主金额较远（顶部「零钱提现-到建设银行储蓄卡(4085)」），
+            //    上方的三行标题兜底抓不到时会落到渠道名「微信」；这里补一层提现语义标题。
+            if (bill.transferEvidence && (bill.merchant == null || bill.merchant.isEmpty()
+                    || (channel != null && bill.merchant.equals(channel.displayName)))) {
+                String withdrawalTitle = extractWithdrawalTitle(normLines);
+                if (!withdrawalTitle.isEmpty()) {
+                    bill.merchant = withdrawalTitle;
+                }
+            }
+
+            // 4.05 商户名壳子剥离与清洗（如「支付宝-美团-某某药房」→「某某药房」）。
+            //      只影响展示商户名，规则匹配 variants 仍由 LocalAutoTrackRulePack 负责。
+            if (bill.merchant != null && !bill.merchant.isEmpty()) {
+                try {
+                    String stripped = com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                            .stripMerchantShells(com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                                    .normalize(bill.merchant));
+                    String clean = MerchantNameFilter.sanitize(stripped);
+                    if (clean != null && !clean.isEmpty()) {
+                        bill.merchant = clean;
+                    }
+                } catch (Throwable ignored) {
+                    // 剥离失败保留原始商户名
+                }
             }
 
             // 4.1 账户提取（标签 → 值，或渠道账户词兜底）
-            if (channel != null && lines != null && !lines.isEmpty()) {
-                bill.account = LabelValueExtractor.extractAccount(lines, channel);
+            if (channel != null) {
+                bill.account = LabelValueExtractor.extractAccount(normLines, channel);
             }
 
-            // 5. 时间提取
-            bill.time = TimeRules.parseTime(text);
+            // 4.2 备注提取（转账备注/付款备注等），供摘要与分类共同使用
+            bill.remark = LabelValueExtractor.extractRemark(normLines);
+
+            // 5. 时间提取：只认带时间标签的值或完整日期+时分，并拒绝未来日期；同时记录时间精度
+            long[] parsedTime = TimeRules.parseBillTimeWithPrecision(normLines, System.currentTimeMillis());
+            bill.time = parsedTime[0];
+            bill.timePrecision = (int) parsedTime[1];
 
             return bill;
+        }
+
+        /** 把 text / lines 统一拆成去空白的行列表（兼容多行节点文本）。 */
+        private static List<String> normalizeLines(String text, java.util.List<String> lines) {
+            List<String> out = new ArrayList<>();
+            if (lines != null && !lines.isEmpty()) {
+                for (String l : lines) appendSplit(out, l);
+            } else {
+                appendSplit(out, text);
+            }
+            return out;
+        }
+
+        private static final java.util.regex.Pattern DATE_CN_LINE =
+                java.util.regex.Pattern.compile(".*\\d{4}年.*");
+        private static final java.util.regex.Pattern TIME_HM_LINE =
+                java.util.regex.Pattern.compile(".*\\d{1,2}[:：]\\d{2}.*");
+
+        /**
+         * 统一清理行文本：NBSP、零宽字符、BOM 归一化，避免它们破坏状态词与关键词匹配。
+         */
+        static String cleanLineText(String raw) {
+            if (raw == null) return "";
+            return raw.replace('\u00A0', ' ')
+                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "")
+                    .trim();
+        }
+
+        private static void appendSplit(List<String> out, String raw) {
+            if (raw == null) return;
+            String normalized = raw.replace('\u00A0', ' ')
+                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "");
+            for (String part : normalized.split("\\r?\\n")) {
+                String t = part.trim();
+                if (!t.isEmpty()) out.add(t);
+            }
+        }
+
+        /** 金额所在行/相邻一行的符号与收支字样方向判定。 */
+        private static int directionFromAmountContext(List<String> lines, AmountRules.AmountCandidate c) {
+            if (c.positiveSign) return 1;
+            if (c.negativeSign) return 0;
+            String line = c.line == null ? "" : c.line;
+            boolean income = line.contains("收入");
+            boolean expense = line.contains("支出") || line.contains("实付") || line.contains("应付");
+            if (income && !expense) return 1;
+            if (expense && !income) return 0;
+            int idx = c.lineIndex;
+            for (int j : new int[]{idx - 1, idx + 1}) {
+                if (j < 0 || j >= lines.size()) continue;
+                String l = lines.get(j).trim();
+                if (l.equals("收入") || l.equals("收款") || l.equals("入账")) return 1;
+                if (l.equals("支出") || l.equals("付款") || l.equals("消费") || l.equals("实付")) return 0;
+            }
+            return -1;
+        }
+
+        /** 只在金额行 ±1 行范围内检查强收入短语，避免页面其它位置的「退款成功」等字样误翻转方向。 */
+        private static boolean strongIncomeNearAmount(List<String> lines, int amountLineIndex) {
+            for (int i = Math.max(0, amountLineIndex - 1);
+                 i <= Math.min(lines.size() - 1, amountLineIndex + 1); i++) {
+                if (com.example.budgetapp.recognition.RecognitionRulePack
+                        .looksLikeStrongIncome(lines.get(i))) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
@@ -161,28 +431,105 @@ public final class ParsedBill {
         }
 
         /**
-         * 在文本中查找命中的状态词。支出与收入状态词都检查，
-         * 优先返回文本中出现位置更靠前的那个（页面首屏状态通常在最上方）。
+         * 从提现详情页提取可读标题（如「零钱提现-到建设银行储蓄卡(4085)」→「零钱提现」）。
          */
-        private static String matchState(ChannelRule channel, String text) {
-            String best = null;
-            int bestPos = Integer.MAX_VALUE;
+        private static String extractWithdrawalTitle(List<String> lines) {
+            if (lines == null) return "";
+            for (String raw : lines) {
+                if (raw == null) continue;
+                String cleaned = MerchantNameFilter.sanitize(raw.trim());
+                if (cleaned.isEmpty() || cleaned.length() > 30) continue;
+                if (!cleaned.contains("提现")) continue;
+                if (cleaned.startsWith("发起提现") || DATE_CN_LINE.matcher(cleaned).matches()
+                        || TIME_HM_LINE.matcher(cleaned).matches()) {
+                    continue;
+                }
+                if (cleaned.contains("金额") || cleaned.contains("时间") || cleaned.contains("单号")
+                        || cleaned.contains("手续费") || cleaned.contains("服务费")
+                        || cleaned.contains("申请") || cleaned.contains("银行处理中")
+                        || cleaned.contains("到账")) {
+                    continue;
+                }
+                int cut = cleaned.indexOf("-到");
+                if (cut <= 0) cut = cleaned.indexOf("到");
+                if (cut > 0 && cleaned.substring(0, cut).contains("提现")) {
+                    return cleaned.substring(0, cut).trim();
+                }
+                return cleaned;
+            }
+            return "";
+        }
 
-            for (String s : channel.incomeStates) {
-                int p = text.indexOf(s);
-                if (p >= 0 && p < bestPos) {
-                    bestPos = p;
-                    best = s;
+        /**
+         * 判断一个商户值是否是营业执照主体（公司/集团等），用于决定是否让页面展示标题优先。
+         */
+        private static boolean isCorporateEntityName(String name) {
+            if (name == null) return false;
+            String s = name.trim();
+            if (s.isEmpty()) return false;
+            return s.contains("有限公司") || s.contains("股份有限公司") || s.contains("集团")
+                    || s.contains("企业") || s.contains("商贸") || s.contains("贸易")
+                    || s.contains("科技") || s.contains("信息技术") || s.contains("实业")
+                    || s.contains("控股") || s.endsWith("公司");
+        }
+
+        /**
+         * 判断是否更像「本人账户之间的转出/转入」而不是一笔消费。
+         *
+         * <p>收紧后只认以下明确特征，避免「转入余额宝」之类的营销文案/普通页面误判成转账：</p>
+         * <ol>
+         *   <li>行内出现明确的互转短语（账户互转 / 内部转账 / 资金划转 / 本人转账 / 行内转账 / 跨行转账）；</li>
+         *   <li>或页面同时出现「转账」字样与「付款账户/收款账户/转出账户/转入账户/到账账户/对方账户」字段标签；</li>
+         *   <li>或本人钱包提现到银行卡（「零钱提现-到建设银行储蓄卡(4085)」「零钱提现」「提现到银行卡」等）。</li>
+         * </ol>
+         */
+        private static boolean looksLikeInternalTransfer(List<String> lines) {
+            if (lines == null || lines.isEmpty()) return false;
+            final String[] phrases = {"账户互转", "内部转账", "资金划转", "本人转账", "行内转账", "跨行转账"};
+            final String[] accountLabels = {
+                    "付款账户", "收款账户", "转出账户", "转入账户", "到账账户", "对方账户"
+            };
+            boolean hasTransferWord = false;
+            boolean hasAccountLabel = false;
+            for (String raw : lines) {
+                if (raw == null) continue;
+                String compact = raw.replaceAll("\\s+", "");
+                if (compact.isEmpty()) continue;
+                for (String phrase : phrases) {
+                    if (compact.contains(phrase) && compact.length() <= phrase.length() + 10) {
+                        return true;
+                    }
+                }
+                // 微信零钱/零钱通/余额宝提现：页面没有「转账」字样，但资金是在本人账户间划转。
+                // 排除「提现手续费」这种费用行，避免把手续费单独记成转账。
+                if (isWalletWithdrawalLine(compact)) {
+                    return true;
+                }
+                if (compact.contains("转账")) hasTransferWord = true;
+                for (String label : accountLabels) {
+                    if (ChannelRule.lineHasLabel(raw, label)) hasAccountLabel = true;
                 }
             }
-            for (String s : channel.expenseStates) {
-                int p = text.indexOf(s);
-                if (p >= 0 && p < bestPos) {
-                    bestPos = p;
-                    best = s;
-                }
+            return hasTransferWord && hasAccountLabel;
+        }
+
+        /** 单行是否明确描述「钱包提现到银行卡」（本人账户互转）。 */
+        private static boolean isWalletWithdrawalLine(String compact) {
+            if (compact == null || compact.isEmpty()) return false;
+            if (!compact.contains("提现")) return false;
+            if (compact.contains("提现手续费") || compact.contains("手续费")) return false;
+            // 明确到的银行卡/储蓄卡/信用卡，或页面标题「零钱提现-到建设银行…」
+            boolean toBankCard = compact.contains("储蓄卡") || compact.contains("银行卡")
+                    || compact.contains("借记卡") || compact.contains("信用卡")
+                    || compact.contains("到账") || compact.contains("到账银行");
+            boolean wallet = compact.contains("零钱") || compact.contains("余额宝") || compact.contains("零钱通")
+                    || compact.contains("钱包") || compact.contains("提现银行");
+            if (wallet && (toBankCard || compact.contains("提现到") || compact.contains("提现-"))) {
+                return true;
             }
-            return best;
+            // 「零钱提现-到建设银行储蓄卡(4085)」这类页面标题本身就是提现详情页的直接证据
+            return compact.contains("零钱提现") || compact.startsWith("提现-到")
+                    || compact.startsWith("提现到");
         }
 
         /**
@@ -191,7 +538,9 @@ public final class ParsedBill {
         public static List<String> splitLines(String text) {
             List<String> out = new ArrayList<>();
             if (text == null) return out;
-            for (String line : text.split("\n")) {
+            String normalized = text.replace('\u00A0', ' ')
+                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "");
+            for (String line : normalized.split("\n")) {
                 String t = line.trim();
                 if (!t.isEmpty()) out.add(t);
             }

@@ -1,5 +1,6 @@
 package com.example.budgetapp.util.autotrack;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,6 +41,37 @@ public final class MerchantRules {
     /** 商户名最大长度，避免把整段文本当商户名。 */
     private static final int MAX_MERCHANT_LEN = 40;
 
+    /** 金额行：-0.97 / ¥28.50 / 28.50元 / -¥35.50。 */
+    private static final Pattern AMOUNT_LINE = Pattern.compile(
+            "^\\s*[+\\-−]?\\s*[¥￥]?\\s*[+\\-−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*元?\\s*$");
+
+    /** 含金额符号的行（可能是「实付金额 ¥35.50」）。 */
+    private static final Pattern AMOUNT_SYMBOL = Pattern.compile(
+            "[¥￥]\\s*[+\\-−]?\\s*\\d|[+\\-−]\\s*[¥￥]?\\s*\\d[\\d,]*\\.\\d{1,2}");
+
+    /** 日期时间行（不能当作商户名）。 */
+    private static final Pattern DATE_TIME = Pattern.compile(
+            "\\d{4}[-/年.]\\d{1,2}[-/月.]\\d{1,2}|\\d{1,2}:\\d{2}");
+
+    /** 商户常见后缀 / 场景词（提升标题兜底的命中率）。 */
+    private static final String[] MERCHANT_SUFFIX_HINTS = {
+            "店", "铺", "小铺", "馆", "摊", "坊", "超市", "便利店", "商行", "百货", "广场",
+            "市场", "商城", "旗舰店", "专卖店", "专营店", "公司", "集团", "餐厅", "饭店",
+            "酒楼", "食堂", "咖啡", "奶茶", "茶饮", "药房", "药店", "医院", "诊所",
+            "酒店", "影城", "影院", "工作室", "中心", "科技", "网络", "信息", "服务",
+            "出行", "交通", "文旅", "书店", "驿站", "菜场", "菜市场"
+    };
+
+    /** 明显不是商户名的字段/按钮词（标题兜底时跳过或重罚）。 */
+    private static final String[] TITLE_LABEL_BLOCKLIST = {
+            "金额", "说明", "方式", "时间", "状态", "详情", "账单", "付款", "收款",
+            "支付", "退款", "余额", "优惠", "分类", "标签", "编号", "卡号", "尾号",
+            "原价", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减", "服务费", "手续费",
+            "订单", "备注", "全部", "返回", "管理", "首页", "消息", "我的", "服务",
+            "成功", "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
+            "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐"
+    };
+
     private MerchantRules() {
     }
 
@@ -68,10 +100,82 @@ public final class MerchantRules {
 
         m = MERCHANT.matcher(text);
         if (m.find()) {
-            String v = m.group(1).trim();
+            String v = MerchantNameFilter.sanitize(m.group(1).trim());
             if (!v.isEmpty() && v.length() <= MAX_MERCHANT_LEN) return v;
         }
         return "";
+    }
+
+    /**
+     * 从页面文本行中提取「金额上方 / 页面顶部」的商户标题。
+     *
+     * <p>微信、支付宝等账单详情页通常把真实商户名放在金额上方的大标题位置，
+     * 不带「收款方：」等标签；当「商品说明」被客服 QQ、订单号污染时，
+     * 需要回退到这条标题路径，避免摘要出现客服信息。</p>
+     *
+     * @param lines 页面文本行（按阅读顺序）
+     * @return 最像商户名的标题，未识别返回空串
+     */
+    public static String extractFromLines(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return "";
+
+        // 主金额所在行（与 ParsedBill 的金额提取口径一致，避免标题兜底锚定到别的数字上）
+        AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(lines);
+        if (cand == null) return "";
+        int amountLineIndex = cand.lineIndex;
+
+        // 只向上回溯 3 行找紧邻金额的标题；不再全页打分，避免把顶部导航「下拉刷新」、
+        // 视频标签「测评」等页面任意位置的文字当成商户名。
+        int from = amountLineIndex - 1;
+        int to = Math.max(0, amountLineIndex - 3);
+        for (int i = from; i >= to; i--) {
+            String cleaned = titleCandidate(lines.get(i));
+            if (!cleaned.isEmpty()) return cleaned;
+        }
+        return "";
+    }
+
+    /** 校验并清洗单个「金额上方标题」候选；不合格返回空串。 */
+    private static String titleCandidate(String raw) {
+        if (raw == null) return "";
+        String cleaned = MerchantNameFilter.sanitize(raw);
+        if (cleaned.length() < 2 || cleaned.length() > 24) return "";
+        if (MerchantNameFilter.isUiLabel(cleaned) || MerchantNameFilter.isChannelName(cleaned)) return "";
+        if (DATE_TIME.matcher(cleaned).find()) return "";
+        if (AMOUNT_LINE.matcher(cleaned).matches() || AMOUNT_SYMBOL.matcher(cleaned).find()) return "";
+        if (cleaned.contains("¥") || cleaned.contains("￥")) return "";
+        if (containsAny(cleaned, TITLE_LABEL_BLOCKLIST)) return "";
+        boolean hasDigit = cleaned.matches(".*\\d.*");
+        if (hasDigit && (cleaned.contains("元") || cleaned.contains(".")
+                || !containsAny(cleaned, MERCHANT_SUFFIX_HINTS))) {
+            return "";
+        }
+
+        int cjkCount = 0;
+        int letterCount = 0;
+        boolean lettersOnly = true;
+        for (int k = 0; k < cleaned.length(); k++) {
+            char c = cleaned.charAt(k);
+            if (c >= 0x4E00 && c <= 0x9FFF) {
+                cjkCount++;
+                lettersOnly = false;
+            } else if (Character.isLetter(c)) {
+                letterCount++;
+            } else if (!(c == ' ' || c == '&' || c == '.' || c == '-' || c == '_'
+                    || c == '\'' || c == '·' || c == '(' || c == ')' || c == '（' || c == '）')) {
+                lettersOnly = false;
+            }
+        }
+        if (cjkCount == 0 && !(letterCount >= 2 && lettersOnly)) return "";
+        return cleaned;
+    }
+
+    private static boolean containsAny(String text, String[] words) {
+        if (text == null || words == null) return false;
+        for (String w : words) {
+            if (w != null && !w.isEmpty() && text.contains(w)) return true;
+        }
+        return false;
     }
 
     /**

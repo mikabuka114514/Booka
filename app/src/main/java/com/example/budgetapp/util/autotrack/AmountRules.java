@@ -95,6 +95,139 @@ public final class AmountRules {
     public static final Pattern WHOLE_LINE_AMOUNT =
             Pattern.compile("^(\\d{1,7}(?:[,]\\d{3})*(?:\\.\\d{1,2})?)$");
 
+    // ==================== 行级金额候选（防误识别收紧） ====================
+
+    /**
+     * 日期/时间片段：扫描金额前先遮蔽，避免把「12月18日」「2026-12-17 19:46」「21:04」里的数字当成金额。
+     */
+    private static final Pattern TIME_FRAGMENT = Pattern.compile(
+            "(?:\\d{4}\\s*[-/年.]\\s*\\d{1,2}\\s*[-/月.]\\s*\\d{1,2}\\s*日?"
+                    + "(?:\\s*\\d{1,2}[:：点]\\d{2}(?:[:：分]\\d{2})?)?"
+                    + "|\\d{1,2}[:：]\\d{2}(?::\\d{2})?"
+                    + "|\\d{1,2}月\\d{1,2}日)");
+
+    /** 12 位以上连续数字（订单号、流水号、卡号等）才遮蔽，避免误伤 7-9 位大额金额；手机号由 PHONE 规则单独处理。 */
+    private static final Pattern LONG_DIGIT_TOKEN = Pattern.compile("\\d{12,}");
+
+    /** 带货币符号的金额：¥28.50 / -¥28.50 / ￥-28.50 / +¥100.00。 */
+    private static final Pattern MONETARY_SYMBOL =
+            Pattern.compile("[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)");
+
+    /** 数字 + 元/块：28.50元 / -28.50元（保留正负号）。 */
+    private static final Pattern MONETARY_YUAN =
+            Pattern.compile("(?<![\\d.])([+＋\\-－−]?)\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:元|块钱|块)(?![\\d])");
+
+    /** 行首金额标签 + 数字：实付款 ¥28.50 / 金额 66.00 / 合计：35.50。 */
+    private static final Pattern MONETARY_LABELED = Pattern.compile(
+            "^\\s*[·•\\-—]?\\s*(?:实付款|实际支付|实付金额|实付|付款金额|支付金额|消费金额|订单金额"
+                    + "|到账金额|收款金额|收入金额|支出金额|实收金额|退款金额|转账金额|充值金额"
+                    + "|本次还款金额|金额|合计|总计|应付)[^\\d\\n+＋\\-－−]{0,10}"
+                    + "([+＋\\-－−]?)\\s*[¥￥$]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)");
+
+    /** 整行独立金额：-88.00 / +0.01 / +¥1,234.00 / 46.0。 */
+    private static final Pattern MONETARY_STANDALONE = Pattern.compile(
+            "^\\s*([+＋\\-－−])?\\s*[¥￥$]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(元)?\\s*$");
+
+    /**
+     * 明确代表「最终实付/实收」的金额标签。
+     *
+     * <p>OCR 会把同一行的标签和值拆成上下两行（如「原价」/「¥7.00」、「优惠」/「¥5.00」），
+     * 只看单行会让「原价 ¥7.00」的货币符号优先级压过页面顶部带负号的实付金额 -2.00。
+     * 这里用「标签语义」重新排序：实付/合计 > 带符号独立金额 > 普通带符号金额 > 订单金额等中间值，
+     * 「原价/优惠/服务费」等干扰项只作最后兜底。</p>
+     */
+    private static final String[] FINAL_AMOUNT_WORDS = {
+            "实付款", "实付金额", "实际支付", "实际付款", "实付", "付款金额", "支付金额",
+            "实收金额", "实收", "到账金额", "收款金额", "退款金额", "转账金额", "提现金额",
+            "充值金额", "消费金额", "本次还款金额", "合计", "总计", "共计", "应付金额", "应付",
+            "优惠后"
+    };
+
+    /** 原价/优惠/服务费等非实付金额语义（只应作为最后兜底）。 */
+    private static final String[] DISCOUNT_AMOUNT_WORDS = {
+            "原价", "优惠", "已优惠", "优惠金额", "立减", "减免", "折扣", "满减", "已省",
+            "节省", "抵扣", "红包", "服务费", "手续费", "运费险", "运费"
+    };
+
+    /** 单独成行的干扰标签（OCR 常与右侧金额分成两行）。 */
+    private static final String[] DISCOUNT_ONLY_LABELS = {
+            "原价", "优惠", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减",
+            "已省", "节省", "抵扣", "红包", "服务费", "手续费", "运费险", "运费"
+    };
+
+    /** 判断金额行是否明确表示最终实付/实收。 */
+    private static boolean hasFinalAmountWord(String line) {
+        if (line == null) return false;
+        for (String w : FINAL_AMOUNT_WORDS) {
+            if (line.contains(w)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 判断某金额行是否处于「原价/优惠/服务费」的语义上下文：
+     * 同行带干扰词，或紧邻的上一行就是独立的干扰标签（「原价」\n「¥7.00」）。
+     */
+    private static boolean isDiscountContext(List<String> lines, int index, String line) {
+        if (hasFinalAmountWord(line)) return false;
+        for (String w : DISCOUNT_AMOUNT_WORDS) {
+            if (line != null && line.contains(w)) return true;
+        }
+        if (lines == null || index <= 0) return false;
+        for (int j = index - 1; j >= Math.max(0, index - 2); j--) {
+            String prev = lines.get(j);
+            if (prev == null) continue;
+            String bare = prev.trim().replaceAll("[:：]+$", "").trim();
+            if (bare.isEmpty()) continue;
+            for (String label : DISCOUNT_ONLY_LABELS) {
+                if (bare.equals(label)) return true;
+            }
+            break; // 只看紧邻的上一行，避免把更靠上的「优惠说明」误套到主金额上
+        }
+        return false;
+    }
+
+    /** 计算某金额候选的语义优先级：数值越小越优先。按候选附近上下文判定，而非整行。 */
+    private static int candidatePriority(List<String> lines, int index, String line, int normalPriority,
+                                         int matchStart, int matchEnd) {
+        if (line == null) return normalPriority;
+        int from = Math.max(0, matchStart - 10);
+        int to = Math.min(line.length(), matchEnd + 4);
+        String ctx = line.substring(from, to);
+        if (hasFinalAmountWord(ctx)) return 0;
+        for (String w : DISCOUNT_AMOUNT_WORDS) {
+            if (ctx.contains(w)) return 6;
+        }
+        if (isDiscountContext(lines, index, line)) return 6;
+        return normalPriority;
+    }
+
+    /**
+     * 单个金额候选：值 + 所在行号 + 命中来源。
+     * 来源优先级：0 货币符号 → 1 数字+元 → 2 金额标签 → 3 整行独立金额。
+     */
+    public static final class AmountCandidate {
+        public final double value;
+        public final int lineIndex;
+        public final String line;
+        public final int priority;
+        public final boolean positiveSign;
+        public final boolean negativeSign;
+        /** 是否带明确金额标记（货币符号 / 元 / 金额标签）。整行无符号小数不算。 */
+        public final boolean currencyMarked;
+
+        AmountCandidate(double value, int lineIndex, String line, int priority,
+                        boolean positiveSign, boolean negativeSign, boolean currencyMarked) {
+            this.value = value;
+            this.lineIndex = lineIndex;
+            this.line = line;
+            this.priority = priority;
+            this.positiveSign = positiveSign;
+            this.negativeSign = negativeSign;
+            this.currencyMarked = currencyMarked;
+        }
+    }
+
     // ==================== 收支方向关键词（原文抄录） ====================
 
     /** 支出方向词。出处：附件1 R13 {@code zh/n}、R14 {@code vh/q}。 */
@@ -157,31 +290,129 @@ public final class AmountRules {
     }
 
     /**
-     * 从一段文本中提取所有候选金额（按出现顺序）。
+     * 从多行文本中提取金额候选（按 货币符号 → 数字+元 → 金额标签 → 整行独立金额 的优先级排序）。
      *
-     * <p>依次尝试：符号金额 → 数字+元 → 货币符号金额 → 宽松金额 → 纯数字。
-     * 命中即返回该模式的全部匹配，避免不同模式重复叠加。</p>
+     * <p>只接受带明确金额特征的数字：货币符号、元/块、金额标签、或整行独立小数/带符号数字。
+     * 不再用 LOOSE_AMOUNT / PLAIN_NUMBER 在整页文本里抓第一个数字——那会把「24色」「6.18大促」
+     * 「507位」之类的页面噪声误当成金额。</p>
+     */
+    public static List<AmountCandidate> findAmountCandidates(List<String> lines) {
+        List<AmountCandidate> out = new ArrayList<>();
+        if (lines == null || lines.isEmpty()) return out;
+
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line == null) continue;
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+
+            // 先遮蔽日期/时间与长数字串，避免其中的数字参与金额匹配
+            String masked = TIME_FRAGMENT.matcher(trimmed).replaceAll(" ");
+            masked = LONG_DIGIT_TOKEN.matcher(masked).replaceAll(" ");
+
+            // 0. 货币符号金额（实付标签最高，原价/优惠等干扰项降到最低）
+            Matcher m = MONETARY_SYMBOL.matcher(masked);
+            while (m.find()) {
+                String whole = m.group();
+                double v = parseAmount(m.group(1));
+                addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 2, m.start(), m.end()),
+                        whole.contains("+") || whole.contains("＋"),
+                        whole.contains("-") || whole.contains("－") || whole.contains("−"),
+                        true);
+            }
+            // 1. 数字 + 元
+            m = MONETARY_YUAN.matcher(masked);
+            while (m.find()) {
+                String sign = m.group(1) == null ? "" : m.group(1);
+                double v = parseAmount(m.group(2));
+                addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 3, m.start(), m.end()),
+                        sign.contains("+") || sign.contains("＋"),
+                        sign.contains("-") || sign.contains("－") || sign.contains("−"),
+                        true);
+            }
+            // 2. 行首金额标签（订单金额等中间金额排在实付之后）
+            m = MONETARY_LABELED.matcher(masked);
+            while (m.find()) {
+                String sign = m.group(1) == null ? "" : m.group(1);
+                double v = parseAmount(m.group(2));
+                addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 4, m.start(), m.end()),
+                        sign.contains("+") || sign.contains("＋"),
+                        sign.contains("-") || sign.contains("－") || sign.contains("−"),
+                        true);
+            }
+            // 3. 整行独立金额：必须带小数点或正负号，避免把纯整数计数/年份当金额
+            if (!masked.trim().isEmpty()) {
+                m = MONETARY_STANDALONE.matcher(masked);
+                if (m.matches()) {
+                    String sign = m.group(1) == null ? "" : m.group(1);
+                    String num = m.group(2);
+                    String yuan = m.group(3);
+                    boolean hasDecimal = num.contains(".");
+                    boolean hasSign = !sign.isEmpty();
+                    boolean hasYuan = yuan != null && !yuan.isEmpty();
+                    if (hasDecimal || hasSign || hasYuan) {
+                        double v = parseAmount(num);
+                        // 页面顶部带正负号的独立金额（-2.00 / +0.01）就是账单主金额，优先级仅次于实付标签。
+                        int p = hasSign ? candidatePriority(lines, i, trimmed, 1, m.start(), m.end())
+                                : candidatePriority(lines, i, trimmed, 4, m.start(), m.end());
+                        if (hasSign && candidatePriority(lines, i, trimmed, 1, m.start(), m.end()) == 6) p = 6;
+                        addCandidate(out, v, i, trimmed, p,
+                                sign.contains("+") || sign.contains("＋"),
+                                sign.contains("-") || sign.contains("－") || sign.contains("−"),
+                                hasYuan);
+                    }
+                }
+            }
+        }
+
+        // 排序：来源优先级 → 行号；同一行同一金额只保留优先级最高的一条
+        out.sort((a, b) -> {
+            if (a.priority != b.priority) return Integer.compare(a.priority, b.priority);
+            return Integer.compare(a.lineIndex, b.lineIndex);
+        });
+        List<AmountCandidate> deduped = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (AmountCandidate c : out) {
+            String key = c.lineIndex + "|" + c.value;
+            if (seen.add(key)) deduped.add(c);
+        }
+        return deduped;
+    }
+
+    private static void addCandidate(List<AmountCandidate> out, double v, int lineIndex, String line,
+                                     int priority, boolean plus, boolean minus, boolean currencyMarked) {
+        if (v <= 0 || v >= 10_000_000d) return;
+        out.add(new AmountCandidate(v, lineIndex, line, priority, plus, minus, currencyMarked));
+    }
+
+    /**
+     * 找到页面主金额候选（优先级最高、同优先级取阅读顺序靠前者），未命中返回 null。
+     */
+    public static AmountCandidate findPrimaryAmount(List<String> lines) {
+        List<AmountCandidate> list = findAmountCandidates(lines);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    /** 按行拆分文本（保留顺序、去掉空行）。 */
+    private static List<String> splitToLines(String text) {
+        List<String> lines = new ArrayList<>();
+        if (text == null) return lines;
+        for (String part : text.split("\\r?\\n")) {
+            if (part != null && !part.trim().isEmpty()) lines.add(part);
+        }
+        return lines;
+    }
+
+    /**
+     * 从一段文本中提取所有候选金额（按优先级与出现顺序）。
      */
     public static List<Double> extractAmounts(String text) {
         List<Double> out = new ArrayList<>();
         if (text == null || text.isEmpty()) return out;
-
-        List<Double> hit = collect(text, SYMBOL_AMOUNT, 1);
-        if (hit.isEmpty()) hit = collect(text, YUAN_AMOUNT, 1);
-        if (hit.isEmpty()) hit = collect(text, CURRENCY_AMOUNT, 1);
-        if (hit.isEmpty()) hit = collect(text, LOOSE_AMOUNT, 1);
-        if (hit.isEmpty()) hit = collect(text, PLAIN_NUMBER, 1);
-        out.addAll(hit);
-        return out;
-    }
-
-    private static List<Double> collect(String text, Pattern p, int group) {
-        List<Double> out = new ArrayList<>();
-        Matcher m = p.matcher(text);
-        while (m.find()) {
-            String g = m.group(group);
-            double v = parseAmount(g);
-            if (v >= 0) out.add(v);
+        List<AmountCandidate> cands = findAmountCandidates(splitToLines(text));
+        java.util.HashSet<Double> seen = new java.util.HashSet<>();
+        for (AmountCandidate c : cands) {
+            if (seen.add(c.value)) out.add(c.value);
         }
         return out;
     }
@@ -190,8 +421,8 @@ public final class AmountRules {
      * 从文本中提取首个有效金额，失败返回 -1。
      */
     public static double firstAmount(String text) {
-        List<Double> list = extractAmounts(text);
-        return list.isEmpty() ? -1d : list.get(0);
+        List<AmountCandidate> cands = findAmountCandidates(splitToLines(text));
+        return cands.isEmpty() ? -1d : cands.get(0).value;
     }
 
     /**

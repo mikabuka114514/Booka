@@ -38,22 +38,18 @@ public final class OcrLineCleaner {
     private static final Pattern PURE_AMOUNT_LINE =
             Pattern.compile("^(\\d{1,3}(,\\d{3})+|\\d+)\\.\\d{2}$");
 
-    /**
-     * 形近字纠错对。出处：附件4 R3.1 原串
-     * 「已己 已巳 己巳 零季 额颜 情信 账帐 付什 支文 式武 密蜜 码玛 余佘 详洋 状壮 款欵 钱饯 功切 收牧 转砖 单甲」，
-     * 报告中说明替换为空格。此处按对拆开，逐对把后者替换为空格（保留前者）。
-     */
-    private static final String CONFUSABLE_PAIRS =
-            "已己 已巳 己巳 零季 额颜 情信 账帐 付什 支文 式武 密蜜 码玛 余佘 详洋 状壮 款欵 钱饯 功切 收牧 转砖 单甲";
-
     private OcrLineCleaner() {
     }
 
     /**
-     * 清洗单行 OCR 文本。
+     * 清洗单行文本（OCR 与无障碍节点文本共用）。
      *
      * <p>处理顺序：行首噪声 → 行尾噪声 → 中文旁逗号 → 数字间冒号 → 数字间句点
-     * → ¥ 形近字纠错 → 形近字对纠错 → 首尾空白。</p>
+     * → ¥ 形近字纠错 → 首尾空白。</p>
+     *
+     * <p>注意：不再做「形近字对里把第二个字替换为空格」的处理。那份形近字表里的
+     * 第二个字（信/文/什/切/己/季/颜/洋/壮…）大量是「微信」「文字」「什么」「自己」
+     * 等高频正常用字，无条件抹掉会把正常文本破坏成「微 」「 字」「自 」，比 OCR 误识更糟。</p>
      */
     public static String cleanLine(String line) {
         if (line == null || line.isEmpty()) return "";
@@ -65,27 +61,7 @@ public final class OcrLineCleaner {
         s = DIGIT_DOT.matcher(s).replaceAll(".");
         s = YEN_ALONE.matcher(s).replaceAll("¥");
         s = YEN_BEFORE_NUM.matcher(s).replaceAll("¥");
-        s = fixConfusable(s);
         return s.trim();
-    }
-
-    /**
-     * 形近字纠错：把每对中的第二个字替换为空格。
-     *
-     * <p>说明：报告只给出形近字对与「替换为空格」的结论，未给出逐对方向；
-     * 这里按「保留第一个、剔除第二个」实现，属可调整策略，见 TODO。</p>
-     */
-    private static String fixConfusable(String s) {
-        String out = s;
-        String[] pairs = CONFUSABLE_PAIRS.split(" ");
-        for (String pair : pairs) {
-            if (pair.length() < 2) continue;
-            // TODO(待验证)：形近字对的替换方向需按真实 OCR 样本校准，
-            // 报告出处见 base4_report.md R3.1，验证办法：用真实微信账单截图跑 OCR 对比。
-            char wrong = pair.charAt(1);
-            out = out.replace(String.valueOf(wrong), " ");
-        }
-        return out;
     }
 
     /**

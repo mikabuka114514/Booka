@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 /**
  * 截图识别模式偏好。
  *
- * - offline：只在本机完成 OCR 与账单解析，识别方式页可进一步开启骁龙 NPU 加速。
+ * - offline：只在本机完成 ML Kit OCR 与账单解析。
  * - online：使用「AI 记账配置」中的视觉 / 文本模型；网络不可用时自动回退离线识别。
  */
 object RecognitionSettings {

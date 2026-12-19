@@ -51,6 +51,33 @@ public class MerchantAndOcrTest {
         assertEquals("6225", MerchantRules.extractCardTail("卡号：6225"));
     }
 
+    @Test
+    public void merchant_collapsesRepeatedSegmentInNote() {
+        // 支付宝碰一下账单页会给出「店名-店名-消费」的重复摘要，清洗时折叠相邻重复段
+        assertEquals("禧邻安便利店-消费", MerchantNameFilter.sanitize("禧邻安便利店-禧邻安便利店-消费"));
+        assertEquals("禧邻安便利店 - 消费", MerchantNameFilter.sanitize("禧邻安便利店 - 禧邻安便利店 - 消费"));
+        assertEquals("禧邻安便利店-消费", MerchantNameFilter.sanitize("禧邻安便利店-禧邻安便利店-禧邻安便利店-消费"));
+        // 正常摘要不受影响
+        assertEquals("益禾堂", MerchantNameFilter.sanitize("益禾堂"));
+        assertEquals("余额宝 -> 中国建设银行", MerchantNameFilter.sanitize("余额宝 -> 中国建设银行"));
+    }
+
+    @Test
+    public void merchant_pageWithRepeatedShopName_isCollapsed() {
+        ParsedBill bill = ParsedBill.Parser.parse(null,
+                "交易成功\n-2.00\n商品说明\n禧邻安便利店-禧邻安便利店-消费");
+        assertEquals("禧邻安便利店-消费", bill.merchant);
+    }
+
+    @Test
+    public void merchant_uuidTransactionIdIsNoise() {
+        // 支付宝账单详情「交易详情」里的 UUID 交易号不得被当成商户名顶到确认窗标题
+        assertEquals("", MerchantNameFilter.sanitize("0a11b388-0bb8-4fd4-953d-cd964e6e71f2"));
+        assertEquals("", MerchantNameFilter.sanitize("72c2912b-cd20-49c9-9a9e-4f4ce794a45f"));
+        assertTrue(MerchantNameFilter.isNoise("0a11b388-0bb8-4fd4-953d-cd964e6e71f2"));
+        assertEquals("中国移动", MerchantNameFilter.sanitize("中国移动"));
+    }
+
     // ==================== OCR 清洗（附件4 R3.1） ====================
 
     @Test

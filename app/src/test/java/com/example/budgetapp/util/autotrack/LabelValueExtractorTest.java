@@ -168,4 +168,61 @@ public class LabelValueExtractorTest {
         assertTrue(bill.isValid());
         assertEquals(28.50d, bill.amount, 0.001d);
     }
+
+    // ==================== 转账备注与显式正号方向 ====================
+
+    @Test
+    public void extractRemark_sameLineWithSpace() {
+        List<String> lines = Arrays.asList("账单详情", "转账备注 闲鱼惊喜红包");
+        assertEquals("闲鱼惊喜红包", LabelValueExtractor.extractRemark(lines));
+    }
+
+    @Test
+    public void extractRemark_separateLabelAndValueLines() {
+        List<String> lines = Arrays.asList("创建时间 2026-12-15 11:53:11", "付款备注", "闲鱼惊喜红包");
+        assertEquals("闲鱼惊喜红包", LabelValueExtractor.extractRemark(lines));
+    }
+
+    @Test
+    public void parsedBill_alipayPositiveAmountOverridesNeutralStateAndExtractsRemark() {
+        // 用户截图样例：支付宝账单详情「+0.01 / 交易成功 / 转账备注 闲鱼惊喜红包」
+        ChannelRule alipay = ChannelRouter.route("com.eg.android.AlipayGphone", null);
+        List<String> lines = Arrays.asList(
+                "账单详情", "全部账单", "杭州闲鱼信息技术有限公司", "+0.01", "交易成功",
+                "创建时间 2026-12-15 11:53:11", "转账备注 闲鱼惊喜红包");
+        ParsedBill bill = ParsedBill.Parser.parse(alipay, String.join("\n", lines), lines);
+        assertTrue("应解析成功", bill.isValid());
+        assertEquals("正号金额应判为收入，不能被「交易成功」判成支出", 1, bill.type);
+        assertEquals(0.01d, bill.amount, 0.0001d);
+        assertEquals("闲鱼惊喜红包", bill.remark);
+    }
+
+    @Test
+    public void parsedBill_skipsCustomerServiceQqAndOrderNoInProductDescription() {
+        // 用户截图样例：微信账单详情，商品说明被商户写成「客服QQ：xxx；订单号：xxx」，
+        // 真实商户名是金额上方的「链动小铺」。
+        ChannelRule wechat = ChannelRouter.route("com.tencent.mm", null);
+        List<String> lines = Arrays.asList(
+                "账单详情", "全部账单", "链动小铺", "-0.97", "交易成功",
+                "支付时间", "2026-12-09 20:56:28", "付款方式", "账户余额",
+                "商品说明", "客服QQ：800000957；订单号：LD261209123456");
+        ParsedBill bill = ParsedBill.Parser.parse(wechat, String.join("\n", lines), lines);
+        assertTrue("应解析成功", bill.isValid());
+        assertEquals(0.97d, bill.amount, 0.001d);
+        assertEquals("交易成功应判为支出", 0, bill.type);
+        assertEquals("应回退到金额上方的商户标题", "链动小铺", bill.merchant);
+        assertFalse("摘要不能包含客服QQ", bill.merchant.contains("客服"));
+    }
+
+    @Test
+    public void parsedBill_skipsSameLineContactNoiseInProductDescription() {
+        ChannelRule wechat = ChannelRouter.route("com.tencent.mm", null);
+        List<String> lines = Arrays.asList(
+                "交易详情", "盒马鲜生", "-35.50", "支付成功",
+                "商品说明 客服QQ：800000957");
+        ParsedBill bill = ParsedBill.Parser.parse(wechat, String.join("\n", lines), lines);
+        assertTrue(bill.isValid());
+        assertEquals("盒马鲜生", bill.merchant);
+        assertFalse(LabelValueExtractor.extractMerchant(lines).contains("客服"));
+    }
 }

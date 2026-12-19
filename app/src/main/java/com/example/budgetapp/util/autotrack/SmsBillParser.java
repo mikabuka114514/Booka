@@ -104,10 +104,16 @@ public final class SmsBillParser {
         bill.amount = m.amount;
         // 方向：规则表 d 字段（0支出/1收入/2转账/3其他），需归一化到 Transaction.type 的取值域
         bill.type = normalizeDirection(m.direction);
+        if (bill.type < 0) {
+            // 未知/其他方向：优先用短信正文方向词兜底；仍无法判定则保持 -1（isValid()=false，不落库）
+            bill.type = inferDirectionFromText(body);
+        }
         bill.merchant = m.merchant != null && !m.merchant.isEmpty()
                 ? m.merchant
                 : (m.rule != null && m.rule.bank != null ? m.rule.bank : "银行短信");
         bill.time = m.time;
+        bill.timePrecision = m.timePrecision;
+        bill.account = m.account != null ? m.account : "";
         if (m.rule != null) {
             bill.matchedState = m.rule.bank;
         }
@@ -133,9 +139,25 @@ public final class SmsBillParser {
                 return 1; // 收入
             case 2:
                 return 2; // 转账
-            case 3:
             default:
-                return 2; // 其他 → 归入转账，避免非法值落库
+                return -1; // 未知/其他：由正文方向词兜底，不再盲目归入转账或支出
         }
+    }
+
+    /** 未知方向短信的正文方向词兜底；仍无法判定返回 -1。 */
+    private static int inferDirectionFromText(String body) {
+        if (body == null || body.isEmpty()) return -1;
+        String[] incomeWords = {"收入", "转入", "存入", "到账", "入账", "收款", "工资", "利息", "退款"};
+        String[] expenseWords = {"支出", "消费", "扣款", "转出", "支付", "取现", "缴费", "还款"};
+        boolean income = false, expense = false;
+        for (String w : incomeWords) {
+            if (body.contains(w)) { income = true; break; }
+        }
+        for (String w : expenseWords) {
+            if (body.contains(w)) { expense = true; break; }
+        }
+        if (income && !expense) return 1;
+        if (expense && !income) return 0;
+        return -1;
     }
 }
