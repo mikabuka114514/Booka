@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="app/src/main/res/drawable-nodpi/ic_app_icon.png" width="112" height="112" alt="布卡记账 · Booka" />
+
 # 布卡记账 · Booka
 
 **本地优先的 Android 记账应用：自动记账、AI 助手、AA 分账，账本始终在你自己手里。**
