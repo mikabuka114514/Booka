@@ -18,8 +18,8 @@ public class PromptTemplate {
         builder.append("\n\n【JSON 输出规则】");
         builder.append("\n1. 必须始终返回 JSON 数组。");
         builder.append("\n2. 数组里的每一项代表一笔独立账单。");
-        builder.append("\n3. 每一项必须包含：type、amount、category、subCategory、note、asset、time。");
-        builder.append("\n4. type 只能是 0 或 1。0 表示支出，1 表示收入。");
+        builder.append("\n3. 每一项必须包含：type、amount、merchant、summary、note、category、subCategory、asset、time、dateExplicit、status、confidence、reason、candidates。");
+        builder.append("\n4. type 只能是 0、1 或 2。0 表示支出，1 表示收入，2 表示转账。无法判断方向时不要猜测，填 -1 并在 reason 说明。");
         builder.append("\n5. amount 必须是正数纯数字，不要带负号、货币符号、单位或逗号。");
         builder.append("\n6. 不要返回 null。无法判断的字符串字段使用空字符串。");
         builder.append("\n7. 如果是转账操作，必须额外包含：isTransfer、fromAsset、toAsset、discount 字段。");
@@ -108,7 +108,15 @@ public class PromptTemplate {
         builder.append("\n2. 如果截图中有订单时间、支付时间、交易时间、付款时间、创建时间、下单时间，优先使用这些时间。");
         builder.append("\n3. 不要把配送时间、预计送达时间、承诺送达时间、发货时间当作账单发生时间。");
         builder.append("\n4. 如果截图只有月日和时分，例如 4月28日 17:49，则年份使用当前系统时间中的年份。");
-        builder.append("\n5. 如果用户没有明确说明账单发生时间，截图中也没有可用时间，则使用当前系统时间。");
+        builder.append("\n5. 如果用户没有明确说明账单发生时间，截图中也没有可用时间，则 time 填当前系统时间、dateExplicit 填 false，并降低 confidence；不要声称这是凭证上的日期。");
+
+        builder.append("\n\n【置信度与摘要规则】");
+        builder.append("\n1. confidence 是 0 到 1 的数字，表示你对“金额、日期、商户、方向、科目均正确”的整体把握；不要虚报。");
+        builder.append("\n2. 页面清晰、金额为实付、日期与商户明确、科目有直接证据时可给 0.90–0.99；有歧义、多候选、缺字段、猜测场景必须给 0.85 以下。");
+        builder.append("\n3. merchant 填真实交易对方/商户名；summary 填商品、用途或账单摘要（不超过 30 字）；note 优先保留为商户名或交易备注，不能放订单号/手机号/广告。");
+        builder.append("\n4. status 只能是 success、failed、cancelled、non_bill、unknown；不是账单时返回空数组 []。");
+        builder.append("\n5. reason 用不超过 30 字说明分类依据；candidates 按可能性从高到低给出最多 3 个“一级/二级”，必须来自当前启用分类。");
+        builder.append("\n6. 退款/冲正必须填 refundInflow=true，不得当作普通收入；转账必须填 isTransfer=true 且 type=2。");
 
         builder.append("\n\n【分类规则】");
         builder.append("\n1. 分类必须优先使用给定的项目分类。");
@@ -117,7 +125,7 @@ public class PromptTemplate {
         builder.append("\n4. 例如：购物 -> [便利店, 超市, 百货, 电商]，如果是美宜佳、7-11等便利店，category=\"购物\", subCategory=\"便利店\"。");
         builder.append("\n5. 二级分类能让账单更精准，强烈建议优先使用二级分类。");
         builder.append("\n6. 如果确实找不到合适的二级分类，subCategory 可以留空。");
-        builder.append("\n7. 如果没有适合的一级分类，category 使用\"其他\"，subCategory 留空。");
+        builder.append("\n7. category 与 subCategory 必须从上面给出的当前启用分类中逐字选择，禁止编造、禁止使用未列出的\"其他\"或\"自定义\"。没有把握时选最接近的真实分类并把 confidence 降到 0.85 以下；确实无法归类时 category 留空、confidence 填 0，交由用户手动确认。");
         builder.append("\n8. 外卖、餐厅、饭、奶茶、咖啡、早餐、午餐、晚餐优先归为餐饮相关分类及对应二级分类。");
         builder.append("\n9. 便利店、超市、商场、淘宝、京东、拼多多、天猫优先归为购物相关分类及对应二级分类，除非商品明显属于餐饮、交通、医疗等更具体分类。");
 
@@ -125,13 +133,16 @@ public class PromptTemplate {
         builder.append("\n1. note 应简洁描述这笔账，例如商家名、商品名或用途。");
         builder.append("\n2. 不要把订单号、交易单号、手机号、条形码、无关广告、配送承诺写入 note。");
         builder.append("\n3. 多账单列表中，如果只能看到商户名，则 note 使用商户名。");
-        builder.append("\n4. note 必须优先使用真实商户名、店铺名、收款方名称、交易对象名称。");
+        builder.append("\n4. note 必须优先使用真实商户名、店铺名、收款方名称、交易对象名称；但页面出现『转账备注』『转账说明』『付款备注』『收款理由』等交易用途说明时，按第 11 条优先使用该备注。");
         builder.append("\n5. 支付成功页面中，金额附近或支付方式上方的商户名称，通常就是正确 note。");
-        builder.append("\n6. 不要把广告、推荐商品、红包活动、猜你喜欢、App名称、频道名称作为 note。");
+        builder.append("\n6. 不要把广告、推荐商品、营销红包活动（如『天天领红包』『支付有礼』『立即领取』）、猜你喜欢、App名称、频道名称作为 note。");
         builder.append("\n7. 像\"淘宝闪购\"\"天天领红包\"\"支付有礼\"\"广告\"\"立即领\"等内容属于营销信息，不能作为 note。");
         builder.append("\n8. 如果同时出现商户名和平台名，优先使用商户名。例如\"长葛市图灵网络科技\"与\"淘宝闪购\"同时出现时，note 应为\"长葛市图灵网络科技\"。");
         builder.append("\n9. 如果是支付成功页面，note 优先级如下：商户名称 > 店铺名称 > 商品名称 > 平台名称。");
         builder.append("\n10. 不要把\"支付宝\"\"微信支付\"\"淘宝\"\"美团\"等支付平台名称直接作为 note，除非页面里没有真实商户信息。");
+        builder.append("\n11. 页面中的『转账备注』『转账说明』『付款备注』『收款理由』等字段是交易用途说明（如『转账备注：闲鱼惊喜红包』『房租』『AA饭钱』），不是营销广告；内容简洁明确时，note 必须优先使用该字段的值（如上例 note 用\"闲鱼惊喜红包\"），而不是公司抬头或平台名。只有该字段为空或明显是广告文案时，才回退使用商户名。");
+        builder.append("\n12. 不要把客服QQ、客服微信、客服电话、订单号、交易单号、商户单号、流水号、快递单号、手机号、验证码、网址写入 note。");
+        builder.append("\n13. 页面中的『商品说明』『商品名称』如果只是客服QQ、订单号、联系方式、广告等噪声，不要当作商户名；应改用页面顶部/中间的商户名称（如收款方、商户全称、金额上方的大标题）。");
 
         builder.append("\n\n【资产账户规则】");
         builder.append("\n1. asset 必须尽量从给定资产列表中选择最合适的账户名称。");

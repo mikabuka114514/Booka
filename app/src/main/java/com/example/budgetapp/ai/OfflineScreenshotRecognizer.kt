@@ -3,15 +3,10 @@ package com.example.budgetapp.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
-import com.example.budgetapp.util.CategoryManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-
 /**
  * 离线截图识别统一入口：
- * 1. arm64 设备优先使用 PaddleOCR（开启骁龙 NPU 且资源就绪时由 HTP 加速）；
- * 2. 其它 ABI / 模型不可用时回退到系统自带 ML Kit 中文 OCR；
- * 3. 最后交给 [LocalReceiptParser] 在本地组装账单草稿，全程不发起网络请求。
+ * 1. 使用系统 ML Kit 中文 OCR 取字；
+ * 2. 最后交给 [LocalReceiptParser] 在本地组装账单草稿，全程不发起网络请求。
  */
 object OfflineScreenshotRecognizer {
     private const val TAG = "OfflineScreenshot"
@@ -33,10 +28,9 @@ object OfflineScreenshotRecognizer {
     }
 
     /**
-     * 仅执行离线取字（PaddleOCR 优先，ML Kit 兜底），不解析账单。
+     * 仅执行离线取字（ML Kit 中文 OCR），不解析账单。
      *
-     * <p>必须在后台线程调用；截图识别与自动记账 OCR 兜底共用这一入口，
-     * 避免两套引擎策略（NPU/CPU、ML Kit 回退）漂移。</p>
+     * <p>必须在后台线程调用；截图识别与自动记账 OCR 兜底共用这一入口。</p>
      */
     @JvmStatic
     fun extractTextBlocking(context: Context, bitmap: Bitmap): TextOutcome {
@@ -44,22 +38,9 @@ object OfflineScreenshotRecognizer {
         val outcome = TextOutcome()
         try {
             val appContext = context.applicationContext
-            val text = runBlocking(Dispatchers.IO) {
-                val paddleText = runCatching { PaddleOcrEngine.recognizeText(appContext, bitmap) }
-                    .onFailure { Log.w(TAG, "PaddleOCR failed", it) }
-                    .getOrNull()
-                if (!paddleText.isNullOrBlank()) {
-                    outcome.engineLabel = if (PaddleOcrEngine.lastActiveBackend == com.paddle.ocr.AccelBackend.NPU) {
-                        "PaddleOCR · 骁龙 NPU"
-                    } else {
-                        "PaddleOCR · CPU 离线"
-                    }
-                    return@runBlocking paddleText
-                }
-                val legacy = ScreenshotOcrHelper().extract(appContext, bitmap)
-                outcome.engineLabel = "ML Kit · 离线"
-                legacy.rawText
-            }
+            val legacy = ScreenshotOcrHelper().extract(appContext, bitmap)
+            outcome.engineLabel = "ML Kit · 离线"
+            val text = legacy.rawText
             outcome.rawText = text.trim()
             if (outcome.rawText.isBlank()) {
                 outcome.error = "未能从截图中提取到文字"
@@ -79,8 +60,6 @@ object OfflineScreenshotRecognizer {
         val outcome = Outcome()
         try {
             val appContext = context.applicationContext
-            ensureFallbackCategories(appContext)
-
             val textOutcome = extractTextBlocking(appContext, bitmap)
             outcome.rawText = textOutcome.rawText
             outcome.engineLabel = textOutcome.engineLabel
@@ -110,20 +89,4 @@ object OfflineScreenshotRecognizer {
         }
     }
 
-    private fun ensureFallbackCategories(context: Context) {
-        try {
-            val expense = ArrayList(CategoryManager.getExpenseCategories(context))
-            if ("其他" !in expense) {
-                expense.add("其他")
-                CategoryManager.saveExpenseCategories(context, expense)
-            }
-            val income = ArrayList(CategoryManager.getIncomeCategories(context))
-            if ("其他收入" !in income) {
-                income.add("其他收入")
-                CategoryManager.saveIncomeCategories(context, income)
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Unable to add offline fallback categories", t)
-        }
-    }
 }

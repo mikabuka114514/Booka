@@ -7,7 +7,11 @@ import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.recognition.DefaultCategoryRules;
+import com.example.budgetapp.recognition.CategoryTreeMapper;
+import com.example.budgetapp.util.autotrack.DecisionEngine;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -18,37 +22,55 @@ public class TransactionDraftMapper {
 
     public static TransactionDraft fromJson(Context context, JSONObject object) {
         TransactionDraft draft = new TransactionDraft();
+        draft.aiGenerated = true;
         
         // 检查是否为转账
         draft.isTransfer = object.optBoolean("isTransfer", false);
+        draft.externalId = object.optString("id", "");
         
         draft.type = normalizeType(object.opt("type"));
         draft.amount = Math.max(0d, object.optDouble("amount", 0d));
-        draft.note = firstNonEmpty(
+        String rawNote = firstNonEmpty(
                 object.optString("note", ""),
                 object.optString("remark", ""),
                 object.optString("description", "")
         );
+        String rawMerchant = firstNonEmpty(
+                object.optString("merchant", ""),
+                object.optString("payee", ""),
+                object.optString("counterparty", ""),
+                object.optString("shop", ""),
+                rawNote
+        );
+        String rawSummary = firstNonEmpty(
+                object.optString("summary", ""),
+                object.optString("item", ""),
+                object.optString("goods", "")
+        );
+        // AI 偶尔会把「商品说明」里的客服QQ、订单号等噪声写成商户，统一过滤。
+        draft.merchant = sanitize(rawMerchant);
+        draft.summary = sanitize(rawSummary);
+        draft.note = sanitize(firstNonEmpty(draft.merchant, rawNote, draft.summary));
+        draft.confidence = readConfidence(object);
+        draft.classificationReason = firstNonEmpty(object.optString("reason", ""),
+                object.optString("classificationReason", ""));
+        draft.candidates = readCandidates(object.optJSONArray("candidates"));
+        draft.documentStatus = normalizeStatus(firstNonEmpty(
+                object.optString("status", ""), object.optString("documentStatus", "")));
 
         // === 修改时间解析逻辑开始 ===
-        long parsedDate = System.currentTimeMillis(); // 默认当前时间
-        String timeStr = object.optString("time", "");
-        if (!timeStr.isEmpty()) {
-            try {
-                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
-                java.util.Date d = sdf.parse(timeStr);
-                if (d != null) {
-                    parsedDate = d.getTime(); // 成功解析出 AI 识别的时间
-                }
-            } catch (Exception e) {
-                // 如果解析失败，走 catch 块，依然使用默认的当前时间
-                e.printStackTrace();
-            }
-        }
+        long parsedDate = System.currentTimeMillis(); // 仅在凭证没有可解析日期时作为入账时间，并标记 dateExplicit=false
+        String timeStr = firstNonEmpty(object.optString("time", ""), object.optString("date", ""));
+        long explicitDate = parseDateTime(timeStr);
+        draft.dateExplicit = explicitDate > 0L;
+        if (draft.dateExplicit) parsedDate = explicitDate;
         draft.date = parsedDate;
         // === 修改时间解析逻辑结束 ===
 
-        draft.excludeFromBudget = false;
+        draft.excludeFromBudget = object.optBoolean("excludeFromBudget", false);
+        draft.excludeFromStats = object.optBoolean("excludeFromStats", false);
+        draft.refundInflow = object.optBoolean("refundInflow", false) || object.optBoolean("isRefund", false);
+        draft.specialTag = object.optString("specialTag", "");
 
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         boolean currencyEnabled = prefs.getBoolean("enable_currency", false);
@@ -117,7 +139,12 @@ public class TransactionDraftMapper {
             }
             
             // 应用AI分类关键字规则
+            String beforeRuleCategory = draft.category;
             com.example.budgetapp.util.AiCategoryRuleManager.applyRules(context, draft);
+            if (draft.userRuleApplied) {
+                draft.categoryFallback = false;
+                if (!beforeRuleCategory.equals(draft.category)) draft.confidence = Math.max(draft.confidence, 0.93d);
+            }
         }
         
         return draft;
@@ -125,7 +152,6 @@ public class TransactionDraftMapper {
 
     private static void normalizeCategories(Context context, TransactionDraft draft, String rawCategory, String rawSubCategory) {
         List<String> primaryCategories = getAiPrimaryCategories(context, draft.type);
-        String fallback = findFallbackCategory(primaryCategories);
 
         CategoryMatch preferredPrimary = matchPrimary(primaryCategories, rawCategory);
         CategoryMatch matchedSubCategory = matchSubCategoryAcrossAll(context, primaryCategories, rawSubCategory, preferredPrimary == null ? null : preferredPrimary.value);
@@ -142,11 +168,34 @@ public class TransactionDraftMapper {
         if (preferredPrimary != null) {
             draft.category = preferredPrimary.value;
             draft.subCategory = "";
+            draft.categoryFallback = false;
             return;
         }
 
-        draft.category = fallback;
-        draft.subCategory = "";
+        // AI 可能返回标准细类：只通过项目已有的映射层落到当前启用分类树，不新增科目。
+        try {
+            java.util.Map<String, List<String>> tree = DefaultCategoryRules.buildActiveTree(context, draft.type);
+            String[] mapped = CategoryTreeMapper.map(draft.type, rawCategory, rawSubCategory, tree);
+            if (mapped != null && mapped.length >= 2 && mapped[0] != null && !mapped[0].trim().isEmpty()) {
+                draft.category = mapped[0];
+                draft.subCategory = mapped[1] == null ? "" : mapped[1];
+                draft.categoryFallback = false;
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 无法匹配：保留当前启用的兜底桶供人工确认，同时强制压低置信度；自动链路不会将兜底当高置信。
+        String[] fallback = null;
+        try {
+            fallback = DecisionEngine.chooseFallbackCategory(draft.type == 1 ? 1 : 0,
+                    DefaultCategoryRules.buildActiveTree(context, draft.type == 1 ? 1 : 0));
+        } catch (Throwable ignored) {
+        }
+        draft.category = fallback == null ? "" : fallback[0];
+        draft.subCategory = fallback == null || fallback.length < 2 ? "" : fallback[1];
+        draft.categoryFallback = true;
+        draft.confidence = Math.min(draft.confidence, 0.49d);
     }
 
     private static int resolveAssetId(Context context, String rawAsset, String note) {
@@ -211,20 +260,8 @@ public class TransactionDraftMapper {
                 }
             }
         }
-        if (!categories.contains("其他")) {
-            categories.add("其他");
-        }
+        categories.remove("自定义");
         return categories;
-    }
-
-    private static String findFallbackCategory(List<String> categories) {
-        if (categories.contains("其他")) {
-            return "其他";
-        }
-        if (categories.contains("自定义")) {
-            return "自定义";
-        }
-        return categories.isEmpty() ? "其他" : categories.get(categories.size() - 1);
     }
 
     private static CategoryMatch matchPrimary(List<String> categories, String raw) {
@@ -292,11 +329,91 @@ public class TransactionDraftMapper {
     }
 
     private static int normalizeType(Object typeValue) {
+        if (typeValue == null || typeValue == JSONObject.NULL) return -1;
         if (typeValue instanceof Number) {
-            return ((Number) typeValue).intValue() == 1 ? 1 : 0;
+            int v = ((Number) typeValue).intValue();
+            return (v == 0 || v == 1 || v == 2) ? v : -1;
         }
         String text = normalize(String.valueOf(typeValue));
-        return (text.contains("收入") || text.contains("income") || text.contains("进账")) ? 1 : 0;
+        if (text.contains("转账") || text.equals("transfer") || text.equals("2")) return 2;
+        if (text.contains("收入") || text.contains("income") || text.contains("进账")
+                || text.equals("1")) return 1;
+        if (text.contains("支出") || text.contains("expense") || text.equals("0")) return 0;
+        return -1;
+    }
+
+    private static String sanitize(String value) {
+        return com.example.budgetapp.util.autotrack.MerchantNameFilter
+                .sanitize(value == null ? "" : value.trim());
+    }
+
+    private static double readConfidence(JSONObject object) {
+        for (String key : new String[]{"confidence", "classificationConfidence", "categoryConfidence"}) {
+            if (!object.has(key) || object.isNull(key)) continue;
+            Object raw = object.opt(key);
+            double value;
+            if (raw instanceof Number) {
+                value = ((Number) raw).doubleValue();
+            } else {
+                String text = String.valueOf(raw).trim().replace("%", "");
+                try {
+                    value = Double.parseDouble(text);
+                    if (String.valueOf(raw).contains("%")) value /= 100d;
+                } catch (Exception e) {
+                    continue;
+                }
+            }
+            if (value > 1d && value <= 100d) value /= 100d;
+            return Math.max(0d, Math.min(1d, value));
+        }
+        return 0d;
+    }
+
+    private static List<String> readCandidates(JSONArray array) {
+        List<String> out = new ArrayList<>();
+        if (array == null) return out;
+        for (int i = 0; i < array.length() && out.size() < 3; i++) {
+            Object item = array.opt(i);
+            String value = "";
+            if (item instanceof JSONObject) {
+                JSONObject obj = (JSONObject) item;
+                String cat = firstNonEmpty(obj.optString("category", ""), obj.optString("mainCategory", ""));
+                String sub = firstNonEmpty(obj.optString("subCategory", ""), obj.optString("subcategory", ""));
+                value = sub.isEmpty() ? cat : (cat.isEmpty() ? sub : cat + "/" + sub);
+            } else if (item != null) {
+                value = String.valueOf(item).trim();
+            }
+            if (!value.isEmpty() && !out.contains(value)) out.add(value);
+        }
+        return out;
+    }
+
+    private static String normalizeStatus(String raw) {
+        String s = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        if (s.contains("failed") || s.contains("取消") || s.contains("关闭") || s.contains("失败")) return "failed";
+        if (s.contains("non_bill") || s.contains("not_bill") || s.contains("非账单")) return "non_bill";
+        if (s.contains("success") || s.contains("成功") || s.contains("已完成") || s.contains("paid")) return "success";
+        return s.isEmpty() ? "unknown" : s;
+    }
+
+    /** 支持 yyyy-MM-dd HH:mm[:ss] / ISO-8601 / yyyy/MM/dd / 中文年月日，无法解析返回 -1。 */
+    public static long parseDateTime(String raw) {
+        if (raw == null) return -1L;
+        String s = raw.trim().replace('年', '-').replace('月', '-').replace('日', ' ')
+                .replace('/', '-').replace('T', ' ').replaceAll("\\s+", " ").trim();
+        if (s.isEmpty()) return -1L;
+        String[] patterns = {"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss.SSS",
+                "yyyy-MM-dd", "yyyy-M-d H:mm", "yyyy-M-d H:mm:ss", "yyyy-M-d"};
+        for (String pattern : patterns) {
+            try {
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(pattern, Locale.CHINA);
+                sdf.setLenient(false);
+                java.util.Date d = sdf.parse(s);
+                if (d != null) return d.getTime();
+            } catch (Exception ignored) {
+            }
+        }
+        return -1L;
     }
 
     private static String normalize(String value) {

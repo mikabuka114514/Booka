@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
 
+import com.example.budgetapp.budget.BudgetMath;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.Goal;
@@ -11,6 +12,7 @@ import com.example.budgetapp.database.RenewalItem;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.util.MonthlyBudget;
 
 import java.text.SimpleDateFormat;
 import java.time.DayOfWeek;
@@ -98,6 +100,44 @@ public final class LocalLedgerContextBuilder {
     }
 
     /**
+     * 判断用户是否在要求制定、规划或调整预算，而不只是查询当前预算余额。
+     */
+    public static boolean isBudgetPlanningIntent(String rawText) {
+        if (rawText == null) return false;
+        String text = rawText.trim();
+        if (text.isEmpty() || !text.contains("预算")) return false;
+        boolean asksForPlan = text.contains("草案")
+                || text.contains("方案")
+                || text.contains("规划")
+                || text.contains("制定")
+                || text.contains("拟定")
+                || text.contains("预算建议")
+                || text.contains("预算计划")
+                || text.contains("怎么分配")
+                || text.contains("调整")
+                || text.contains("安排")
+                || text.contains("帮我设")
+                || text.contains("帮我做")
+                || (text.contains("建议") && text.contains("下月"))
+                || (text.contains("下月") && (text.contains("给") || text.contains("做")
+                || text.contains("算") || text.contains("生成") || text.contains("设")
+                || text.contains("定") || text.contains("计划")));
+        if (!asksForPlan) return false;
+
+        // 当前草案能力只针对下月或未指定月份的计划；显式指定其他月份时不套用下月数据。
+        if (text.contains("下月") || text.contains("下个月")) return true;
+        if (text.contains("本月") || text.contains("这个月") || text.contains("上月")
+                || text.contains("上个月") || text.contains("今年") || text.contains("本年")
+                || text.contains("去年") || text.contains("前年") || text.contains("明年")) {
+            return false;
+        }
+        return !EXPLICIT_YEAR_MONTH_PATTERN.matcher(text).find()
+                && !RELATIVE_YEAR_MONTH_PATTERN.matcher(text).find()
+                && !EXPLICIT_YEAR_PATTERN.matcher(text).find()
+                && !STANDALONE_MONTH_PATTERN.matcher(text).find();
+    }
+
+    /**
      * 在后台线程构建面向本次提问的本地账本上下文。
      */
     public static String buildContextForQuestion(Context context, String question) {
@@ -117,6 +157,7 @@ public final class LocalLedgerContextBuilder {
         LocalDate today = LocalDate.now();
         YearMonth currYm = YearMonth.from(today);
         YearMonth lastYm = currYm.minusMonths(1);
+        boolean budgetPlanning = isBudgetPlanningIntent(question);
         ZoneId zone = ZoneId.systemDefault();
 
         long currStart = currYm.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli();
@@ -132,42 +173,164 @@ public final class LocalLedgerContextBuilder {
                 .append("，本月已过 ").append(elapsedDays).append("/").append(daysInMonth)
                 .append(" 天，剩余 ").append(remainingDays).append(" 天）\n\n");
 
-        // 1. 本月与上月汇总
-        appendMonthSummary(sb, "本月（" + currYm + "）", allTxs, currStart, currEnd);
-        appendMonthSummary(sb, "上月（" + lastYm + "）", allTxs, lastStart, lastEnd);
+        List<YearMonth> targetMonths = budgetPlanning
+                ? Collections.emptyList() : extractTargetYearMonths(question, today);
+        Integer targetYear = !budgetPlanning && targetMonths.isEmpty()
+                ? extractTargetYear(question, today) : null;
 
-        // 1.5 如果用户提问指定了其他月份或整年，补充对应区间的完整汇总
-        List<YearMonth> targetMonths = extractTargetYearMonths(question, today);
-        for (YearMonth ym : targetMonths) {
-            if (!ym.equals(currYm) && !ym.equals(lastYm)) {
-                long ymStart = ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli();
-                long ymEnd = ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
-                appendMonthSummary(sb, "指定月份（" + ym + "）", allTxs, ymStart, ymEnd);
+        if (!budgetPlanning) {
+            // 1. 本月与上月汇总
+            appendMonthSummary(sb, "本月（" + currYm + "）", allTxs, currStart, currEnd);
+            appendMonthSummary(sb, "上月（" + lastYm + "）", allTxs, lastStart, lastEnd);
+
+            // 1.5 如果用户提问指定了其他月份或整年，补充对应区间的完整汇总
+            for (YearMonth ym : targetMonths) {
+                if (!ym.equals(currYm) && !ym.equals(lastYm)) {
+                    long ymStart = ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli();
+                    long ymEnd = ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
+                    appendMonthSummary(sb, "指定月份（" + ym + "）", allTxs, ymStart, ymEnd);
+                }
             }
-        }
-        Integer targetYear = targetMonths.isEmpty() ? extractTargetYear(question, today) : null;
-        if (targetYear != null) {
-            long yStart = LocalDate.of(targetYear, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli();
-            long yEnd = LocalDate.of(targetYear + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
-            appendMonthSummary(sb, targetYear + "年全年", allTxs, yStart, yEnd);
-        }
+            if (targetYear != null) {
+                long yStart = LocalDate.of(targetYear, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli();
+                long yEnd = LocalDate.of(targetYear + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
+                appendMonthSummary(sb, targetYear + "年全年", allTxs, yStart, yEnd);
+            }
 
-        // 1.6 附带历史各月收支总览（最多最近 12 个有数据的月份），便于跨月对比与定位
-        appendMonthlyOverview(sb, allTxs, zone);
+            // 1.6 附带历史各月收支总览（最多最近 12 个有数据的月份），便于跨月对比与定位
+            appendMonthlyOverview(sb, allTxs, zone);
+        }
 
         // 2. 预算情况
         appendBudgetSummary(sb, context, today, allTxs, currStart, currEnd);
 
-        // 3. 资产 / 理财 / 负债 / 分期 / 借出汇总
-        appendAssetsSummary(sb, allAssets);
+        // 预算规划只需类别汇总，避免把无关的逐笔商户备注发送给 AI 服务。
+        if (budgetPlanning) {
+            appendBudgetPlanningBasis(sb, context, today, allTxs);
+        }
 
-        // 4. 储蓄目标 & 自动续费
-        appendGoalsAndRenewals(sb, context, allGoals);
+        if (!budgetPlanning) {
+            // 3. 资产 / 理财 / 负债 / 分期 / 借出汇总
+            appendAssetsSummary(sb, allAssets);
 
-        // 5. 按提问时间范围与关键词定向检索明细（最多 50 条）
-        appendMatchedTransactions(sb, question, today, targetMonths, targetYear, allTxs, assetNameMap);
+            // 4. 储蓄目标 & 自动续费
+            appendGoalsAndRenewals(sb, context, allGoals);
+        }
+
+        // 5. 按提问时间范围与关键词定向检索明细（最多 50 条）。预算规划默认仅发送汇总数据。
+        if (!budgetPlanning || asksForBudgetPlanBillDetails(question)) {
+            appendMatchedTransactions(sb, question, today, targetMonths, targetYear, allTxs, assetNameMap);
+        }
 
         return sb.toString();
+    }
+
+    private static boolean asksForBudgetPlanBillDetails(String question) {
+        if (question == null) return false;
+        return question.contains("账单明细") || question.contains("逐笔") || question.contains("列出账单");
+    }
+
+    /**
+     * 为预算草案提供最近三个完整自然月的预算口径支出汇总。
+     * 不读取本月未完成的数据，也不包含商户名、备注或逐笔账单。
+     */
+    private static void appendBudgetPlanningBasis(StringBuilder sb, Context context,
+                                                  LocalDate today, List<Transaction> txs) {
+        YearMonth currentMonth = YearMonth.from(today);
+        List<YearMonth> months = new ArrayList<>();
+        Map<String, double[]> categorySpending = new HashMap<>();
+        ZoneId zone = ZoneId.systemDefault();
+
+        for (int i = 3; i >= 1; i--) {
+            YearMonth month = currentMonth.minusMonths(i);
+            months.add(month);
+        }
+
+        for (Transaction transaction : txs) {
+            if (transaction == null || transaction.type != 0 || !transaction.isSettled
+                    || transaction.excludeFromBudget || "资产互转".equals(transaction.category)) {
+                continue;
+            }
+            YearMonth transactionMonth = YearMonth.from(
+                    new Date(transaction.date).toInstant().atZone(zone).toLocalDate());
+            int monthIndex = months.indexOf(transactionMonth);
+            if (monthIndex < 0) continue;
+
+            double effectiveAmount = transaction.getEffectiveAmount();
+            if (Double.isNaN(effectiveAmount) || Double.isInfinite(effectiveAmount)) continue;
+            String category = TextUtils.isEmpty(transaction.category) ? "其他" : transaction.category;
+            double[] amounts = categorySpending.computeIfAbsent(category, ignored -> new double[months.size()]);
+            amounts[monthIndex] += effectiveAmount;
+        }
+
+        sb.append("【下月预算草案参考：最近三个完整自然月】\n");
+        sb.append("统计口径：已结算支出，排除不计预算和资产互转，使用报销后净额；以下是历史基线，不代表已经设置预算。\n");
+        YearMonth targetMonth = currentMonth.plusMonths(1);
+        SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
+        boolean budgetEnabled = prefs.getBoolean("is_budget_enabled", false);
+        if (!budgetEnabled) {
+            sb.append("预算功能当前未开启。\n");
+        } else {
+            double existingBudget = MonthlyBudget.resolve(context, targetMonth);
+            if (existingBudget > 0.0) {
+                sb.append(String.format(Locale.US, "下月当前预算设置：总额 ¥%.2f（只读，不会被本草案修改）。\n",
+                        existingBudget));
+            } else {
+                sb.append("下月当前没有有效预算金额设置。\n");
+            }
+            if (prefs.getBoolean("is_detailed_budget_enabled", false)) {
+                Map<String, Float> categoryBudgets = new LinkedHashMap<>();
+                for (String category : CategoryManager.getExpenseCategories(context)) {
+                    float amount = prefs.getFloat("budget_cat_" + category, 0f);
+                    if (amount > 0f) categoryBudgets.put(category, amount);
+                }
+                if (!categoryBudgets.isEmpty()) {
+                    sb.append("当前分类预算设置：");
+                    int index = 0;
+                    for (Map.Entry<String, Float> entry : categoryBudgets.entrySet()) {
+                        if (index++ > 0) sb.append("、");
+                        sb.append(String.format(Locale.US, "%s ¥%.2f", entry.getKey(), entry.getValue()));
+                    }
+                    sb.append("\n");
+                }
+            }
+        }
+        double totalSpending = 0.0;
+        for (YearMonth month : months) {
+            double monthSpent = BudgetMath.spentInMonth(txs, month);
+            totalSpending += monthSpent;
+            sb.append(String.format(Locale.US, "- %s 实际预算口径支出：¥%.2f\n",
+                    month, monthSpent));
+        }
+        sb.append(String.format(Locale.US, "三个月实际支出月均：¥%.2f。\n", totalSpending / months.size()));
+
+        if (categorySpending.isEmpty()) {
+            sb.append("没有足够的已结算预算口径支出，无法根据历史分类计算预算基线。\n\n");
+            return;
+        }
+
+        List<Map.Entry<String, double[]>> sorted = new ArrayList<>(categorySpending.entrySet());
+        sorted.sort((a, b) -> Double.compare(sum(b.getValue()), sum(a.getValue())));
+        sb.append("分类近三月月均及各月金额（按月均从高到低，最多展示 10 类）：\n");
+        int limit = Math.min(10, sorted.size());
+        for (int i = 0; i < limit; i++) {
+            Map.Entry<String, double[]> entry = sorted.get(i);
+            double[] amounts = entry.getValue();
+            sb.append(String.format(Locale.US,
+                    "- %s：月均 ¥%.2f（%s ¥%.2f；%s ¥%.2f；%s ¥%.2f）\n",
+                    entry.getKey(), sum(amounts) / months.size(),
+                    months.get(0), amounts[0], months.get(1), amounts[1], months.get(2), amounts[2]));
+        }
+        if (sorted.size() > limit) {
+            sb.append("其余分类未展开；不要据此虚构其预算金额。\n");
+        }
+        sb.append("草案目标月份：").append(currentMonth.plusMonths(1)).append("。\n\n");
+    }
+
+    private static double sum(double[] amounts) {
+        double total = 0.0;
+        for (double amount : amounts) total += amount;
+        return total;
     }
 
     private static void appendMonthSummary(StringBuilder sb, String label, List<Transaction> txs, long start, long end) {

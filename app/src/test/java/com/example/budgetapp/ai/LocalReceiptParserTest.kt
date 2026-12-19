@@ -11,6 +11,25 @@ class LocalReceiptParserTest {
     private val incomeCategories = listOf("工资", "奖金", "投资", "兼职", "礼金", "其他收入", "自定义")
 
     @Test
+    fun ignoresCustomerServiceQqAndOrderNoInProductDescription() {
+        val text = """
+            账单详情
+            链动小铺
+            -0.97
+            交易成功
+            支付时间 2026-12-09 20:56:28
+            付款方式 账户余额
+            商品说明 客服QQ：800000957；订单号：LD261209123456
+        """.trimIndent()
+        val drafts = LocalReceiptParser.parseWithCategories(text, expenseCategories, incomeCategories)
+        assertEquals(1, drafts.size)
+        val d = drafts[0]
+        assertEquals(0.97, d.amount, 0.001)
+        assertEquals(0, d.type)
+        assertEquals("链动小铺", d.note)
+    }
+
+    @Test
     fun parsesPaymentScreenshotWithCurrency() {
         val text = """
             支付成功
@@ -182,6 +201,33 @@ class LocalReceiptParserTest {
     }
 
     @Test
+    fun unsignedExperienceRewardAmountStillCountsAsIncome() {
+        // 支付宝余额宝账单详情页：金额节点没有 +/- 符号，仍应凭「体验金奖励发放」判成收入。
+        val text = """
+            账单详情
+            余额宝
+            0.01
+            交易成功
+            创建时间 2026-12-17 00:35:34
+            付款方式 红包
+            商品说明 体验金奖励发放
+        """.trimIndent()
+        val drafts = LocalReceiptParser.parseWithTree(
+            text,
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals(1, drafts.size)
+        val d = drafts[0]
+        assertEquals("无符号的体验金奖励发放仍应识别为收入", 1, d.type)
+        assertEquals(0.01, d.amount, 0.0001)
+        assertEquals("投资", d.category)
+        assertEquals("理财收益", d.subCategory)
+    }
+
+    @Test
     fun declaredWechatFoodCategoryBeatsGenericShoppingDefault() {
         val text = """
             交易成功
@@ -263,5 +309,53 @@ class LocalReceiptParserTest {
         assertEquals(1, phoneDrafts.size)
         assertEquals("通讯", phoneDrafts[0].category)
         assertEquals("手机话费", phoneDrafts[0].subCategory)
+    }
+
+    @Test
+    fun offlineScreenshotAppliesLayer2HardRulesBeforeClassification() {
+        val walletIn = """
+            支付成功
+            ¥200.00
+            收款方 零钱通
+            商品说明 零钱通充值
+            支付时间 2026-12-17 13:00:00
+        """.trimIndent()
+        val inDrafts = LocalReceiptParser.parseWithTree(
+            walletIn,
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals("drafts=$inDrafts", 1, inDrafts.size)
+        val inDraft = inDrafts[0]
+        assertEquals("零钱通充值必须判为内部转账", 2, inDraft.type)
+        assertEquals("内部转账", inDraft.category)
+        assertEquals("余额宝零钱通", inDraft.subCategory)
+        assertTrue(inDraft.excludeFromStats)
+        assertTrue(inDraft.excludeFromBudget)
+        val saved = inDraft.toTransaction()
+        assertEquals(2, saved.type)
+        assertTrue(saved.excludeFromStats)
+
+        val yieldText = """
+            账单详情
+            余额宝-收益发放
+            ¥1.23
+            支付时间 2026-12-17 14:00:00
+        """.trimIndent()
+        val yieldDrafts = LocalReceiptParser.parseWithTree(
+            yieldText,
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals("drafts=$yieldDrafts", 1, yieldDrafts.size)
+        val yieldDraft = yieldDrafts[0]
+        assertEquals("活期收益先截胡为收入", 1, yieldDraft.type)
+        assertEquals("投资", yieldDraft.category)
+        assertEquals("理财收益", yieldDraft.subCategory)
+        assertEquals(false, yieldDraft.excludeFromStats)
     }
 }

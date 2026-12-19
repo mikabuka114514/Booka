@@ -3,6 +3,8 @@ package com.example.budgetapp.ai;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.example.budgetapp.util.SecretStore;
+
 public class AiConfig {
     public static final String PREFS_NAME = "app_prefs";
     public static final String KEY_ENABLED = "ai_accounting_enabled";
@@ -79,26 +81,26 @@ public class AiConfig {
         AiConfig config = new AiConfig();
         config.enabled = prefs.getBoolean(KEY_ENABLED, false);
         
-        // 加载共享连接信息（向后兼容）
+        // 加载共享连接信息（向后兼容）；API Key 经 Keystore 加密存储，旧版明文在首次读取时自动迁移
         config.baseUrl = trim(prefs.getString(KEY_BASE_URL, ""));
-        config.apiKey = trim(prefs.getString(KEY_API_KEY, ""));
+        config.apiKey = trim(SecretStore.getSecret(context, PREFS_NAME, KEY_API_KEY));
         
         // 加载文本模型配置
         config.textModel = firstNonEmpty(trim(prefs.getString(KEY_TEXT_MODEL, "")), legacyModel);
         config.textBaseUrl = trim(prefs.getString(KEY_TEXT_BASE_URL, ""));
-        config.textApiKey = trim(prefs.getString(KEY_TEXT_API_KEY, ""));
+        config.textApiKey = trim(SecretStore.getSecret(context, PREFS_NAME, KEY_TEXT_API_KEY));
         config.textTestOk = prefs.getBoolean(KEY_TEXT_TEST_OK, !config.textModel.isEmpty());
         
         // 加载视觉模型配置
         config.visionModel = firstNonEmpty(trim(prefs.getString(KEY_VISION_MODEL, "")), legacyModel);
         config.visionBaseUrl = trim(prefs.getString(KEY_VISION_BASE_URL, ""));
-        config.visionApiKey = trim(prefs.getString(KEY_VISION_API_KEY, ""));
+        config.visionApiKey = trim(SecretStore.getSecret(context, PREFS_NAME, KEY_VISION_API_KEY));
         config.visionTestOk = prefs.getBoolean(KEY_VISION_TEST_OK, prefs.getBoolean(LEGACY_KEY_SUPPORTS_VISION, false));
         
         // 加载音频模型配置
         config.audioModel = firstNonEmpty(trim(prefs.getString(KEY_AUDIO_MODEL, "")), legacyModel);
         config.audioBaseUrl = trim(prefs.getString(KEY_AUDIO_BASE_URL, ""));
-        config.audioApiKey = trim(prefs.getString(KEY_AUDIO_API_KEY, ""));
+        config.audioApiKey = trim(SecretStore.getSecret(context, PREFS_NAME, KEY_AUDIO_API_KEY));
         config.audioTestOk = prefs.getBoolean(KEY_AUDIO_TEST_OK, prefs.getBoolean(LEGACY_KEY_SUPPORTS_AUDIO, false));
         
         return config;
@@ -108,25 +110,25 @@ public class AiConfig {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_ENABLED, enabled)
-                // 保存共享连接信息（向后兼容）
+                // 保存共享连接信息（向后兼容）；API Key 加密后写入
                 .putString(KEY_BASE_URL, trim(baseUrl))
-                .putString(KEY_API_KEY, trim(apiKey))
+                .putString(KEY_API_KEY, SecretStore.encrypt(context, trim(apiKey)))
                 // 保存文本模型配置
                 .putString(KEY_TEXT_MODEL, trim(textModel))
                 .putString(KEY_TEXT_BASE_URL, trim(textBaseUrl))
-                .putString(KEY_TEXT_API_KEY, trim(textApiKey))
+                .putString(KEY_TEXT_API_KEY, SecretStore.encrypt(context, trim(textApiKey)))
                 .putBoolean(KEY_TEXT_TEST_OK, textTestOk)
                 // 保存视觉模型配置
                 .putString(KEY_VISION_MODEL, trim(visionModel))
                 .putString(KEY_VISION_BASE_URL, trim(visionBaseUrl))
-                .putString(KEY_VISION_API_KEY, trim(visionApiKey))
+                .putString(KEY_VISION_API_KEY, SecretStore.encrypt(context, trim(visionApiKey)))
                 .putBoolean(KEY_VISION_TEST_OK, visionTestOk)
                 // 保存音频模型配置
                 .putString(KEY_AUDIO_MODEL, trim(audioModel))
                 .putString(KEY_AUDIO_BASE_URL, trim(audioBaseUrl))
-                .putString(KEY_AUDIO_API_KEY, trim(audioApiKey))
+                .putString(KEY_AUDIO_API_KEY, SecretStore.encrypt(context, trim(audioApiKey)))
                 .putBoolean(KEY_AUDIO_TEST_OK, audioTestOk)
-                .apply();
+                .commit();
     }
 
     public boolean hasSharedConnection() {

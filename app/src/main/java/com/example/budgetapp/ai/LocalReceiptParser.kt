@@ -5,11 +5,12 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.AiCategoryRuleManager
 import com.example.budgetapp.recognition.DefaultCategoryRules
 import com.example.budgetapp.recognition.ExplicitCategoryRules
+import com.example.budgetapp.recognition.LocalAutoTrackRulePack
 import com.example.budgetapp.recognition.RecognitionRulePack
+import com.example.budgetapp.util.autotrack.DecisionEngine
 import com.example.budgetapp.util.autotrack.LabelValueExtractor
-import java.text.SimpleDateFormat
+import com.example.budgetapp.util.autotrack.MerchantNameFilter
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -37,16 +38,8 @@ object LocalReceiptParser {
         "优惠", "立减", "折扣", "原价", "红包", "满减", "手续费", "余额", "可用额度", "积分",
         "返现", "已省", "节省", "抵用", "代金券", "优惠券", "找零", "储值", "扣减",
     )
-    private val strongExpenseKeywords = listOf(
-        "实付", "已支付", "支付成功", "付款成功", "支出", "消费", "付款金额", "交易金额",
-        "扣款成功", "扣费成功", "已扣款", "自动扣款", "自动续费扣款",
-    )
-    private val strongIncomeKeywords = listOf(
-        "收款成功", "已收款", "已收钱", "已到账", "到账金额", "入账成功", "已入账", "收入",
-        "退款成功", "已退款", "退款到账", "退款金额", "奖励发放", "体验金奖励", "体验金",
-        "返现", "收益发放", "收益到账", "分红到账", "利息收入", "工资到账", "奖金到账",
-        "报销到账", "保险理赔", "理赔到账", "收款到账", "转账-来自",
-    )
+    // 强收支方向词（strongIncomeKeywords / strongExpenseKeywords）已集中到
+    // RecognitionRulePack.looksLikeStrongIncome / containsStrongDirectionKeyword，供无障碍等解析入口共用。
     private val ignoredMerchantLines = setOf(
         "支付成功", "付款成功", "交易成功", "已完成", "全部账单", "账单详情", "账单", "明细", "完成",
         "返回商家", "查看账单详情", "对订单有疑问", "更多", "首页", "我的", "消息", "发现", "服务",
@@ -153,6 +146,38 @@ object LocalReceiptParser {
         val classificationText = listOf(merchant, signalText)
             .filter { it.isNotBlank() }
             .joinToString(" ")
+        // 本地规则总库层 1：截图正文命中绝对屏蔽词（营销领券/物流/验证码等）不当作账单。
+        if (LocalAutoTrackRulePack.matchBlockWord(classificationText) != null) return emptyList()
+        val foundDate = findDate(text)
+        val date = foundDate ?: System.currentTimeMillis()
+
+        // 第零层硬规则（活期收益 / 内部转账 / 信用卡还款 / 退款冲正 / 特殊往来）：
+        // 与短信通道一致，先于分类规则截胡，且不计入收支与预算。
+        val hardFlow = DecisionEngine.matchHardFlow(null, type, classificationText)
+        if (hardFlow != null) {
+            val flowDraft = TransactionDraft()
+            flowDraft.type = hardFlow.type
+            flowDraft.amount = Math.round(amountPick.first * 100.0) / 100.0
+            flowDraft.category = hardFlow.category ?: ""
+            flowDraft.subCategory = hardFlow.subCategory ?: ""
+            flowDraft.note = merchant.ifBlank {
+                flowDraft.category.ifBlank { if (type == 1) "截图收款" else "截图消费" }
+            }
+            flowDraft.merchant = merchant
+            flowDraft.summary = flowDraft.note
+            flowDraft.dateExplicit = foundDate != null
+            flowDraft.confidence = hardFlow.confidence
+            flowDraft.classificationReason = hardFlow.decisionSource ?: "本地资金流转规则"
+            flowDraft.date = date
+            flowDraft.assetId = 0
+            flowDraft.currencySymbol = "¥"
+            flowDraft.isTransfer = false
+            flowDraft.excludeFromStats = hardFlow.excludeFromStats
+            flowDraft.excludeFromBudget = hardFlow.excludeFromBudget
+            flowDraft.specialTag = hardFlow.specialTag ?: ""
+            return listOf(flowDraft)
+        }
+
         val choice = classify(
             classificationText,
             text,
@@ -160,7 +185,6 @@ object LocalReceiptParser {
             if (type == 1) incomeCategories else expenseCategories,
             if (type == 1) incomeSubs else expenseSubs,
         )
-        val date = findDate(text) ?: System.currentTimeMillis()
 
         val draft = TransactionDraft()
         draft.type = type
@@ -168,6 +192,22 @@ object LocalReceiptParser {
         draft.category = choice.first
         draft.subCategory = choice.second
         draft.note = merchant.ifBlank { if (type == 1) "截图收款" else "截图消费" }
+        draft.merchant = merchant
+        draft.summary = draft.note
+        draft.dateExplicit = foundDate != null
+        val fallback = DecisionEngine.chooseFallbackCategory(
+            type,
+            LinkedHashMap<String, List<String>>().apply {
+                for (category in if (type == 1) incomeCategories else expenseCategories) {
+                    if (category.isNotBlank() && category != "自定义") {
+                        put(category, if (type == 1) (incomeSubs[category] ?: emptyList()) else (expenseSubs[category] ?: emptyList()))
+                    }
+                }
+            },
+        )
+        draft.categoryFallback = fallback != null && fallback.isNotEmpty() && draft.category == fallback[0]
+        draft.confidence = if (draft.categoryFallback) 0.35 else 0.80
+        draft.classificationReason = if (draft.categoryFallback) "仅命中本地兜底分类" else "本地离线规则"
         draft.date = date
         draft.assetId = 0
         draft.currencySymbol = "¥"
@@ -188,19 +228,9 @@ object LocalReceiptParser {
     }
 
     private fun isIncome(text: String): Boolean {
-        // 先剔除整行 UI 噪声：截图里的「我的消费图鉴」含「消费」、「计入收支」含「收支」，
-        // 直接对整页文本做关键词判定会把收入误判为支出。
-        val directionText = text.split('\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !RecognitionRulePack.isOcrUiNoise(it) }
-            .joinToString("\n")
-        val sanitized = directionText
-            .replace("收款方", "")
-            .replace("收款人", "")
-            .replace("收款商户", "")
-        val hasIncome = strongIncomeKeywords.any { sanitized.contains(it) }
-        val hasExpense = strongExpenseKeywords.any { directionText.contains(it) }
-        return hasIncome && !hasExpense
+        // 强收支方向词集中在 RecognitionRulePack：先剔除整行 UI 噪声（截图里的「我的消费图鉴」含「消费」、
+        // 「计入收支」含「收支」），再做判定，避免把收入误判为支出。
+        return RecognitionRulePack.looksLikeStrongIncome(text)
     }
 
     /**
@@ -222,8 +252,7 @@ object LocalReceiptParser {
             val looksLikeDate = dateTimeRegex.any { it.containsMatchIn(line) }
             // 钱迹同类单据允许“已支付/支出/收入 35.00”不带货币符号；只作为金额行标签，不改变收支方向判定。
             val hasAmountLabel = expenseKeywords.any { line.contains(it) } ||
-                strongExpenseKeywords.any { line.contains(it) } ||
-                strongIncomeKeywords.any { line.contains(it) }
+                RecognitionRulePack.containsStrongDirectionKeyword(line)
             if (looksLikeDate && !hasAmountLabel) return@forEachIndexed
             // 过滤订单号、手机号、卡号等长数字。
             val compact = line.filterNot { it.isWhitespace() }
@@ -261,8 +290,11 @@ object LocalReceiptParser {
             if (expenseKeywords.any { line.contains(it) }) lineScore += 130
             if (hasCurrency) lineScore += 45
             if (line.contains("成功")) lineScore += 12
-            if (line.contains("实付") || line.contains("合计") || line.contains("支付金额")) lineScore += 45
-            if (amountNoiseKeywords.any { line.contains(it) }) lineScore -= 150
+            if (line.contains("实付") || line.contains("合计") || line.contains("支付金额") || line.contains("提现金额")) lineScore += 45
+            // OCR 会把「原价」「优惠」标签和右侧金额拆成上下两行；只看当前行会漏掉上一行的干扰语义。
+            val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()
+            val prevIsNoiseLabel = amountNoiseKeywords.any { prevLine == it }
+            if (amountNoiseKeywords.any { line.contains(it) } || prevIsNoiseLabel) lineScore -= 150
             if (preferIncome && line.contains("收入") || preferIncome && line.contains("到账")) lineScore += 10
 
             // 优先贴合金额标签、远离“优惠/原价”等信号的那个数字。
@@ -399,13 +431,16 @@ object LocalReceiptParser {
     }
 
     private fun cleanupMerchant(raw: String): String {
-        return raw.lineSequence().firstOrNull().orEmpty()
+        val cleaned = raw.lineSequence().firstOrNull().orEmpty()
             .replace(Regex("""^[：:\-·\s]+"""), "")
             .replace(Regex("""[\s>＞›»]+$"""), "")
             .replace(Regex("""\s*[（(].*?[）)]\s*$"""), "")
             .replace(Regex("""\s{2,}.*$"""), "")
             .trim()
             .take(36)
+        // 商品说明里的客服QQ、订单号、电话、链接等不是商户名，交给页面标题兜底。
+        if (MerchantNameFilter.isNoise(cleaned)) return ""
+        return cleaned
     }
 
     private fun looksLikeStatus(text: String): Boolean {
@@ -431,11 +466,31 @@ object LocalReceiptParser {
             tree[category] = subTree[category] ?: emptyList()
         }
 
+        val shellOnly = LocalAutoTrackRulePack.isShellOnly(LocalAutoTrackRulePack.normalize(text))
+
         // 1. 平台已经给出的显式分类字段（如微信「账单分类 投资理财」）最可靠；
         //    平台只给一级时，允许用文本在同一一级下补全二级。
         ExplicitCategoryRules.match(rawText, type, tree)?.let {
             val refined = ExplicitCategoryRules.refineWithText(text, type, tree, it)
             return refined.category to refined.subCategory
+        }
+
+        // 1.5 本地规则总库层 4：超级平台精准拆解（美团/京东/阿里/腾讯/字节/苹果华为小米/运营商积分商城）。
+        if (!shellOnly && type != 1) {
+            LocalAutoTrackRulePack.matchPriority4(text, type, tree)?.let {
+                return it.category to it.subCategory
+            }
+        }
+
+        // 1.6 本地规则总库层 5：高频撞车与跨类目消歧铁律（必须早于旧版通用品牌规则）。
+        if (!shellOnly) {
+            val layer5 = LocalAutoTrackRulePack.matchLayer5(
+                text,
+                type,
+                if (type == 1) null else tree,
+                if (type == 1) tree else null,
+            )
+            if (layer5 != null && layer5.type == type) return layer5.category to layer5.subCategory
         }
 
         // 2. 内置品牌 / 预设同义词规则（DefaultCategoryRules 已按关键词长度降序，并校验用户启用树）。
@@ -456,8 +511,22 @@ object LocalReceiptParser {
                 if (category in valid) return category to ""
             }
         }
-        val fallback = if (type == 1) "其他收入" else "其他"
-        return (if (fallback in valid) fallback else valid.lastOrNull() ?: fallback) to ""
+
+        // 5. 本地规则总库层 6（31 大生活场景）→ 层 8.1（综合平台兜底）：旧规则均未命中时使用标准分类树。
+        if (!shellOnly) {
+            val lower = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                text,
+                type,
+                if (type == 1) null else tree,
+                if (type == 1) tree else null,
+            )
+            if (lower != null && lower.type == type) return lower.category to lower.subCategory
+        }
+        // 兜底必须落在用户当前启用的树内（支出优先「杂项 > 其他支出」，收入优先「其他收入/其他/补贴」）
+        val fallback = DecisionEngine.chooseFallbackCategory(type, tree)
+        if (fallback != null && fallback[0] in valid) return fallback[0] to fallback[1]
+        val first = valid.firstOrNull() ?: if (type == 1) "其他收入" else "杂项"
+        return first to ""
     }
 
     private fun aliasCategory(keywordCategory: String, type: Int): String {

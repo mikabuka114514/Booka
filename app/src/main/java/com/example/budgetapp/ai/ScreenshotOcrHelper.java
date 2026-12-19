@@ -26,9 +26,11 @@ public class ScreenshotOcrHelper {
 
     public OcrExtractResult extract(Context context, Bitmap bitmap) throws Exception {
         FeaturePackManager.requireOcrRuntime(context);
+        // OCR 前裁掉系统状态栏，避免时间/网速/VPN/电量等状态栏文字混入识别结果
+        Bitmap ocrBitmap = OcrScreenCropper.cropStatusBar(context, bitmap);
         TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         try {
-            Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)));
+            Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
             String rawText = text.getText() == null ? "" : text.getText().trim();
             String normalizedText = normalizeText(rawText);
             double amountCandidate = findAmountCandidate(normalizedText);
@@ -47,6 +49,12 @@ public class ScreenshotOcrHelper {
             );
         } finally {
             recognizer.close();
+            if (ocrBitmap != null && ocrBitmap != bitmap) {
+                try {
+                    ocrBitmap.recycle();
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 

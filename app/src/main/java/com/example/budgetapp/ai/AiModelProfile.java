@@ -3,6 +3,8 @@ package com.example.budgetapp.ai;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.example.budgetapp.util.SecretStore;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -62,12 +64,16 @@ public class AiModelProfile {
         return profile;
     }
     
-    // 保存所有配置
+    // 保存所有配置（apiKey 经 SecretStore 加密后落盘）
     public static void saveProfiles(Context context, List<AiModelProfile> profiles) {
         try {
             JSONArray array = new JSONArray();
             for (AiModelProfile profile : profiles) {
-                array.put(profile.toJson());
+                JSONObject json = profile.toJson();
+                if (profile.apiKey != null && !profile.apiKey.isEmpty()) {
+                    json.put("apiKey", SecretStore.encrypt(context, profile.apiKey));
+                }
+                array.put(json);
             }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
@@ -78,15 +84,27 @@ public class AiModelProfile {
         }
     }
     
-    // 加载所有配置
+    // 加载所有配置（自动解密 apiKey，并对旧版明文做透明升级）
     public static List<AiModelProfile> loadProfiles(Context context) {
         List<AiModelProfile> profiles = new ArrayList<>();
+        boolean needsUpgrade = false;
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String json = prefs.getString(KEY_PROFILES, "[]");
             JSONArray array = new JSONArray(json);
             for (int i = 0; i < array.length(); i++) {
-                profiles.add(fromJson(array.getJSONObject(i)));
+                AiModelProfile p = fromJson(array.getJSONObject(i));
+                if (p.apiKey != null && !p.apiKey.isEmpty()) {
+                    if (p.apiKey.startsWith("enc:v1:")) {
+                        p.apiKey = SecretStore.decrypt(context, p.apiKey);
+                    } else {
+                        needsUpgrade = true;
+                    }
+                }
+                profiles.add(p);
+            }
+            if (needsUpgrade && !profiles.isEmpty()) {
+                saveProfiles(context, profiles);
             }
         } catch (JSONException e) {
             e.printStackTrace();
