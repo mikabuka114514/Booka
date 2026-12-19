@@ -58,13 +58,16 @@ object AaCrypto {
         return SecretKeySpec(keyBytes, "AES")
     }
 
-    /** AES-256-GCM 加密：返回 Base64(12B IV + CiphertextWithTag) */
-    fun encrypt(plaintext: String, secretBase64: String): String {
+    /** AES-256-GCM 加密：返回 Base64(12B IV + CiphertextWithTag)，可选绑定 AAD */
+    fun encrypt(plaintext: String, secretBase64: String, aad: String? = null): String {
         val key = decodeSecretKey(secretBase64)
         val iv = ByteArray(GCM_IV_BYTES)
         secureRandom.nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        if (!aad.isNullOrEmpty()) {
+            cipher.updateAAD(aad.toByteArray(StandardCharsets.UTF_8))
+        }
         val cipherBytes = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
         val combined = ByteArray(iv.size + cipherBytes.size)
         System.arraycopy(iv, 0, combined, 0, iv.size)
@@ -72,8 +75,8 @@ object AaCrypto {
         return Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
-    /** AES-256-GCM 解密 */
-    fun decrypt(payloadBase64: String, secretBase64: String): String {
+    /** AES-256-GCM 解密，可选校验 AAD */
+    fun decrypt(payloadBase64: String, secretBase64: String, aad: String? = null): String {
         val key = decodeSecretKey(secretBase64)
         val combined = Base64.decode(payloadBase64.trim(), Base64.DEFAULT)
         require(combined.size > GCM_IV_BYTES) { "Invalid encrypted payload" }
@@ -81,6 +84,9 @@ object AaCrypto {
         val cipherBytes = combined.copyOfRange(GCM_IV_BYTES, combined.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        if (!aad.isNullOrEmpty()) {
+            cipher.updateAAD(aad.toByteArray(StandardCharsets.UTF_8))
+        }
         val plainBytes = cipher.doFinal(cipherBytes)
         return String(plainBytes, StandardCharsets.UTF_8)
     }

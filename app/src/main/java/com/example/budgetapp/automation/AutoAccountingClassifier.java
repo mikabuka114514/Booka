@@ -1,0 +1,336 @@
+package com.example.budgetapp.automation;
+
+import android.content.Context;
+import android.text.TextUtils;
+
+import com.example.budgetapp.ai.AiAccountingClient;
+import com.example.budgetapp.ai.AiConfig;
+import com.example.budgetapp.ai.TransactionDraft;
+import com.example.budgetapp.recognition.CategoryTreeMapper;
+import com.example.budgetapp.recognition.DefaultCategoryRules;
+import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.util.autotrack.DecisionEngine;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * AI 账单分类器：统一调用文本/视觉模型，把结果约束到项目当前启用的分类树，并保留可解释字段。
+ *
+ * <p>这里不做“信不信”的最终决定，只负责产出经分类树校验的草稿、置信度、候选与失败信息；
+ * 自动入账还是进待确认队列由 {@link AutoAccountingPolicy} 和 {@link AutoAccountingEngine} 决定。</p>
+ */
+public final class AutoAccountingClassifier {
+    private static final int CONNECT_TIMEOUT_MS = 6000;
+    private static final int READ_TIMEOUT_MS = 12000;
+    private static final int BATCH_SIZE = 20;
+
+    public static final class Classification {
+        public final List<TransactionDraft> drafts = new ArrayList<>();
+        public boolean aiUsed = false;
+        public String error = "";
+        public String rawReply = "";
+    }
+
+    public static final class BatchRequest {
+        public String id;
+        public String merchant;
+        public String summary;
+        public double amount;
+        public long time;
+        public int type;
+        public String sourceCategory = "";
+        public String rawText = "";
+        BatchRequest(String id, String merchant, String summary, double amount, long time, int type, String sourceCategory) {
+            this.id = id;
+            this.merchant = merchant == null ? "" : merchant;
+            this.summary = summary == null ? "" : summary;
+            this.amount = amount;
+            this.time = time;
+            this.type = type;
+            this.sourceCategory = sourceCategory == null ? "" : sourceCategory;
+            this.rawText = (this.merchant + " " + this.summary).trim();
+        }
+    }
+
+    private AutoAccountingClassifier() {}
+
+    public static boolean isTextAiReady(Context context) {
+        try {
+            AiConfig cfg = AiConfig.load(context);
+            return cfg != null && cfg.enabled && cfg.isTextReady();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isVisionAiReady(Context context) {
+        try {
+            AiConfig cfg = AiConfig.load(context);
+            return cfg != null && cfg.enabled && cfg.isVisionReady();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static Classification classifyText(Context context, String rawText, String sourceApp,
+                                              String knownMerchant, int knownType) {
+        return classifyText(context, rawText, sourceApp, knownMerchant, knownType, "");
+    }
+
+    /**
+     * 把本地规则/历史记忆的初步判断随账单一起交给 AI 复核。
+     * 本地判断只作为参考证据，最终仍以 AI 输出经过分类树校验与置信度门控后的结果为准。
+     */
+    public static Classification classifyText(Context context, String rawText, String sourceApp,
+                                              String knownMerchant, int knownType, String localHint) {
+        Classification out = new Classification();
+        if (!isTextAiReady(context)) {
+            out.error = "文本 AI 未配置";
+            return out;
+        }
+        try {
+            String text = rawText == null ? "" : rawText.trim();
+            if (text.isEmpty()) {
+                out.error = "没有可识别的文本";
+                return out;
+            }
+            if (text.length() > 1200) text = text.substring(0, 1200);
+            StringBuilder prompt = new StringBuilder();
+            prompt.append("提取并分类以下账单；若附带本地规则初步判断，请把它当作复核参考，而不是直接照抄。");
+            if (!TextUtils.isEmpty(sourceApp)) prompt.append("来源：").append(sourceApp.trim()).append("。");
+            if (!TextUtils.isEmpty(knownMerchant)) prompt.append("商户：").append(knownMerchant.trim()).append("。");
+            if (knownType == 0 || knownType == 1) prompt.append("方向：").append(knownType == 1 ? "收入" : "支出").append("。");
+            String hint = localHint == null ? "" : localHint.trim();
+            if (!hint.isEmpty()) {
+                prompt.append("\n【本地规则的初步判断（仅作复核参考，不是最终答案）】\n").append(hint);
+                prompt.append("\n请核实本地判断：若同意，沿用该分类并在 reason 中说明“与本地一致”；");
+                prompt.append("若不同意，必须依据原文中的具体商户、商品或交易类型证据改判，并在 reason 中说明分歧原因；");
+                prompt.append("没有明确证据时不要仅凭猜测推翻本地判断，应降低 confidence。");
+            }
+            prompt.append("\n仅输出精简 JSON 数组（非账单返回[]），含 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。\n<<<\n").append(text).append("\n>>>");
+            appendHistory(prompt, context, text, knownMerchant, knownType);
+            AiAccountingClient client = new AiAccountingClient();
+            client.setConfig(AiConfig.load(context));
+            List<TransactionDraft> drafts = client.parseTextWithTimeout(context, prompt.toString(),
+                    CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+            out.drafts.addAll(drafts);
+            out.aiUsed = true;
+            for (TransactionDraft d : out.drafts) prepareDraft(context, d, knownType);
+            return out;
+        } catch (Throwable t) {
+            out.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            return out;
+        }
+    }
+
+    /** 把本地判断格式化为送给 AI 复核的一行说明；无有效内容时返回空串。 */
+    public static String buildLocalHint(int type, String category, String subCategory,
+                                        double confidence, String source, String merchant) {
+        StringBuilder sb = new StringBuilder();
+        if (type == 0) sb.append("方向：支出；");
+        else if (type == 1) sb.append("方向：收入；");
+        else if (type == 2) sb.append("方向：转账；");
+        String cat = trimToEmpty(category);
+        if (!cat.isEmpty()) {
+            sb.append("分类：").append(cat);
+            String sub = trimToEmpty(subCategory);
+            if (!sub.isEmpty()) sb.append(" / ").append(sub);
+            sb.append("；");
+        }
+        if (confidence > 0d) sb.append("置信度：").append(String.format(Locale.CHINA, "%.2f", Math.min(1d, confidence))).append("；");
+        String src = trimToEmpty(source);
+        if (!src.isEmpty()) sb.append("依据：").append(src).append("；");
+        String merch = trimToEmpty(merchant);
+        if (!merch.isEmpty()) sb.append("商户：").append(merch).append("；");
+        String out = sb.toString().trim();
+        return out.isEmpty() ? "" : out;
+    }
+
+    private static String trimToEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    public static Classification classifyImage(Context context, byte[] imageBytes, String mimeType,
+                                               String sourceApp) {
+        Classification out = new Classification();
+        if (!isVisionAiReady(context)) {
+            out.error = "视觉 AI 未配置";
+            return out;
+        }
+        try {
+            if (imageBytes == null || imageBytes.length == 0) {
+                out.error = "图片为空";
+                return out;
+            }
+            StringBuilder prompt = new StringBuilder();
+            prompt.append("请识别这张截图或凭证中的账单并分类。");
+            if (!TextUtils.isEmpty(sourceApp)) prompt.append(" 来源：").append(sourceApp.trim()).append("。");
+            prompt.append("\n若截图含多条完整交易，逐条返回 JSON；若只是一条账单，返回单元素数组；非账单返回 []。");
+            prompt.append("\n必须给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。");
+            prompt.append("\n无法看清的字段不要编造，降低 confidence。");
+            appendHistory(prompt, context, "", "", -1);
+            AiAccountingClient client = new AiAccountingClient();
+            client.setConfig(AiConfig.load(context));
+            List<TransactionDraft> drafts = client.parseVisionImage(context, prompt.toString(), imageBytes,
+                    TextUtils.isEmpty(mimeType) ? "image/jpeg" : mimeType);
+            out.drafts.addAll(drafts);
+            out.aiUsed = true;
+            for (TransactionDraft d : out.drafts) prepareDraft(context, d, -1);
+            return out;
+        } catch (Throwable t) {
+            out.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            return out;
+        }
+    }
+
+    /**
+     * 批量分类（账单文件导入使用）：把最多 20 条记录打包给同一个文本模型请求，显著降低耗时与费用。
+     * 返回 id -> 已校验草稿；调用失败或遗漏的记录不在 map 中，由调用方回退本地证据/待确认。
+     */
+    public static Map<String, TransactionDraft> classifyBatch(Context context, List<BatchRequest> requests) {
+        Map<String, TransactionDraft> out = new LinkedHashMap<>();
+        if (context == null || requests == null || requests.isEmpty() || !isTextAiReady(context)) return out;
+        for (int start = 0; start < requests.size(); start += BATCH_SIZE) {
+            List<BatchRequest> chunk = requests.subList(start, Math.min(requests.size(), start + BATCH_SIZE));
+            try {
+                JSONArray input = new JSONArray();
+                StringBuilder historySeed = new StringBuilder();
+                for (BatchRequest r : chunk) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", r.id);
+                    o.put("merchant", r.merchant);
+                    o.put("summary", r.summary);
+                    o.put("amount", r.amount);
+                    o.put("time", r.time > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(new java.util.Date(r.time)) : "");
+                    o.put("type", r.type);
+                    o.put("sourceCategory", r.sourceCategory);
+                    input.put(o);
+                    if (historySeed.length() < 500) historySeed.append(' ').append(r.merchant).append(' ').append(r.summary);
+                }
+                StringBuilder prompt = new StringBuilder();
+                prompt.append("下面是一批已经从账单文件中解析出的记录。请逐条结合商户、摘要、金额、时间与来源平台分类提示，重新判断最准确的当前启用科目。");
+                prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。");
+                prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
+                appendHistory(prompt, context, historySeed.toString(), "", -1);
+                prompt.append("\n待分类记录：\n").append(input.toString());
+                AiAccountingClient client = new AiAccountingClient();
+                client.setConfig(AiConfig.load(context));
+                String reply = client.completeTextFast(client.buildSystemPrompt(context), prompt.toString(), 0);
+                List<TransactionDraft> drafts = client.parseDrafts(context, reply);
+                boolean sameCount = drafts.size() == chunk.size();
+                for (int i = 0; i < drafts.size(); i++) {
+                    TransactionDraft d = drafts.get(i);
+                    prepareDraft(context, d, -1);
+                    String id = d.externalId;
+                    // 只有返回数量与请求一致时才允许按顺序兜底对齐；否则宁可缺失进待确认，也不能把分类错配给另一条账单。
+                    if (TextUtils.isEmpty(id) && sameCount && i < chunk.size()) id = chunk.get(i).id;
+                    if (!TextUtils.isEmpty(id)) out.put(id, d);
+                }
+            } catch (Throwable ignored) {
+                // 单批失败不阻塞其他批次；缺失项由调用方进入待确认队列。
+            }
+        }
+        return out;
+    }
+
+    private static void appendHistory(StringBuilder prompt, Context context, String rawText,
+                                      String knownMerchant, int knownType) {
+        try {
+            String hints = AccountingHistoryProvider.buildPromptHints(context, rawText, knownType);
+            if (!TextUtils.isEmpty(hints)) prompt.append("\n").append(hints);
+            if (!TextUtils.isEmpty(knownMerchant)) {
+                com.example.budgetapp.util.autotrack.MerchantCategoryMemory.Entry mem =
+                        com.example.budgetapp.util.autotrack.MerchantCategoryMemory.lookup(context, knownType, knownMerchant);
+                if (mem != null && !TextUtils.isEmpty(mem.category)) {
+                    prompt.append("\n用户确认过的同商户分类：").append(mem.category);
+                    if (!TextUtils.isEmpty(mem.subCategory)) prompt.append("/").append(mem.subCategory);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 分类树硬校验：不在启用树中的分类不保留；无有效科目时使用既有兜底桶并压低置信度。 */
+    public static void prepareDraft(Context context, TransactionDraft d, int knownType) {
+        if (d == null) return;
+        if (d.type < 0 || d.type > 2) {
+            if (knownType == 0 || knownType == 1) d.type = knownType;
+        }
+        d.confidence = clamp(d.confidence);
+        if (TextUtils.isEmpty(d.merchant)) d.merchant = d.note == null ? "" : d.note;
+        if (TextUtils.isEmpty(d.summary)) d.summary = "";
+        if (TextUtils.isEmpty(d.note)) d.note = !TextUtils.isEmpty(d.merchant) ? d.merchant : d.summary;
+        if (d.type != 0 && d.type != 1) return;
+
+        try {
+            Map<String, List<String>> tree = DefaultCategoryRules.buildActiveTree(context, d.type);
+            String cat = d.category == null ? "" : d.category.trim();
+            String sub = d.subCategory == null ? "" : d.subCategory.trim();
+            if (!isCategoryInTree(tree, cat)) {
+                String[] mapped = CategoryTreeMapper.map(d.type, cat, sub, tree);
+                if (mapped != null && mapped.length >= 2 && isCategoryInTree(tree, mapped[0])) {
+                    cat = mapped[0];
+                    sub = mapped[1] == null ? "" : mapped[1].trim();
+                    d.categoryFallback = false;
+                } else {
+                    String[] fallback = DecisionEngine.chooseFallbackCategory(d.type, tree);
+                    cat = fallback == null ? "" : fallback[0];
+                    sub = fallback == null || fallback.length < 2 ? "" : fallback[1];
+                    d.categoryFallback = true;
+                    d.confidence = Math.min(d.confidence, 0.49d);
+                }
+            }
+            if (isCategoryInTree(tree, cat)) {
+                List<String> subs = tree.get(cat);
+                boolean subEnabled = CategoryManager.isSubCategoryEnabled(context);
+                if (!subEnabled) sub = "";
+                else if (!sub.isEmpty() && (subs == null || !subs.contains(sub))) sub = "";
+            } else {
+                sub = "";
+            }
+            d.category = cat;
+            d.subCategory = sub;
+        } catch (Throwable ignored) {
+            d.categoryFallback = true;
+            d.confidence = Math.min(d.confidence, 0.49d);
+        }
+    }
+
+    public static boolean isCategoryInTree(Map<String, List<String>> tree, String category) {
+        if (tree == null || category == null) return false;
+        String c = category.trim();
+        return !c.isEmpty() && !"自定义".equals(c) && tree.containsKey(c);
+    }
+
+    public static boolean isFallbackBucket(Context context, int type, String category, String subCategory) {
+        String c = category == null ? "" : category.trim();
+        String s = subCategory == null ? "" : subCategory.trim();
+        if ("其他".equals(c) || "其他收入".equals(c) || "杂项".equals(c)) return true;
+        try {
+            Map<String, List<String>> tree = DefaultCategoryRules.buildActiveTree(context, type);
+            String[] fb = DecisionEngine.chooseFallbackCategory(type, tree);
+            if (fb != null && fb.length > 0 && c.equals(fb[0])) {
+                return fb.length < 2 || fb[1] == null || fb[1].isEmpty() || fb[1].equals(s);
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static BatchRequest batchRequest(String id, String merchant, String summary, double amount,
+                                            long time, int type, String sourceCategory) {
+        return new BatchRequest(id, merchant, summary, amount, time, type, sourceCategory);
+    }
+
+    private static double clamp(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0d;
+        return Math.max(0d, Math.min(1d, v));
+    }
+}

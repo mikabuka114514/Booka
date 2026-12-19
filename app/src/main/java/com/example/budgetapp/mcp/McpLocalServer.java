@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -58,7 +59,7 @@ import java.util.regex.Pattern;
  * {@code X-MCP-Token: <token>}，令牌每次从 SharedPreferences 读取（resetToken 立即生效）。
  * 工具全部只读：只调用 DAO 的同步查询方法，不写数据库、不改业务逻辑。</p>
  *
- * <p>数据范围：与记账页 RecordFragment 一致，按 {@link LedgerManager#getEffectiveLedgerId(Context)}
+ * <p>数据范围：与记账页一致，按 {@link LedgerManager#getEffectiveLedgerId(Context)}
  * 当前生效账本查询（多账本关闭时为总账本，即所有 includeInTotal=1 的账本）。</p>
  */
 public final class McpLocalServer {
@@ -68,7 +69,7 @@ public final class McpLocalServer {
     /** 服务标识（initialize.serverInfo.name / healthz.service） */
     public static final String SERVER_NAME = "buka-ledger-mcp";
     /** 服务版本 */
-    public static final String SERVER_VERSION = "1.0.0";
+    public static final String SERVER_VERSION = "1.1.0";
     /** initialize 缺省协议版本 */
     public static final String DEFAULT_PROTOCOL_VERSION = "2025-03-26";
     /** 请求体上限：256KB */
@@ -89,10 +90,13 @@ public final class McpLocalServer {
     private static final Pattern CONTENT_LENGTH_PATTERN = Pattern.compile("^[0-9]{1,10}$");
 
     private static final String INSTRUCTIONS =
-            "布卡记账本地只读 MCP 服务。可用工具：list_transactions（查询交易记录，可按类型/分类/月份过滤）、"
-                    + "get_summary（按月汇总收入、支出、结余与笔数）、list_categories（支出/收入分类及子分类）、"
-                    + "list_assets（资产账户余额）。所有工具均为只读，不会修改账本数据；金额单位为账本原始数值，"
-                    + "不做币种换算。";
+            "布卡记账本地 MCP 服务。只读工具：list_transactions（查询交易，可按类型/分类/月份/关键字/日期范围过滤）、"
+                    + "get_transaction（按 id 查单笔详情）、get_summary（按月汇总收入支出）、list_categories、list_assets、"
+                    + "list_ledgers、get_budget（月度预算与支出）、list_goals、list_saving_plans、list_recurring_rules（周期规则与自动续费）、"
+                    + "list_reimbursements（报销账单与报销单）、get_asset_trend（资产快照净值趋势）、get_category_stats（月度分类统计）。"
+                    + "写入工具（可在设置中关闭）：update_transaction（按 id 修改账单字段，自动同步资产余额）、"
+                    + "add_transaction（新增账单）、delete_transaction（删除符合条件的账单）。"
+                    + "金额单位为账本原始数值，不做币种换算；写入前建议先 get_transaction 确认原值。";
 
     // ==================== 服务状态（受 McpLocalServer.class 锁保护写入） ====================
 
@@ -365,6 +369,11 @@ public final class McpLocalServer {
             }
             if (!isAuthorized(req, ctx)) {
                 writeResponse(socket, 401, errorJson(null, -32001, "Unauthorized"));
+                return;
+            }
+            if (com.example.budgetapp.util.AppLock.isPasswordSet(ctx)
+                    && !com.example.budgetapp.MyApplication.isUnlocked) {
+                writeResponse(socket, 403, errorJson(null, -32003, "App is locked"));
                 return;
             }
 
@@ -753,7 +762,7 @@ public final class McpLocalServer {
             }
             if ("tools/list".equals(method)) {
                 JSONObject result = new JSONObject();
-                result.put("tools", buildTools());
+                result.put("tools", buildTools(McpConfig.isWriteEnabled(ctx)));
                 return okResponse(id, result);
             }
             if ("tools/call".equals(method)) {
@@ -798,17 +807,12 @@ public final class McpLocalServer {
         if (!isKnownTool(name)) {
             return new RpcResponse(200, errorJson(id, -32602, "Unknown tool: " + name));
         }
+        if (McpTransactionWriter.isWriteTool(name) && !McpConfig.isWriteEnabled(ctx)) {
+            return new RpcResponse(200, errorJson(id, -32602,
+                    "写入工具未开启：请在 布卡记账 → 设置 → 本地 MCP 服务 中打开「允许 AI 修改账单」"));
+        }
         try {
-            String text;
-            if ("list_transactions".equals(name)) {
-                text = toolListTransactions(ctx, arguments).toString();
-            } else if ("get_summary".equals(name)) {
-                text = toolGetSummary(ctx, arguments).toString();
-            } else if ("list_categories".equals(name)) {
-                text = toolListCategories(ctx, arguments).toString();
-            } else {
-                text = toolListAssets(ctx, arguments).toString();
-            }
+            String text = dispatchTool(name, ctx, arguments);
             JSONObject block = new JSONObject();
             block.put("type", "text");
             block.put("text", text);
@@ -820,10 +824,65 @@ public final class McpLocalServer {
             return okResponse(id, result);
         } catch (ToolException te) {
             return okResponse(id, toolErrorResult(te.getMessage()));
+        } catch (McpToolException te) {
+            return okResponse(id, toolErrorResult(te.getMessage()));
         } catch (Throwable t) {
             Log.e(TAG, "Tool execution failed: " + name, t);
             return new RpcResponse(500, errorJson(id, -32603, "Internal error while executing tool: " + name));
         }
+    }
+
+    private static String dispatchTool(String name, Context ctx, JSONObject args)
+            throws JSONException, ToolException, McpToolException, RpcParamsException {
+        if ("list_transactions".equals(name)) {
+            return toolListTransactions(ctx, args).toString();
+        }
+        if ("get_summary".equals(name)) {
+            return toolGetSummary(ctx, args).toString();
+        }
+        if ("list_categories".equals(name)) {
+            return toolListCategories(ctx, args).toString();
+        }
+        if ("list_assets".equals(name)) {
+            return toolListAssets(ctx, args).toString();
+        }
+        if ("get_transaction".equals(name)) {
+            return McpLedgerTools.getTransaction(ctx, args).toString();
+        }
+        if ("list_ledgers".equals(name)) {
+            return McpLedgerTools.listLedgers(ctx, args).toString();
+        }
+        if ("get_budget".equals(name)) {
+            return McpLedgerTools.getBudget(ctx, args).toString();
+        }
+        if ("list_goals".equals(name)) {
+            return McpLedgerTools.listGoals(ctx, args).toString();
+        }
+        if ("list_saving_plans".equals(name)) {
+            return McpLedgerTools.listSavingPlans(ctx, args).toString();
+        }
+        if ("list_recurring_rules".equals(name)) {
+            return McpLedgerTools.listRecurringRules(ctx, args).toString();
+        }
+        if ("list_reimbursements".equals(name)) {
+            return McpLedgerTools.listReimbursements(ctx, args).toString();
+        }
+        if ("get_asset_trend".equals(name)) {
+            return McpLedgerTools.getAssetTrend(ctx, args).toString();
+        }
+        if ("get_category_stats".equals(name)) {
+            return McpLedgerTools.getCategoryStats(ctx, args).toString();
+        }
+        if ("update_transaction".equals(name)) {
+            return McpTransactionWriter.updateTransaction(ctx, args).toString();
+        }
+        if ("add_transaction".equals(name)) {
+            return McpTransactionWriter.addTransaction(ctx, args).toString();
+        }
+        if ("delete_transaction".equals(name)) {
+            return McpTransactionWriter.deleteTransaction(ctx, args).toString();
+        }
+        throw new RpcParamsException("Unknown tool: " + name);
     }
 
     private static JSONObject toolErrorResult(String message) throws JSONException {
@@ -841,8 +900,16 @@ public final class McpLocalServer {
     }
 
     private static boolean isKnownTool(String name) {
-        return "list_transactions".equals(name) || "get_summary".equals(name)
-                || "list_categories".equals(name) || "list_assets".equals(name);
+        if ("list_transactions".equals(name) || "get_summary".equals(name)
+                || "list_categories".equals(name) || "list_assets".equals(name)
+                || "get_transaction".equals(name) || "list_ledgers".equals(name)
+                || "get_budget".equals(name) || "list_goals".equals(name)
+                || "list_saving_plans".equals(name) || "list_recurring_rules".equals(name)
+                || "list_reimbursements".equals(name) || "get_asset_trend".equals(name)
+                || "get_category_stats".equals(name)) {
+            return true;
+        }
+        return McpTransactionWriter.isWriteTool(name);
     }
 
     // ==================== 工具定义（tools/list） ====================
@@ -860,17 +927,23 @@ public final class McpLocalServer {
         return o;
     }
 
-    private static JSONArray buildTools() throws JSONException {
+    private static JSONArray buildTools(boolean writeEnabled) throws JSONException {
         JSONArray tools = new JSONArray();
+
+        JSONObject ledgerIdSchema = new JSONObject();
+        ledgerIdSchema.put("type", "integer");
+        ledgerIdSchema.put("minimum", 0);
+        ledgerIdSchema.put("description", "账本 ID：省略=当前生效账本；0=总账本；>0=指定账本");
 
         // a) list_transactions
         JSONObject listTx = new JSONObject();
         listTx.put("name", "list_transactions");
         listTx.put("description",
-                "按时间倒序列出账本中的交易记录（只读）。可按类型、一级分类（精确匹配）和月份过滤。"
-                        + "返回 JSON 数组，每条包含 id、date(yyyy-MM-dd HH:mm)、type(expense/income/transfer)、"
-                        + "typeCode(原始类型码 0/1/2)、amount、category、subCategory、note、currencySymbol、"
-                        + "assetId、accountName、settled。转账判定：type==2 或 category==\"资产互转\"。");
+                "按时间倒序列出账本中的交易记录（只读）。可按类型、一级分类/二级分类（精确匹配）、月份或日期范围、关键字、"
+                        + "资产账户和账本过滤，支持 offset/limit 翻页。返回 JSON 数组，每条包含 id、date(yyyy-MM-dd HH:mm)、"
+                        + "type(expense/income/transfer/unknown)、typeCode(原始类型码 0/1/2/3/4)、amount、category、subCategory、"
+                        + "note、remark、currencySymbol、assetId、accountName、settled、excludeFromBudget、excludeFromStats、"
+                        + "reimburseStatus、reimbursedAmount、tags。转账判定：type==2 或 category==\"资产互转\"。");
         JSONObject limitSchema = new JSONObject();
         limitSchema.put("type", "integer");
         limitSchema.put("description", "返回条数上限，默认 20，最大 200（超过 200 按 200 处理）");
@@ -885,11 +958,33 @@ public final class McpLocalServer {
         monthSchema.put("type", "string");
         monthSchema.put("description", "月份过滤，格式 yyyy-MM，例如 2026-12");
         monthSchema.put("pattern", "^\\d{4}-(0[1-9]|1[0-2])$");
+        JSONObject startDateSchema = new JSONObject();
+        startDateSchema.put("type", "string");
+        startDateSchema.put("description", "起始日期（含当天），格式 yyyy-MM-dd；不能与 month 同时使用");
+        JSONObject endDateSchema = new JSONObject();
+        endDateSchema.put("type", "string");
+        endDateSchema.put("description", "结束日期（含当天），格式 yyyy-MM-dd；不能与 month 同时使用");
+        JSONObject assetIdFilterSchema = new JSONObject();
+        assetIdFilterSchema.put("type", "integer");
+        assetIdFilterSchema.put("minimum", 0);
+        assetIdFilterSchema.put("description", "资产账户 ID 精确过滤；0 表示未关联账户");
+        JSONObject offsetSchema = new JSONObject();
+        offsetSchema.put("type", "integer");
+        offsetSchema.put("minimum", 0);
+        offsetSchema.put("default", 0);
+        offsetSchema.put("description", "跳过前 N 条（翻页用），默认 0");
         JSONObject listTxProps = new JSONObject();
         listTxProps.put("limit", limitSchema);
+        listTxProps.put("offset", offsetSchema);
         listTxProps.put("type", typeSchema);
         listTxProps.put("category", stringSchema("一级分类精确匹配，例如 餐饮"));
+        listTxProps.put("subCategory", stringSchema("二级分类精确匹配"));
+        listTxProps.put("keyword", stringSchema("关键字模糊匹配：一级分类/二级分类/备注(note)/说明(remark)，不区分大小写"));
         listTxProps.put("month", monthSchema);
+        listTxProps.put("startDate", startDateSchema);
+        listTxProps.put("endDate", endDateSchema);
+        listTxProps.put("assetId", assetIdFilterSchema);
+        listTxProps.put("ledgerId", ledgerIdSchema);
         JSONObject listTxSchema = new JSONObject();
         listTxSchema.put("type", "object");
         listTxSchema.put("properties", listTxProps);
@@ -902,7 +997,7 @@ public final class McpLocalServer {
         JSONObject summary = new JSONObject();
         summary.put("name", "get_summary");
         summary.put("description",
-                "按月汇总收入合计、支出合计、结余和笔数（只读，默认当月）。口径与记账页 RecordFragment.calculateMonthTotals 对齐："
+                "按月汇总收入合计、支出合计、结余和笔数（只读，默认当月）。口径与记账页月度汇总一致："
                         + "type==1 为收入、type==0 为支出，type==2 或 category==\"资产互转\" 的转账不计入收支；"
                         + "金额直接累加账本 amount（不做币种换算），结果四舍五入到 2 位小数。返回字段：month、income、expense、"
                         + "balance(=income-expense)、count(计入收支的笔数，不含转账)、incomeCount、expenseCount、transferCount、"
@@ -946,7 +1041,314 @@ public final class McpLocalServer {
         assets.put("annotations", readOnlyAnnotations());
         tools.put(assets);
 
+        // e) get_transaction
+        JSONObject getTx = new JSONObject();
+        getTx.put("name", "get_transaction");
+        getTx.put("description",
+                "按 id 获取单笔账单的完整详情（只读）。返回 date/dateEpochMs/type/typeCode/amount/effectiveAmount/category/"
+                        + "subCategory/note/remark/currencySymbol/assetId/accountName/ledgerId/ledgerName/settled/"
+                        + "excludeFromBudget/excludeFromStats/tags/targetObject/recurringRuleId/amortizeMonths/"
+                        + "reimburseStatus/reimburseStatusLabel/reimbursedAmount/pendingReimburseAmount/reimburseTime/"
+                        + "reimburseAssetId/hasPhoto。");
+        JSONObject getTxProps = new JSONObject();
+        JSONObject idSchema = new JSONObject();
+        idSchema.put("type", "integer");
+        idSchema.put("minimum", 1);
+        idSchema.put("description", "账单 id");
+        getTxProps.put("id", idSchema);
+        JSONObject getTxSchema = new JSONObject();
+        getTxSchema.put("type", "object");
+        getTxSchema.put("properties", getTxProps);
+        getTxSchema.put("required", new JSONArray().put("id"));
+        getTxSchema.put("additionalProperties", false);
+        getTx.put("inputSchema", getTxSchema);
+        getTx.put("annotations", readOnlyAnnotations());
+        tools.put(getTx);
+
+        // f) list_ledgers
+        JSONObject listLedgers = new JSONObject();
+        listLedgers.put("name", "list_ledgers");
+        listLedgers.put("description",
+                "列出全部账本与当前生效账本（只读）。返回 {multiLedgerEnabled, effectiveLedgerId, ledgers:[{id,name,"
+                        + "description,type,isDefault,includeInTotal,isArchived}]}。");
+        listLedgers.put("inputSchema", emptySchema);
+        listLedgers.put("annotations", readOnlyAnnotations());
+        tools.put(listLedgers);
+
+        // g) get_budget
+        JSONObject getBudget = new JSONObject();
+        getBudget.put("name", "get_budget");
+        getBudget.put("description",
+                "查询指定月份的月度预算与执行情况（只读，默认当月）。返回 {month, ledgerId, enabled, detailed, budget, "
+                        + "spent, remaining, overBudget, categories:[{name,budget,spent,remaining,overBudget}]}。"
+                        + "budget 走 MonthlyBudget.resolve，spent 走 BudgetMath.spentInMonth（报销后净额口径）；"
+                        + "categories 仅在“详细预算”开启时列出设置了预算的分类。");
+        JSONObject getBudgetProps = new JSONObject();
+        getBudgetProps.put("month", monthSchema);
+        getBudgetProps.put("ledgerId", ledgerIdSchema);
+        JSONObject getBudgetSchema = new JSONObject();
+        getBudgetSchema.put("type", "object");
+        getBudgetSchema.put("properties", getBudgetProps);
+        getBudgetSchema.put("additionalProperties", false);
+        getBudget.put("inputSchema", getBudgetSchema);
+        getBudget.put("annotations", readOnlyAnnotations());
+        tools.put(getBudget);
+
+        // h) list_goals
+        JSONObject listGoals = new JSONObject();
+        listGoals.put("name", "list_goals");
+        listGoals.put("description",
+                "列出全部存钱目标及进度（只读）。返回 JSON 数组，每条包含 id/name/targetAmount/savedAmount/"
+                        + "remainingAmount/progressPercent/isPriority/isFinished/createdAt/finishedDate。");
+        listGoals.put("inputSchema", emptySchema);
+        listGoals.put("annotations", readOnlyAnnotations());
+        tools.put(listGoals);
+
+        // i) list_saving_plans
+        JSONObject listSavingPlans = new JSONObject();
+        listSavingPlans.put("name", "list_saving_plans");
+        listSavingPlans.put("description",
+                "列出存钱计划（只读）。不传 planId 时返回 {plans:[...]} 全部计划摘要；传 planId 时只返回该计划并附带 "
+                        + "entries 存取明细（最多 100 条）。计划字段：id/name/ruleType/preset/frequency/periodCount/"
+                        + "currencySymbol/startAmount/stepAmount/targetAmount/savedAmount/remainingAmount/startDate/"
+                        + "sourceAssetId/sourceAccountName/targetAssetId/targetAccountName/note/status/statusName/"
+                        + "entryCount/completedPeriodCount/createdAt/updatedAt；明细字段：periodIndex/dueDate/amount/"
+                        + "direction(1存入/-1取出)/occurredAt/transactionId/note。");
+        JSONObject planIdSchema = new JSONObject();
+        planIdSchema.put("type", "integer");
+        planIdSchema.put("minimum", 1);
+        planIdSchema.put("description", "存钱计划 id；传入时返回该计划及其存取明细");
+        JSONObject listSavingPlansProps = new JSONObject();
+        listSavingPlansProps.put("planId", planIdSchema);
+        JSONObject listSavingPlansSchema = new JSONObject();
+        listSavingPlansSchema.put("type", "object");
+        listSavingPlansSchema.put("properties", listSavingPlansProps);
+        listSavingPlansSchema.put("additionalProperties", false);
+        listSavingPlans.put("inputSchema", listSavingPlansSchema);
+        listSavingPlans.put("annotations", readOnlyAnnotations());
+        tools.put(listSavingPlans);
+
+        // j) list_recurring_rules
+        JSONObject listRecurring = new JSONObject();
+        listRecurring.put("name", "list_recurring_rules");
+        listRecurring.put("description",
+                "列出周期记账规则与自动续费项（只读）。返回 {rules:[{id,type,typeName,amount,currencySymbol,category,"
+                        + "subCategory,assetId,accountName,periodUnit,periodInterval,startDate,endDate,triggerTime,note,"
+                        + "isEnabled,createTime}], autoRenewals:[{id,object,amount,period,year,month,day,durationValue,"
+                        + "durationUnit}]}。");
+        listRecurring.put("inputSchema", emptySchema);
+        listRecurring.put("annotations", readOnlyAnnotations());
+        tools.put(listRecurring);
+
+        // k) list_reimbursements
+        JSONObject listReimburse = new JSONObject();
+        listReimburse.put("name", "list_reimbursements");
+        listReimburse.put("description",
+                "列出带报销/退款标记的支出账单与未归档报销单（只读）。返回 {ledgerId, summary:{itemCount,pendingCount,"
+                        + "pendingAmount,reimbursedTotal}, items:[{id,date,type,typeCode,amount,category,subCategory,note,"
+                        + "remark,assetId,accountName,reimburseStatus,reimburseStatusLabel,reimbursedAmount,"
+                        + "pendingReimburseAmount,reimburseTime,reimburseAssetId}], claims:[{id,title,payer,currencySymbol,"
+                        + "note,status(draft/submitted/settled),submittedAt,settledAt,itemCount,totalAmount,"
+                        + "reimbursedAmount,remainingAmount,payouts:[{id,amount,assetId,receivedAt,note}]}]}。"
+                        + "items 按时间倒序，limit 默认 100、最大 500。");
+        JSONObject reimbLimitSchema = new JSONObject();
+        reimbLimitSchema.put("type", "integer");
+        reimbLimitSchema.put("minimum", 1);
+        reimbLimitSchema.put("maximum", 500);
+        reimbLimitSchema.put("default", 100);
+        reimbLimitSchema.put("description", "items 返回条数上限，默认 100，最大 500");
+        JSONObject listReimburseProps = new JSONObject();
+        listReimburseProps.put("ledgerId", ledgerIdSchema);
+        listReimburseProps.put("limit", reimbLimitSchema);
+        JSONObject listReimburseSchema = new JSONObject();
+        listReimburseSchema.put("type", "object");
+        listReimburseSchema.put("properties", listReimburseProps);
+        listReimburseSchema.put("additionalProperties", false);
+        listReimburse.put("inputSchema", listReimburseSchema);
+        listReimburse.put("annotations", readOnlyAnnotations());
+        tools.put(listReimburse);
+
+        // l) get_asset_trend
+        JSONObject assetTrend = new JSONObject();
+        assetTrend.put("name", "get_asset_trend");
+        assetTrend.put("description",
+                "查询最近 N 天的资产快照净值趋势（只读）。返回 {days, pointCount, points:[{snapshotDay,"
+                        + "currencySymbol,totalAssets,totalLiabilities,netWorth}]}，按快照日升序。");
+        JSONObject trendDaysSchema = new JSONObject();
+        trendDaysSchema.put("type", "integer");
+        trendDaysSchema.put("minimum", 1);
+        trendDaysSchema.put("maximum", 365);
+        trendDaysSchema.put("default", 30);
+        trendDaysSchema.put("description", "取最近多少个有快照的日期，默认 30，最大 365");
+        JSONObject assetTrendProps = new JSONObject();
+        assetTrendProps.put("days", trendDaysSchema);
+        JSONObject assetTrendSchema = new JSONObject();
+        assetTrendSchema.put("type", "object");
+        assetTrendSchema.put("properties", assetTrendProps);
+        assetTrendSchema.put("additionalProperties", false);
+        assetTrend.put("inputSchema", assetTrendSchema);
+        assetTrend.put("annotations", readOnlyAnnotations());
+        tools.put(assetTrend);
+
+        // m) get_category_stats
+        JSONObject categoryStats = new JSONObject();
+        categoryStats.put("name", "get_category_stats");
+        categoryStats.put("description",
+                "按分类汇总指定月份的支出/收入（只读，默认当月）。只统计已生效(isSettled)、excludeFromStats=false、"
+                        + "非“资产互转”的 type 0/1 账单；支出金额用报销后净额（getEffectiveAmount），收入用原始 amount。"
+                        + "返回 {month, ledgerId, expenseTotal, expenseCount, incomeTotal, incomeCount, balance, "
+                        + "expense:[{category,amount,count,percent}], income:[...]}，按金额降序。");
+        JSONObject categoryStatsProps = new JSONObject();
+        categoryStatsProps.put("month", monthSchema);
+        categoryStatsProps.put("ledgerId", ledgerIdSchema);
+        JSONObject categoryStatsSchema = new JSONObject();
+        categoryStatsSchema.put("type", "object");
+        categoryStatsSchema.put("properties", categoryStatsProps);
+        categoryStatsSchema.put("additionalProperties", false);
+        categoryStats.put("inputSchema", categoryStatsSchema);
+        categoryStats.put("annotations", readOnlyAnnotations());
+        tools.put(categoryStats);
+
+        if (writeEnabled) {
+            // 写入工具公共 annotations
+            JSONObject updateAnn = new JSONObject();
+            updateAnn.put("readOnlyHint", false);
+            updateAnn.put("destructiveHint", false);
+            updateAnn.put("idempotentHint", true);
+            updateAnn.put("openWorldHint", false);
+            JSONObject addAnn = new JSONObject();
+            addAnn.put("readOnlyHint", false);
+            addAnn.put("destructiveHint", false);
+            addAnn.put("idempotentHint", false);
+            addAnn.put("openWorldHint", false);
+            JSONObject deleteAnn = new JSONObject();
+            deleteAnn.put("readOnlyHint", false);
+            deleteAnn.put("destructiveHint", true);
+            deleteAnn.put("idempotentHint", false);
+            deleteAnn.put("openWorldHint", false);
+
+            // n) update_transaction
+            JSONObject updateTx = new JSONObject();
+            updateTx.put("name", "update_transaction");
+            updateTx.put("description",
+                    "修改一笔已生效的收入/支出账单，只传需要修改的字段（id 必填）。会自动同步资产余额：原/新账单的账户"
+                            + "按类型与金额回退再重算，备注(note)精确匹配负债/借出账户名时也会同步调整余额；同时更新商户分类"
+                            + "记忆与向量学习样本。限制：不能改未生效预生成账单、转账/借贷类型、AA 账本、存钱计划关联、"
+                            + "大件关联、理财/分期账户关联的账单；已关联报销/退款或标记待报销的账单不能改 amount/type。"
+                            + "返回 {ok, changedFields:[...], transaction:{...修改后完整详情}, assetChanges:[{accountId,"
+                            + "accountName,before,after,delta}]}。传入与当前相同的值不会产生变更。");
+            JSONObject updateTxProps = new JSONObject();
+            updateTxProps.put("id", idSchema);
+            JSONObject amountSchema = new JSONObject();
+            amountSchema.put("type", "number");
+            amountSchema.put("exclusiveMinimum", 0);
+            amountSchema.put("description", "新金额，必须大于 0");
+            updateTxProps.put("amount", amountSchema);
+            JSONObject editTypeSchema = new JSONObject();
+            editTypeSchema.put("type", "string");
+            editTypeSchema.put("enum", new JSONArray().put("expense").put("income"));
+            editTypeSchema.put("description", "收支类型：expense=支出，income=收入（不支持改为转账/借贷）");
+            updateTxProps.put("type", editTypeSchema);
+            updateTxProps.put("category", stringSchema("新的一级分类（非空）"));
+            updateTxProps.put("subCategory", stringSchema("新的二级分类（可传空字符串清空）"));
+            updateTxProps.put("note", stringSchema("新的备注 note（可传空字符串清空；与负债/借出账户同名时会影响余额联动）"));
+            updateTxProps.put("remark", stringSchema("新的说明 remark（可传空字符串清空）"));
+            JSONObject editDateSchema = new JSONObject();
+            editDateSchema.put("type", "string");
+            editDateSchema.put("description", "新时间：yyyy-MM-dd HH:mm、yyyy-MM-dd（仅日期则保留原时分秒）或毫秒时间戳");
+            updateTxProps.put("date", editDateSchema);
+            JSONObject editAssetIdSchema = new JSONObject();
+            editAssetIdSchema.put("type", "integer");
+            editAssetIdSchema.put("minimum", 0);
+            editAssetIdSchema.put("description", "新的资产账户 id；0 表示解除账户关联");
+            updateTxProps.put("assetId", editAssetIdSchema);
+            updateTxProps.put("excludeFromBudget", booleanSchema("是否不计入预算（仅支出生效；收入会强制为 false）"));
+            updateTxProps.put("excludeFromStats", booleanSchema("是否不计入统计"));
+            updateTxProps.put("tags", stringSchema("标签：逗号或空格分隔，传空字符串清空"));
+            updateTxProps.put("currencySymbol", stringSchema("货币符号，例如 ¥"));
+            JSONObject updateTxSchema = new JSONObject();
+            updateTxSchema.put("type", "object");
+            updateTxSchema.put("properties", updateTxProps);
+            updateTxSchema.put("required", new JSONArray().put("id"));
+            updateTxSchema.put("additionalProperties", false);
+            updateTx.put("inputSchema", updateTxSchema);
+            updateTx.put("annotations", updateAnn);
+            tools.put(updateTx);
+
+            // o) add_transaction
+            JSONObject addTx = new JSONObject();
+            addTx.put("name", "add_transaction");
+            addTx.put("description",
+                    "新增一笔已生效的收入/支出账单并同步资产余额（与记账页口径一致）。必填 type、amount、category；"
+                            + "可选 subCategory/note/remark/date(默认当前时间)/assetId(默认 0 不关联)/excludeFromBudget/"
+                            + "excludeFromStats/tags/currencySymbol/ledgerId(默认当前生效账本，不能是 AA 账本)。会同步商户分类"
+                            + "记忆、标签自动补全与资产余额。返回 {ok, transaction:{...新增后的完整详情}, assetChanges:[...]}。");
+            JSONObject addTxProps = new JSONObject();
+            JSONObject addTypeSchema = new JSONObject();
+            addTypeSchema.put("type", "string");
+            addTypeSchema.put("enum", new JSONArray().put("expense").put("income"));
+            addTypeSchema.put("description", "收支类型：expense=支出，income=收入");
+            addTxProps.put("type", addTypeSchema);
+            JSONObject addAmountSchema = new JSONObject();
+            addAmountSchema.put("type", "number");
+            addAmountSchema.put("exclusiveMinimum", 0);
+            addAmountSchema.put("description", "金额，必须大于 0");
+            addTxProps.put("amount", addAmountSchema);
+            addTxProps.put("category", stringSchema("一级分类（非空）"));
+            addTxProps.put("subCategory", stringSchema("二级分类"));
+            addTxProps.put("note", stringSchema("备注 note"));
+            addTxProps.put("remark", stringSchema("说明 remark"));
+            JSONObject addDateSchema = new JSONObject();
+            addDateSchema.put("type", "string");
+            addDateSchema.put("description", "账单时间：yyyy-MM-dd HH:mm、yyyy-MM-dd（当天 00:00:00）或毫秒时间戳；默认当前时间");
+            addTxProps.put("date", addDateSchema);
+            JSONObject addAssetIdSchema = new JSONObject();
+            addAssetIdSchema.put("type", "integer");
+            addAssetIdSchema.put("minimum", 0);
+            addAssetIdSchema.put("description", "资产账户 id；默认 0（不关联账户）");
+            addTxProps.put("assetId", addAssetIdSchema);
+            addTxProps.put("excludeFromBudget", booleanSchema("是否不计入预算（仅支出生效）"));
+            addTxProps.put("excludeFromStats", booleanSchema("是否不计入统计"));
+            addTxProps.put("tags", stringSchema("标签：逗号或空格分隔"));
+            addTxProps.put("currencySymbol", stringSchema("货币符号，例如 ¥；默认取所选账户币种或 ¥"));
+            addTxProps.put("ledgerId", ledgerIdSchema);
+            JSONObject addTxSchema = new JSONObject();
+            addTxSchema.put("type", "object");
+            addTxSchema.put("properties", addTxProps);
+            addTxSchema.put("required", new JSONArray().put("type").put("amount").put("category"));
+            addTxSchema.put("additionalProperties", false);
+            addTx.put("inputSchema", addTxSchema);
+            addTx.put("annotations", addAnn);
+            tools.put(addTx);
+
+            // p) delete_transaction
+            JSONObject deleteTx = new JSONObject();
+            deleteTx.put("name", "delete_transaction");
+            deleteTx.put("description",
+                    "删除一笔符合条件的已生效收入/支出账单并回退资产余额。限制与批量删除白名单一致：未生效、"
+                            + "转账/借贷、关联报销/退款、周期规则生成、已摊销、关联大件、关联存钱计划、AA 账本、"
+                            + "理财/分期账户关联的账单都会被拒绝。删除不可恢复，建议先 get_transaction 确认。"
+                            + "返回 {ok, deleted:{...被删账单详情}, assetChanges:[...]}。");
+            JSONObject deleteTxProps = new JSONObject();
+            deleteTxProps.put("id", idSchema);
+            JSONObject deleteTxSchema = new JSONObject();
+            deleteTxSchema.put("type", "object");
+            deleteTxSchema.put("properties", deleteTxProps);
+            deleteTxSchema.put("required", new JSONArray().put("id"));
+            deleteTxSchema.put("additionalProperties", false);
+            deleteTx.put("inputSchema", deleteTxSchema);
+            deleteTx.put("annotations", deleteAnn);
+            tools.put(deleteTx);
+        }
+
         return tools;
+    }
+
+    private static JSONObject booleanSchema(String description) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("type", "boolean");
+        o.put("description", description);
+        return o;
     }
 
     // ==================== 工具实现（全部只读） ====================
@@ -1063,7 +1465,7 @@ public final class McpLocalServer {
     }
 
     /**
-     * 与 RecordFragment 相同的查询：当前生效账本 + 时间范围（闭区间，毫秒）。
+     * 与记账页相同的查询：当前生效账本 + 时间范围（闭区间，毫秒）。
      * 使用 DAO 已有的同步方法 getTransactionsByRangeAndLedgerSync，无需 LiveData。
      */
     private static List<Transaction> queryTransactions(Context ctx, long start, long end) {
@@ -1105,17 +1507,30 @@ public final class McpLocalServer {
         o.put("category", nz(t.category));
         o.put("subCategory", nz(t.subCategory));
         o.put("note", nz(t.note));
+        o.put("remark", nz(t.remark));
         o.put("currencySymbol", nz(t.currencySymbol));
         o.put("assetId", t.assetId);
         String assetName = assetNames.get(t.assetId);
         o.put("accountName", assetName != null ? assetName : JSONObject.NULL);
         o.put("settled", t.isSettled);
+        o.put("excludeFromBudget", t.excludeFromBudget);
+        o.put("excludeFromStats", t.excludeFromStats);
+        o.put("reimburseStatus", t.reimburseStatus);
+        o.put("reimbursedAmount", round2(t.reimbursedAmount));
+        o.put("tags", nz(t.tags));
         return o;
     }
 
-    private static JSONArray toolListTransactions(Context ctx, JSONObject args) throws ToolException, JSONException {
-        rejectUnknownArgs(args, "limit", "type", "category", "month");
+    private static JSONArray toolListTransactions(Context ctx, JSONObject args)
+            throws ToolException, JSONException, McpToolException {
+        rejectUnknownArgs(args, "limit", "offset", "type", "category", "subCategory", "keyword",
+                "month", "startDate", "endDate", "assetId", "ledgerId");
         int limit = parseLimit(args);
+        Integer offsetArg = McpLedgerTools.optInt(args, "offset");
+        int offset = offsetArg == null ? 0 : offsetArg;
+        if (offset < 0) {
+            throw new ToolException("参数 offset 必须为不小于 0 的整数");
+        }
 
         String typeFilter = optStringArg(args, "type");
         if (typeFilter != null) {
@@ -1131,15 +1546,57 @@ public final class McpLocalServer {
                 categoryFilter = null;
             }
         }
-        String monthArg = optStringArg(args, "month");
-        MonthRange month = null;
-        if (monthArg != null) {
-            month = parseMonthArg(monthArg.trim());
+        String subCategoryFilter = optStringArg(args, "subCategory");
+        if (subCategoryFilter != null) {
+            subCategoryFilter = subCategoryFilter.trim();
+            if (subCategoryFilter.isEmpty()) {
+                subCategoryFilter = null;
+            }
+        }
+        String keyword = optStringArg(args, "keyword");
+        if (keyword != null) {
+            keyword = keyword.trim();
+            if (keyword.isEmpty()) {
+                keyword = null;
+            } else {
+                keyword = keyword.toLowerCase(Locale.ROOT);
+            }
         }
 
-        long start = month != null ? month.startMillis : Long.MIN_VALUE;
-        long end = month != null ? month.endMillis : Long.MAX_VALUE;
-        List<Transaction> all = queryTransactions(ctx, start, end);
+        String monthArg = optStringArg(args, "month");
+        String startDateArg = optStringArg(args, "startDate");
+        String endDateArg = optStringArg(args, "endDate");
+        if (monthArg != null && (startDateArg != null || endDateArg != null)) {
+            throw new ToolException("month 与 startDate/endDate 不能同时使用");
+        }
+        long start = Long.MIN_VALUE;
+        long end = Long.MAX_VALUE;
+        if (monthArg != null) {
+            MonthRange month = parseMonthArg(monthArg.trim());
+            start = month.startMillis;
+            end = month.endMillis;
+        } else if (startDateArg != null || endDateArg != null) {
+            LocalDate sd = startDateArg == null ? null
+                    : McpLedgerTools.parseDateOnly(startDateArg, "startDate");
+            LocalDate ed = endDateArg == null ? null
+                    : McpLedgerTools.parseDateOnly(endDateArg, "endDate");
+            if (sd != null && ed != null && ed.isBefore(sd)) {
+                throw new ToolException("参数 endDate 不能早于 startDate");
+            }
+            if (sd != null) {
+                start = McpLedgerTools.dayStartMillis(sd);
+            }
+            if (ed != null) {
+                end = McpLedgerTools.dayStartMillis(ed.plusDays(1)) - 1L;
+            }
+        }
+
+        Integer assetIdFilter = McpLedgerTools.optInt(args, "assetId");
+        if (assetIdFilter != null && assetIdFilter < 0) {
+            throw new ToolException("参数 assetId 不能为负数");
+        }
+        long ledgerId = McpLedgerTools.resolveLedgerId(ctx, args);
+        List<Transaction> all = McpLedgerTools.queryRange(ctx, start, end, ledgerId);
 
         List<Transaction> filtered = new ArrayList<>();
         for (Transaction t : all) {
@@ -1165,6 +1622,15 @@ public final class McpLocalServer {
             if (categoryFilter != null && !categoryFilter.equals(t.category)) {
                 continue;
             }
+            if (subCategoryFilter != null && !subCategoryFilter.equals(t.subCategory)) {
+                continue;
+            }
+            if (assetIdFilter != null && t.assetId != assetIdFilter) {
+                continue;
+            }
+            if (keyword != null && !matchesKeyword(t, keyword)) {
+                continue;
+            }
             filtered.add(t);
         }
         Collections.sort(filtered, (a, b) -> {
@@ -1175,19 +1641,31 @@ public final class McpLocalServer {
             return Integer.compare(b.id, a.id);
         });
 
+        int total = filtered.size();
+        int from = Math.min(offset, total);
+        int to = Math.min(total, from + limit);
         Map<Integer, String> assetNames = loadAssetNames(ctx);
         JSONArray out = new JSONArray();
-        int n = Math.min(limit, filtered.size());
-        for (int i = 0; i < n; i++) {
+        for (int i = from; i < to; i++) {
             out.put(transactionToJson(filtered.get(i), assetNames));
         }
         return out;
     }
 
+    private static boolean matchesKeyword(Transaction t, String keywordLower) {
+        String[] fields = {t.category, t.subCategory, t.note, t.remark};
+        for (String f : fields) {
+            if (f != null && f.toLowerCase(Locale.ROOT).contains(keywordLower)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
-     * 月度汇总。逐条累加原始 amount（与 RecordFragment.calculateMonthTotals 的金额处理一致）：
+     * 月度汇总。逐条累加原始 amount（与记账页的金额处理一致）：
      * type==2 或 category=="资产互转" 跳过；type==1 计入收入；type==0 计入支出；其它类型忽略。
-     * 注：RecordFragment 会把收入中 category=="加班" 的金额单独累计到加班栏，这里按需求
+     * 注：记账页会把收入中 category=="加班" 的金额单独累计到加班栏，这里按需求
      * “type==1 为收入”统一计入 income，并额外给出 overtimeIncome 明细。
      */
     private static JSONObject toolGetSummary(Context ctx, JSONObject args) throws ToolException, JSONException {

@@ -36,17 +36,21 @@ object AaSyncConfig {
 
     @JvmStatic
     fun getCreatePasscode(context: Context): String {
-        return context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_CREATE_PASSCODE, "")?.trim() ?: ""
+        // 建房口令经 Keystore 加密存储，旧版明文在首次读取时自动迁移
+        return com.example.budgetapp.util.SecretStore
+            .getSecret(context.applicationContext, PREFS_NAME, KEY_CREATE_PASSCODE)?.trim() ?: ""
     }
 
     @JvmStatic
     fun setCreatePasscode(context: Context, passcode: String?) {
+        val value = passcode?.trim() ?: ""
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_CREATE_PASSCODE, passcode?.trim() ?: "")
+            .putString(
+                KEY_CREATE_PASSCODE,
+                com.example.budgetapp.util.SecretStore.encrypt(context.applicationContext, value)
+            )
             .apply()
     }
 

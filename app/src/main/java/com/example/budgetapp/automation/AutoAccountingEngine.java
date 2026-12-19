@@ -1,0 +1,809 @@
+package com.example.budgetapp.automation;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.text.TextUtils;
+import android.util.Log;
+
+import com.example.budgetapp.ai.LocalReceiptParser;
+import com.example.budgetapp.ai.OfflineScreenshotRecognizer;
+import com.example.budgetapp.ai.TransactionDraft;
+import com.example.budgetapp.database.Transaction;
+import com.example.budgetapp.recognition.DefaultCategoryRules;
+import com.example.budgetapp.util.AssistantConfig;
+import com.example.budgetapp.util.BookkeepingToastHelper;
+import com.example.budgetapp.util.autotrack.AmountRules;
+import com.example.budgetapp.util.autotrack.DecisionEngine;
+import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
+import com.example.budgetapp.util.autotrack.TimeRules;
+import com.example.budgetapp.util.autotrack.TransactionFingerprintStore;
+import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 自动记账与用户主动 AI 记账的统一入口。
+ *
+ * <p>实时自动记账先使用本地规则和解析器，结果进入确认窗；只有用户主动选择 AI 流程的请求才在首轮调用 AI。
+ * 自动记账确认窗中的 AI 精确识别由 AutoTrackAiRefiner 在用户点击后单独执行。</p>
+ */
+public final class AutoAccountingEngine {
+    private static final String TAG = "AutoAccounting";
+    public static final String SOURCE_ACCESSIBILITY = "accessibility";
+    public static final String SOURCE_SMS = "sms";
+    public static final String SOURCE_SCREENSHOT = "screenshot";
+    public static final String SOURCE_SHARED_IMAGE = "shared_image";
+    public static final String SOURCE_CAMERA_CAPTURE = "screen_capture";
+    public static final String SOURCE_STATEMENT_IMPORT = "statement_import";
+
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, new ThreadFactory() {
+        @Override public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "auto-accounting-engine");
+            t.setDaemon(true);
+            return t;
+        }
+    });
+    private static final ConcurrentHashMap<String, Long> RECENT_REQUESTS = new ConcurrentHashMap<>();
+    private static final long REQUEST_DEDUP_WINDOW_MS = 30_000L;
+
+    public interface Callback { void onFinished(List<Result> results); }
+
+    /** 入口统一请求。实时自动记账使用本地 OCR/解析；allowAiClassification 仅供用户主动调用 AI 的流程设置。 */
+    public static final class Request {
+        public String sourceKind = "unknown";
+        public String sourceName = "";
+        public String packageName = "";
+        public String appName = "";
+        public String rawText = "";
+        public byte[] imageBytes;
+        public String imageMime = "image/jpeg";
+        public ParsedBill parsedBill;
+        public String photoPath = "";
+        public String currencySymbol = "¥";
+        public long receivedAt = 0L;
+        public boolean realtime = true;
+        /** 是否允许本次首轮识别调用云端 AI；自动记账来源默认关闭，确认窗 AI 按钮不经过此开关。 */
+        public boolean allowAiClassification = false;
+        public boolean affectsAssets = true;
+        public boolean showNotification = true;
+        public int assetIdHint = -1;
+        public long ledgerId = 0L;
+        /** 同一张截图包含多条同额账单时，避免 15 秒短窗口误吞后续条目。 */
+        public boolean skipShortFingerprint = false;
+    }
+
+    public static final class Result {
+        public String action = "IGNORED"; // CONFIRM_POPUP / AUTO_POSTED / SKIPPED / IGNORED / DUPLICATE / FAILED
+        public double confidence = 0d;
+        public String tier = "";
+        public String reason = "";
+        public String category = "";
+        public String subCategory = "";
+        public int type = -1;
+        public double amount = 0d;
+        public String note = "";
+        public String summary = "";
+        public String merchant = "";
+        public long time = 0L;
+        public int assetId = 0;
+        public String decisionSource = "";
+        public List<String> candidates = new ArrayList<>();
+        public boolean aiUsed = false;
+        public String error = "";
+        public Transaction transaction;
+        /** 实时入口识别完成后直接弹确认窗时携带的临时条目（仅内存，不落盘）。 */
+        public AutoTrackConfirmItem confirmItem;
+        public boolean isPosted() { return "AUTO_POSTED".equals(action); }
+        public boolean isConfirmPopup() { return "CONFIRM_POPUP".equals(action); }
+    }
+
+    static final class LocalRef {
+        DecisionEngine.Decision decision;
+        TransactionDraft draft;
+        long time = -1L;
+        boolean dateExplicit = false;
+        int timePrecision = TimeRules.PRECISION_NONE;
+    }
+
+    static final class Prepared {
+        TransactionDraft draft;
+        LocalRef local;
+        AutoAccountingPolicy.Result policy;
+        long time;
+        boolean dateExplicit;
+        int assetId;
+        String note = "";
+        String summary = "";
+        String merchant = "";
+        String decisionSource = "";
+        boolean aiUsed = false;
+    }
+
+    private AutoAccountingEngine() {}
+
+    /** 同步执行（必须在后台线程调用）。 */
+    public static List<Result> process(Context context, Request request) {
+        List<Result> results = new ArrayList<>();
+        if (context == null || request == null) return results;
+        Context app = context.getApplicationContext();
+        long now = request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
+        Request req = request;
+        String raw = req.rawText == null ? "" : req.rawText.trim();
+        if (!claimRecentRequest(req, raw)) {
+            results.add(ignored("同一页面/截图正在处理中，已跳过重复请求"));
+            return results;
+        }
+        LocalRef local = buildLocalRef(app, req.parsedBill, raw, now);
+
+        List<TransactionDraft> aiDrafts = null;
+        boolean aiUsed = false;
+        String aiError = "";
+
+        if (req.imageBytes != null && req.imageBytes.length > 0) {
+            if (req.allowAiClassification) {
+                AutoAccountingClassifier.Classification vision =
+                        AutoAccountingClassifier.classifyImage(app, req.imageBytes, req.imageMime, req.appName);
+                if (vision.aiUsed && !vision.drafts.isEmpty()) {
+                    aiDrafts = vision.drafts;
+                    aiUsed = true;
+                } else if (!TextUtils.isEmpty(vision.error)) {
+                    aiError = vision.error;
+                }
+            }
+            if (raw.isEmpty() && (!aiUsed || !AutoAccountingClassifier.isTextAiReady(app))) {
+                Bitmap bmp = null;
+                try {
+                    bmp = BitmapFactory.decodeByteArray(req.imageBytes, 0, req.imageBytes.length);
+                    if (bmp != null) {
+                        OfflineScreenshotRecognizer.TextOutcome ocr =
+                                OfflineScreenshotRecognizer.extractTextBlocking(app, bmp);
+                        raw = ocr.rawText == null ? "" : ocr.rawText.trim();
+                        if (TextUtils.isEmpty(raw) && !TextUtils.isEmpty(ocr.error)) aiError = ocr.error;
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "OCR failed", t);
+                } finally {
+                    if (bmp != null) { try { bmp.recycle(); } catch (Throwable ignored) {} }
+                }
+            }
+            if (local == null && !raw.isEmpty()) local = buildLocalRef(app, null, raw, now);
+            if (req.allowAiClassification && !aiUsed && !raw.isEmpty()) {
+                String localMerchant = local != null && local.decision != null ? local.decision.merchant : "";
+                int localType = local != null && local.decision != null ? local.decision.type : -1;
+                AutoAccountingClassifier.Classification textAi =
+                        AutoAccountingClassifier.classifyText(app, raw, req.appName, localMerchant, localType,
+                                buildLocalHint(local));
+                if (textAi.aiUsed && !textAi.drafts.isEmpty()) {
+                    aiDrafts = textAi.drafts;
+                    aiUsed = true;
+                } else if (!TextUtils.isEmpty(textAi.error)) {
+                    aiError = textAi.error;
+                }
+            }
+        } else {
+            if (raw.isEmpty() && req.parsedBill != null) {
+                raw = ((req.parsedBill.merchant == null ? "" : req.parsedBill.merchant) + "\n"
+                        + (req.parsedBill.remark == null ? "" : req.parsedBill.remark)).trim();
+            }
+            if (raw.isEmpty() && req.parsedBill == null) {
+                Result r = ignored("没有可识别的凭证内容");
+                results.add(r);
+                return results;
+            }
+            // 前置屏蔽：在调用云端 AI 之前先拦掉本地绝对屏蔽词，避免白等网络与浪费 Token
+            boolean isCloudAiSource = "cloud_ai".equals(req.sourceKind);
+            if (!isCloudAiSource && local != null && local.decision != null && local.decision.blocked) {
+                Result r = ignored("命中屏蔽规则");
+                results.add(r);
+                return results;
+            }
+            if (req.allowAiClassification && !raw.isEmpty()) {
+                String knownMerchant = req.parsedBill != null ? req.parsedBill.merchant : "";
+                int knownType = req.parsedBill != null ? req.parsedBill.type : -1;
+                if (local != null && local.decision != null) {
+                    if (TextUtils.isEmpty(knownMerchant)) knownMerchant = local.decision.merchant;
+                    if (knownType != 0 && knownType != 1 && knownType != 2) knownType = local.decision.type;
+                }
+                String aiInput = raw;
+                // 结构化账单只发核心字段给 ModelScope，大幅减少输入 Token、加快首字与返回速度
+                if (req.parsedBill != null && req.parsedBill.amount > 0) {
+                    StringBuilder compact = new StringBuilder();
+                    compact.append("金额: ").append(String.format(Locale.CHINA, "%.2f", req.parsedBill.amount));
+                    if (knownType == 0) compact.append(" (支出)");
+                    else if (knownType == 1) compact.append(" (收入)");
+                    else if (knownType == 2) compact.append(" (转账)");
+                    if (!TextUtils.isEmpty(knownMerchant)) compact.append("\n商户: ").append(knownMerchant.trim());
+                    if (!TextUtils.isEmpty(req.parsedBill.remark)) {
+                        String rem = req.parsedBill.remark.trim();
+                        if (rem.length() > 120) rem = rem.substring(0, 120);
+                        compact.append("\n备注: ").append(rem);
+                    }
+                    if (req.parsedBill.time > 0) {
+                        compact.append("\n时间: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                                .format(new java.util.Date(req.parsedBill.time)));
+                    }
+                    aiInput = compact.toString();
+                }
+                AutoAccountingClassifier.Classification textAi =
+                        AutoAccountingClassifier.classifyText(app, aiInput, req.appName, knownMerchant, knownType,
+                                buildLocalHint(local));
+                if (textAi.aiUsed && !textAi.drafts.isEmpty()) {
+                    aiDrafts = textAi.drafts;
+                    aiUsed = true;
+                } else if (!TextUtils.isEmpty(textAi.error)) {
+                    aiError = textAi.error;
+                }
+            }
+        }
+
+        boolean imageMulti = req.imageBytes != null && req.imageBytes.length > 0;
+        if (aiUsed && aiDrafts != null && !aiDrafts.isEmpty()) {
+            List<TransactionDraft> chosen = imageMulti ? aiDrafts : Collections.singletonList(
+                    pickMatchingDraft(aiDrafts, local, req));
+            if (chosen.size() > 1) req.skipShortFingerprint = true;
+            for (TransactionDraft d : chosen) {
+                if (d == null) continue;
+                results.add(processOne(app, req, d, local, raw, aiUsed, now));
+            }
+        } else {
+            // AI 不可用/失败：保留离线解析结果，但只能靠本地强证据自动入账；普通规则留给用户确认。
+            List<TransactionDraft> fallbackDrafts = new ArrayList<>();
+            if (local != null && local.draft != null) fallbackDrafts.add(local.draft);
+            if (fallbackDrafts.isEmpty() && !raw.isEmpty()) {
+                try {
+                    fallbackDrafts.addAll(LocalReceiptParser.parse(app, raw));
+                } catch (Throwable ignored) {
+                }
+            }
+            if (fallbackDrafts.isEmpty()) {
+                Result r = ignored(TextUtils.isEmpty(aiError) ? "未识别到有效账单" : aiError);
+                results.add(r);
+                return results;
+            }
+            for (TransactionDraft d : (imageMulti ? fallbackDrafts : fallbackDrafts.subList(0, 1))) {
+                results.add(processOne(app, req, d, local, raw, false, now));
+            }
+        }
+        return results;
+    }
+
+    public static void processAsync(Context context, Request request, Callback callback) {
+        final Context app = context == null ? null : context.getApplicationContext();
+        EXECUTOR.execute(() -> {
+            List<Result> results;
+            try {
+                results = process(app, request);
+            } catch (Throwable t) {
+                Log.e(TAG, "processAsync failed", t);
+                results = new ArrayList<>();
+                Result r = new Result();
+                r.action = "FAILED";
+                r.reason = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                results.add(r);
+            }
+            if (callback != null) {
+                try { callback.onFinished(results); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    /**
+     * 处理已经由 AiAccountingClient / 离线解析器生成的草稿（AI 对话文本、相册图片、语音转写等）。
+     * 仍然走同一套分类树校验、交叉校验与置信度闸门，不再把草稿交给用户逐张点保存。
+     */
+    public static List<Result> processDrafts(Context context, Request request, List<TransactionDraft> drafts) {
+        List<Result> results = new ArrayList<>();
+        if (context == null || drafts == null || drafts.isEmpty()) return results;
+        Context app = context.getApplicationContext();
+        long now = request != null && request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
+        String raw = request != null && request.rawText != null ? request.rawText : "";
+        for (TransactionDraft d : drafts) {
+            if (d == null) continue;
+            boolean aiUsed = d.aiGenerated;
+            LocalRef local = null;
+            if (!aiUsed || d.userRuleApplied) local = localFromDraft(d);
+            if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, -1);
+            results.add(processOne(app, request == null ? new Request() : request, d, local, raw, aiUsed, now));
+        }
+        return results;
+    }
+
+    public static void processDraftsAsync(Context context, Request request,
+                                          List<TransactionDraft> drafts, Callback callback) {
+        final Context app = context == null ? null : context.getApplicationContext();
+        final List<TransactionDraft> snapshot = drafts == null ? new ArrayList<>() : new ArrayList<>(drafts);
+        EXECUTOR.execute(() -> {
+            List<Result> results;
+            try {
+                results = processDrafts(app, request, snapshot);
+            } catch (Throwable t) {
+                Log.e(TAG, "processDraftsAsync failed", t);
+                results = new ArrayList<>();
+            }
+            if (callback != null) {
+                try { callback.onFinished(results); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static LocalRef localFromDraft(TransactionDraft d) {
+        LocalRef ref = new LocalRef();
+        DecisionEngine.Decision dec = new DecisionEngine.Decision();
+        dec.amount = d.amount;
+        dec.type = d.type;
+        dec.category = d.category == null ? "" : d.category;
+        dec.subCategory = d.subCategory == null ? "" : d.subCategory;
+        dec.merchant = d.merchant == null ? "" : d.merchant;
+        dec.remark = d.summary == null ? "" : d.summary;
+        dec.time = d.date;
+        dec.assetId = d.assetId;
+        dec.excludeFromStats = d.excludeFromStats;
+        dec.excludeFromBudget = d.excludeFromBudget;
+        dec.specialTag = d.specialTag == null ? "" : d.specialTag;
+        dec.confidence = d.userRuleApplied ? 0.95d : d.confidence;
+        dec.decisionSource = d.userRuleApplied ? "用户分类规则"
+                : (!TextUtils.isEmpty(d.decisionSource) ? d.decisionSource : "本地识别");
+        ref.decision = dec;
+        ref.draft = d;
+        ref.time = d.date;
+        ref.dateExplicit = d.dateExplicit;
+        ref.timePrecision = d.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+        return ref;
+    }
+
+    private static Result processOne(Context app, Request req, TransactionDraft d,
+                                     LocalRef local, String raw, boolean aiUsed, long now) {
+        Prepared p = prepare(app, req, d, local, aiUsed, now);
+        Result result = toResult(p);
+        if (p == null || p.policy == null) {
+            result.action = "IGNORED";
+            return result;
+        }
+        if (p.policy.action == AutoAccountingPolicy.Action.IGNORE) {
+            result.action = "IGNORED";
+            result.reason = p.policy.reason;
+            return result;
+        }
+
+        int precision = local != null && local.dateExplicit ? local.timePrecision
+                : (p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE);
+        TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
+                p.draft.amount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                p.time, precision, raw);
+        if (req.skipShortFingerprint) {
+            fp = new TransactionFingerprintStore.Fingerprint(fp.exactKey, "");
+        }
+        long fpNow = System.currentTimeMillis();
+        boolean reserved = false;
+        try {
+            if (fp.isUsable()) {
+                if (!TransactionFingerprintStore.reserve(app, fp, fpNow)) {
+                    result.action = "DUPLICATE";
+                    result.reason = "重复账单，已跳过";
+                    return result;
+                }
+                reserved = true;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 产品规则：自动识别（实时入口：无障碍/截图/短信/小爱等）只负责给出建议，
+        // 一律弹出确认窗由用户决定是否入账，绝不静默落库；用户显式导入/对话的高置信草稿按原策略写入账本，
+        // 需要人工确认但不属于实时弹窗的结果直接跳过，不再进入任何待确认队列。
+        boolean realtimeConfirm = req.realtime;
+        if (p.policy.action == AutoAccountingPolicy.Action.PENDING
+                || (realtimeConfirm && p.policy.action == AutoAccountingPolicy.Action.AUTO_POST)) {
+            releaseQuietly(app, fp, fpNow, reserved);
+            if (realtimeConfirm) {
+                AutoTrackConfirmItem item = buildConfirmItem(app, req, p, raw);
+                result.action = "CONFIRM_POPUP";
+                result.confirmItem = item;
+                result.reason = p.policy.action == AutoAccountingPolicy.Action.AUTO_POST
+                        ? "识别完成，等待确认入账" : p.policy.reason;
+                log(app, (req.sourceName == null ? "" : req.sourceName) + " 弹窗确认："
+                        + String.format(Locale.CHINA, "%.2f", p.draft.amount) + " 元 / "
+                        + p.draft.category + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence)
+                        + " / " + result.reason);
+                return result;
+            }
+            result.action = "SKIPPED";
+            result.reason = p.policy.reason;
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 跳过："
+                    + String.format(Locale.CHINA, "%.2f", p.draft.amount) + " 元 / "
+                    + p.draft.category + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence)
+                    + " / " + p.policy.reason);
+            return result;
+        }
+
+        // 非实时入口（显式导入/对话草稿）的高置信入账。
+        try {
+            Transaction tx = SelectToSpeakService.persistTransactionSync(
+                    app, p.draft.amount, p.draft.type, p.draft.category, p.draft.subCategory,
+                    p.note, p.summary, p.assetId, req.currencySymbol == null ? "¥" : req.currencySymbol,
+                    req.photoPath == null ? "" : req.photoPath, p.time, null, -1,
+                    p.draft.excludeFromBudget, p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId, -1, p.draft.category, p.draft.subCategory,
+                    p.draft.excludeFromStats, "", false, false);
+            if (tx == null) throw new IllegalStateException("账单未写入数据库");
+            com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordUnreviewedAutoPost(app);
+            result.transaction = tx;
+            result.action = "AUTO_POSTED";
+            try { TransactionFingerprintStore.record(app, fp, System.currentTimeMillis()); } catch (Throwable ignored) {}
+            if (req.showNotification) {
+                try {
+                    BookkeepingToastHelper.show(app, "自动记账", p.draft.type, p.draft.amount,
+                            p.draft.category, p.draft.subCategory, p.note);
+                } catch (Throwable ignored) {}
+            }
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 自动入账："
+                    + p.draft.amount + " 元 / " + p.draft.category
+                    + (TextUtils.isEmpty(p.draft.subCategory) ? "" : "/" + p.draft.subCategory)
+                    + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence));
+            return result;
+        } catch (Throwable t) {
+            Log.e(TAG, "auto post failed, skip instead", t);
+            releaseQuietly(app, fp, fpNow, reserved);
+            result.action = "FAILED";
+            result.reason = "自动入账失败：" + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+            result.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " " + result.reason);
+            return result;
+        }
+    }
+
+    /** 统一校验与门控，供单条处理和批量导入复用。 */
+    static Prepared prepare(Context app, Request req, TransactionDraft d, LocalRef local,
+                            boolean aiUsed, long now) {
+        Prepared p = new Prepared();
+        p.local = local;
+        p.aiUsed = aiUsed;
+        if (d == null) return p;
+        if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, local != null && local.decision != null ? local.decision.type : -1);
+        TransactionDraft out = d;
+        if (!aiUsed) {
+            out = d;
+        }
+        // 用本地字段补齐 AI 遗漏的商户/摘要，但不覆盖 AI 已明确给出的值。
+        if (local != null && local.decision != null) {
+            if (TextUtils.isEmpty(out.merchant) && !TextUtils.isEmpty(local.decision.merchant)) out.merchant = local.decision.merchant;
+        }
+        if (TextUtils.isEmpty(out.merchant) && !TextUtils.isEmpty(out.note)) out.merchant = out.note;
+        if (TextUtils.isEmpty(out.note)) out.note = !TextUtils.isEmpty(out.merchant) ? out.merchant : out.summary;
+        if (TextUtils.isEmpty(out.summary)) out.summary = local != null && local.draft != null ? trim(local.draft.summary) : "";
+
+        boolean localExplicit = local != null && local.dateExplicit;
+        boolean aiExplicit = aiUsed && out.dateExplicit && out.date > 0L;
+        p.dateExplicit = aiExplicit || localExplicit;
+        p.time = aiExplicit ? out.date : (localExplicit ? local.time : now);
+        if (p.time <= 0L) p.time = now;
+
+        boolean amountConflict = false;
+        boolean dateConflict = false;
+        if (local != null && local.decision != null && local.decision.amount > 0d) {
+            amountConflict = Math.abs(local.decision.amount - out.amount) > 0.011d;
+        }
+        if (localExplicit && aiExplicit && Math.abs(local.time - out.date) > 24L * 60L * 60L * 1000L) {
+            dateConflict = true;
+        }
+
+        int type = out.type;
+        String category = trim(out.category);
+        String subCategory = trim(out.subCategory);
+        Map<String, List<String>> tree = null;
+        boolean categoryValid = false;
+        if (type == 2) {
+            categoryValid = true;
+        } else if (type == 0 || type == 1) {
+            try {
+                tree = DefaultCategoryRules.buildActiveTree(app, type);
+                categoryValid = AutoAccountingClassifier.isCategoryInTree(tree, category);
+            } catch (Throwable ignored) {}
+        }
+        boolean fallback = out.categoryFallback || (type != 2 && AutoAccountingClassifier.isFallbackBucket(app, type, category, subCategory));
+        boolean specialFlow = type == 2 || out.isTransfer || out.refundInflow || out.excludeFromStats || out.excludeFromBudget
+                || (local != null && local.decision != null && (local.decision.excludeFromStats
+                || local.decision.excludeFromBudget || local.decision.refundInflow
+                || !TextUtils.isEmpty(local.decision.specialTag)));
+        boolean dateInvalid = p.dateExplicit && (p.time > now + 24L * 60L * 60L * 1000L
+                || p.time < 946684800000L); // 2000-01-01
+        boolean realtimeStale = req.realtime && p.dateExplicit
+                && (localExplicit ? local.timePrecision >= TimeRules.PRECISION_MINUTE : true)
+                && DecisionEngine.isStaleBill(p.time, now, true);
+
+        boolean isCloudAiSource = req.sourceName != null && req.sourceName.contains("cloud_ai");
+        AutoAccountingPolicy.Input in = new AutoAccountingPolicy.Input();
+        in.blocked = !isCloudAiSource && local != null && local.decision != null && local.decision.blocked;
+        in.aiUsed = aiUsed;
+        in.aiSkipped = !aiUsed && !req.allowAiClassification;
+        in.aiConfidence = out.confidence;
+        in.aiType = type;
+        in.aiCategory = category;
+        in.aiSubCategory = subCategory;
+        in.categoryValid = categoryValid;
+        in.dateExplicit = p.dateExplicit;
+        in.dateInvalid = dateInvalid;
+        in.merchantPresent = !TextUtils.isEmpty(trim(out.merchant));
+        in.summaryPresent = !TextUtils.isEmpty(trim(out.summary));
+        in.amountConflict = amountConflict;
+        in.dateConflict = dateConflict;
+        in.fallbackCategory = fallback;
+        in.specialFlow = specialFlow;
+        in.realtimeStale = !isCloudAiSource && realtimeStale;
+        in.amount = out.amount;
+        in.localConfidence = local != null && local.decision != null ? local.decision.confidence
+                : (local != null && local.draft != null ? local.draft.confidence : 0d);
+        in.localType = local != null && local.decision != null ? local.decision.type : -1;
+        in.localCategory = local != null && local.decision != null ? trim(local.decision.category) : "";
+        in.localSubCategory = local != null && local.decision != null ? trim(local.decision.subCategory) : "";
+        in.localSource = local != null && local.decision != null ? trim(local.decision.decisionSource) : "";
+        if (out.documentStatus != null && ("failed".equals(out.documentStatus) || "cancelled".equals(out.documentStatus))) {
+            in.failedStatus = true;
+        } else if ("non_bill".equals(out.documentStatus)) {
+            in.nonBill = true;
+        }
+        AutoAccountingPolicy.Result pr = AutoAccountingPolicy.evaluate(in);
+
+        // 特殊流转字段优先采用本地规则（如退款/还款），避免 AI 误把中性流水当消费。
+        if (local != null && local.decision != null && specialFlow) {
+            out.excludeFromStats = out.excludeFromStats || local.decision.excludeFromStats;
+            out.excludeFromBudget = out.excludeFromBudget || local.decision.excludeFromBudget;
+            if (TextUtils.isEmpty(out.specialTag)) out.specialTag = local.decision.specialTag;
+        }
+        p.draft = out;
+        p.policy = pr;
+        p.merchant = trim(out.merchant);
+        p.summary = trim(out.summary);
+        p.note = !TextUtils.isEmpty(p.merchant) ? p.merchant : (!TextUtils.isEmpty(out.note) ? out.note.trim() : p.summary);
+        if (TextUtils.isEmpty(p.note)) p.note = !TextUtils.isEmpty(req.appName) ? req.appName : req.sourceName;
+        p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
+        p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
+                : (local != null && local.decision != null && !TextUtils.isEmpty(local.decision.decisionSource)
+                ? local.decision.decisionSource : "本地识别");
+        return p;
+    }
+
+    static AutoTrackConfirmItem buildConfirmItem(Context app, Request req, Prepared p, String raw) {
+        AutoTrackConfirmItem item = new AutoTrackConfirmItem();
+        item.packageName = req.packageName == null ? "" : req.packageName;
+        item.appName = TextUtils.isEmpty(req.appName) ? (req.sourceName == null ? "" : req.sourceName) : req.appName;
+        item.amount = p.draft.amount;
+        item.type = p.draft.type;
+        item.category = trim(p.draft.category);
+        item.subCategory = trim(p.draft.subCategory);
+        item.note = p.note;
+        item.merchant = p.merchant;
+        item.summary = p.summary;
+        item.remark = p.summary;
+        item.assetId = p.assetId;
+        item.currencySymbol = req.currencySymbol == null ? "¥" : req.currencySymbol;
+        item.transactionTime = p.time;
+        item.confidence = p.policy.confidence;
+        item.decisionSource = p.decisionSource;
+        item.confirmReason = p.policy.reason;
+        item.candidates = p.draft.candidates == null ? new ArrayList<>() : new ArrayList<>(p.draft.candidates);
+        if (item.candidates.isEmpty() && !TextUtils.isEmpty(item.category)) {
+            item.candidates.add(item.subCategory.isEmpty() ? item.category : item.category + "/" + item.subCategory);
+        }
+        item.sourceText = raw == null ? "" : raw;
+        item.excludeFromStats = p.draft.excludeFromStats;
+        item.excludeFromBudget = p.draft.excludeFromBudget;
+        item.refundInflow = p.draft.refundInflow || (p.local != null && p.local.decision != null && p.local.decision.refundInflow);
+        item.affectsAssets = req.affectsAssets;
+        item.aiUsed = p.aiUsed;
+        item.sourceKind = req.sourceKind == null ? "" : req.sourceKind;
+        item.photoPath = req.photoPath == null ? "" : req.photoPath;
+        item.ledgerId = p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId;
+        try {
+            TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
+                    item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                    item.transactionTime, p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                    raw == null ? "" : raw);
+            item.fingerprintExact = fp.exactKey;
+            item.fingerprintShort = fp.shortKey;
+        } catch (Throwable ignored) {}
+        return item;
+    }
+
+    private static Result toResult(Prepared p) {
+        Result r = new Result();
+        if (p == null) return r;
+        r.aiUsed = p.aiUsed;
+        if (p.draft != null) {
+            r.category = trim(p.draft.category);
+            r.subCategory = trim(p.draft.subCategory);
+            r.type = p.draft.type;
+            r.amount = p.draft.amount;
+            r.candidates = p.draft.candidates == null ? new ArrayList<>() : new ArrayList<>(p.draft.candidates);
+        }
+        r.note = p.note;
+        r.merchant = p.merchant;
+        r.summary = p.summary;
+        r.time = p.time;
+        r.assetId = p.assetId;
+        r.decisionSource = p.decisionSource;
+        if (p.policy != null) {
+            r.confidence = p.policy.confidence;
+            r.tier = p.policy.tier;
+            r.reason = p.policy.reason;
+        }
+        return r;
+    }
+
+    private static Result ignored(String reason) {
+        Result r = new Result();
+        r.action = "IGNORED";
+        r.reason = reason == null ? "" : reason;
+        return r;
+    }
+
+    /** 识别前的轻量同请求去重，避免无障碍高频重绘对同一页重复调用 AI/重复入队。 */
+    private static boolean claimRecentRequest(Request req, String raw) {
+        try {
+            String payload = !raw.isEmpty() ? raw
+                    : (req.imageBytes != null ? String.valueOf(Arrays.hashCode(req.imageBytes)) : "");
+            if (payload.isEmpty()) return true;
+            String key = (req.sourceKind == null ? "" : req.sourceKind) + "|" + payload.hashCode()
+                    + (req.parsedBill != null ? "|" + Math.round(req.parsedBill.amount * 100d) + "|" + req.parsedBill.type : "");
+            long now = System.currentTimeMillis();
+            RECENT_REQUESTS.entrySet().removeIf(e -> now - e.getValue() > REQUEST_DEDUP_WINDOW_MS);
+            Long prev = RECENT_REQUESTS.putIfAbsent(key, now);
+            return prev == null || now - prev > REQUEST_DEDUP_WINDOW_MS;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static void releaseQuietly(Context app, TransactionFingerprintStore.Fingerprint fp,
+                                       long now, boolean reserved) {
+        if (!reserved || fp == null) return;
+        try { TransactionFingerprintStore.release(app, fp, now); } catch (Throwable ignored) {}
+    }
+
+    /**
+     * 旧渠道解析器有时会把原价当成交易金额。若页面同时有唯一明确的带负号实扣金额，
+     * 且传入金额恰好来自被标为原价/优惠的金额行，则用实扣金额纠正。
+     */
+    private static boolean reconcileDiscountedPageAmount(ParsedBill bill, String fallbackRaw) {
+        if (bill == null || !(bill.amount > 0d)) return false;
+        String pageText = !TextUtils.isEmpty(bill.rawText) ? bill.rawText : fallbackRaw;
+        if (TextUtils.isEmpty(pageText)) return false;
+
+        List<AmountRules.AmountCandidate> candidates = AmountRules.findAmountCandidates(
+                Arrays.asList(pageText.split("\\r?\\n")));
+        AmountRules.AmountCandidate signedPayment = null;
+        int signedPaymentCount = 0;
+        boolean inputMatchesDiscountAmount = false;
+        for (AmountRules.AmountCandidate candidate : candidates) {
+            if (candidate.negativeSign && candidate.priority <= 1) {
+                signedPayment = candidate;
+                signedPaymentCount++;
+            }
+            if (candidate.priority >= 6
+                    && Math.abs(candidate.value - bill.amount) <= 0.011d) {
+                inputMatchesDiscountAmount = true;
+            }
+        }
+        if (!inputMatchesDiscountAmount) return false;
+        // 页面明确显示原价/优惠金额，但没有唯一实扣值时，不允许高置信度自动落库。
+        if (signedPaymentCount != 1) return true;
+        if (Math.abs(signedPayment.value - bill.amount) <= 0.005d) return false;
+
+        double previousAmount = bill.amount;
+        bill.amount = signedPayment.value;
+        Log.i(TAG, String.format(Locale.US,
+                "金额校正：解析器候选金额 %.2f → 页面带负号实扣金额 %.2f",
+                previousAmount, bill.amount));
+        return false;
+    }
+
+    private static LocalRef buildLocalRef(Context app, ParsedBill bill, String raw, long now) {
+        try {
+            if (bill == null && !TextUtils.isEmpty(raw)) {
+                List<TransactionDraft> localDrafts = LocalReceiptParser.parse(app, raw);
+                if (localDrafts == null || localDrafts.isEmpty()) return null;
+                TransactionDraft ld = localDrafts.get(0);
+                if (ld == null || !(ld.amount > 0d)) return null;
+                bill = new ParsedBill();
+                bill.amount = ld.amount;
+                bill.type = ld.type;
+                bill.merchant = ld.merchant;
+                bill.remark = ld.summary;
+                bill.rawText = raw;
+                bill.time = ld.date;
+                bill.timePrecision = ld.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+            }
+            if (bill == null) return null;
+            boolean amountConflict = reconcileDiscountedPageAmount(bill, raw);
+            LocalRef ref = new LocalRef();
+            ref.time = bill.time > 0 ? bill.time : now;
+            ref.timePrecision = bill.time > 0 ? bill.timePrecision : TimeRules.PRECISION_NONE;
+            ref.dateExplicit = bill.time > 0 && bill.timePrecision >= TimeRules.PRECISION_DATE;
+            ref.decision = DecisionEngine.decide(app, bill, now);
+            if (ref.decision == null) return ref;
+            if (amountConflict) {
+                ref.decision.confidence = Math.min(ref.decision.confidence, 0.59d);
+                ref.decision.suggestSilent = false;
+                String source = ref.decision.decisionSource == null ? "" : ref.decision.decisionSource;
+                ref.decision.decisionSource = source.isEmpty()
+                        ? "金额候选冲突，需手动确认"
+                        : source + "；金额候选冲突，需手动确认";
+                Log.w(TAG, "页面原价/优惠金额与多个实扣候选冲突，已阻止静默入账");
+            }
+            TransactionDraft ld = new TransactionDraft();
+            ld.type = ref.decision.type;
+            ld.amount = ref.decision.amount;
+            ld.category = ref.decision.category == null ? "" : ref.decision.category;
+            ld.subCategory = ref.decision.subCategory == null ? "" : ref.decision.subCategory;
+            ld.note = ref.decision.merchant == null ? "" : ref.decision.merchant;
+            ld.merchant = ld.note;
+            ld.summary = bill.remark == null ? "" : bill.remark;
+            ld.date = ref.time;
+            ld.dateExplicit = ref.dateExplicit;
+            ld.assetId = ref.decision.assetId;
+            ld.excludeFromStats = ref.decision.excludeFromStats;
+            ld.excludeFromBudget = ref.decision.excludeFromBudget;
+            ld.specialTag = ref.decision.specialTag == null ? "" : ref.decision.specialTag;
+            ld.confidence = ref.decision.confidence;
+            ld.decisionSource = ref.decision.decisionSource == null ? "" : ref.decision.decisionSource;
+            ld.classificationReason = ld.decisionSource;
+            ld.categoryFallback = "兜底分类".equals(ref.decision.decisionSource);
+            ld.candidates = new ArrayList<>(ref.decision.candidates);
+            if (bill.amount > 0 && ld.amount <= 0) ld.amount = bill.amount;
+            ref.draft = ld;
+            return ref;
+        } catch (Throwable t) {
+            Log.w(TAG, "buildLocalRef failed", t);
+            return null;
+        }
+    }
+
+    private static String buildLocalHint(LocalRef local) {
+        if (local == null || local.decision == null) return "";
+        DecisionEngine.Decision d = local.decision;
+        return AutoAccountingClassifier.buildLocalHint(d.type, d.category, d.subCategory,
+                d.confidence, d.decisionSource, d.merchant);
+    }
+
+    private static TransactionDraft pickMatchingDraft(List<TransactionDraft> drafts, LocalRef local, Request req) {
+        if (drafts == null || drafts.isEmpty()) return null;
+        if (local != null && local.decision != null && local.decision.amount > 0d) {
+            for (TransactionDraft d : drafts) {
+                if (d != null && Math.abs(d.amount - local.decision.amount) <= 0.011d) return d;
+            }
+        }
+        return drafts.get(0);
+    }
+
+    private static int resolveAsset(Context app, Request req, TransactionDraft d, LocalRef local) {
+        if (d != null && d.assetId > 0) return d.assetId;
+        if (local != null && local.decision != null && local.decision.assetId > 0) return local.decision.assetId;
+        if (req.assetIdHint > 0) return req.assetIdHint;
+        try {
+            int id = new AssistantConfig(app).getDefaultAssetId();
+            return Math.max(id, 0);
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static void log(Context app, String msg) {
+        try {
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(app)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog("ai-auto", msg);
+            }
+        } catch (Throwable ignored) {}
+        Log.i(TAG, msg);
+    }
+
+    private static String trim(String s) { return s == null ? "" : s.trim(); }
+}

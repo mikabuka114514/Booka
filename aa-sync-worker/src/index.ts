@@ -15,18 +15,19 @@ const MAX_WRITES_PER_MINUTE = 60;
 const ROOM_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 天无活动自动销毁
 const POW_WINDOW_MS = 5 * 60 * 1000; // PoW challenge 有效期 5 分钟
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Room-Token, X-Create-Passcode",
-};
+// 建房限流：单 IP 10 分钟最多建房 5 次，全局每分钟最多 60 次（防止拿合法 PoW 无限刷房）
+const GUARD_DO_NAME = "__pow_guard__";
+const MAX_ROOM_CREATES_PER_IP = 5;
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const MAX_ROOM_CREATES_PER_MINUTE = 60;
 
+// 不发送 Access-Control-Allow-Origin：/join 只读页与接口同源，App 走原生 HTTP，
+// 不需要任何跨域能力；去掉通配符后第三方网页无法在浏览器里读取或滥用本接口。
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
     },
   });
 }
@@ -72,7 +73,8 @@ async function verifyPow(challenge: string, nonce: string, difficulty: number): 
   }
   const parts = challenge.split(":");
   const ts = Number(parts[0]);
-  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > POW_WINDOW_MS) {
+  const now = Date.now();
+  if (!Number.isFinite(ts) || ts - now > 30_000 || now - ts > POW_WINDOW_MS) {
     return false;
   }
   const hash = await sha256Hex(`${challenge}:${nonce}`);
@@ -83,7 +85,7 @@ async function verifyPow(challenge: string, nonce: string, difficulty: number): 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204 });
     }
 
     const url = new URL(request.url);
@@ -101,6 +103,10 @@ export default {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "DENY",
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss: https:; img-src 'self' data:;",
         },
       });
     }
@@ -132,11 +138,35 @@ export default {
         return jsonResponse({ error: "Invalid or expired PoW" }, 403);
       }
 
+      // 防重放：把已通过的 PoW 摘要登记到独立的 guard Durable Object（同一 challenge:nonce 只能建房一次），
+      // 同时做单 IP / 全局建房限流。DO 内请求串行执行，检查与写入是原子的。
+      const powDigest = await sha256Hex(`${body.challenge}:${body.nonce}`);
+      const guardStub = env.AA_ROOM.get(env.AA_ROOM.idFromName(GUARD_DO_NAME));
+      const guardRes = await guardStub.fetch("https://aa-room.internal/_guard/pow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hash: powDigest,
+          expiresAt: Math.floor(Date.now() / 1000) + Math.ceil(POW_WINDOW_MS / 1000) + 5,
+          ip: request.headers.get("CF-Connecting-IP") || "unknown",
+        }),
+      });
+      if (guardRes.status === 409) {
+        return jsonResponse({ error: "PoW already used" }, 403);
+      }
+      if (guardRes.status === 429) {
+        return jsonResponse({ error: "Too many room creations, try again later" }, 429);
+      }
+      if (!guardRes.ok) {
+        return jsonResponse({ error: "Guard unavailable" }, 503);
+      }
+
       const randomBytes = new Uint8Array(16);
       crypto.getRandomValues(randomBytes);
       const roomId = bytesToHex(randomBytes);
       const roomToken = await computeHmacHex(env.SERVER_SECRET, roomId);
-      return jsonResponse({ roomId, roomToken }, 200);
+      const readToken = await computeHmacHex(env.SERVER_SECRET, `ro:${roomId}`);
+      return jsonResponse({ roomId, roomToken, readToken }, 200);
     }
 
     // 2. 房间读写与 WebSocket：/room/{roomId}/ops 或 /room/{roomId}/ws
@@ -155,9 +185,15 @@ export default {
     if (!token) {
       return jsonResponse({ error: "Missing X-Room-Token" }, 403);
     }
-    const expectedToken = await computeHmacHex(env.SERVER_SECRET, roomId);
-    if (!timingSafeEqual(token.toLowerCase(), expectedToken.toLowerCase())) {
+    const expectedWriteToken = await computeHmacHex(env.SERVER_SECRET, roomId);
+    const expectedReadToken = await computeHmacHex(env.SERVER_SECRET, `ro:${roomId}`);
+    const isWriteToken = timingSafeEqual(token.toLowerCase(), expectedWriteToken.toLowerCase());
+    const isReadToken = timingSafeEqual(token.toLowerCase(), expectedReadToken.toLowerCase());
+    if (!isWriteToken && !isReadToken) {
       return jsonResponse({ error: "Forbidden" }, 403);
+    }
+    if (request.method === "POST" && !isWriteToken) {
+      return jsonResponse({ error: "Read-only token cannot write" }, 403);
     }
 
     const id = env.AA_ROOM.idFromName(roomId);
@@ -183,12 +219,27 @@ export class AaRoomDurableObject extends DurableObject {
           payload TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS pow_used (
+          challenge_hash TEXT PRIMARY KEY,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS room_create_rate (
+          ip TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_room_create_rate_ip_ts ON room_create_rate (ip, created_at);
       `);
     });
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/_guard/pow") {
+      if (request.method === "POST") {
+        return this.handlePowGuard(request);
+      }
+      return jsonResponse({ error: "Method not allowed" }, 405);
+    }
     if (url.pathname.endsWith("/ws")) {
       return this.handleWebSocket(request);
     }
@@ -201,6 +252,69 @@ export class AaRoomDurableObject extends DurableObject {
       }
     }
     return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  private handlePowGuard(request: Request): Promise<Response> | Response {
+    return this.processPowGuard(request);
+  }
+
+  private async processPowGuard(request: Request): Promise<Response> {
+    let body: { hash?: string; expiresAt?: number; ip?: string } = {};
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return jsonResponse({ error: "Invalid JSON body" }, 400);
+    }
+    const hash = (body.hash || "").trim();
+    const expiresAt = Number(body.expiresAt || 0);
+    const ip = String(body.ip || "unknown").slice(0, 64) || "unknown";
+    if (!/^[0-9a-f]{64}$/.test(hash) || !Number.isFinite(expiresAt) || expiresAt <= 0) {
+      return jsonResponse({ error: "Invalid guard payload" }, 400);
+    }
+
+    const now = Date.now();
+    // 清理过期的 challenge 记录（过期时间略晚于 PoW 校验窗口，窗口内的重放仍会被拦下）
+    this.ctx.storage.sql.exec("DELETE FROM pow_used WHERE expires_at <= ?", Math.floor(now / 1000));
+
+    const ipRow = this.ctx.storage.sql
+      .exec(
+        "SELECT COUNT(*) AS cnt FROM room_create_rate WHERE ip = ? AND created_at > ?",
+        ip,
+        now - IP_WINDOW_MS
+      )
+      .one();
+    if (Number(ipRow?.cnt ?? 0) >= MAX_ROOM_CREATES_PER_IP) {
+      return jsonResponse({ error: "IP rate limited" }, 429);
+    }
+    const globalRow = this.ctx.storage.sql
+      .exec("SELECT COUNT(*) AS cnt FROM room_create_rate WHERE created_at > ?", now - 60_000)
+      .one();
+    if (Number(globalRow?.cnt ?? 0) >= MAX_ROOM_CREATES_PER_MINUTE) {
+      return jsonResponse({ error: "Global rate limited" }, 429);
+    }
+
+    const used = this.ctx.storage.sql
+      .exec("SELECT 1 FROM pow_used WHERE challenge_hash = ? LIMIT 1", hash)
+      .toArray();
+    if (used.length > 0) {
+      return jsonResponse({ error: "PoW replay" }, 409);
+    }
+    this.ctx.storage.sql.exec(
+      "INSERT INTO pow_used (challenge_hash, expires_at) VALUES (?, ?)",
+      hash,
+      expiresAt
+    );
+    this.ctx.storage.sql.exec(
+      "INSERT INTO room_create_rate (ip, created_at) VALUES (?, ?)",
+      ip,
+      now
+    );
+    // 只保留最近 24 小时的限流记录，避免 guard DO 无限增长
+    this.ctx.storage.sql.exec(
+      "DELETE FROM room_create_rate WHERE created_at < ?",
+      now - 24 * 60 * 60 * 1000
+    );
+    return jsonResponse({ ok: true });
   }
 
   private handleWebSocket(request: Request): Response {

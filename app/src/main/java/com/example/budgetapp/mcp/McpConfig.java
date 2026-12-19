@@ -27,6 +27,8 @@ public final class McpConfig {
     public static final String KEY_PORT = "port";
     /** 访问令牌（String，默认空） */
     public static final String KEY_TOKEN = "token";
+    /** 是否允许写工具（boolean，默认 true）：修改/新增/删除账单 */
+    public static final String KEY_ALLOW_WRITE = "allow_write";
 
     public static final int DEFAULT_PORT = 8765;
     public static final int MIN_PORT = 1024;
@@ -109,13 +111,34 @@ public final class McpConfig {
         }
     }
 
+    /** 是否允许写工具（修改/新增/删除账单）。默认 true，仅在服务开启时才可能被调用。 */
+    public static boolean isWriteEnabled(Context ctx) {
+        if (ctx == null) {
+            return false;
+        }
+        try {
+            return prefs(ctx).getBoolean(KEY_ALLOW_WRITE, true);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** 设置是否允许写工具；不会启动/停止服务。 */
+    public static void setWriteEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) {
+            return;
+        }
+        prefs(ctx).edit().putBoolean(KEY_ALLOW_WRITE, enabled).apply();
+    }
+
     /** 读取令牌；未生成时返回空字符串（不会返回 null） */
     public static String getToken(Context ctx) {
         if (ctx == null) {
             return "";
         }
         try {
-            String token = prefs(ctx).getString(KEY_TOKEN, "");
+            // 令牌经 Keystore 加密存储，旧版明文在首次读取时自动迁移
+            String token = com.example.budgetapp.util.SecretStore.getSecret(ctx, PREFS_NAME, KEY_TOKEN);
             return token == null ? "" : token;
         } catch (Throwable t) {
             return "";
@@ -138,7 +161,9 @@ public final class McpConfig {
             }
             String fresh = generateToken();
             try {
-                boolean saved = prefs(ctx).edit().putString(KEY_TOKEN, fresh).commit();
+                boolean saved = prefs(ctx).edit()
+                        .putString(KEY_TOKEN, com.example.budgetapp.util.SecretStore.encrypt(ctx, fresh))
+                        .commit();
                 return saved ? fresh : "";
             } catch (Throwable t) {
                 return "";
@@ -158,7 +183,9 @@ public final class McpConfig {
         synchronized (TOKEN_LOCK) {
             String fresh = generateToken();
             try {
-                boolean saved = prefs(ctx).edit().putString(KEY_TOKEN, fresh).commit();
+                boolean saved = prefs(ctx).edit()
+                        .putString(KEY_TOKEN, com.example.budgetapp.util.SecretStore.encrypt(ctx, fresh))
+                        .commit();
                 return saved ? fresh : "";
             } catch (Throwable t) {
                 return "";
