@@ -95,9 +95,17 @@ app/app/src/main/java/com/example/budgetapp/
 
 ### 识别与分类规则约定
 - 默认识别规则集中在 `recognition/RecognitionRulePack.java`，只放支付/收款的强结果短语；不要加入“付款方式”“确认付款”等确认页字段。
+- 资产账户识别统一走 `recognition/AssetAccountRules.java`：账单「支付方式 / 收付款方式」按 `&` 拆组合支付，剔除红包 / 立减 / 满减 / 券 / 专享等优惠片段后再归一（账户余额、余额 → 支付宝余额；零钱、零钱通 → 微信零钱 / 微信零钱通；花呗分期 → 花呗；银行卡保留卡名与尾号 `(1234)`，不把不同尾号的卡合并）；纯优惠串（如「支付宝打车券」「阿宝专享」）不新建账户；匹配已有资产按「规范名 → 原始名 → 别名 → 银行全称规范化 → 卡号尾号」逐级进行，禁止再用无脑双向 `contains`（「余额」会误配「余额宝」）；旧版导入留下的 `账户余额&...` 等脏账户名不参与匹配。
 - `KeywordManager.initDefaults()` 使用带版本的种子；已存在的关键词键（包括用户主动清空后的空集合）不得重新写回默认值。
 - OCR 噪声只按整行过滤，不能做无条件 `contains` 删除，避免误删真实商户名；银行简称规范化必须保留已完整名称，并拒绝把无银行上下文的“平安保险”等改成银行。
 - 分类兜底在 `recognition/DefaultCategoryRules.java`：用户规则 > 有效向量/明确模型分类 > 内置规则 > 泛化默认。内置规则不得改写收支类型，也不得返回用户当前未启用的分类。
+- 无障碍自动记账置信度门控（`util/autotrack/DecisionEngine.java`）：`Decision` 必须带 `confidence / decisionSource / candidates`；金额缺失或方向未知（type=-1）时硬条件否决、置信度清零，任何层级命中都不得自动入账。`confidence >= 0.85`（且非转账/退款/不计收支/大额 >= 500 元）才静默入账 + 轻提示；`0.60–0.85`、`< 0.60`、特殊流转、大额一律直接弹确认窗由用户确认/修改/取消，不进入「待确认账单」，不自动落库。
+- 敏感页硬中止（`util/autotrack/SensitivePageGuard.java`）：含密码 / 验证码 / 安全键盘 / 可编辑输入框的页面在 `SelectToSpeakService` 分发任何 Parser 前直接中止；监听白名单必须精确匹配 `TARGET_PACKAGES` 或 `ChannelRegistry` 已注册包（禁止 `contains` 模糊匹配）；无障碍日志抓取也遵守白名单，节点文本与 `AutoTrackLogManager.addLog` 统一经 `LogRedactor` 脱敏（长编号 / 手机号 / 卡号）。
+- 渠道 Parser 注册表（`util/autotrack/ParserRegistry.java`、`SelectToSpeakService.buildParserRegistry`）：渠道专属 Parser 统一在 `buildParserRegistry()` 声明式注册，顺序即优先级（支付宝 → 微信 → 拼多多 → 抖音 → 美团 → 京东 → 通义千问 → 云闪付 → 抖省省），不得随意调整；任一 Parser 返回 true 即结束本次扫描；统一规则管道 `tryUnifiedPipeline` 与 `scanAndAnalyze` 仍在注册表之后执行；新增渠道只追加注册项，不在 `scanRunnable` 里堆 if。
+- 支付访问标识（`util/autotrack/PaymentVisitTracker.java`）：同一支付流程用进程内 `visitId` 串联（TTL 10 分钟）；命中敏感页/入口页时 `markEntryPageSeen`（3 秒去抖）；`visitTag(pkg, now)` 并入同页抑制签名 `promptSig`，`PendingAutoTrackStore.Item.visitId` 记录来源访问，跨页面/跨参数识别同一笔不重复提示。
+- 用户分类规则治理（`util/CategoryRule.java`、`AiCategoryRuleManager`）：`CategoryRule` 带 `scope`（`SKU > MERCHANT > BRAND > KEYWORD`）、`priority`（默认 0）、`enabled`（默认 true），JSON 缺省向后兼容；`compareForMatch` 按 priority 大 → scope 窄排序；`applyRules` / `findMatchingRule` 必须跳过停用规则；保存规则以 `upsertRule(ctx, keyword, category, sub, type)` 为准（同 type + keyword 忽略大小写更新，新规则默认 `SCOPE_BRAND`）。
+- 三选一增量学习（`MiuixAutoTrackConfirmScreen.kt`）：用户手动改分类后保存时，若 `memoryKey(type, note)` 非空且非「自定义」，弹「记住这次分类修改？」：仅当前商户 → `MerchantCategoryMemory.remember`；该品牌所有商户 → `AiCategoryRuleManager.upsertRule(brandOf(note), ...)`（`brandOf` 为空不显示该选项）；不记住 → 直接保存。
+- 微信 8.0.81+ 对页面节点有保护，读取不到文本时不猜测入账；引导文案在 `MiuixAboutSubPages.kt`「无障碍原理」卡片维护（系统分享识账 → AI 记账助手、确认窗手动补齐、敏感页保护）。
 
 ## 关键约定
 
@@ -122,6 +130,7 @@ app/app/src/main/java/com/example/budgetapp/
 - `CustomHighlightEditText` 会在 `onAttachedToWindow()` 调用 `MiuixViewStyler.styleEditTextIfMiuix()`；需要无边框/自定义样式的输入框须设置 `editText.setTag(R.id.tag_miuix_text_styled, true)` 并清空背景。
 - 弹窗内次级对话框优先使用 `MiuixDialogHelper`（如 `showTextInputDialog`）的 Compose Miuix 实现，不要直接用原生 `AlertDialog.Builder`，以保持明暗主题与玻璃效果一致。
 - BottomSheet 遮罩层（`view_window_scrim`）与卡片容器（`card_window_container`）应为兄弟节点；拖拽、收起、展开动画只调整遮罩层 alpha，避免整张卡片跟着变透明。
+- 悬浮窗（AI 识别气泡、自动记账 Peek 条、悬浮 Toast 等 `TYPE_APPLICATION_OVERLAY` 窗口）不要设置 `FLAG_BLUR_BEHIND` / `setBlurBehindRadius`：HyperOS 等 ROM 会把窗口级背景模糊铺满整块屏幕，导致浮窗一出现整页背景全部被模糊。玻璃质感只用半透明的 `MiuixOs4GlassDrawable` 本体实现。
 - 保持 `window_confirm_transaction.xml` 原样，供 `QuickAddTileService` 和 `FloatingConfirmWindowHelper` 复用。
 - 支付渠道词（`微信`、`支付宝`、`微信支付`、`零钱`、`零钱通`、`余额宝`、`花呗`、`银行卡`）需通过 `SampleFilter.isExcludedChannelCategory()` 排除，防止向量学习把渠道写入消费分类。
 
@@ -170,6 +179,13 @@ com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
 3. 在后台线程执行上传
 4. 成功后保存备份时间戳
 5. 失败时静默记录日志
+
+## 发布包与系统页面往返约定
+
+- Release 走 R8，POI 读 Excel 依赖多处反射，以下无参构造必须保留：log4j `MessageFactory`（`org.apache.logging.log4j.message.**`）、commons-compress `ExtraField`（`org.apache.commons.compress.archivers.zip.**`）、xmlbeans `TypeSystemHolder`。少一条就会出现「debug 能导入、release 一点导入就闪退」：`ExceptionInInitializerError`（`Class<ReusableMessageFactory> cannot be instantiated`）或 `RuntimeException: class xxx is not a concrete class`。
+- 账单导入解析必须在后台线程执行，并在 `catch (Throwable)` 里带上异常类型提示；500 行级 POI 解析放主线程会卡死设置页。
+- `SettingsActivity` 发起系统文件选择器前会 `PickerGuard.begin()`：`background_hide_recents_enabled` 开启时 `KeepAliveController` 会在应用退到后台 260ms 后 `finishAndRemoveTask()`，正在返回的 `ActivityResult` 会被一起吞掉，表现为「选完文件什么都没发生」。新增使用 `registerForActivityResult` 的页面时同样要在发起前置位，否则该页面的选择结果也会丢。
+- 账单导入的交易单号只作为文件内去重键，**不写进 `remark`**；`RemarkText.stripOrderNo` 负责在展示层剥掉历史数据里的「单号 xxx」，`BackupManager.isDuplicateTransaction` 与 `SettingsActivity.isDuplicateTransaction` 比较前也要先剥离，保证新旧备注等价、重复导入仍能拦住。
 
 ## 开发流程
 

@@ -30,3 +30,11 @@ aa-sync-worker/.dev.vars
 aa-sync-worker/.wrangler/
 aa-sync-worker/node_modules/
 aa_sync.local.properties
+
+# 工具与本地缓存
+.agents-anywhere/
+.kotlin/
+.workbuddy-ai/
+
+# 本地构建日志
+*.log
