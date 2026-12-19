@@ -615,7 +615,8 @@ public abstract class AppDatabase extends RoomDatabase {
                 db.execSQL("PRAGMA cache_size = -8000");
                 db.execSQL("PRAGMA temp_store = MEMORY");
             } catch (Throwable ignored) {}
-            ensureDefaultLedgerRow(db);
+            // 默认账本兜底只在 onCreate 执行（新建库/破坏性重建都会走 onCreate），
+            // 不在每次打开数据库时做 COUNT 查询，避免首次访问在主线程触发额外 I/O。
         }
     };
 
@@ -643,7 +644,10 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                                     MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42
                             )
-                            .fallbackToDestructiveMigration()
+                            // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
+                            // 2→42 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            .fallbackToDestructiveMigrationOnDowngrade()
+                            .fallbackToDestructiveMigrationFrom(1)
                             .build();
                 }
             }

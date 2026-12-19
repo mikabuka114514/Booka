@@ -171,13 +171,21 @@ public class AiCategoryRuleManager {
      * @param draft 账单草稿
      */
     public static void applyRules(Context context, TransactionDraft draft) {
-        if (draft == null || draft.note == null || draft.note.isEmpty()) {
+        if (draft == null || draft.note == null || draft.note.isEmpty() || draft.type == 2) {
             return;
         }
         
         boolean userRuleApplied = false;
         List<CategoryRule> rules = getRules(context);
+        // 规则治理：停用规则不参与匹配；priority 大者优先，其次范围更窄者（SKU > MERCHANT > BRAND > KEYWORD）优先，
+        // 同分保持原列表顺序（稳定排序）。
+        List<CategoryRule> ordered = new ArrayList<>();
         for (CategoryRule rule : rules) {
+            if (rule != null && rule.isEnabled()) ordered.add(rule);
+        }
+        java.util.Collections.sort(ordered, (a, b) -> CategoryRule.compareForMatch(a, b));
+        for (CategoryRule rule : ordered) {
+            if (rule.getType() != draft.type) continue;
             if (matchesKeyword(draft.note, rule.getKeyword())) {
                 // 使用第一个匹配的规则
                 draft.category = rule.getCategory();
@@ -190,6 +198,8 @@ public class AiCategoryRuleManager {
                 }
                 Log.d(TAG, "Applied rule: " + rule.getKeyword() + " -> " + rule.getCategory() + 
                       (rule.getSubCategory().isEmpty() ? "" : " > " + rule.getSubCategory()));
+                draft.userRuleApplied = true;
+                draft.categoryFallback = false;
                 userRuleApplied = true;
                 break;
             }
@@ -231,8 +241,16 @@ public class AiCategoryRuleManager {
                 : CategoryManager.getExpenseCategories(context);
         if (parents == null || parents.isEmpty()) return null;
         List<CategoryRule> rules = getRules(context);
+        // 规则治理：跳过停用规则，选中 priority 最高 / 范围最窄的命中规则（同分取原列表靠前者）。
+        List<CategoryRule> matched = new ArrayList<>();
         for (CategoryRule rule : rules) {
-            if (rule == null || rule.getType() != txType || !matchesKeyword(text, rule.getKeyword())) continue;
+            if (rule == null || !rule.isEnabled() || rule.getType() != txType
+                    || !matchesKeyword(text, rule.getKeyword())) continue;
+            matched.add(rule);
+        }
+        if (matched.isEmpty()) return null;
+        java.util.Collections.sort(matched, (a, b) -> CategoryRule.compareForMatch(a, b));
+        for (CategoryRule rule : matched) {
             String category = rule.getCategory();
             if (category == null || !parents.contains(category)) continue;
             String sub = rule.getSubCategory() == null ? "" : rule.getSubCategory().trim();
@@ -243,6 +261,48 @@ public class AiCategoryRuleManager {
             return new CategoryRule(rule.getKeyword(), category, sub, txType);
         }
         return null;
+    }
+
+    /**
+     * 添加或更新一条用户规则（确认窗「三选一增量学习」的「该品牌所有商户」选项用）。
+     *
+     * <p>同一 type + keyword（忽略大小写）已存在时更新其分类；目标分类不在启用分类树中时拒绝并返回 false。
+     * 新品牌规则标记为 {@link CategoryRule#SCOPE_BRAND}，避免被当作泛关键词排在更具体的规则之前。</p>
+     */
+    public static boolean upsertRule(Context context, String keyword, String category,
+                                     String subCategory, int type) {
+        if (context == null || keyword == null) return false;
+        String kw = keyword.trim();
+        String cat = category == null ? "" : category.trim();
+        if (kw.length() < 2 || cat.isEmpty()) return false;
+        List<String> parents = type == 1
+                ? CategoryManager.getIncomeCategories(context)
+                : CategoryManager.getExpenseCategories(context);
+        if (parents == null || !parents.contains(cat)) return false;
+        String sub = subCategory == null ? "" : subCategory.trim();
+        if (!sub.isEmpty()) {
+            List<String> subs = CategoryManager.getSubCategories(context, cat);
+            if (!CategoryManager.isSubCategoryEnabled(context) || subs == null || !subs.contains(sub)) sub = "";
+        }
+        List<CategoryRule> rules = getRules(context);
+        for (int i = 0; i < rules.size(); i++) {
+            CategoryRule r = rules.get(i);
+            if (r == null || r.getType() != type || r.getKeyword() == null) continue;
+            if (r.getKeyword().trim().equalsIgnoreCase(kw)) {
+                CategoryRule updated = new CategoryRule(r.getKeyword().trim(), cat, sub, type);
+                updated.setScope(r.getScope());
+                updated.setPriority(r.getPriority());
+                updated.setEnabled(true);
+                rules.set(i, updated);
+                saveRules(context, rules);
+                return true;
+            }
+        }
+        CategoryRule rule = new CategoryRule(kw, cat, sub, type);
+        rule.setScope(CategoryRule.SCOPE_BRAND);
+        rules.add(rule);
+        saveRules(context, rules);
+        return true;
     }
 
     /**

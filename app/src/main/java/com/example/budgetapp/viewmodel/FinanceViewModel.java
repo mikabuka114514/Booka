@@ -1,10 +1,7 @@
 package com.example.budgetapp.viewmodel;
 
 import android.app.Application;
-import android.appwidget.AppWidgetManager;
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
@@ -30,8 +27,6 @@ import com.example.budgetapp.database.SplitExpenseEntity;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
 import com.example.budgetapp.util.LedgerManager;
-import com.example.budgetapp.widget.MonthSummaryWidget;
-import com.example.budgetapp.widget.TodaySummaryWidget;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -114,6 +109,7 @@ public class FinanceViewModel extends AndroidViewModel {
      * 【新增】同步增加账单及对应的双边资产余额（用于 AI 记账和正常入账）
      */
     public void addTransactionWithAssetSync(Transaction transaction) {
+        if (transaction == null) return;
         AppDatabase.databaseWriteExecutor.execute(() -> {
             // 兜底保护：若目标账本为 AA 账本且为支出，自动分流写入 split_expenses 并触发云端同步，绝不误入个人 transactions
             if (transaction != null && transaction.ledgerId > 0L && transaction.type == 0) {
@@ -190,6 +186,14 @@ public class FinanceViewModel extends AndroidViewModel {
                 }
                 com.example.budgetapp.util.TagManager.autoPopulateTagsIfNeeded(getApplication(), transaction);
                 transactionDao.insert(transaction);
+                try {
+                    if (transaction != null && (transaction.type == 0 || transaction.type == 1)) {
+                        com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
+                                getApplication(), transaction.type, transaction.note,
+                                transaction.category, transaction.subCategory);
+                    }
+                } catch (Throwable ignored) {
+                }
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
             notifyWidgetUpdate(); // 事务完成后通知桌面小部件刷新
@@ -221,22 +225,100 @@ public class FinanceViewModel extends AndroidViewModel {
                 transaction.ledgerId = LedgerManager.getDefaultLedgerIdSync(getApplication());
             }
             transactionDao.insert(transaction);
+            try {
+                if (transaction != null && (transaction.type == 0 || transaction.type == 1)) {
+                    com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
+                            getApplication(), transaction.type, transaction.note,
+                            transaction.category, transaction.subCategory);
+                }
+            } catch (Throwable ignored) {
+            }
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
             notifyWidgetUpdate(); // 【新增】
             com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
         });
     }
 
+    /**
+     * 删除账单：在同一 Room 事务内按旧账单回退关联资产余额后再删除，避免“账单没了、余额还在扣”的漂移。
+     * 规则与 revokeTransaction / BulkTransactionManager 保持一致：
+     * 直连账户用 BulkBalanceRules.revertDelta，支出备注精确匹配负债账户名加回，收入备注匹配借出账户名加回，
+     * 报销入账资产回滚，负债借入(3)/借出(4)的 targetObject 账户扣回。
+     */
     public void deleteTransaction(Transaction transaction) {
+        if (transaction == null) return;
+        final int txId = transaction.id;
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            transactionDao.delete(transaction);
+            final Transaction[] deletedHolder = new Transaction[1];
+            database.runInTransaction(() -> {
+                Transaction tx = transactionDao.getByIdSync(txId);
+                if (tx == null) return;
+                deletedHolder[0] = tx;
+
+                // 1. 己方直连资产账户回退（仅普通资产/负债/借出三种支持类型，与 applyAssetBalance 一致）
+                if (tx.assetId != 0) {
+                    AssetAccount asset = assetDao.getAssetByIdSync(tx.assetId);
+                    if (asset != null && com.example.budgetapp.batch.BulkBalanceRules.isSupportedAssetType(asset.type)) {
+                        double delta = com.example.budgetapp.batch.BulkBalanceRules.revertDelta(asset.type, tx.type, tx.amount);
+                        if (delta != 0.0) {
+                            asset.amount += delta;
+                            assetDao.update(asset);
+                        }
+                    }
+                }
+
+                // 2. 报销/退款已入账到资产的金额同步回滚
+                if (tx.type == 0 && tx.reimbursedAmount > 0.004 && tx.reimburseAssetId > 0) {
+                    AssetAccount reimburseAsset = assetDao.getAssetByIdSync(tx.reimburseAssetId);
+                    if (reimburseAsset != null) {
+                        if (reimburseAsset.type == 0) {
+                            reimburseAsset.amount -= tx.reimbursedAmount;
+                        } else if (reimburseAsset.type == 1 || reimburseAsset.type == 2) {
+                            reimburseAsset.amount += tx.reimbursedAmount;
+                        }
+                        assetDao.update(reimburseAsset);
+                    }
+                }
+
+                // 3. 对方资产：负债借入(3)/借出(4) 扣回对应对象；收支备注精确匹配负债/借出账户名时加回
+                if (tx.type == 3 || tx.type == 4) {
+                    if (tx.targetObject != null && !tx.targetObject.isEmpty()) {
+                        int targetAssetType = (tx.type == 3) ? 1 : 2;
+                        AssetAccount targetAccount = assetDao.getAssetByNameAndType(tx.targetObject, targetAssetType);
+                        if (targetAccount != null) {
+                            targetAccount.amount -= tx.amount;
+                            if (targetAccount.amount <= 0.01) {
+                                assetDao.delete(targetAccount);
+                            } else {
+                                assetDao.update(targetAccount);
+                            }
+                        }
+                    }
+                } else if (tx.type == 0 && tx.note != null && !tx.note.isEmpty()) {
+                    AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(tx.note, 1);
+                    if (liabilityAccount != null) {
+                        liabilityAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
+                                .revertNoteLinkedBalance(liabilityAccount.amount, tx.amount);
+                        assetDao.update(liabilityAccount);
+                    }
+                } else if (tx.type == 1 && tx.note != null && !tx.note.isEmpty()) {
+                    AssetAccount lentAccount = assetDao.getAssetByNameAndType(tx.note, 2);
+                    if (lentAccount != null) {
+                        lentAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
+                                .revertNoteLinkedBalance(lentAccount.amount, tx.amount);
+                        assetDao.update(lentAccount);
+                    }
+                }
+
+                transactionDao.delete(tx);
+            });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
             notifyWidgetUpdate(); // 【新增】
             // 【向量分类】账单删除后同步删除对应样本（FR-6.5）
             try {
-                if (transaction != null && transaction.id > 0) {
+                if (txId > 0) {
                     com.example.budgetapp.vector.VectorLearningQueue.get(getApplication())
-                            .enqueueDelete(transaction.id);
+                            .enqueueDelete(txId);
                 }
             } catch (Throwable ignored) {
             }
@@ -371,6 +453,18 @@ public class FinanceViewModel extends AndroidViewModel {
      * 只改标签不重算向量；文本变了才重新 embedding。类型变成转账/借还时删除样本。
      */
     private void syncVectorSample(Transaction oldTx, Transaction newTx) {
+        try {
+            if (newTx != null && newTx.id > 0 && (newTx.type == 0 || newTx.type == 1)) {
+                boolean memoryCatChanged = oldTx == null || !eq(oldTx.category, newTx.category);
+                boolean memorySubChanged = oldTx == null || !eq(oldTx.subCategory, newTx.subCategory);
+                if (memoryCatChanged || memorySubChanged) {
+                    com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
+                            getApplication(), newTx.type, newTx.note,
+                            newTx.category, newTx.subCategory);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             if (newTx == null || newTx.id <= 0) return;
             if (!com.example.budgetapp.vector.VectorConfig.isEnabled(getApplication())) return;
@@ -1031,7 +1125,7 @@ public class FinanceViewModel extends AndroidViewModel {
     }
 
     /**
-     * 供 DetailsFragment 使用：直接从数据库进行多条件混合查询
+     * 供明细页使用：直接从数据库进行多条件混合查询
      */
     // 修改方法签名，增加 Float minAmount, Float maxAmount 参数
     public LiveData<List<Transaction>> getFilteredTransactions(long start, long end, Integer type, Float minAmount, Float maxAmount, String keyword, String assetName) {

@@ -3,9 +3,7 @@ package com.example.budgetapp.util;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -91,9 +89,12 @@ public final class BookkeepingToastHelper {
             int padV = Math.round(10f * density);
             int maxWidth = Math.round(appCtx.getResources().getDisplayMetrics().widthPixels * 0.86f);
 
+            com.example.budgetapp.miuix.MiuixViewStyler.Palette palette =
+                    com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(appCtx);
+
             TextView tv = new TextView(appCtx);
             tv.setText(message);
-            tv.setTextColor(Color.WHITE);
+            tv.setTextColor(palette.getOnSurface());
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             tv.setMaxLines(2);
             tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -101,13 +102,10 @@ public final class BookkeepingToastHelper {
             tv.setGravity(Gravity.CENTER);
             tv.setPadding(padH, padV, padH, padV);
 
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.RECTANGLE);
-            bg.setCornerRadius(22f * density);
-            bg.setColor(0xE622262E);
-            bg.setStroke(Math.max(1, Math.round(0.8f * density)), 0x33FFFFFF);
-            tv.setBackground(bg);
-            tv.setElevation(8f * density);
+            // 与 OS4 全局柔光玻璃统一：半透明玻璃胶囊 + 渐变高光描边 + 柔光高光。
+            tv.setBackground(com.example.budgetapp.miuix.MiuixOs4GlassDrawable.create(
+                    appCtx, palette, 22f * density));
+            tv.setElevation(10f * density);
             tv.setAlpha(0f);
 
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -125,6 +123,8 @@ public final class BookkeepingToastHelper {
             );
             params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             params.y = Math.round(92f * density);
+            // 不要给悬浮窗加 FLAG_BLUR_BEHIND：HyperOS 等 ROM 会把窗口级背景模糊铺满整块屏幕，
+            // 悬浮 Toast 弹出时整页背景都会被模糊掉。玻璃质感完全由半透明 MiuixOs4GlassDrawable 本体提供。
 
             wm.addView(tv, params);
             sOverlayView = tv;

@@ -180,7 +180,6 @@ public class AssistantConfig {
 
     /**
      * 设置自动续费的具体月份和日期
-     * 用于解决 AutoRenewalActivity 的编译错误
      */
     public void setAutoRenewalDate(int month, int day) {
         prefs.edit()

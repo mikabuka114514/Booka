@@ -3,13 +3,11 @@ package com.example.budgetapp.service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.telephony.SmsMessage;
 import android.util.Log;
 
 import com.example.budgetapp.util.AutoTrackLogManager;
-import com.example.budgetapp.util.autotrack.DecisionEngine;
 import com.example.budgetapp.util.autotrack.ParsedBill;
 import com.example.budgetapp.util.autotrack.SmsBillParser;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
@@ -40,21 +38,14 @@ public class SmsBillReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         if (!SmsBillParser.isEnabled(context)) return;
-
-        String action = intent.getAction();
-        if (!"android.provider.Telephony.SMS_RECEIVED".equals(action)) return;
+        if (!"android.provider.Telephony.SMS_RECEIVED".equals(intent.getAction())) return;
 
         String body = extractBody(intent);
         if (body == null || body.isEmpty()) return;
-
-        // 过滤：命中用户配置关键字则不处理。出处：附件2 R9。
         if (SmsBillParser.isFiltered(context, body)) {
             log(context, "短信命中过滤关键字，已跳过");
             return;
         }
-
-        // 银行短信判定：走真实规则引擎（921 条规则，877 解析 + 44 过滤）。
-        // 规则出处：apk_analysis/work/base2_report.md 第三节（解密自 assets/s）。
         if (!SmsBillParser.isBankSms(context, body)) return;
 
         ParsedBill bill = SmsBillParser.parse(context, body);
@@ -63,48 +54,40 @@ public class SmsBillReceiver extends BroadcastReceiver {
             return;
         }
 
-        // 决策：分类映射（渠道默认 → AutoTag 规则 → 用户关键词 → 分类首项）、账户映射。
-        // 与无障碍通道共用 DecisionEngine，避免两套逻辑漂移。
-        long now = System.currentTimeMillis();
-        DecisionEngine.Decision decision = DecisionEngine.decide(context, bill, now);
-
-        // 重复账单检查：金额相同 + 时间相近（1 分钟内）。出处：附件2 B2-13。
-        SharedPreferences prefs = context.getSharedPreferences(PREF_DEDUP, Context.MODE_PRIVATE);
-        double lastAmount = Double.longBitsToDouble(prefs.getLong(KEY_LAST_AMOUNT,
-                Double.doubleToLongBits(-1d)));
-        long lastTime = prefs.getLong(KEY_LAST_TIME, 0L);
-        if (DecisionEngine.isDuplicate(decision.amount, decision.time, lastAmount, lastTime)) {
-            log(context, "短信重复账单已跳过：" + decision.amount);
-            return;
-        }
-
-        final double amount = decision.amount;
-        final int type = decision.type;
-        final String category = decision.category;
-        final String subCategory = decision.subCategory;
-        final String merchant = decision.merchant;
-        final String remark = decision.remark;
-        final int assetId = decision.assetId;
-        final long time = decision.time;
-
-        // 落库：复用无障碍通道的静态写入路径（后台线程）——同一事务内同步资产余额、
-        // 刷新小组件、触发 WebDAV 自动上传并进入向量学习队列。
-        try {
-            SelectToSpeakService.saveTransactionToDatabase(
-                    context.getApplicationContext(), amount, type, category, subCategory,
-                    merchant, remark, assetId, "¥", null, time, null, -1, false);
-
-            // 记录本次账单用于下次重复判定（即使进程被杀也能跨广播去重）
-            prefs.edit()
-                    .putLong(KEY_LAST_AMOUNT, Double.doubleToLongBits(amount))
-                    .putLong(KEY_LAST_TIME, time)
-                    .apply();
-
-            log(context, "短信记账成功：" + amount + " 元 / " + typeLabel(type)
-                    + " / " + category + " / " + merchant);
-        } catch (Exception e) {
-            Log.e(TAG, "SMS bill enqueue failed", e);
-        }
+        // 银行短信与读屏/截图共用本地分类与置信度门控，识别完成后弹确认窗，由用户确认是否入账。
+        final PendingResult pending = goAsync();
+        com.example.budgetapp.automation.AutoAccountingEngine.Request req =
+                new com.example.budgetapp.automation.AutoAccountingEngine.Request();
+        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_SMS;
+        req.sourceName = "银行短信";
+        req.packageName = "sms";
+        req.appName = "短信";
+        req.rawText = body;
+        req.parsedBill = bill;
+        req.realtime = true;
+        req.receivedAt = System.currentTimeMillis();
+        com.example.budgetapp.automation.AutoAccountingEngine.processAsync(context, req, results -> {
+            try {
+                if (results != null) {
+                    for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
+                        if (r == null) continue;
+                        log(context, "短信自动引擎：" + r.action + " / " + r.reason
+                                + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
+                        final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
+                        if (confirmItem != null) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                                if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
+                                    com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                            .openConfirmPopup(context, confirmItem);
+                                }
+                            });
+                        }
+                    }
+                }
+            } finally {
+                try { pending.finish(); } catch (Throwable ignored) {}
+            }
+        });
     }
 
     private static String typeLabel(int type) {
@@ -116,6 +99,10 @@ public class SmsBillReceiver extends BroadcastReceiver {
             default:
                 return "支出";
         }
+    }
+
+    private static String amountLabel(double amount) {
+        return String.format(java.util.Locale.ROOT, "%.2f", amount);
     }
 
     /** 从短信广播中拼接正文（支持多段长短信）。 */

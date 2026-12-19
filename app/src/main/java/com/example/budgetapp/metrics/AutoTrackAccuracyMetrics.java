@@ -17,7 +17,7 @@ import java.util.Locale;
  *   <li>只存分类采纳相关字段，不存备注/金额/商户/图片，隐私友好；</li>
  *   <li>环形缓冲上限 {@link #MAX_EVENTS}，用 Gson 序列化为紧凑字符串，避免无限增长；</li>
  *   <li>所有读写失败静默，绝不影响记账主流程；</li>
- *   <li>聚合口径由纯 Java 层 {@link AccuracyAggregator} 提供，可被 JVM 单测覆盖。</li>
+ *   <li>聚合口径采用纯 Java 实现，可被 JVM 单测覆盖。</li>
  * </ul>
  */
 public final class AutoTrackAccuracyMetrics {
@@ -25,10 +25,92 @@ public final class AutoTrackAccuracyMetrics {
     private static final String PREFS = "autotrack_accuracy_prefs";
     private static final String KEY_EVENTS = "events_v1";
     private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_UNREVIEWED_AUTO_POSTS = "unreviewed_auto_posts";
+    private static final String KEY_LEARN_MERCHANT = "learn_choice_merchant";
+    private static final String KEY_LEARN_BRAND = "learn_choice_brand";
+    private static final String KEY_LEARN_NONE = "learn_choice_none";
     private static final int MAX_EVENTS = 500;
     private static final Object LOCK = new Object();
 
     private AutoTrackAccuracyMetrics() {}
+
+    /** Count only; this is deliberately excluded from labeled accuracy/adoption samples. */
+    public static void recordUnreviewedAutoPost(Context context) {
+        incrementCounter(context, KEY_UNREVIEWED_AUTO_POSTS);
+    }
+
+    /** Records the user's selected learning scope without storing merchant/category values. */
+    public static void recordLearningChoice(Context context, LearningChoice choice) {
+        if (choice == null) return;
+        String key;
+        switch (choice) {
+            case MERCHANT:
+                key = KEY_LEARN_MERCHANT;
+                break;
+            case BRAND:
+                key = KEY_LEARN_BRAND;
+                break;
+            case NONE:
+            default:
+                key = KEY_LEARN_NONE;
+                break;
+        }
+        incrementCounter(context, key);
+    }
+
+    public static long unreviewedAutoPostCount(Context context) {
+        return readCounter(context, KEY_UNREVIEWED_AUTO_POSTS);
+    }
+
+    public static LearningChoiceCounts learningChoiceCounts(Context context) {
+        return new LearningChoiceCounts(
+                readCounter(context, KEY_LEARN_MERCHANT),
+                readCounter(context, KEY_LEARN_BRAND),
+                readCounter(context, KEY_LEARN_NONE)
+        );
+    }
+
+    private static void incrementCounter(Context context, String key) {
+        if (context == null) return;
+        try {
+            if (!isEnabled(context)) return;
+            synchronized (LOCK) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                prefs.edit().putLong(key, prefs.getLong(key, 0L) + 1L).apply();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "counter update failed (ignored)", t);
+        }
+    }
+
+    private static long readCounter(Context context, String key) {
+        if (context == null) return 0L;
+        try {
+            synchronized (LOCK) {
+                return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(key, 0L);
+            }
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    public enum LearningChoice {
+        MERCHANT,
+        BRAND,
+        NONE
+    }
+
+    public static final class LearningChoiceCounts {
+        public final long merchant;
+        public final long brand;
+        public final long none;
+
+        private LearningChoiceCounts(long merchant, long brand, long none) {
+            this.merchant = merchant;
+            this.brand = brand;
+            this.none = none;
+        }
+    }
 
     /** 度量默认开启；用户可在设置页关闭。 */
     public static boolean isEnabled(Context context) {
@@ -95,7 +177,13 @@ public final class AutoTrackAccuracyMetrics {
         try {
             synchronized (LOCK) {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .edit().remove(KEY_EVENTS).apply();
+                        .edit()
+                        .remove(KEY_EVENTS)
+                        .remove(KEY_UNREVIEWED_AUTO_POSTS)
+                        .remove(KEY_LEARN_MERCHANT)
+                        .remove(KEY_LEARN_BRAND)
+                        .remove(KEY_LEARN_NONE)
+                        .apply();
             }
         } catch (Throwable t) {
             Log.w(TAG, "clear failed (ignored)", t);
@@ -117,7 +205,7 @@ public final class AutoTrackAccuracyMetrics {
     public static String buildAuditReport(Context context) {
         AccuracyStats s = snapshot(context);
         StringBuilder sb = new StringBuilder();
-        sb.append("自动记账采纳率度量（本地，去隐私）\n");
+        sb.append("AI 记账质量度量（仅本机保存）\n");
         sb.append(s.toReadableString());
         sb.append("\n\n目标对照：\n");
         sb.append("· 端到端采纳率 目标 ≥90%：").append(percentVerdict(s.endToEndRate(), 0.90)).append("\n");
@@ -125,8 +213,18 @@ public final class AutoTrackAccuracyMetrics {
         sb.append("· 二级分类采纳率 目标 ≥85%：").append(percentVerdict(s.subRate(), 0.85)).append("\n");
         sb.append("· 纠错率 目标 <10%：").append(s.withSuggestion == 0 ? "暂无样本"
                 : (s.correctionRate() < 0.10 ? "达标" : "未达标")).append("\n");
+        sb.append("· 历史记忆建议纠错率：").append(s.historyMemoryWithSuggestion == 0
+                ? "暂无人工确认样本"
+                : String.format(Locale.CHINA, "%.1f%%（%d 条）",
+                        s.historyMemoryCorrectionRate() * 100, s.historyMemoryWithSuggestion)).append("\n");
+        LearningChoiceCounts choices = learningChoiceCounts(context);
+        sb.append("\n未人工核验的自动入账：").append(unreviewedAutoPostCount(context))
+                .append(" 条（仅计数，不纳入准确率）\n");
+        sb.append("学习范围选择：商户 ").append(choices.merchant)
+                .append(" 次，品牌 ").append(choices.brand)
+                .append(" 次，仅本次 ").append(choices.none).append(" 次\n");
         if (s.withSuggestion == 0) {
-            sb.append("\n注：暂无有建议样本，采纳率不具统计意义；度量详情不会上传。");
+            sb.append("\n注：暂无有建议样本，采纳率不具统计意义；度量详情不会上传。静默自动入账没有人工标签，不能据此推算其正确率。");
         }
         return sb.toString();
     }

@@ -11,7 +11,6 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
-import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -19,7 +18,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -148,32 +146,19 @@ public class KeywordSettingActivity extends AppCompatActivity {
         listKeywords.setOnItemLongClickListener((parent, view, position, id) -> {
             KeywordDisplayItem item = displayList.get(position);
 
-            // --- 修改开始: 使用自定义弹窗 ---
-            AlertDialog.Builder builder = new AlertDialog.Builder(this);
-            View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-            builder.setView(dialogView);
-            AlertDialog dialog = builder.create();
-
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            }
-
-            TextView tvTitle = dialogView.findViewById(R.id.tv_dialog_title);
-            TextView tvMsg = dialogView.findViewById(R.id.tv_dialog_message);
-
-            tvTitle.setText("删除关键字");
-            tvMsg.setText("确定要删除关键字 “" + item.keyword + "” 吗？");
-
-            dialogView.findViewById(R.id.btn_dialog_cancel).setOnClickListener(dv -> dialog.dismiss());
-            dialogView.findViewById(R.id.btn_dialog_confirm).setOnClickListener(dv -> {
-                KeywordManager.removeKeyword(this, currentSelectedPackage, item.type, item.keyword);
-                refreshKeywordList();
-                Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
-            });
-
-            dialog.show();
-            // --- 修改结束 ---
+            com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                    this,
+                    "删除关键字",
+                    "确定要删除关键字 “" + item.keyword + "” 吗？",
+                    "删除",
+                    "取消",
+                    true,
+                    () -> {
+                        KeywordManager.removeKeyword(this, currentSelectedPackage, item.type, item.keyword);
+                        refreshKeywordList();
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "已删除");
+                    }
+            );
             return true;
         });
     }

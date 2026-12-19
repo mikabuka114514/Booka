@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -30,7 +29,6 @@ import com.example.budgetapp.MainActivity
 import com.example.budgetapp.R
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.RootHelper
-import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -233,21 +231,33 @@ class ScreenCaptureService : Service() {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(this, AiChatDialogActivity::class.java).apply {
-                action = Intent.ACTION_SEND
-                type = "image/jpeg"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            startActivity(intent)
+            val req = com.example.budgetapp.automation.AutoAccountingEngine.Request()
+            req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_CAMERA_CAPTURE
+            req.sourceName = "快捷截屏"
+            req.packageName = packageName
+            req.appName = "截屏"
+            req.imageBytes = file.readBytes()
+            req.imageMime = "image/jpeg"
+            req.photoPath = uri.toString()
+            req.realtime = true
+            req.receivedAt = System.currentTimeMillis()
+            com.example.budgetapp.automation.AutoAccountingEngine.processAsync(
+                applicationContext, req,
+                com.example.budgetapp.automation.AutoAccountingEngine.Callback { results ->
+                    val confirmItem = results?.firstOrNull { it != null && it.confirmItem != null }?.confirmItem
+                    if (confirmItem != null) {
+                        Handler(Looper.getMainLooper()).post {
+                            if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
+                                com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                    .openConfirmPopup(applicationContext, confirmItem)
+                            }
+                        }
+                    }
+                }
+            )
         } catch (t: Throwable) {
-            Log.e(TAG, "Launch recognizer failed", t)
-            toast("截图已生成但无法打开识别页面：${t.message ?: "未知错误"}")
+            Log.e(TAG, "Auto recognize capture failed", t)
+            toast("截图已生成但自动识别失败：${t.message ?: "未知错误"}")
         } finally {
             bitmap.recycle()
         }
@@ -269,7 +279,7 @@ class ScreenCaptureService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qs_record)
+            .setSmallIcon(R.drawable.ic_stat_booka)
             .setContentTitle("布卡记账正在截图")
             .setContentText("正在截取当前屏幕并准备识别账单…")
             .setOngoing(true)

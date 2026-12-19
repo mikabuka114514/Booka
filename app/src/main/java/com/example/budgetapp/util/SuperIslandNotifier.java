@@ -106,7 +106,7 @@ public final class SuperIslandNotifier {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_app_logo)
+                .setSmallIcon(R.drawable.ic_stat_booka)
                 .setContentTitle(title)
                 .setContentText(content)
                 .setAutoCancel(true)
@@ -115,7 +115,7 @@ public final class SuperIslandNotifier {
 
         boolean islandShown = false;
         if (canShowIsland(context)) {
-            islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title, content);
+            islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
         }
 
         try {
@@ -132,28 +132,32 @@ public final class SuperIslandNotifier {
                                            String typeLabel,
                                            String amountText,
                                            String categoryText,
-                                           String title,
-                                           String content) {
+                                           String title) {
         try {
+            String categoryDisplay = categoryText.isEmpty() ? "未分类" : categoryText;
+
+            // 大岛 A 区（摘要态）：大字为「支出 ¥23.80」，后置小字显示分类；
+            // 只保留两段文本，避免系统截断分类。
             JSONObject textInfo = new JSONObject()
-                    .put("frontTitle", typeLabel)
-                    .put("title", amountText)
-                    .put("content", categoryText)
-                    .put("useHighLight", false);
+                    .put("title", typeLabel + " " + amountText)
+                    .put("content", categoryDisplay)
+                    .put("showHighlightColor", false);
 
             JSONObject logoPic = new JSONObject()
                     .put("type", 1)
                     .put("pic", PIC_KEY);
 
+            // B 区留空，不再重复展示应用图标
             JSONObject bigIslandArea = new JSONObject()
                     .put("imageTextInfoLeft", new JSONObject()
                             .put("type", 1)
                             .put("picInfo", logoPic)
-                            .put("textInfo", textInfo))
-                    .put("picInfo", logoPic);
+                            .put("textInfo", textInfo));
 
             JSONObject paramIsland = new JSONObject()
                     .put("islandProperty", 1)
+                    // 超级岛展示 5 秒后自动消失（单位：秒）
+                    .put("islandTimeout", 5)
                     .put("bigIslandArea", bigIslandArea)
                     .put("smallIslandArea", new JSONObject().put("picInfo", logoPic));
 
@@ -166,14 +170,15 @@ public final class SuperIslandNotifier {
                     .put("ticker", title)
                     .put("aodTitle", title)
                     .put("param_island", paramIsland)
+                    // 展开态：标题为「已记账 · 类型」，副文本为分类，金额放到下方 hintInfo，避免重复
                     .put("baseInfo", new JSONObject()
                             .put("title", title)
-                            .put("content", content)
+                            .put("content", categoryDisplay)
                             .put("colorTitle", "#006EFF")
                             .put("type", 2))
                     .put("hintInfo", new JSONObject()
                             .put("type", 1)
-                            .put("title", content)
+                            .put("title", amountText)
                             .put("actionInfo", new JSONObject().put("action", ACTION_KEY)));
 
             Bundle pics = new Bundle();
@@ -181,7 +186,7 @@ public final class SuperIslandNotifier {
 
             Bundle actions = new Bundle();
             actions.putParcelable(ACTION_KEY, new Notification.Action
-                    .Builder(Icon.createWithResource(context, R.drawable.ic_app_logo), "查看", contentIntent)
+                    .Builder(Icon.createWithResource(context, R.drawable.ic_stat_booka), "查看", contentIntent)
                     .build());
 
             Bundle extras = new Bundle();

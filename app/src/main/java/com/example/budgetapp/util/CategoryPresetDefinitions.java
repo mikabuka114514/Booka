@@ -3,7 +3,6 @@ package com.example.budgetapp.util;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -847,6 +846,7 @@ public final class CategoryPresetDefinitions {
         putIncSyn("兼职", "兼职", "副业接单");
         putIncSyn("副业", "兼职", "副业接单");
         putIncSyn("红包", "礼金", "节日红包");
+        putIncSyn("惊喜红包", "补贴", "平台返利");
         putIncSyn("礼金", "礼金", "节日红包");
         putIncSyn("生活费", "礼金", "长辈给钱");
         putIncSyn("报销", "报销", "办公报销");

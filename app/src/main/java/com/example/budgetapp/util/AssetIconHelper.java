@@ -34,6 +34,9 @@ public final class AssetIconHelper {
         return !TextUtils.isEmpty(normalizeSvg(rawSvg));
     }
 
+    private static final android.util.LruCache<String, android.graphics.Picture> SVG_PICTURE_CACHE =
+            new android.util.LruCache<>(64);
+
     @Nullable
     public static Drawable createSvgDrawable(Context context, @Nullable String rawSvg) {
         String normalized = normalizeSvg(rawSvg);
@@ -41,8 +44,18 @@ public final class AssetIconHelper {
             return null;
         }
         try {
-            SVG svg = SVG.getFromString(normalized);
-            PictureDrawable drawable = new PictureDrawable(svg.renderToPicture());
+            android.graphics.Picture picture = SVG_PICTURE_CACHE.get(normalized);
+            if (picture == null) {
+                SVG svg = SVG.getFromString(normalized);
+                picture = svg.renderToPicture();
+                if (picture != null) {
+                    SVG_PICTURE_CACHE.put(normalized, picture);
+                }
+            }
+            if (picture == null) {
+                return null;
+            }
+            PictureDrawable drawable = new PictureDrawable(picture);
             int sizePx = dpToPx(context, ICON_SIZE_DP);
             drawable.setBounds(0, 0, sizePx, sizePx);
             return drawable;

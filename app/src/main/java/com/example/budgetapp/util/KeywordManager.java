@@ -43,6 +43,7 @@ public class KeywordManager {
         apps.put(PKG_JINGDONG, "京东");
         apps.put(PKG_PINDUODUO, "拼多多");
         apps.put(PKG_DOUYIN, "抖音");
+        apps.put("com.ss.android.ugc.aweme.lite", "抖音极速版");
         apps.put(PKG_MEITUAN, "美团");
         apps.put(PKG_UNIONPAY, "云闪付");
         apps.put("com.ss.android.ugc.lifeservices", "抖省省");

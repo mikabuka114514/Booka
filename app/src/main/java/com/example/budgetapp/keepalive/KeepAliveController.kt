@@ -30,19 +30,18 @@ object KeepAliveController {
         Log.d(TAG, "onActivityStarted ${activity.javaClass.simpleName} -> active=${startedActivities.size}")
         if (!first) return
         try {
+            KeepAliveService.onUiForegroundChanged(context, true)
             if (KeepAliveSettings.isEnabled(context)) {
-                if (KeepAliveSettings.isHideNotificationInForegroundEnabled(context)) {
-                    KeepAliveService.stop(context)
-                } else {
-                    KeepAliveService.startIfEnabled(context)
-                }
+                // 前台是唯一可以安全调用 startForegroundService() 的时机：
+                // 在这里确保保活服务已经启动，离开应用时不再从后台拉起新服务。
+                KeepAliveService.startIfEnabled(context)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "onActivityStarted failed", t)
         }
         try {
-            // 截图后 AI 识别悬浮窗：应用回到前台时顺带确保监听服务在运行（已开启开关且已授权时）。
-            com.example.budgetapp.service.ScreenshotBubbleService.startIfEnabled(context)
+            // 截图后 AI 识别悬浮窗：应用回到前台时顺带确保监听观察者已注册（已开启开关且已授权时）。
+            com.example.budgetapp.capture.ScreenshotBubbleWatcher.startIfEnabled(context)
         } catch (t: Throwable) {
             Log.w(TAG, "ensure screenshot bubble service failed", t)
         }
@@ -57,16 +56,19 @@ object KeepAliveController {
         Log.d(TAG, "onActivityStopped ${activity.javaClass.simpleName} -> active=${startedActivities.size}")
         if (!empty) return
         try {
-            // 先把前台服务拉起来，确保移除最近任务卡片后进程仍有合法保活载体。
-            if (KeepAliveSettings.isEnabled(context)) {
-                KeepAliveService.startIfEnabled(context)
-            }
+            // 不在这里 startForegroundService()：Activity 已经 stop 时应用处于后台，
+            // 部分系统（HyperOS）会立即冻结进程，服务来不及 startForeground() 就会超时崩溃；
+            // 保活服务只在前台启动并常驻，这里仅恢复普通通知样式。
+            KeepAliveService.onUiForegroundChanged(context, false)
             if (KeepAliveSettings.isBackgroundHideRecentsEnabled(context)) {
                 val appContext = context.applicationContext
                 // 等 Activity 的 stop 事务提交后再移除任务，避免部分系统忽略 stopped 瞬间的 finish 请求。
                 Handler(Looper.getMainLooper()).postDelayed({
                     val stillBackground = synchronized(this) { startedActivities.isEmpty() }
-                    if (stillBackground && KeepAliveSettings.isBackgroundHideRecentsEnabled(appContext)) {
+                    // 正在等系统文件选择器/拍照等页面返回结果时不能销毁任务，否则结果回调丢失。
+                    val waitingResult = com.example.budgetapp.util.PickerGuard.isActive()
+                    if (stillBackground && !waitingResult
+                        && KeepAliveSettings.isBackgroundHideRecentsEnabled(appContext)) {
                         try {
                             activity.finishAndRemoveTask()
                             Log.d(TAG, "finishAndRemoveTask executed for background hide")

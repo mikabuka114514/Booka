@@ -2,8 +2,11 @@ package com.example.budgetapp.util;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Process;
 import android.util.Log;
+
+import com.example.budgetapp.BuildConfig;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -74,15 +77,17 @@ public class AutoTrackLogManager {
         public String level;
         public String module;
         public String tag;
+        public int repeatCount;
 
         public LogEntry(String packageName, String message) {
             this(
-                    new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(new Date()),
+                    formatNow(),
                     packageName,
                     message,
                     inferLevelFromMessage(message),
                     inferModuleFromPackageOrTag(packageName, "", message),
-                    packageName != null ? packageName : ""
+                    packageName != null ? packageName : "",
+                    1
             );
         }
 
@@ -93,17 +98,23 @@ public class AutoTrackLogManager {
                     message,
                     inferLevelFromMessage(message),
                     inferModuleFromPackageOrTag(packageName, "", message),
-                    packageName != null ? packageName : ""
+                    packageName != null ? packageName : "",
+                    1
             );
         }
 
         public LogEntry(String time, String packageName, String message, String level, String module, String tag) {
+            this(time, packageName, message, level, module, tag, 1);
+        }
+
+        public LogEntry(String time, String packageName, String message, String level, String module, String tag, int repeatCount) {
             this.time = time != null ? time : "";
             this.packageName = packageName != null ? packageName : "";
             this.message = message != null ? message : "";
             this.level = (level != null && !level.isEmpty()) ? level : LEVEL_INFO;
             this.module = (module != null && !module.isEmpty()) ? module : MODULE_OTHER;
             this.tag = tag != null ? tag : "";
+            this.repeatCount = Math.max(1, repeatCount);
         }
 
         public boolean isError() {
@@ -115,6 +126,15 @@ public class AutoTrackLogManager {
 
         public boolean isWarn() {
             return LEVEL_WARN.equals(level);
+        }
+
+        public boolean isSameContentAs(LogEntry other) {
+            if (other == null) return false;
+            return level.equals(other.level)
+                    && module.equals(other.module)
+                    && tag.equals(other.tag)
+                    && packageName.equals(other.packageName)
+                    && message.equals(other.message);
         }
     }
 
@@ -137,6 +157,18 @@ public class AutoTrackLogManager {
     private static final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor();
     private static ScheduledFuture<?> pendingSaveTask;
 
+    private static final ThreadLocal<SimpleDateFormat> TIME_FORMAT = new ThreadLocal<SimpleDateFormat>() {
+        @Override
+        protected SimpleDateFormat initialValue() {
+            return new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault());
+        }
+    };
+
+    private static String formatNow() {
+        SimpleDateFormat fmt = TIME_FORMAT.get();
+        return fmt != null ? fmt.format(new Date()) : "";
+    }
+
     // 匹配 `logcat -v time` 行：05-12 18:20:01.123 E/TagName(12345): message
     private static final Pattern LOGCAT_TIME_PATTERN = Pattern.compile(
             "^(\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+([VDIWEAF])/([^:(]+?)\\s*\\(\\s*\\d+\\):\\s*(.*)$"
@@ -152,7 +184,22 @@ public class AutoTrackLogManager {
             "libc", "DecorView", "DisplayManager", "InputTransport", "VRI", "ScrollIdentify",
             "OplusScrollToTopManager", "MiuiMultiWindowUtils", "HandWritingStubImpl",
             "ForceDarkHelperStubImpl", "Looper", "FramePredict", "FrameInsert", "ScrollerOptimizationManager",
-            "AppScoutStateMachine", "SchedBoost", "ActivityThread", "ResourcesManager", "LoadedApk"
+            "AppScoutStateMachine", "SchedBoost", "ActivityThread", "ResourcesManager", "LoadedApk",
+            "SKIA", "InterceptorProxy", "InterceptorProxy-Helper", "ContentCatcher",
+            "ContentCatcher_TaplusBlackListHelper", "Interceptor_Catcher", "ViewContentFactory",
+            "DragSharePoC", "DecorViewStubImpl", "DecorViewImmersiveImpl", "backgroundBlur",
+            "WmSystemUiDebug", "BufferQueueConsumer", "ComputilityLevel", "SnapAlloc",
+            "FirstFrameSpeedUp", "RenderLite", "DesktopExperienceFlags", "ResMonitorStub",
+            "Perf", "MI-PreRender", "FloatingWindowInternalStub", "EpFrameworkFactory",
+            "CompatChangeReporter", "AppCompatDelegate", "ApplicationLoaders", "ShizukuProvider",
+            "TransportRuntime.JobInfoScheduler", "TransportRuntime.CctTransportBackend",
+            "TransportRuntime.SQLiteEventStore",
+            "JobService", "AssistStructure", "InteractionJankMonitor", "DynamiteModule",
+            "native", "tflite", "Manager", "ServerFlag", "HidlServiceManagement",
+            "PipelineManager", "DecoupledTextDelegate", "LB", "FlingPromotion",
+            "libbinder.Binder", "libbinder.BpBinder", "Activity",
+            "WM-WrkMgrInitializer", "WM-PackageManagerHelper", "WM-Schedulers", "WM-WorkerWrapper",
+            "MiInputConsumer"
     ));
 
     // =========================================================================
@@ -265,6 +312,16 @@ public class AutoTrackLogManager {
         String msg = m.group(4) != null ? m.group(4).trim() : "";
         if (msg.isEmpty()) return;
 
+        // 过滤 MIUI 内容识别（contentcatcher）与系统 QoS 在应用进程里打印的厂商噪声：
+        // - hiddenapi 拒绝 contentcatcher 反射隐藏字段，随后 SettingTrigger 打出的整段堆栈；
+        // - XQos 设置线程 QoS 失败。
+        // 这类日志与记账业务无关，不应出现在「仅报错」的导出结果里。
+        if (isVendorNoiseLine(tag, msg)) return;
+
+        // 过滤本进程 ART GC/AOT 刷屏日志：
+        // 这类日志每秒可产生几十条，被采集后又会因为格式化/序列化继续制造分配，形成 GC 反馈环。
+        if (isGcNoiseLine(tag, msg)) return;
+
         // 跳过 Verbose 与系统高噪音 D/I 日志，保留全部 W/E 报错与项目自身日志
         if ("V".equals(level)) return;
         boolean isWarnOrError = LEVEL_ERROR.equals(level) || "A".equals(level) || "F".equals(level) || LEVEL_WARN.equals(level);
@@ -274,9 +331,59 @@ public class AutoTrackLogManager {
         // 避免自身日志写入产生回环
         if ("AutoTrackLogManager".equals(tag)) return;
 
-        String pkg = appContext != null ? appContext.getPackageName() : "com.example.budgetapp";
+        String pkg = appContext != null ? appContext.getPackageName() : BuildConfig.APPLICATION_ID;
         String module = inferModuleFromPackageOrTag(pkg, tag, msg);
         addEntryInternal(new LogEntry(time, pkg, msg, normalizeLevel(level), module, tag), false);
+    }
+
+    private static boolean isVendorNoiseLine(String tag, String msg) {
+        String t = tag != null ? tag.trim() : "";
+        String m = msg != null ? msg : "";
+        // MIUI contentcatcher（传送门/内容识别）反射隐藏字段被拒后，SettingTrigger 打印的堆栈
+        if ("SettingTrigger".equals(t)) return true;
+        if (m.startsWith("SettingTrigger:")) return true;
+        if (m.startsWith("hiddenapi: Accessing hidden field Lmiui/contentcatcher")) return true;
+        if (m.contains("Lmiui/contentcatcher/InterceptorProxy")) return true;
+        if (m.contains("miui.contentcatcher")) return true;
+        // 系统 QoS 设置线程优先级失败
+        if ("XQos".equals(t)) return true;
+        if (m.startsWith("XQos:")) return true;
+        // 已知无害的系统/厂商/框架 W/E 噪声
+        if ("MI-PreRender".equals(t) || "LB".equals(t) || "FlingPromotion".equals(t)
+                || "FloatingWindowInternalStub".equals(t) || "EpFrameworkFactory".equals(t)
+                || "InteractionJankMonitor".equals(t) || "HidlServiceManagement".equals(t)
+                || "ServerFlag".equals(t) || "libbinder.Binder".equals(t)
+                || "libbinder.BpBinder".equals(t)) {
+            return true;
+        }
+        if ("libc".equals(t) && m.startsWith("Access denied finding property")) return true;
+        if ("JobService".equals(t) && m.contains("onNetworkChanged() not implemented")) return true;
+        if ("System".equals(t) && m.startsWith("Attempt to load writable file:")) return true;
+        if ("System.out".equals(t) && m.contains("Skipping backdrop self-sampling")) return true;
+        if ("Looper".equals(t) && m.startsWith("PerfMonitor longMsg")) return true;
+        if (m.contains("FrameInsert open fail")
+                || m.contains("BufferQueueProducer::setFrameRate failed")
+                || m.contains("avc:  denied")
+                || m.contains("avc:  granted")) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isGcNoiseLine(String tag, String msg) {
+        if (msg == null) return false;
+        boolean appProcessTag = tag != null && (tag.contains("booka") || tag.contains("budgetapp")
+                || tag.startsWith("ample.") || tag.startsWith("ub."));
+        if (!appProcessTag && !"art".equalsIgnoreCase(tag)) return false;
+        return msg.contains("GC")
+                || msg.startsWith("WaitForGcToComplete")
+                || msg.startsWith("Waiting for a blocking GC")
+                || msg.startsWith("Suspending all threads")
+                || msg.startsWith("Compiler allocated ")
+                || msg.startsWith("JIT allocated ")
+                || msg.startsWith("ProcessProfilingInfo ")
+                || msg.startsWith("Cleared Reference was only reachable")
+                || msg.startsWith("blurUtils, initBackgroundBlurMinInterval");
     }
 
     private static boolean isNoisySystemTag(String tag) {
@@ -303,6 +410,10 @@ public class AutoTrackLogManager {
 
     private static String inferLevelFromMessage(String message) {
         if (message == null) return LEVEL_INFO;
+        // 节点文本不足转 OCR 兜底属于正常降级流程，不计入报错
+        if (message.contains("转 OCR 兜底")) {
+            return LEVEL_INFO;
+        }
         String lower = message.toLowerCase(Locale.ROOT);
         if (lower.contains("exception") || lower.contains("fatal") || lower.contains("crash")
                 || message.contains("失败") || message.contains("异常") || message.contains("错误") || message.contains("❌")) {
@@ -337,7 +448,7 @@ public class AutoTrackLogManager {
             return MODULE_A11Y;
         }
         // 非本应用包名通常来自无障碍界面抓取
-        if (packageName != null && !packageName.isEmpty() && !"com.example.budgetapp".equals(packageName)) {
+        if (packageName != null && !packageName.isEmpty() && !BuildConfig.APPLICATION_ID.equals(packageName)) {
             return MODULE_A11Y;
         }
         return MODULE_OTHER;
@@ -404,7 +515,8 @@ public class AutoTrackLogManager {
                         String l = obj.optString("l", inferLevelFromMessage(m));
                         String tag = obj.optString("g", p);
                         String mod = obj.optString("mod", inferModuleFromPackageOrTag(p, tag, m));
-                        logs.add(new LogEntry(t, p, m, l, mod, tag));
+                        int count = obj.optInt("c", 1);
+                        logs.add(new LogEntry(t, p, m, l, mod, tag, count));
                         if (MODULE_A11Y.equals(mod) && !p.isEmpty()) {
                             packages.add(p);
                         }
@@ -466,6 +578,9 @@ public class AutoTrackLogManager {
                 obj.put("l", e.level);
                 obj.put("mod", e.module);
                 obj.put("g", e.tag);
+                if (e.repeatCount > 1) {
+                    obj.put("c", e.repeatCount);
+                }
                 bw.write(obj.toString());
                 bw.newLine();
             }
@@ -488,23 +603,40 @@ public class AutoTrackLogManager {
     public static void addLog(String packageName, String message) {
         String level = inferLevelFromMessage(message);
         String module = inferModuleFromPackageOrTag(packageName, "", message);
-        String now = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
-        addEntryInternal(new LogEntry(now, packageName, message, level, module, packageName), true);
+        addEntryInternal(new LogEntry(formatNow(), packageName, message, level, module, packageName), true);
     }
 
     /** 主动写入带级别与模块的应用日志 */
     public static void addAppLog(String level, String module, String tag, String message) {
-        String pkg = appContext != null ? appContext.getPackageName() : "com.example.budgetapp";
-        String now = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
-        addEntryInternal(new LogEntry(now, pkg, message, level, module, tag), false);
+        String pkg = appContext != null ? appContext.getPackageName() : BuildConfig.APPLICATION_ID;
+        addEntryInternal(new LogEntry(formatNow(), pkg, message, level, module, tag), false);
     }
 
     private static void addEntryInternal(LogEntry entry, boolean recordPackage) {
+        if (entry == null) return;
+        // 统一脱敏（仅执行一次）：日志中不得出现完整订单号 / 交易单号 / 手机号 / 卡号等长编号。
+        String safeMessage = entry.message != null
+                ? com.example.budgetapp.util.autotrack.LogRedactor.redact(entry.message)
+                : "";
+        LogEntry sanitized = new LogEntry(entry.time, entry.packageName, safeMessage,
+                entry.level, entry.module, entry.tag, entry.repeatCount);
         synchronized (AutoTrackLogManager.class) {
-            if (recordPackage && entry.packageName != null && !entry.packageName.isEmpty()) {
-                packages.add(entry.packageName);
+            if (recordPackage && sanitized.packageName != null && !sanitized.packageName.isEmpty()) {
+                packages.add(sanitized.packageName);
             }
-            logs.add(entry);
+            // 相邻重复日志折叠：避免刷屏挤掉有价值的历史记录
+            if (!logs.isEmpty() && !MODULE_CRASH.equals(sanitized.module)) {
+                LogEntry last = logs.get(logs.size() - 1);
+                if (last.isSameContentAs(sanitized)) {
+                    last.repeatCount += sanitized.repeatCount;
+                    last.time = sanitized.time;
+                    scheduleSave();
+                    Runnable obs = observer;
+                    if (obs != null) obs.run();
+                    return;
+                }
+            }
+            logs.add(sanitized);
             trimIfNeededLocked();
         }
         scheduleSave();
@@ -515,8 +647,9 @@ public class AutoTrackLogManager {
     }
 
     private static void trimIfNeededLocked() {
-        while (logs.size() > MAX_LOGS) {
-            logs.remove(0);
+        int excess = logs.size() - MAX_LOGS;
+        if (excess > 0) {
+            logs.subList(0, excess).clear();
         }
     }
 
@@ -615,17 +748,37 @@ public class AutoTrackLogManager {
 
     public static String formatExportText(List<LogEntry> entries, String filterSummary) {
         StringBuilder sb = new StringBuilder();
+        int errCount = 0;
+        int warnCount = 0;
+        if (entries != null) {
+            for (LogEntry e : entries) {
+                if (e == null) continue;
+                if (e.isError()) errCount++;
+                else if (e.isWarn()) warnCount++;
+            }
+        }
         sb.append("--- 布卡记账 运行日志 ---\n");
+        sb.append("应用版本: ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\n");
+        sb.append("设备环境: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                .append(" · Android ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("导出时间: ").append(formatNow()).append("\n");
         if (filterSummary != null && !filterSummary.isEmpty()) {
             sb.append("筛选条件: ").append(filterSummary).append("\n");
         }
-        sb.append("共 ").append(entries != null ? entries.size() : 0).append(" 条\n\n");
+        sb.append("统计: 共 ").append(entries != null ? entries.size() : 0)
+                .append(" 条（报错 ").append(errCount)
+                .append(" · 警告 ").append(warnCount).append("）\n\n");
         if (entries != null) {
             for (LogEntry e : entries) {
+                if (e == null) continue;
                 sb.append("[").append(e.time).append("] [").append(e.level).append("] [")
                         .append(e.module).append("] ")
-                        .append(e.tag.isEmpty() ? e.packageName : e.tag)
-                        .append(": ").append(e.message).append("\n");
+                        .append(e.tag.isEmpty() ? e.packageName : e.tag);
+                if (e.repeatCount > 1) {
+                    sb.append(" (×").append(e.repeatCount).append(")");
+                }
+                sb.append(": ").append(e.message).append("\n");
             }
         }
         return sb.toString();

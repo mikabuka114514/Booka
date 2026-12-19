@@ -122,6 +122,14 @@ class BookkeepingFileParserTest {
         assertEquals(-1, BookkeepingFileParser.parseType("不计收支", "10", null, null))
         assertEquals(0, BookkeepingFileParser.parseType("支出", "10", null, null))
         assertEquals(1, BookkeepingFileParser.parseType("收入", "10", null, null))
+        // 退款不得记为收入：既不是支出也不是收入，交由导入层跳过并计入摘要
+        assertEquals(-1, BookkeepingFileParser.parseType("退款", "10", null, null))
+        assertEquals(-1, BookkeepingFileParser.parseType("支出退款", "10", null, null))
+        // 没有方向列且金额无符号：不再默认支出，返回未知
+        assertEquals(-2, BookkeepingFileParser.parseType("", "10", null, null))
+        // 无方向列但有明确符号：按符号判断
+        assertEquals(0, BookkeepingFileParser.parseType("", "-12.30", null, null))
+        assertEquals(1, BookkeepingFileParser.parseType("", "+12.30", null, null))
         assertNotNull(BookkeepingFileParser.parseDateTime("2026年12月1日 09:08"))
         assertNotNull(BookkeepingFileParser.parseDateTime("2026-12-01", "09:08:07"))
     }

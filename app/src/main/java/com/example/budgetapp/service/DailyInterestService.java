@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 
 import com.example.budgetapp.BackupManager;
+import com.example.budgetapp.BuildConfig;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.AssetAccountDao;
@@ -22,7 +23,7 @@ import java.util.List;
  * 每天凌晨自动计算活期理财的利息，更新资产余额并生成交易记录。
  */
 public class DailyInterestService extends BroadcastReceiver {
-    private static final String ACTION_DAILY_INTEREST = "com.example.budgetapp.action.DAILY_INTEREST";
+    private static final String ACTION_DAILY_INTEREST = BuildConfig.APPLICATION_ID + ".action.DAILY_INTEREST";
     private static final String PREFS_NAME = "daily_interest_prefs";
     private static final String KEY_LAST_DATE_PREFIX = "last_interest_date_";
     private static final String KEY_ALARM_SCHEDULED = "daily_interest_alarm_scheduled";

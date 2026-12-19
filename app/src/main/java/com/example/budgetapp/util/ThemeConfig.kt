@@ -9,11 +9,7 @@ object ThemeConfig {
     const val KEY_THEME_MODE = "theme_mode"
     const val KEY_MIUIX_COLOR_MODE = "miuix_color_mode"
     const val KEY_MIUIX_TOPBAR_STYLE = "miuix_topbar_style"
-    const val KEY_MIUIX_CUSTOM_BG_ENABLED = "miuix_custom_bg_enabled"
-    const val KEY_MIUIX_CUSTOM_BG_DAY = "miuix_custom_bg_day_uri"
-    const val KEY_MIUIX_CUSTOM_BG_NIGHT = "miuix_custom_bg_night_uri"
 
-    const val THEME_MODE_CUSTOM_BG = 3
     const val THEME_MODE_MIUIX = 4
 
     const val KEY_MIUIX_COLOR_SOURCE = "miuix_color_source"
@@ -118,19 +114,6 @@ object ThemeConfig {
                 }
                 editor.putInt(KEY_MIUIX_COLOR_MODE, mappedColorMode)
             }
-            if (stored == THEME_MODE_CUSTOM_BG) {
-                val legacyDay = prefs.getString("custom_bg_day_uri", null)
-                val legacyNight = prefs.getString("custom_bg_night_uri", null)
-                if (legacyDay != null && prefs.getString(KEY_MIUIX_CUSTOM_BG_DAY, null) == null) {
-                    editor.putString(KEY_MIUIX_CUSTOM_BG_DAY, legacyDay)
-                }
-                if (legacyNight != null && prefs.getString(KEY_MIUIX_CUSTOM_BG_NIGHT, null) == null) {
-                    editor.putString(KEY_MIUIX_CUSTOM_BG_NIGHT, legacyNight)
-                }
-                if (legacyDay != null || legacyNight != null) {
-                    editor.putBoolean(KEY_MIUIX_CUSTOM_BG_ENABLED, true)
-                }
-            }
             editor.apply()
         }
     }
@@ -212,40 +195,6 @@ object ThemeConfig {
     }
 
     @JvmStatic
-    fun isMiuixCustomBgEnabled(context: Context): Boolean = false
-
-    @JvmStatic
-    fun setMiuixCustomBgEnabled(context: Context, enabled: Boolean) {
-        // 自定义壁纸模式已在 OS4 改造中下线
-    }
-
-    @JvmStatic
-    fun getMiuixCustomBgDayUri(context: Context): String? {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_MIUIX_CUSTOM_BG_DAY, null)
-    }
-
-    @JvmStatic
-    fun setMiuixCustomBgDayUri(context: Context, uri: String?) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (uri == null) prefs.edit().remove(KEY_MIUIX_CUSTOM_BG_DAY).apply()
-        else prefs.edit().putString(KEY_MIUIX_CUSTOM_BG_DAY, uri).apply()
-    }
-
-    @JvmStatic
-    fun getMiuixCustomBgNightUri(context: Context): String? {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_MIUIX_CUSTOM_BG_NIGHT, null)
-    }
-
-    @JvmStatic
-    fun setMiuixCustomBgNightUri(context: Context, uri: String?) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (uri == null) prefs.edit().remove(KEY_MIUIX_CUSTOM_BG_NIGHT).apply()
-        else prefs.edit().putString(KEY_MIUIX_CUSTOM_BG_NIGHT, uri).apply()
-    }
-
-    @JvmStatic
     fun isMiuixEffectiveDark(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val colorMode = getSafeInt(prefs, KEY_MIUIX_COLOR_MODE, MIUIX_COLOR_SYSTEM)
@@ -256,35 +205,6 @@ object ThemeConfig {
             MIUIX_COLOR_DARK, MIUIX_COLOR_MONET_DARK -> true
             else -> systemDark
         }
-    }
-
-    @JvmStatic
-    fun resolveActiveMiuixCustomBgUri(context: Context): String? = null
-
-    @JvmStatic
-    fun resolveMiuixCustomBgUri(context: Context, isDark: Boolean): String? = null
-
-    @JvmStatic
-    fun isMiuixCustomBgActive(context: Context): Boolean = false
-
-    const val KEY_MIUIX_CUSTOM_BG_TEXT_MODE = "miuix_custom_bg_text_mode"
-    const val MIUIX_BG_TEXT_AUTO = 0
-    const val MIUIX_BG_TEXT_DARK = 1
-    const val MIUIX_BG_TEXT_LIGHT = 2
-
-    @JvmStatic
-    fun getMiuixCustomBgTextMode(context: Context): Int {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return getSafeInt(prefs, KEY_MIUIX_CUSTOM_BG_TEXT_MODE, MIUIX_BG_TEXT_AUTO)
-            .coerceIn(MIUIX_BG_TEXT_AUTO, MIUIX_BG_TEXT_LIGHT)
-    }
-
-    @JvmStatic
-    fun setMiuixCustomBgTextMode(context: Context, mode: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_MIUIX_CUSTOM_BG_TEXT_MODE, mode.coerceIn(MIUIX_BG_TEXT_AUTO, MIUIX_BG_TEXT_LIGHT))
-            .apply()
     }
 
     const val KEY_UNIFIED_REMARK_MODE = "unified_remark_mode"
@@ -364,7 +284,10 @@ object ThemeConfig {
     @JvmStatic
     fun extractEditableRemark(note: String?, remark: String?): String {
         val r = remark?.trim().orEmpty()
-        if (r.isNotEmpty() && r != "PREVIEW_BILL") return r
+        if (r.isNotEmpty() && r != "PREVIEW_BILL") {
+            // 历史导入数据把「交易单号」拼在备注尾部，展示/编辑时一律剥掉。
+            return com.example.budgetapp.util.RemarkText.stripOrderNo(r).orEmpty().trim()
+        }
         return stripLeadingNoteTime(note)
     }
 
@@ -498,7 +421,7 @@ object ThemeConfig {
     }
 
     @JvmStatic
-    fun getMiuixCustomBgStateSignature(context: Context): String {
+    fun getMiuixColorStateSignature(context: Context): String {
         val source = getMiuixColorSource(context)
         val seed = getMiuixSeedColor(context)
         val style = getMiuixPaletteStyleIndex(context)

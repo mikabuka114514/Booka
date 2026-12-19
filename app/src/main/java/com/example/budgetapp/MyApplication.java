@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 
@@ -23,24 +22,35 @@ public class MyApplication extends Application {
 
     private final Shizuku.OnBinderReceivedListener binderReceivedListener = () -> {
         // Shizuku Binder 连接成功，如果已有权限则立即做一次自愈加固
-        if (ShizukuManager.hasShizukuPermission()) {
-            ShizukuManager.grantBackgroundKeepAlive(this);
-            if (!ShizukuManager.isAccessibilityRunning(this)) {
-                ShizukuManager.enableAccessibilityService(this);
+        // 粘性监听器在 Binder 已就绪时会在调用线程同步回调，内部是 Shizuku shell IPC，必须离开主线程。
+        new Thread(() -> {
+            if (ShizukuManager.hasShizukuPermission()) {
+                ShizukuManager.grantBackgroundKeepAlive(this);
+                if (!ShizukuManager.isAccessibilityRunning(this)) {
+                    ShizukuManager.enableAccessibilityService(this);
+                }
             }
-        }
+        }, "shizuku-self-heal").start();
     };
 
     private final Shizuku.OnRequestPermissionResultListener permissionResultListener = (requestCode, grantResult) -> {
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            ShizukuManager.grantBackgroundKeepAlive(this);
-            ShizukuManager.enableAccessibilityService(this);
+            new Thread(() -> {
+                ShizukuManager.grantBackgroundKeepAlive(this);
+                ShizukuManager.enableAccessibilityService(this);
+            }, "shizuku-grant").start();
         }
     };
 
     @Override
     public void onCreate() {
         super.onCreate();
+
+        // 清理旧版「待确认账单」队列残留：功能已整体移除，避免升级后仍占用本地存储。
+        try {
+            getSharedPreferences("pending_auto_track_prefs", MODE_PRIVATE).edit().clear().apply();
+        } catch (Throwable ignored) {
+        }
 
         // 0. 启动全局应用日志采集与崩溃捕获（零侵入收集本进程 Logcat 与未捕获异常）
         com.example.budgetapp.util.AutoTrackLogManager.init(this);
@@ -53,6 +63,12 @@ public class MyApplication extends Application {
         }
         // 统一强制切换至 Miuix 主题（兼容旧版本升级迁移）
         com.example.budgetapp.util.ThemeConfig.ensureMiuixMode(this);
+        // 截图后 AI 识别悬浮窗：无通知观察者随进程启动恢复；同时清掉旧版前台服务的常驻通知与通知渠道。
+        try {
+            com.example.budgetapp.capture.ScreenshotBubbleWatcher.cleanupLegacyNotification(this);
+            com.example.budgetapp.capture.ScreenshotBubbleWatcher.sync(this);
+        } catch (Throwable ignored) {
+        }
 
         // 1. 注册 Shizuku 事件监听
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
@@ -61,14 +77,16 @@ public class MyApplication extends Application {
         // 2. 启动守护 Worker
         AccessibilityGuardWorker.startPeriodicWork(this);
 
-        // 3. 【向量分类】模型预热 + 消费上次遗留的学习队列（失败静默，不影响启动）
-        try {
-            if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
-                com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
-                com.example.budgetapp.vector.VectorLearningQueue.get(this).resumePending();
+        // 3. 【向量分类】模型预热 + 消费上次遗留的学习队列（失败静默，不影响启动；放后台线程避免占用主线程）
+        new Thread(() -> {
+            try {
+                if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
+                    com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
+                    com.example.budgetapp.vector.VectorLearningQueue.get(this).resumePending();
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
-        }
+        }, "vector-warmup").start();
 
         // 1. 监听系统锁屏广播（一旦屏幕熄灭，就将状态改为未解锁）
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -80,6 +98,18 @@ public class MyApplication extends Application {
                 }
             }
         }, filter);
+
+        // 1b. 应用整体退到后台（所有 Activity 停止，配置变更除外）时立即复位解锁状态，
+        // 避免「切到别的 App 再回来不用验证」；ProcessLifecycleOwner 自带 700ms 防抖并正确处理旋转重建。
+        try {
+            androidx.lifecycle.ProcessLifecycleOwner.get().getLifecycle().addObserver(
+                    (androidx.lifecycle.LifecycleEventObserver) (source, event) -> {
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                            isUnlocked = false;
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
 
         // 2. 全局监听所有页面的生命周期，自动拦截未解锁状态
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
@@ -98,11 +128,11 @@ public class MyApplication extends Application {
             public void onActivityResumed(Activity activity) {
                 // 如果当前进入的页面不是验证页本身，检查是否需要拦截
                 if (!(activity instanceof AuthActivity)) {
-                    SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-                    String pwd = prefs.getString("app_password", "");
-                    
+                    // 密码只以加盐哈希保存（旧版明文密码由 AppLock 在首次校验成功后自动迁移）
+                    boolean passwordSet = com.example.budgetapp.util.AppLock.isPasswordSet(MyApplication.this);
+
                     // 如果用户设置了密码，且当前状态是“未解锁”
-                    if (!pwd.isEmpty() && !isUnlocked) {
+                    if (passwordSet && !isUnlocked) {
                         Intent intent = new Intent(activity, AuthActivity.class);
                         // 去除跳转动画，让遮挡更自然
                         intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION); 

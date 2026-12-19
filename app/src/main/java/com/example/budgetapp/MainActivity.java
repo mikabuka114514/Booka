@@ -37,7 +37,7 @@ public class MainActivity extends AppCompatActivity {
     private List<AssetAccount> allAssets = new ArrayList<>();
     private int attachedMiuixColorMode = ThemeConfig.MIUIX_COLOR_SYSTEM;
     private int attachedMiuixTopBarStyle = ThemeConfig.MIUIX_TOPBAR_GRADIENT_BLUR;
-    private String attachedMiuixCustomBgSig = "";
+    private String attachedMiuixColorSig = "";
     private MiuixMainShellController shellController;
 
     private final ActivityResultLauncher<String> exportLauncher = registerForActivityResult(
@@ -100,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
 
         attachedMiuixColorMode = ThemeConfig.getMiuixColorMode(this);
         attachedMiuixTopBarStyle = ThemeConfig.getMiuixTopBarStyle(this);
-        attachedMiuixCustomBgSig = ThemeConfig.getMiuixCustomBgStateSignature(this);
+        attachedMiuixColorSig = ThemeConfig.getMiuixColorStateSignature(this);
 
         MiuixOs4SystemBars.apply(this);
 
@@ -239,10 +239,10 @@ public class MainActivity extends AppCompatActivity {
 
         int nowColorMode = ThemeConfig.getMiuixColorMode(this);
         int nowTopBarStyle = ThemeConfig.getMiuixTopBarStyle(this);
-        String nowCustomBgSig = ThemeConfig.getMiuixCustomBgStateSignature(this);
+        String nowColorSig = ThemeConfig.getMiuixColorStateSignature(this);
         if (nowColorMode != attachedMiuixColorMode
                 || nowTopBarStyle != attachedMiuixTopBarStyle
-                || !nowCustomBgSig.equals(attachedMiuixCustomBgSig)) {
+                || !nowColorSig.equals(attachedMiuixColorSig)) {
             recreate();
             return;
         }

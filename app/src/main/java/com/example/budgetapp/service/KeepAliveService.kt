@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
@@ -24,12 +23,17 @@ import com.example.budgetapp.MainActivity
 import com.example.budgetapp.R
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.keepalive.KeepAliveSettings
+import com.example.budgetapp.miuix.MiuixRecordEditorActivity
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
 
 /**
  * 后台保活前台服务：用户离开应用后展示常驻通知，显示今日支出与收入，
  * 降低被系统清理的概率。不读取屏幕或通知内容；关闭总开关后立即停止。
+ *
+ * 通知使用系统原生样式（标题 + 副标题 + 展开后的「记一笔」操作），
+ * 不再使用 DecoratedCustomViewStyle 自定义双栏布局，折叠态高度与普通通知一致。
  */
 class KeepAliveService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -39,6 +43,9 @@ class KeepAliveService : Service() {
     private var expenseLive: LiveData<Double?>? = null
     private var incomeLive: LiveData<Double?>? = null
     private var timeReceiverRegistered = false
+    private var channelReady = false
+    private var currentNotificationId = NOTIFICATION_ID
+    private var quietNotification = false
 
     private val expenseObserver = Observer<Double?> { value ->
         todayExpense = value ?: 0.0
@@ -53,7 +60,7 @@ class KeepAliveService : Service() {
     private val notificationUpdateRunnable = Runnable {
         try {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, buildNotification())
+            manager.notify(currentNotificationId, buildNotification(quietNotification))
         } catch (t: Throwable) {
             Log.w(TAG, "update notification failed", t)
         }
@@ -77,10 +84,14 @@ class KeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
+        instance = this
         try {
             startInForeground()
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
+            running = false
+            instance = null
             stopSelf()
             return
         }
@@ -91,17 +102,24 @@ class KeepAliveService : Service() {
         }
         scheduleMidnightRefresh()
         registerTimeChangeReceiver()
+        try {
+            // 保活进程活着时顺带刷新截图监听观察者（无通知，不再单独起前台服务）。
+            com.example.budgetapp.capture.ScreenshotBubbleWatcher.sync(this)
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!KeepAliveSettings.isEnabled(this)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // 无论开关状态如何，由 startForegroundService() 触发后都必须先完成 startForeground()，
+        // 否则系统会在超时后抛出 ForegroundServiceDidNotStartInTimeException。
         try {
             startInForeground()
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed in onStartCommand", t)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!KeepAliveSettings.isEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -114,12 +132,85 @@ class KeepAliveService : Service() {
     }
 
     private fun startInForeground() {
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        quietNotification = shouldUseQuietNotification()
+        val notificationId = if (quietNotification) NOTIFICATION_ID_QUIET else NOTIFICATION_ID
+        currentNotificationId = notificationId
+        try {
+            ensureChannel()
+            // 普通通知与前台静默通知使用不同 ID，切换样式时清掉另一条，避免残留在通知栏。
+            val staleId = if (quietNotification) NOTIFICATION_ID else NOTIFICATION_ID_QUIET
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(staleId)
+            startForegroundCompat(notificationId, buildNotification(quietNotification))
+        } catch (t: Throwable) {
+            // 通知构建在个别机型/ROM 上可能失败；退回到极简通知再试一次，
+            // 保证 startForeground() 在系统时限内成功调用。
+            Log.e(TAG, "startForeground with standard notification failed, retry minimal", t)
+            try {
+                ensureChannel()
+            } catch (_: Throwable) {
+            }
+            startForegroundCompat(notificationId, buildMinimalNotification(quietNotification))
         }
+    }
+
+    private fun shouldUseQuietNotification(): Boolean =
+        uiForeground && KeepAliveSettings.isHideNotificationInForegroundEnabled(this)
+
+    /** 应用前后台状态或「前台隐藏通知」开关变化后，仅切换通知样式，不停止服务。 */
+    private fun applyUiState() {
+        if (!running) return
+        mainHandler.post {
+            if (!running) return@post
+            try {
+                startInForeground()
+            } catch (t: Throwable) {
+                Log.w(TAG, "applyUiState failed", t)
+            }
+        }
+    }
+
+    private fun startForegroundCompat(notificationId: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(notificationId, notification)
+        }
+    }
+
+    private fun ensureChannel() {
+        if (channelReady) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID, "后台保活", NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "显示今日支出与收入，并保持自动记账与提醒可用"
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(channel)
+            val quietChannel = NotificationChannel(
+                CHANNEL_ID_QUIET, "后台保活（应用内隐藏）", NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = "使用应用时以最低优先级显示保活通知，不占用状态栏"
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(quietChannel)
+        }
+        channelReady = true
+    }
+
+    private fun buildMinimalNotification(quiet: Boolean): Notification {
+        val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
+        return NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_stat_booka)
+            .setContentTitle("后台保活运行中")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_MIN else NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
     }
 
     /** 按当前日期重新绑定今日收支查询；跨天后重新绑定以刷新日期区间。 */
@@ -195,39 +286,45 @@ class KeepAliveService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID, "后台保活", NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "显示今日支出与收入，并保持自动记账与提醒可用"
-                setShowBadge(false)
-            }
-            manager.createNotificationChannel(channel)
-        }
+    private fun buildNotification(quiet: Boolean): Notification {
+        ensureChannel()
+        val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val contentIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            this, 0, Intent(this, MainActivity::class.java), flags,
+        )
+        // 展开通知后的「记一笔」快捷操作，直接进入记账编辑页（与悬浮交易窗/小组件同一入口）。
+        val quickAddIntent = Intent(this, MiuixRecordEditorActivity::class.java).apply {
+            putExtra(MiuixRecordEditorActivity.EXTRA_TX_ID, -1)
+            putExtra(MiuixRecordEditorActivity.EXTRA_EPOCH_DAY, LocalDate.now().toEpochDay())
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val quickAddPendingIntent = PendingIntent.getActivity(
+            this, REQUEST_CODE_QUICK_ADD, quickAddIntent, flags,
         )
         val symbol = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .getString("default_currency_symbol", "¥")
             ?.takeIf { it.isNotBlank() } ?: "¥"
-        val customView = RemoteViews(packageName, R.layout.notification_keep_alive).apply {
-            setTextViewText(R.id.notification_expense_amount, formatAmount(symbol, todayExpense))
-            setTextViewText(R.id.notification_income_amount, formatAmount(symbol, todayIncome))
-            setOnClickPendingIntent(R.id.notification_root, contentIntent)
+        val accentColor = try {
+            com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(this).primary
+        } catch (_: Throwable) {
+            0
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qs_record)
+        // 原生通知：标题显示今日支出，副标题显示今日收入；折叠态与普通两行通知等高。
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_stat_booka)
+            .setContentTitle("今日支出 ${formatAmount(symbol, todayExpense)}")
+            .setContentText("今日收入 ${formatAmount(symbol, todayIncome)}")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_MIN else NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentIntent)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(customView)
-            .build()
+            .addAction(R.drawable.ic_add, "记一笔", quickAddPendingIntent)
+        if (accentColor != 0) builder.setColor(accentColor)
+        return builder.build()
     }
 
     private fun formatAmount(symbol: String, amount: Double): String =
@@ -236,17 +333,23 @@ class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (KeepAliveSettings.isEnabled(this)) {
-            try {
-                ContextCompat.startForegroundService(this, Intent(this, KeepAliveService::class.java))
-            } catch (t: Throwable) {
-                Log.w(TAG, "restart after task removed failed", t)
-            }
-        }
+        // 服务作为 START_STICKY 的前台服务继续运行，无需在任务移除时再次
+        // startForegroundService()，避免二次排队启动在新的系统计时器内来不及 startForeground()。
         super.onTaskRemoved(rootIntent)
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "foreground service timed out, stopSelf: startId=$startId type=$fgsType")
+        try {
+            stopSelf()
+        } catch (_: Throwable) {
+        }
+        super.onTimeout(startId, fgsType)
+    }
+
     override fun onDestroy() {
+        running = false
+        if (instance === this) instance = null
         mainHandler.removeCallbacksAndMessages(null)
         expenseLive?.removeObserver(expenseObserver)
         incomeLive?.removeObserver(incomeObserver)
@@ -267,7 +370,39 @@ class KeepAliveService : Service() {
     companion object {
         private const val TAG = "TallyKeepAlive"
         private const val CHANNEL_ID = "tally_keep_alive"
+        private const val CHANNEL_ID_QUIET = "tally_keep_alive_quiet"
         private const val NOTIFICATION_ID = 9999
+        private const val NOTIFICATION_ID_QUIET = 9998
+        private const val REQUEST_CODE_QUICK_ADD = 1001
+
+        @Volatile
+        private var running = false
+
+        @Volatile
+        private var instance: KeepAliveService? = null
+
+        @Volatile
+        private var uiForeground = false
+
+        /**
+         * 应用进入/离开前台时只切换通知样式，不停止服务。
+         * 一旦保活开启就让前台服务常驻，避免在 onActivityStopped 里从后台
+         * startForegroundService()：HyperOS 等 ROM 会冻结即将进入后台的进程，
+         * 服务来不及 startForeground()，约 10 秒后进程会被系统以
+         * ForegroundServiceDidNotStartInTimeException 杀掉。
+         */
+        @JvmStatic
+        fun onUiForegroundChanged(context: Context, foreground: Boolean) {
+            if (uiForeground == foreground) return
+            uiForeground = foreground
+            instance?.applyUiState()
+        }
+
+        /** 「前台隐藏保活通知」开关变化时立即刷新通知样式。 */
+        @JvmStatic
+        fun refreshNotificationMode(context: Context) {
+            instance?.applyUiState()
+        }
 
         @JvmStatic
         fun startIfEnabled(context: Context) {
@@ -278,6 +413,7 @@ class KeepAliveService : Service() {
         @JvmStatic
         fun start(context: Context) {
             if (!KeepAliveSettings.isEnabled(context)) return
+            if (running) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, KeepAliveService::class.java))
             } catch (t: Throwable) {
@@ -287,6 +423,7 @@ class KeepAliveService : Service() {
 
         @JvmStatic
         fun stop(context: Context) {
+            running = false
             try {
                 context.stopService(Intent(context, KeepAliveService::class.java))
             } catch (t: Throwable) {

@@ -22,7 +22,7 @@ class KeepAliveBootReceiver : BroadcastReceiver() {
             Log.w("TallyKeepAliveBoot", "restart keep-alive service failed", t)
         }
         try {
-            com.example.budgetapp.service.ScreenshotBubbleService.startIfEnabled(context.applicationContext)
+            com.example.budgetapp.capture.ScreenshotBubbleWatcher.startIfEnabled(context.applicationContext)
         } catch (t: Throwable) {
             Log.w("TallyKeepAliveBoot", "restart screenshot bubble service failed", t)
         }

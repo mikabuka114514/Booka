@@ -24,7 +24,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -33,7 +32,6 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -49,9 +47,7 @@ import com.example.budgetapp.util.CategoryManager;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -765,14 +761,16 @@ public class QuickAddTileService extends TileService {
             }
 
             // 2. 同步影响【己方资产】（使用的支付/收款账户）
+            // type == 1(收入) 与 type == 3(借入) 为资金流入；type == 0(支出) 与 type == 4(借出) 为资金流出
+            boolean isInflow = (type == 1 || type == 3);
             if (assetId != 0) {
                 AssetAccount asset = db.assetAccountDao().getAssetByIdSync(assetId);
                 if (asset != null) {
                     if (asset.type == 0) {
-                        if (type == 1) asset.amount += amount;
+                        if (isInflow) asset.amount += amount;
                         else asset.amount -= amount;
                     } else if (asset.type == 1 || asset.type == 2) {
-                        if (type == 1) asset.amount -= amount;
+                        if (isInflow) asset.amount -= amount;
                         else asset.amount += amount;
                     }
                     db.assetAccountDao().update(asset);

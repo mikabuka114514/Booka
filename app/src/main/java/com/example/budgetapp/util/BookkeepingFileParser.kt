@@ -5,7 +5,6 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.apache.poi.ss.usermodel.Cell
-import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DateUtil
 import org.apache.poi.ss.usermodel.Row
 import org.apache.poi.ss.usermodel.Sheet
@@ -19,7 +18,6 @@ import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 import java.util.zip.ZipInputStream
 
 /**
@@ -677,8 +675,9 @@ object BookkeepingFileParser {
     fun parseType(typeText: String, amountText: String?, incomeText: String?, expenseText: String?): Int {
         val t = typeText.trim().lowercase(Locale.ROOT)
         if (t.isNotEmpty()) {
-            if (listOf("转账", "资产互转", "内部转账", "还款", "不计收支", "中性", "其他", "transfer").any { t.contains(it) }) return -1
-            if (listOf("收入", "入账", "收款", "退款", "返现", "报销", "income", "credit", "in").any {
+            // 转账/中性/退款：不得记为收入或支出，交由上层忽略并计入摘要
+            if (listOf("转账", "资产互转", "内部转账", "还款", "不计收支", "中性", "其他", "退款", "transfer").any { t.contains(it) }) return -1
+            if (listOf("收入", "入账", "收款", "返现", "报销", "income", "credit", "in").any {
                     t == it || t.contains(it)
                 }) return 1
             if (listOf("支出", "付款", "消费", "expense", "debit", "out").any { t == it || t.contains(it) }) return 0
@@ -690,8 +689,11 @@ object BookkeepingFileParser {
         if (income != null && kotlin.math.abs(income) > 0.0001 && (expense == null || kotlin.math.abs(expense) < 0.0001)) return 1
         if (expense != null && kotlin.math.abs(expense) > 0.0001 && (income == null || kotlin.math.abs(income) < 0.0001)) return 0
         if (t.isEmpty()) {
-            // 没有方向列时，带负号的金额通常表示支出；正数默认支出。
-            return 0
+            // 没有方向列时：只有金额带明确符号才推断方向；无符号不再默认支出。
+            val raw = amountText.orEmpty().trim()
+            if (raw.startsWith("-") || raw.startsWith("−") || raw.startsWith("(") || raw.startsWith("（")) return 0
+            if (raw.startsWith("+")) return 1
+            return -2
         }
         return -2
     }

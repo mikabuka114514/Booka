@@ -42,11 +42,11 @@ public interface TransactionDao {
     void deleteAll();
 
     // 【新增】小组件使用：同步查询指定时间段加班总收入
-    @Query("SELECT SUM(amount) FROM transactions WHERE date >= :start AND date <= :end AND type = 1 AND category = '加班' AND isSettled = 1 AND excludeFromStats = 0")
+    @Query("SELECT SUM(amount) FROM transactions WHERE date >= :start AND date <= :end AND type = 1 AND category = '加班' AND isSettled = 1 AND excludeFromStats = 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)")
     Double getOvertimeTotalAmountSync(long start, long end);
 
-    // 【新增】小组件使用：同步查询指定时间段所有加班记录（用于计算时长）
-    @Query("SELECT * FROM transactions WHERE date >= :start AND date <= :end AND type = 1 AND category = '加班' AND isSettled = 1")
+    // 【新增】小组件使用：同步查询指定时间段所有加班记录（用于计算时长）；与金额查询保持相同的 excludeFromStats / 账本口径
+    @Query("SELECT * FROM transactions WHERE date >= :start AND date <= :end AND type = 1 AND category = '加班' AND isSettled = 1 AND excludeFromStats = 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)")
     List<Transaction> getOvertimeTransactionsSync(long start, long end);
 
     @Query("SELECT * FROM transactions WHERE date >= :start AND date <= :end")
@@ -86,7 +86,7 @@ public interface TransactionDao {
     @Query("SELECT COUNT(*) AS count, MIN(date) AS earliestDate FROM transactions")
     LiveData<TransactionStatsSummary> getTransactionStatsSummaryLive();
 
-    // 2. 高级过滤：用于明细页 (DetailsFragment) 的高级筛选，null 表示该条件不限制
+    // 2. 高级过滤：用于明细页的高级筛选，null 表示该条件不限制
     // 使用普通的 LiveData<List<Transaction>> 返回类型，并加上金额筛选条件和资产筛选
     @Query("SELECT t.* FROM transactions t " +
             "LEFT JOIN asset_accounts a ON t.assetId = a.id " +
@@ -112,12 +112,12 @@ public interface TransactionDao {
             "ORDER BY t.date DESC")
     List<Transaction> getFilteredTransactionsSync(long startDate, long endDate, Integer type, Float minAmount, Float maxAmount, String keyword, String assetName);
 
-    // 【新增】供桌面小组件使用：同步聚合查询指定时间的收入或支出总和（支出按净支出计算）
-    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0")
+    // 【新增】供桌面小组件使用：同步聚合查询指定时间的收入或支出总和（支出按净支出计算）；仅统计计入总资产的账本
+    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)")
     Double getTotalAmountByTypeSync(long start, long end, int type);
 
-    /** 预算组件专用：遵守 excludeFromBudget，但不被独立统计排除位影响。 */
-    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromBudget = 0")
+    /** 预算组件专用：遵守 excludeFromBudget，但不被独立统计排除位影响；仅统计计入总资产的账本。 */
+    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromBudget = 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)")
     Double getBudgetAmountByTypeSync(long start, long end, int type);
 
 
@@ -141,7 +141,7 @@ public interface TransactionDao {
     @Query("SELECT DISTINCT CAST(strftime('%m', date / 1000, 'unixepoch', 'localtime') AS INTEGER) " +
             "FROM transactions " +
             "WHERE date >= :start AND date <= :end " +
-            "AND type IN (0, 1) AND category != '资产互转' AND isSettled = 1")
+            "AND type IN (0, 1) AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0")
     List<Integer> getMonthsWithDataSync(long start, long end);
 
     // ============ 周期记账相关查询 ============
@@ -248,7 +248,7 @@ public interface TransactionDao {
     @Query("SELECT DISTINCT CAST(strftime('%m', date / 1000, 'unixepoch', 'localtime') AS INTEGER) " +
             "FROM transactions " +
             "WHERE date >= :start AND date <= :end " +
-            "AND type IN (0, 1) AND category != '资产互转' AND isSettled = 1 " +
+            "AND type IN (0, 1) AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0 " +
             "AND ((:ledgerId <= 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)) " +
             "OR (:ledgerId > 0 AND ledgerId = :ledgerId))")
     List<Integer> getMonthsWithDataByLedgerSync(long start, long end, long ledgerId);

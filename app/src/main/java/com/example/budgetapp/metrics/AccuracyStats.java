@@ -3,7 +3,7 @@ package com.example.budgetapp.metrics;
 import java.util.Locale;
 
 /**
- * 准确率聚合结果（纯 Java，无 Android 依赖）。由 {@link AccuracyAggregator} 计算，可直接序列化。
+ * 准确率聚合结果（纯 Java，无 Android 依赖），可直接序列化。
  *
  * <p>口径与上一轮建议一致：
  * <ul>
@@ -28,11 +28,19 @@ public final class AccuracyStats {
     public long modelSubApplicable;
     public long modelSubAccepted;
 
+    /** User-history-memory suggestions that received a final, user-confirmed category. */
+    public long historyMemoryWithSuggestion;
+    public long historyMemoryAccepted;
+
     public void add(AccuracyEvent e) {
         totalEvents++;
         if (e.modelAssisted) modelTotalEvents++;
         if (!e.hadSuggestion) return;
         withSuggestion++;
+        if (e.source != null && e.source.contains("用户历史记忆")) {
+            historyMemoryWithSuggestion++;
+            if (e.endToEndAccepted) historyMemoryAccepted++;
+        }
         if (e.modelAssisted) modelWithSuggestion++;
         if (e.parentAccepted) {
             parentAccepted++;
@@ -65,6 +73,13 @@ public final class AccuracyStats {
         return withSuggestion == 0 ? 0.0 : 1.0 - endToEndRate();
     }
 
+    /** Correction rate for previously learned merchant/category suggestions that were reviewed. */
+    public double historyMemoryCorrectionRate() {
+        return historyMemoryWithSuggestion == 0
+                ? 0.0
+                : 1.0 - historyMemoryAccepted * 1.0 / historyMemoryWithSuggestion;
+    }
+
     public double modelParentRate() {
         return rate(modelParentAccepted, modelWithSuggestion);
     }
@@ -79,11 +94,16 @@ public final class AccuracyStats {
 
     /** 生成设置页/审计用的可读摘要；分数以百分比展示。 */
     public String toReadableString() {
+        String historyMemorySummary = historyMemoryWithSuggestion == 0
+                ? "暂无人工确认样本"
+                : String.format(Locale.CHINA, "%d 条，纠错率 %.1f%%",
+                        historyMemoryWithSuggestion, historyMemoryCorrectionRate() * 100);
         return String.format(Locale.CHINA,
-                "样本 %d 条（有建议 %d）%n端到端采纳率 %.1f%% · 一级采纳率 %.1f%% · 二级采纳率 %.1f%% · 纠错率 %.1f%%%n模型辅助子集：%d 条，一级 %.1f%% · 二级 %.1f%%",
+                "样本 %d 条（有建议 %d）%n端到端采纳率 %.1f%% · 一级采纳率 %.1f%% · 二级采纳率 %.1f%% · 纠错率 %.1f%%%n模型辅助子集：%d 条，一级 %.1f%% · 二级 %.1f%%%n历史记忆建议：%s",
                 totalEvents, withSuggestion,
                 endToEndRate() * 100, parentRate() * 100, subRate() * 100, correctionRate() * 100,
-                modelWithSuggestion, modelParentRate() * 100, modelSubRate() * 100);
+                modelWithSuggestion, modelParentRate() * 100, modelSubRate() * 100,
+                historyMemorySummary);
     }
 
     /** 从持久化字符串恢复；字段顺序与 toPersistString 对应。 */
@@ -104,6 +124,8 @@ public final class AccuracyStats {
             s.modelParentAccepted = parseLong(p, i++);
             s.modelSubApplicable = parseLong(p, i++);
             s.modelSubAccepted = parseLong(p, i++);
+            s.historyMemoryWithSuggestion = parseLong(p, i++);
+            s.historyMemoryAccepted = parseLong(p, i++);
         } catch (Throwable ignored) {
             return new AccuracyStats();
         }
@@ -114,7 +136,7 @@ public final class AccuracyStats {
         return totalEvents + "|" + withSuggestion + "|" + endToEndAccepted + "|" + parentAccepted
                 + "|" + subApplicable + "|" + subAccepted + "|" + modelTotalEvents + "|"
                 + modelWithSuggestion + "|" + modelParentAccepted + "|" + modelSubApplicable + "|"
-                + modelSubAccepted;
+                + modelSubAccepted + "|" + historyMemoryWithSuggestion + "|" + historyMemoryAccepted;
     }
 
     private static long parseLong(String[] arr, int index) {

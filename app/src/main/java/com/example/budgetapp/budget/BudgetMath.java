@@ -7,7 +7,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * 预算统计的纯计算口径：与 BudgetFragment 一致，
+ * 预算统计的纯计算口径：
  * 只统计已生效的支出（type=0）、排除“资产互转”和 excludeFromBudget，金额使用报销后的净额。
  */
 public final class BudgetMath {

@@ -28,12 +28,24 @@ public class XiaoAiConfigProvider extends ContentProvider {
         Context ctx = getContext();
         if (ctx == null) return null;
 
+        // 只放行小爱语音助手 / 小米钱包（LSPosed Hook 运行在宿主进程内），拒绝任意第三方 App 读取配置或写入缓存
+        String callingPackage = null;
+        try {
+            callingPackage = getCallingPackage();
+        } catch (Throwable ignored) {
+        }
+        if (!XiaoAiHookConfig.isTrustedConfigCaller(callingPackage)) {
+            android.util.Log.w("XiaoAiConfigProvider", "Rejected untrusted caller=" + callingPackage + " method=" + method);
+            return null;
+        }
+
         if (XiaoAiHookConfig.CONFIG_METHOD_GET.equals(method)) {
             Bundle result = new Bundle();
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, XiaoAiHookConfig.isEnabled(ctx));
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_AUTO_BOOKKEEPING, XiaoAiHookConfig.isAutoBookkeepingEnabled(ctx));
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_FORCE_BOOKKEEPING, XiaoAiHookConfig.isForceBookkeeping(ctx));
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_FALLBACK_AI, XiaoAiHookConfig.isFallbackAiEnabled(ctx));
+            result.putString(XiaoAiHookConfig.CONFIG_KEY_BROADCAST_TOKEN, XiaoAiHookConfig.getOrCreateBroadcastToken(ctx));
             return result;
         }
 

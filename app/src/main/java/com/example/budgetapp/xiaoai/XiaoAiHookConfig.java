@@ -3,6 +3,9 @@ package com.example.budgetapp.xiaoai;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Bundle;
+
+import com.example.budgetapp.BuildConfig;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -17,21 +20,25 @@ public final class XiaoAiHookConfig {
     private static final String KEY_FORCE_BOOKKEEPING = "xiaoai_force_bookkeeping";
     private static final String KEY_FALLBACK_AI_ENABLED = "xiaoai_fallback_ai_enabled";
     private static final String KEY_FALLBACK_AI_SILENT = "xiaoai_fallback_ai_silent";
+    /** 跨进程广播校验令牌：随机生成，仅名单内的系统进程可经 Provider 读取，用于拒绝第三方伪造广播。 */
+    private static final String KEY_BROADCAST_TOKEN = "xiaoai_broadcast_token";
 
-    // 跨进程配置与截图传输 Provider
-    public static final String CONFIG_PROVIDER_AUTHORITY = "com.example.budgetapp.xiaoai.config";
+    // 跨进程配置与截图传输 Provider（随 applicationId 动态生成）
+    public static final String CONFIG_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".xiaoai.config";
     public static final String CONFIG_METHOD_GET = "getConfig";
     public static final String CONFIG_METHOD_SAVE_SCREENSHOT = "saveScreenshot";
     public static final String CONFIG_KEY_ENABLED = "enabled";
     public static final String CONFIG_KEY_AUTO_BOOKKEEPING = "auto_bookkeeping_enabled";
     public static final String CONFIG_KEY_FORCE_BOOKKEEPING = "force_bookkeeping";
     public static final String CONFIG_KEY_FALLBACK_AI = "fallback_ai_enabled";
+    public static final String CONFIG_KEY_BROADCAST_TOKEN = "broadcast_token";
+    public static final String EXTRA_BROADCAST_TOKEN = "broadcast_token";
 
     // 跨进程广播 Action
-    public static final String ACTION_XIAOAI_BILL_BASIC = "com.example.budgetapp.ACTION_XIAOAI_BILL_BASIC";
-    public static final String ACTION_XIAOAI_BILL_DETAIL = "com.example.budgetapp.ACTION_XIAOAI_BILL_DETAIL";
-    public static final String ACTION_WALLET_FETCH_BILL = "com.example.budgetapp.ACTION_WALLET_FETCH_BILL";
-    public static final String ACTION_XIAOAI_SCREENSHOT_FALLBACK = "com.example.budgetapp.ACTION_XIAOAI_SCREENSHOT_FALLBACK";
+    public static final String ACTION_XIAOAI_BILL_BASIC = BuildConfig.APPLICATION_ID + ".ACTION_XIAOAI_BILL_BASIC";
+    public static final String ACTION_XIAOAI_BILL_DETAIL = BuildConfig.APPLICATION_ID + ".ACTION_XIAOAI_BILL_DETAIL";
+    public static final String ACTION_WALLET_FETCH_BILL = BuildConfig.APPLICATION_ID + ".ACTION_WALLET_FETCH_BILL";
+    public static final String ACTION_XIAOAI_SCREENSHOT_FALLBACK = BuildConfig.APPLICATION_ID + ".ACTION_XIAOAI_SCREENSHOT_FALLBACK";
 
     // 广播 Extra Key
     public static final String EXTRA_BILL_ID = "bill_id";
@@ -45,7 +52,7 @@ public final class XiaoAiHookConfig {
     public static final String EXTRA_SCREENSHOT_PATH = "screenshot_path";
     public static final String EXTRA_SOURCE_AUTO_BOOKKEEPING = "is_auto_bookkeeping";
 
-    public static final String TARGET_BUDGET_PKG = "com.example.budgetapp";
+    public static final String TARGET_BUDGET_PKG = BuildConfig.APPLICATION_ID;
     public static final String TARGET_VOICEASSIST_PKG = "com.miui.voiceassist";
     public static final String TARGET_WALLET_PKG = "com.mipay.wallet";
 
@@ -122,6 +129,54 @@ public final class XiaoAiHookConfig {
                 .edit()
                 .putBoolean(KEY_FALLBACK_AI_SILENT, silent)
                 .apply();
+    }
+
+    /**
+     * 仅允许名单内的系统进程（小爱语音助手 / 小米钱包，LSPosed Hook 以宿主身份运行）访问跨进程配置 Provider。
+     */
+    public static boolean isTrustedConfigCaller(String callingPackage) {
+        return TARGET_VOICEASSIST_PKG.equals(callingPackage) || TARGET_WALLET_PKG.equals(callingPackage);
+    }
+
+    /**
+     * 读取（不存在时生成）跨进程广播校验令牌。令牌保存在应用私有偏好中，
+     * 只经 Provider 暴露给 {@link #isTrustedConfigCaller(String)} 放行的宿主进程。
+     */
+    public static synchronized String getOrCreateBroadcastToken(Context context) {
+        if (context == null) return "";
+        String token = com.example.budgetapp.util.SecretStore.getSecret(context, PREF_NAME, KEY_BROADCAST_TOKEN);
+        if (token != null && token.length() >= 32) return token;
+        byte[] bytes = new byte[24];
+        new java.security.SecureRandom().nextBytes(bytes);
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+            sb.append(Character.forDigit(b & 0xF, 16));
+        }
+        token = sb.toString();
+        com.example.budgetapp.util.SecretStore.putSecret(context, PREF_NAME, KEY_BROADCAST_TOKEN, token);
+        return token;
+    }
+
+    /**
+     * 校验广播是否携带正确的跨进程令牌：空值/错值一律拒绝，常量时间比较避免时序侧信道。
+     */
+    public static boolean isValidBroadcastToken(Context context, String provided) {
+        if (context == null || provided == null || provided.isEmpty()) return false;
+        String expected = getOrCreateBroadcastToken(context);
+        if (expected.isEmpty()) return false;
+        return java.security.MessageDigest.isEqual(
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                provided.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** Hook 侧：从 Provider 返回的配置 Bundle 中取出令牌附到广播 Intent 上。 */
+    public static void attachBroadcastToken(android.content.Intent intent, Bundle cfg) {
+        if (intent == null || cfg == null) return;
+        String token = cfg.getString(CONFIG_KEY_BROADCAST_TOKEN, "");
+        if (token != null && !token.isEmpty()) {
+            intent.putExtra(EXTRA_BROADCAST_TOKEN, token);
+        }
     }
 
     /**

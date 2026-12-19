@@ -19,7 +19,7 @@ import java.util.List;
 
 public class CurrencyUtils {
 
-    // 货币符号 → ISO 代码映射（与 CurrencySettingsActivity 的 currencyCodes / currencySymbols 保持一致）
+    // 货币符号 → ISO 代码映射
     private static final java.util.Map<String, String> SYMBOL_TO_CODE = buildSymbolToCodeMap();
 
     private static java.util.Map<String, String> buildSymbolToCodeMap() {

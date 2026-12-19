@@ -113,19 +113,21 @@ public class BackupManager {
         List<com.example.budgetapp.database.RecurringRule> recurringRules = db.recurringRuleDao().getAllRulesSync();
         data.recurringRules = recurringRules;
         data.bigItems = db.bigItemDao().getAllBigItemsSync();
-        data.ledgers = db.ledgerDao().getAllLedgersSync();
+        if (com.example.budgetapp.util.DemoModeManager.isDemoMode(context)) {
+            throw new IllegalStateException("演示模式下禁止导出备份");
+        }
+        data.ledgers = sanitizeLedgersForBackup(db.ledgerDao().getAllLedgersSync());
         data.aaMembers = db.aaLedgerDao().getAllMembersGlobalSync();
         data.aaExpenses = db.aaLedgerDao().getAllExpensesGlobalSync();
         populateV9Data(db, data);
 
-        // 【修复】携带原始数据类型保存 SharedPreferences
+        // 【修复】携带原始数据类型保存 SharedPreferences；密码/密钥/Token 等敏感键不随备份导出
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         Map<String, BackupData.PrefItem> prefsMap = new HashMap<>();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            if (entry.getValue() != null) {
-                String type = entry.getValue().getClass().getSimpleName();
-                prefsMap.put(entry.getKey(), new BackupData.PrefItem(type, String.valueOf(entry.getValue())));
-            }
+            if (entry.getValue() == null || isSensitivePrefKey(entry.getKey())) continue;
+            String type = entry.getValue().getClass().getSimpleName();
+            prefsMap.put(entry.getKey(), new BackupData.PrefItem(type, String.valueOf(entry.getValue())));
         }
         data.appPreferences = prefsMap;
 
@@ -684,7 +686,8 @@ public class BackupManager {
                     amount = com.example.budgetapp.util.autotrack.AmountRules
                             .parseAmount(tokens.get(amountCol));
                 }
-                if (amount <= 0) continue;
+                if (amount == 0d) continue;
+                double signedAmount = amount;
 
                 Transaction t = new Transaction();
                 t.amount = Math.abs(amount);
@@ -698,7 +701,9 @@ public class BackupManager {
                 t.date = timeMs > 0 ? timeMs : System.currentTimeMillis();
 
                 // 收支方向：类型列关键词（附件3 R21），缺失时按金额符号兜底（附件3 R22）
-                t.type = resolveRowType(tokens, idx, amount);
+                t.type = resolveRowType(tokens, idx, signedAmount);
+                // 方向不明或中性/转账行：不按支出入账，跳过
+                if (t.type < 0 || t.type > 1) continue;
 
                 // 分类（附件3 R12/R13/R14）
                 String parent = safeCell(tokens, idx != null ? idx.parentCategory : -1);
@@ -795,26 +800,21 @@ public class BackupManager {
         return v == null ? "" : v.trim();
     }
 
-    /** 行类型判定：类型列关键词优先，金额符号兜底。出处：附件3 R21/R22。 */
+    /** 行类型判定：类型列关键词优先，缺失时按金额符号兜底。出处：附件3 R21/R22。 */
     private static int resolveRowType(List<String> tokens,
                                       com.example.budgetapp.util.autotrack.TableBillParser.ColumnIndex idx,
                                       double amount) {
         String typeCell = safeCell(tokens, idx != null ? idx.type : -1);
-        if (!TextUtils.isEmpty(typeCell)) {
-            String s = typeCell.trim();
-            if (s.equalsIgnoreCase("支出") || s.equalsIgnoreCase("支出退款")
-                    || s.equalsIgnoreCase("expense")) return 0;
-            if (s.equalsIgnoreCase("收入") || s.equalsIgnoreCase("收入退款")
-                    || s.equalsIgnoreCase("income")) return 1;
-            if (s.equalsIgnoreCase("转账") || s.equalsIgnoreCase("余额变更")
-                    || s.equalsIgnoreCase("余额调整") || s.equalsIgnoreCase("转入")
-                    || s.equalsIgnoreCase("transfer in") || s.equalsIgnoreCase("转出")
-                    || s.equalsIgnoreCase("transfer out")) return 2;
-        }
-        // 金额符号兜底
-        String raw = safeCell(tokens, idx != null ? idx.type : -1);
-        if (raw.startsWith("-")) return 1;
-        return 0;
+        return resolveRowTypeFrom(typeCell, amount);
+    }
+
+    /**
+     * 纯逻辑判定（委托 {@link com.example.budgetapp.util.statement.GenericRowTypeResolver}）：
+     * typeCell 关键词优先；未命中时按带符号金额兜底（负数为支出、正数为收入），
+     * 不再读取类型列做符号判断（旧实现读错列且符号方向相反），方向不明返回 -1 由上层跳过。
+     */
+    static int resolveRowTypeFrom(String typeCell, double signedAmount) {
+        return com.example.budgetapp.util.statement.GenericRowTypeResolver.resolve(typeCell, signedAmount);
     }
 
     // ============================================================================================
@@ -1884,8 +1884,13 @@ public class BackupManager {
         if (currencyName.contains("韩元")) return "₩";
         return "¥";
     }
+    /**
+     * 只解析备份 ZIP，返回原始 {@link BackupData}，不写数据库、不写偏好。
+     * 真正的写入统一发生在用户确认后的 {@link #importBackupDataToDb} 事务里，
+     * 这样“导入预演”不会产生任何副作用，中途失败也不会留下半套配置。
+     */
     public static BackupData importFromZip(Context context, Uri uri) throws Exception {
-         try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
+        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
              ZipInputStream zis = new ZipInputStream(inputStream)) {
 
             ZipEntry entry;
@@ -1897,80 +1902,79 @@ public class BackupManager {
                     while ((line = reader.readLine()) != null) {
                         sb.append(line);
                     }
-                    Gson gson = new Gson();
-                    BackupData data = gson.fromJson(sb.toString(), BackupData.class);
-
-                    if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
-                         for (String ruleStr : data.autoAssetRules) {
-                            AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
-                            if (rule != null) {
-                                AutoAssetManager.addRule(context, rule);
-                            }
-                        }
+                    BackupData data = new Gson().fromJson(sb.toString(), BackupData.class);
+                    if (data == null) {
+                        throw new Exception("备份文件内容为空或格式错误");
                     }
-
-                    if (data.assistantConfig != null) {
-                        restoreAssistantConfig(context, data.assistantConfig);
-                    }
-
-                    if (data.subCategoryMap != null) {
-                        for (Map.Entry<String, List<String>> entryMap : data.subCategoryMap.entrySet()) {
-                            CategoryManager.saveSubCategories(context, entryMap.getKey(), entryMap.getValue());
-                        }
-                    }
-
-                    // 【新增】恢复自动续费列表
-                    if (data.renewalList != null) {
-                        new AssistantConfig(context).saveRenewalList(data.renewalList);
-                    }
-
-                    // 【周期记账】恢复周期记账规则
-                    if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
-                        AppDatabase db = AppDatabase.getDatabase(context);
-                        for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
-                            rule.id = 0; // 重置ID让数据库自动分配
-                            db.recurringRuleDao().insert(rule);
-                        }
-                    }
-                    if (data.bigItems != null && !data.bigItems.isEmpty()) {
-                        AppDatabase db = AppDatabase.getDatabase(context);
-                        for (com.example.budgetapp.database.BigItem item : data.bigItems) {
-                            item.id = 0;
-                            db.bigItemDao().insert(item);
-                        }
-                    }
-
-                    // 【多账本】恢复账本列表并兼容老版本备份（缺省 ledgerId 回落至默认账本 1）
-                    restoreLedgersAndNormalizeRecords(context, data, false);
-
-                    // 【修复】按照原数据类型恢复，防止类型转换异常崩溃
-                    if (data.appPreferences != null) {
-                        SharedPreferences.Editor editor = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit();
-                        for (Map.Entry<String, BackupData.PrefItem> entryMap : data.appPreferences.entrySet()) {
-                            String key = entryMap.getKey();
-                            BackupData.PrefItem item = entryMap.getValue();
-                            if (item == null || item.value == null) continue;
-                            try {
-                                switch (item.type) {
-                                    case "Boolean": editor.putBoolean(key, Boolean.parseBoolean(item.value)); break;
-                                    case "Integer": editor.putInt(key, Integer.parseInt(item.value)); break;
-                                    case "Float": editor.putFloat(key, Float.parseFloat(item.value)); break;
-                                    case "Long": editor.putLong(key, Long.parseLong(item.value)); break;
-                                    default: editor.putString(key, item.value); break;
-                                }
-                            } catch (Exception e) {
-                                Log.e("BackupManager", "恢复配置异常", e);
-                            }
-                        }
-                        editor.apply();
-                        com.example.budgetapp.util.LedgerManager.reloadFromPreferences(context);
-                    }
-
                     return data;
                 }
             }
         }
         throw new Exception("无法识别的备份文件：未找到数据文件 " + JSON_FILE_NAME);
+    }
+
+    /** 备份导出/导入时需要剔除的敏感偏好键（密码、密钥、Token、房间口令等）——任何方向都不随备份流转。 */
+    private static List<com.example.budgetapp.database.LedgerEntity> sanitizeLedgersForBackup(
+            List<com.example.budgetapp.database.LedgerEntity> src) {
+        if (src == null) return new ArrayList<>();
+        List<com.example.budgetapp.database.LedgerEntity> out = new ArrayList<>(src.size());
+        for (com.example.budgetapp.database.LedgerEntity l : src) {
+            if (l == null) continue;
+            com.example.budgetapp.database.LedgerEntity copy = new com.example.budgetapp.database.LedgerEntity();
+            copy.id = l.id;
+            copy.syncId = l.syncId;
+            copy.name = l.name;
+            copy.description = l.description;
+            copy.type = l.type;
+            copy.isDefault = l.isDefault;
+            copy.includeInTotal = l.includeInTotal;
+            copy.createdAt = l.createdAt;
+            copy.sortOrder = l.sortOrder;
+            copy.roomId = l.roomId;
+            copy.roomToken = "";
+            copy.roomSecret = "";
+            copy.myMemberId = l.myMemberId;
+            copy.lastSyncSeq = l.lastSyncSeq;
+            copy.isArchived = l.isArchived;
+            out.add(copy);
+        }
+        return out;
+    }
+
+    static boolean isSensitivePrefKey(String key) {
+        if (key == null || key.isEmpty()) return true;
+        String k = key.toLowerCase(Locale.ROOT);
+        return k.contains("password") || k.contains("passwd") || k.contains("passcode")
+                || k.contains("secret") || k.contains("token") || k.contains("api_key")
+                || k.contains("apikey") || k.contains("webdav_username");
+    }
+
+    /** 仅在导入事务内调用：恢复备份中的普通（非敏感）app_prefs，并刷新账本内存状态。 */
+    private static void restoreImportedPreferences(Context context, Map<String, BackupData.PrefItem> appPreferences) {
+        if (appPreferences == null || appPreferences.isEmpty()) return;
+        SharedPreferences.Editor editor = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit();
+        int restored = 0;
+        for (Map.Entry<String, BackupData.PrefItem> entryMap : appPreferences.entrySet()) {
+            String key = entryMap.getKey();
+            BackupData.PrefItem item = entryMap.getValue();
+            if (item == null || item.value == null || isSensitivePrefKey(key)) continue;
+            try {
+                switch (item.type) {
+                    case "Boolean": editor.putBoolean(key, Boolean.parseBoolean(item.value)); break;
+                    case "Integer": editor.putInt(key, Integer.parseInt(item.value)); break;
+                    case "Float": editor.putFloat(key, Float.parseFloat(item.value)); break;
+                    case "Long": editor.putLong(key, Long.parseLong(item.value)); break;
+                    default: editor.putString(key, item.value); break;
+                }
+                restored++;
+            } catch (Exception e) {
+                Log.e("BackupManager", "恢复配置异常 key=" + key, e);
+            }
+        }
+        if (restored > 0) {
+            editor.apply();
+            com.example.budgetapp.util.LedgerManager.reloadFromPreferences(context);
+        }
     }
 
     // ============================================================================================
@@ -2085,7 +2089,7 @@ public class BackupManager {
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             Object val = entry.getValue();
-            if (val == null) continue;
+            if (val == null || isSensitivePrefKey(entry.getKey())) continue;
             String type = val.getClass().getSimpleName();
             csvBuilder.append(escapeCsv(entry.getKey())).append(",")
                     .append(escapeCsv(type)).append(",")
@@ -2420,151 +2424,27 @@ public class BackupManager {
     }
 
     // ============================================================================================
-    // 微信账单导入 (支持 .xlsx 和 .csv)
+    // 微信 / 支付宝账单导入（解析与防误分类见 util.statement.WeChatAlipayStatementImporter）
     // ============================================================================================
 
-    // 辅助方法：模糊匹配当前应用内的一级/二级分类，若都未匹配到则新建一级分类
-    private static String[] matchOrCreateCategory(String rawCategory, int type, List<String> expCats, List<String> incCats, Map<String, List<String>> subCatMap) {
-        if (TextUtils.isEmpty(rawCategory) || "/".equals(rawCategory)) {
-            rawCategory = "其它";
-        }
-
-        List<String> targetList = (type == 1) ? incCats : expCats;
-
-        // 1. 模糊匹配一级分类
-        for (String cat : targetList) {
-            if (rawCategory.contains(cat) || cat.contains(rawCategory)) {
-                return new String[]{cat, ""};
-            }
-        }
-
-        // 2. 模糊匹配二级分类
-        for (String parentCat : targetList) {
-            List<String> subs = subCatMap.get(parentCat);
-            if (subs != null) {
-                for (String sub : subs) {
-                    if (rawCategory.contains(sub) || sub.contains(rawCategory)) {
-                        return new String[]{parentCat, sub};
-                    }
-                }
-            }
-        }
-
-        // 3. 都没有匹配到，新建并加入一级分类列表
-        if (!targetList.contains(rawCategory)) {
-            targetList.add(rawCategory);
-        }
-        return new String[]{rawCategory, ""};
-    }
-
     public static BackupData importFromWeChat(Context context, Uri uri, List<AssetAccount> allAssets) throws Exception {
-        try {
-            return importWeChatAsExcel(context, uri, allAssets);
-        } catch (Exception e) {
-            return importWeChatAsCsv(context, uri, allAssets);
-        }
+        return com.example.budgetapp.util.statement.WeChatAlipayStatementImporter.importWeChat(context, uri, allAssets, null);
     }
 
-    private static BackupData importWeChatAsExcel(Context context, Uri uri, List<AssetAccount> allAssets) throws Exception {
-        List<Transaction> transactions = new ArrayList<>();
-        List<AssetAccount> newAssetsToCreate = new ArrayList<>();
-        Map<String, Integer> newAssetMap = new HashMap<>();
+    /** 官方 ZIP 账单需要解压密码时使用。 */
+    public static BackupData importFromWeChat(Context context, Uri uri, List<AssetAccount> allAssets,
+                                              String password) throws Exception {
+        return com.example.budgetapp.util.statement.WeChatAlipayStatementImporter.importWeChat(context, uri, allAssets, password);
+    }
 
-        // 获取并构建现有分类及子分类的数据结构
-        List<String> expCats = new ArrayList<>(CategoryManager.getExpenseCategories(context));
-        List<String> incCats = new ArrayList<>(CategoryManager.getIncomeCategories(context));
-        Map<String, List<String>> subCatMap = new HashMap<>();
-        for (String cat : expCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
-        for (String cat : incCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
+    public static BackupData importFromAlipay(Context context, Uri uri, List<AssetAccount> allAssets) throws Exception {
+        return com.example.budgetapp.util.statement.WeChatAlipayStatementImporter.importAlipay(context, uri, allAssets, null);
+    }
 
-        int maxAssetId = 0;
-        if (allAssets != null) {
-            for (AssetAccount a : allAssets) {
-                if (a.id > maxAssetId) maxAssetId = a.id;
-            }
-        }
-
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-             Workbook workbook = WorkbookFactory.create(inputStream)) {
-
-            Sheet sheet = workbook.getSheetAt(0);
-            boolean isDataSection = false;
-
-            for (Row row : sheet) {
-                if (row == null) continue;
-
-                String firstColText = getCellText(row.getCell(0));
-
-                if (firstColText.contains("交易时间")) {
-                    isDataSection = true;
-                    continue;
-                }
-
-                if (!isDataSection || row.getLastCellNum() < 7) continue;
-
-                String timeStr = getCellText(row.getCell(0));
-                if (TextUtils.isEmpty(timeStr) || !timeStr.contains("-")) continue;
-
-                Transaction t = new Transaction();
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-                try {
-                    Date date = sdf.parse(timeStr.trim());
-                    t.date = (date != null) ? date.getTime() : System.currentTimeMillis();
-                } catch (Exception e) {
-                    continue;
-                }
-                t.note = timeStr.trim();
-                t.remark = getCellText(row.getCell(2));
-
-                String typeStr = getCellText(row.getCell(4));
-                if ("收入".equals(typeStr)) {
-                    t.type = 1;
-                } else if ("支出".equals(typeStr)) {
-                    t.type = 0;
-                } else {
-                    t.type = 0;
-                }
-
-                String amountStr = getCellText(row.getCell(5)).replace("¥", "").replace(",", "").trim();
-                t.amount = parseDoubleSafe(amountStr);
-
-                String paymentMethod = getCellText(row.getCell(6)).trim();
-                int matchedId = matchAssetId(paymentMethod, allAssets);
-                if (matchedId == 0 && !TextUtils.isEmpty(paymentMethod) && !"/".equals(paymentMethod)) {
-                    if (newAssetMap.containsKey(paymentMethod)) {
-                        t.assetId = newAssetMap.get(paymentMethod);
-                    } else {
-                        maxAssetId++;
-                        int newId = maxAssetId;
-                        AssetAccount newAsset = new AssetAccount(paymentMethod, 0.0, 0);
-                        newAsset.id = newId;
-                        newAssetsToCreate.add(newAsset);
-                        newAssetMap.put(paymentMethod, newId);
-                        t.assetId = newId;
-                    }
-                } else {
-                    t.assetId = matchedId;
-                }
-
-                // 【修改】获取微信的交易类型(第2列, 索引1)并匹配
-                String rawCategory = getCellText(row.getCell(1)).trim();
-                String[] matchedCat = matchOrCreateCategory(rawCategory, t.type, expCats, incCats, subCatMap);
-                t.category = matchedCat[0];
-                t.subCategory = matchedCat[1];
-
-                transactions.add(t);
-            }
-        }
-        BackupData data = new BackupData(transactions, newAssetsToCreate);
-        data.expenseCategories = expCats;
-        data.incomeCategories = incCats;
-        return data;
+    /** 官方 ZIP 账单需要解压密码时使用。 */
+    public static BackupData importFromAlipay(Context context, Uri uri, List<AssetAccount> allAssets,
+                                              String password) throws Exception {
+        return com.example.budgetapp.util.statement.WeChatAlipayStatementImporter.importAlipay(context, uri, allAssets, password);
     }
 
     // 辅助方法：安全获取 Excel 单元格内容
@@ -2586,255 +2466,27 @@ public class BackupManager {
         }
     }
 
-    // 回退使用的原生 CSV 解析方法
-    private static BackupData importWeChatAsCsv(Context context, Uri uri, List<AssetAccount> allAssets) throws Exception {
-        List<Transaction> transactions = new ArrayList<>();
-        List<AssetAccount> newAssetsToCreate = new ArrayList<>();
-        Map<String, Integer> newAssetMap = new HashMap<>();
-
-        List<String> expCats = new ArrayList<>(CategoryManager.getExpenseCategories(context));
-        List<String> incCats = new ArrayList<>(CategoryManager.getIncomeCategories(context));
-        Map<String, List<String>> subCatMap = new HashMap<>();
-        for (String cat : expCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
-        for (String cat : incCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
-
-        int maxAssetId = 0;
-        if (allAssets != null) {
-            for (AssetAccount a : allAssets) {
-                if (a.id > maxAssetId) maxAssetId = a.id;
-            }
-        }
-
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-
-            String line;
-            boolean isDataSection = false;
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-
-            while ((line = reader.readLine()) != null) {
-                if (line.startsWith("\ufeff")) line = line.substring(1);
-                if (TextUtils.isEmpty(line.trim())) continue;
-
-                if (line.contains("交易时间") && line.contains("收/支") && line.contains("金额(元)")) {
-                    isDataSection = true;
-                    continue;
-                }
-
-                if (!isDataSection) continue;
-
-                List<String> tokens = parseCsvLine(line);
-                if (tokens.size() < 7) continue;
-
-                Transaction t = new Transaction();
-                String timeStr = tokens.get(0);
-                try {
-                    Date date = sdf.parse(timeStr);
-                    t.date = (date != null) ? date.getTime() : System.currentTimeMillis();
-                } catch (Exception e) {
-                    continue;
-                }
-
-                t.note = timeStr;
-                t.remark = tokens.get(2);
-
-                String typeStr = tokens.get(4);
-                if ("收入".equals(typeStr)) t.type = 1;
-                else t.type = 0;
-
-                String amountStr = tokens.get(5).replace("¥", "").replace(",", "").trim();
-                t.amount = parseDoubleSafe(amountStr);
-
-                String paymentMethod = tokens.get(6).trim();
-                int matchedId = matchAssetId(paymentMethod, allAssets);
-                if (matchedId == 0 && !TextUtils.isEmpty(paymentMethod) && !"/".equals(paymentMethod)) {
-                    if (newAssetMap.containsKey(paymentMethod)) {
-                        t.assetId = newAssetMap.get(paymentMethod);
-                    } else {
-                        maxAssetId++;
-                        int newId = maxAssetId;
-                        AssetAccount newAsset = new AssetAccount(paymentMethod, 0.0, 0);
-                        newAsset.id = newId;
-                        newAssetsToCreate.add(newAsset);
-                        newAssetMap.put(paymentMethod, newId);
-                        t.assetId = newId;
-                    }
-                } else {
-                    t.assetId = matchedId;
-                }
-
-                // 【修改】获取微信交易类型(通常在索引1)并匹配
-                String rawCategory = tokens.size() > 1 ? tokens.get(1).trim() : "其它";
-                String[] matchedCat = matchOrCreateCategory(rawCategory, t.type, expCats, incCats, subCatMap);
-                t.category = matchedCat[0];
-                t.subCategory = matchedCat[1];
-
-                transactions.add(t);
-            }
-        }
-        BackupData data = new BackupData(transactions, newAssetsToCreate);
-        data.expenseCategories = expCats;
-        data.incomeCategories = incCats;
-        return data;
-    }
     // 辅助方法：通过支付方式文本匹配当前项目中的资产ID
+    // 统一复用 AssetAccountRules：先规范化别名（账户余额 → 支付宝余额、零钱 → 微信零钱）与卡号尾号，
+    // 不再用旧版双向 contains，避免「余额」误配「余额宝」、不同尾号的银行卡混在一起。
     private static int matchAssetId(String paymentMethod, List<AssetAccount> allAssets) {
         if (TextUtils.isEmpty(paymentMethod) || "/".equals(paymentMethod)) {
             return 0; // 无有效支付方式，不关联资产
         }
+        if (allAssets == null || allAssets.isEmpty()) return 0;
 
-        if (allAssets != null) {
-            for (AssetAccount asset : allAssets) {
-                // 模糊匹配：例如微信的 "招商银行信用卡(1234)" 能够匹配上 app 里的 "招商银行" 或 "招商银行信用卡"
-                if (paymentMethod.contains(asset.name) || asset.name.contains(paymentMethod)) {
-                    return asset.id;
-                }
-            }
+        List<String> names = new ArrayList<>(allAssets.size());
+        for (AssetAccount asset : allAssets) {
+            names.add(asset == null || asset.name == null ? "" : asset.name);
+        }
+        int index = com.example.budgetapp.recognition.AssetAccountRules
+                .findExistingAssetIndex(paymentMethod, null, names);
+        if (index >= 0) {
+            AssetAccount matched = allAssets.get(index);
+            return matched == null ? 0 : matched.id;
         }
         return 0; // 未匹配到任何现有资产，设为默认(0)
     }
-
-    // ============================================================================================
-    // 支付宝账单导入 (支持 CSV, 动态列索引与双重编码尝试)
-    // ============================================================================================
-    public static BackupData importFromAlipay(Context context, Uri uri, List<AssetAccount> allAssets) throws Exception {
-        BackupData data = parseAlipayCsvWithEncoding(context, uri, "GBK", allAssets);
-        if (data.records.isEmpty()) {
-            data = parseAlipayCsvWithEncoding(context, uri, "UTF-8", allAssets);
-        }
-        return data;
-    }
-
-    private static BackupData parseAlipayCsvWithEncoding(Context context, Uri uri, String charsetName, List<AssetAccount> allAssets) throws Exception {
-        List<Transaction> transactions = new ArrayList<>();
-        List<AssetAccount> newAssetsToCreate = new ArrayList<>();
-        Map<String, Integer> newAssetMap = new HashMap<>();
-
-        List<String> expCats = new ArrayList<>(CategoryManager.getExpenseCategories(context));
-        List<String> incCats = new ArrayList<>(CategoryManager.getIncomeCategories(context));
-        Map<String, List<String>> subCatMap = new HashMap<>();
-        for (String cat : expCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
-        for (String cat : incCats) {
-            List<String> subs = CategoryManager.getSubCategories(context, cat);
-            if (subs != null && !subs.isEmpty()) subCatMap.put(cat, subs);
-        }
-
-        int maxAssetId = 0;
-        if (allAssets != null) {
-            for (AssetAccount a : allAssets) {
-                if (a.id > maxAssetId) maxAssetId = a.id;
-            }
-        }
-
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, charsetName))) {
-
-            String line;
-            boolean isDataSection = false;
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-
-            // 新增 tradeCatIdx 用于定位“交易分类”列
-            int timeIdx = -1, typeIdx = -1, amountIdx = -1, descIdx = -1, paymentIdx = -1, tradeCatIdx = -1;
-
-            while ((line = reader.readLine()) != null) {
-                if (line.startsWith("\ufeff")) line = line.substring(1);
-                if (TextUtils.isEmpty(line.trim())) continue;
-
-                if (isDataSection && line.startsWith("---")) break;
-
-                if (!isDataSection && line.contains("交易时间") && line.contains("收/支") && line.contains("金额")) {
-                    isDataSection = true;
-                    List<String> headers = parseCsvLine(line);
-                    for (int i = 0; i < headers.size(); i++) {
-                        String h = headers.get(i).trim();
-                        if (h.contains("交易时间")) timeIdx = i;
-                        else if (h.contains("收/支")) typeIdx = i;
-                        else if (h.contains("金额")) amountIdx = i;
-                        else if (h.contains("商品说明") || h.contains("商品名称")) descIdx = i;
-                        else if (h.contains("收/付款方式")) paymentIdx = i;
-                        else if (h.contains("交易分类")) tradeCatIdx = i;
-                    }
-                    continue;
-                }
-
-                if (!isDataSection) continue;
-
-                List<String> tokens = parseCsvLine(line);
-                int maxRequiredIdx = Math.max(Math.max(timeIdx, typeIdx), Math.max(amountIdx, descIdx));
-                maxRequiredIdx = Math.max(maxRequiredIdx, paymentIdx);
-                maxRequiredIdx = Math.max(maxRequiredIdx, tradeCatIdx); // 把交易分类也算进下限检查
-
-                if (timeIdx == -1 || typeIdx == -1 || amountIdx == -1 || tokens.size() <= maxRequiredIdx) {
-                    continue;
-                }
-
-                Transaction t = new Transaction();
-                String timeStr = tokens.get(timeIdx).trim();
-                try {
-                    Date date = sdf.parse(timeStr);
-                    t.date = (date != null) ? date.getTime() : System.currentTimeMillis();
-                } catch (Exception e) {
-                    continue;
-                }
-
-                t.note = timeStr;
-                t.remark = (descIdx != -1) ? tokens.get(descIdx).trim() : "";
-
-                String typeStr = tokens.get(typeIdx).trim();
-                if ("收入".equals(typeStr)) {
-                    t.type = 1;
-                } else if ("支出".equals(typeStr)) {
-                    t.type = 0;
-                } else {
-                    t.type = 0;
-                }
-
-                String amountStr = tokens.get(amountIdx).replace("¥", "").replace(",", "").trim();
-                t.amount = parseDoubleSafe(amountStr);
-
-                String paymentMethod = (paymentIdx != -1) ? tokens.get(paymentIdx).trim() : "";
-                int matchedId = matchAssetId(paymentMethod, allAssets);
-
-                if (matchedId == 0 && !TextUtils.isEmpty(paymentMethod) && !"/".equals(paymentMethod)) {
-                    if (newAssetMap.containsKey(paymentMethod)) {
-                        t.assetId = newAssetMap.get(paymentMethod);
-                    } else {
-                        maxAssetId++;
-                        int newId = maxAssetId;
-                        AssetAccount newAsset = new AssetAccount(paymentMethod, 0.0, 0);
-                        newAsset.id = newId;
-                        newAssetsToCreate.add(newAsset);
-                        newAssetMap.put(paymentMethod, newId);
-                        t.assetId = newId;
-                    }
-                } else {
-                    t.assetId = matchedId;
-                }
-
-                // 【修改】获取支付宝交易分类进行匹配
-                String rawCategory = (tradeCatIdx != -1) ? tokens.get(tradeCatIdx).trim() : "其它";
-                String[] matchedCat = matchOrCreateCategory(rawCategory, t.type, expCats, incCats, subCatMap);
-                t.category = matchedCat[0];
-                t.subCategory = matchedCat[1];
-
-                transactions.add(t);
-            }
-        }
-        BackupData data = new BackupData(transactions, newAssetsToCreate);
-        data.expenseCategories = expCats;
-        data.incomeCategories = incCats;
-        return data;
-    }
-    // ... (rest of the helper methods: restoreAssistantConfig, joinSet, splitSet, parseCsvLine, parseDoubleSafe, escapeCsv remain unchanged) ...
     private static void restoreAssistantConfig(Context context, BackupData.AssistantConfigData cd) {
         if (cd == null) return;
         AssistantConfig config = new AssistantConfig(context);
@@ -2957,9 +2609,12 @@ public class BackupManager {
         data.assistantConfig = configData;
         data.renewalList = config.getRenewalList();
 
+        if (com.example.budgetapp.util.DemoModeManager.isDemoMode(context)) {
+            throw new IllegalStateException("演示模式下禁止上传备份");
+        }
         // 【多账本 / AA & 周期记账】同步导出账本列表、AA 数据与周期规则
         AppDatabase db = AppDatabase.getDatabase(context);
-        data.ledgers = db.ledgerDao().getAllLedgersSync();
+        data.ledgers = sanitizeLedgersForBackup(db.ledgerDao().getAllLedgersSync());
         data.aaMembers = db.aaLedgerDao().getAllMembersGlobalSync();
         data.aaExpenses = db.aaLedgerDao().getAllExpensesGlobalSync();
         data.recurringRules = db.recurringRuleDao().getAllRulesSync();
@@ -2969,7 +2624,7 @@ public class BackupManager {
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         Map<String, BackupData.PrefItem> prefsMap = new HashMap<>();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            if (entry.getValue() != null) {
+            if (entry.getValue() != null && !isSensitivePrefKey(entry.getKey())) {
                 String type = entry.getValue().getClass().getSimpleName();
                 prefsMap.put(entry.getKey(), new BackupData.PrefItem(type, String.valueOf(entry.getValue())));
             }
@@ -3135,27 +2790,8 @@ public class BackupManager {
                     // 【多账本】恢复账本列表并兼容老版本备份（缺省 ledgerId 回落至默认账本 1）
                     restoreLedgersAndNormalizeRecords(context, data, true);
 
-                    if (data.appPreferences != null) {
-                        SharedPreferences.Editor editor = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit();
-                        for (Map.Entry<String, BackupData.PrefItem> entryMap : data.appPreferences.entrySet()) {
-                            String key = entryMap.getKey();
-                            BackupData.PrefItem item = entryMap.getValue();
-                            if (item == null || item.value == null) continue;
-                            try {
-                                switch (item.type) {
-                                    case "Boolean": editor.putBoolean(key, Boolean.parseBoolean(item.value)); break;
-                                    case "Integer": editor.putInt(key, Integer.parseInt(item.value)); break;
-                                    case "Float": editor.putFloat(key, Float.parseFloat(item.value)); break;
-                                    case "Long": editor.putLong(key, Long.parseLong(item.value)); break;
-                                    default: editor.putString(key, item.value); break;
-                                }
-                            } catch (Exception e) {
-                                Log.e("BackupManager", "恢复配置异常", e);
-                            }
-                        }
-                        editor.apply();
-                        com.example.budgetapp.util.LedgerManager.reloadFromPreferences(context);
-                    }
+                    // 敏感键（密码/密钥/Token）不随云端备份回写，避免被备份内容反向修改应用锁或 AI 配置
+                    restoreImportedPreferences(context, data.appPreferences);
                     return data; // 返回解析后的数据供数据库操作
                 }
             }
@@ -3332,7 +2968,7 @@ public class BackupManager {
         
         String url = prefs.getString("webdav_url", "");
         String username = prefs.getString("webdav_username", "");
-        String password = prefs.getString("webdav_password", "");
+        String password = com.example.budgetapp.util.SecretStore.getSecret(context, "webdav_prefs", "webdav_password");
         
         if (url.isEmpty() || username.isEmpty() || password.isEmpty()) {
             return; // 配置不完整，直接返回
@@ -3404,6 +3040,42 @@ public class BackupManager {
         final List<Transaction> insertedTransactions = sourceInfo == null ? null : new ArrayList<>();
 
         db.runInTransaction(() -> {
+            // 账本、规则与配置统一在用户确认后的同一事务里恢复（importFromZip 已改为纯解析，不再提前写库/写偏好）
+            restoreLedgersAndNormalizeRecords(appContext, data, false);
+            if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
+                for (String ruleStr : data.autoAssetRules) {
+                    try {
+                        AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
+                        if (rule != null) {
+                            AutoAssetManager.addRule(appContext, rule);
+                        }
+                    } catch (Throwable t) {
+                        Log.e("BackupManager", "恢复自动资产规则失败", t);
+                    }
+                }
+            }
+            if (data.assistantConfig != null) {
+                restoreAssistantConfig(appContext, data.assistantConfig);
+            }
+            if (data.renewalList != null) {
+                new AssistantConfig(appContext).saveRenewalList(data.renewalList);
+            }
+            if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
+                for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
+                    if (rule == null) continue;
+                    rule.id = 0; // 重置ID让数据库自动分配
+                    db.recurringRuleDao().insert(rule);
+                }
+            }
+            if (data.bigItems != null && !data.bigItems.isEmpty()) {
+                for (com.example.budgetapp.database.BigItem item : data.bigItems) {
+                    if (item == null) continue;
+                    item.id = 0;
+                    db.bigItemDao().insert(item);
+                }
+            }
+            restoreImportedPreferences(appContext, data.appPreferences);
+
             List<AssetAccount> existingAssets = db.assetAccountDao().getAllAssetsSync();
             if (existingAssets == null) existingAssets = new ArrayList<>();
             Map<Integer, Integer> assetIdMap = new HashMap<>();
@@ -3790,6 +3462,8 @@ public class BackupManager {
 
     private static boolean isDuplicateTransaction(Transaction newTx, List<Transaction> existingList) {
         if (existingList == null || existingList.isEmpty()) return false;
+        // 早期导入会把「交易单号」写进 remark，新版本不再写入，比较前统一剥掉，保证新旧数据等价。
+        String newRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(newTx.remark);
         for (Transaction ext : existingList) {
             if (ext.date == newTx.date &&
                     ext.type == newTx.type &&
@@ -3797,7 +3471,7 @@ public class BackupManager {
                     Objects.equals(ext.category, newTx.category) &&
                     Objects.equals(ext.subCategory, newTx.subCategory) &&
                     Objects.equals(ext.note, newTx.note) &&
-                    Objects.equals(ext.remark, newTx.remark)) {
+                    Objects.equals(com.example.budgetapp.util.RemarkText.stripOrderNo(ext.remark), newRemark)) {
                 return true;
             }
         }

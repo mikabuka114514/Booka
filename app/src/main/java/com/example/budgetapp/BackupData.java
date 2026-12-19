@@ -53,6 +53,8 @@ public class BackupData {
     public Map<String, PrefItem> appPreferences;
 
     public List<Transaction> records;
+    /** 账单导入器的解析摘要（跳过/忽略明细），仅用于预演与批次展示，不参与备份序列化。 */
+    public transient String importSummary = "";
 
     public BackupData() {}
 

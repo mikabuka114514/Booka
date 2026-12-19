@@ -20,7 +20,7 @@ class ThemeConfigTest {
             AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
             AppCompatDelegate.MODE_NIGHT_NO,
             AppCompatDelegate.MODE_NIGHT_YES,
-            ThemeConfig.THEME_MODE_CUSTOM_BG,
+            3, // legacy custom background mode
             ThemeConfig.THEME_MODE_MIUIX
         )) {
             assertEquals(ThemeConfig.THEME_MODE_MIUIX, ThemeConfig.resolveThemeMode(preferences(mapOf(ThemeConfig.KEY_THEME_MODE to theme))))
