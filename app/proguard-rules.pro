@@ -1,9 +1,25 @@
 # ---------------------------------------------------------------------------
+# Release 去除调试/冗余日志：Log.v / Log.d 直接剔除（避免把请求响应、路径等调试信息留在正式包）；
+# Log.i / Log.w / Log.e 保留，供自动记账日志与崩溃排查使用。
+# ---------------------------------------------------------------------------
+-assumenosideeffects class android.util.Log {
+    public static *** v(...);
+    public static *** d(...);
+}
+
+# ---------------------------------------------------------------------------
 # Gson：BackupData 与 AA 同步 payload 通过反射读写字段，保留字段名避免 JSON 不兼容。
 # ---------------------------------------------------------------------------
 -keepattributes Signature
 -keepattributes *Annotation*
 -keepattributes InnerClasses,EnclosingMethod
+
+# Gson TypeToken：匿名 TypeToken 子类若被 R8 合并/裁剪会丢失泛型签名，
+# 运行时抛 IllegalStateException: TypeToken must be created with a type argument。
+# 涉及 PendingAutoTrackStore、AaSplitCalculator、ExternalImportHelper 等。
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken { *; }
+-keepclassmembers class com.example.budgetapp.util.autotrack.PendingAutoTrackStore$Item { <fields>; }
 
 -keep class com.example.budgetapp.BackupData { *; }
 -keep class com.example.budgetapp.BackupData$* { *; }
@@ -60,6 +76,26 @@
 -keep class org.apache.xmlbeans.** { *; }
 -keep class org.openxmlformats.** { *; }
 -keep class schemaorg_apache_xmlbeans.** { *; }
+
+# ---------------------------------------------------------------------------
+# Apache Commons Compress：ExtraFieldUtils 的静态块会反射 newInstance() 每一个
+# ExtraField 实现（AsiExtraField / X5455_ExtendedTimestamp 等）来建注册表。R8 裁掉
+# 无参构造后，POI 打开 xlsx 会抛 RuntimeException: class xxx is not a concrete class。
+# ---------------------------------------------------------------------------
+-keep class org.apache.commons.compress.archivers.zip.** { *; }
+
+# ---------------------------------------------------------------------------
+# log4j-api（POI 的日志门面，未携带 log4j-core，运行时回退到 SimpleLogger）：
+# AbstractLogger 通过 Class.newInstance() 反射实例化这两个工厂，R8 看不到该引用，
+# 会删掉无参构造器并导致 ExceptionInInitializerError / InstantiationException，
+# 所有 Excel 导入路径都会在 WorkbookFactory.create 处崩溃。
+# ---------------------------------------------------------------------------
+-keep class org.apache.logging.log4j.message.DefaultFlowMessageFactory { <init>(); }
+-keep class org.apache.logging.log4j.message.ParameterizedMessageFactory { <init>(); }
+# AbstractLogger 用 Class.newInstance() 反射实例化「任意」MessageFactory（默认就是
+# ReusableMessageFactory），只保留上面两个具体工厂不够：一旦需要的那个工厂无参构造器被
+# 裁掉，IOUtils 的静态初始化就会抛 ExceptionInInitializerError，POI 读 Excel 直接闪退。
+-keepclassmembers class org.apache.logging.log4j.** { <init>(); }
 
 -dontwarn org.apache.poi.**
 -dontwarn org.apache.xmlbeans.**

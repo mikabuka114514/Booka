@@ -30,16 +30,20 @@ val featurePackBaseUrl = (providers.gradleProperty("featurePackBaseUrl").orNull
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+val appId = "io.github.poorka.booka"
+
 android {
+    // 代码命名空间保持历史值，避免改动源码目录、生成类与 Room 架构导出路径；
+    // 对外应用包名（applicationId）统一由 appId 控制。
     namespace = "com.example.budgetapp"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.budgetapp"
+        applicationId = appId
         minSdk = 26
         targetSdk = 36
-        versionCode = 117
-        versionName = "3.9.6"
+        versionCode = 119
+        versionName = "3.9.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -52,22 +56,8 @@ android {
 
         buildConfigField("String", "DEFAULT_AA_SYNC_HOST", "\"$defaultAaSyncHost\"")
         buildConfigField("String", "FEATURE_PACK_BASE_URL", "\"$featurePackBaseUrl\"")
-        buildConfigField("boolean", "HAS_QNN_RUNTIME", "false")
-    }
-
-    // 通用版保持对旧设备 / 模拟器的兼容；NPU 版打包 QNN ONNX Runtime 与 OpenCV，
-    // 在同一份代码上启用真实的骁龙 Hexagon HTP 加速。
-    flavorDimensions += "runtime"
-    productFlavors {
-        create("standard") {
-            dimension = "runtime"
-            versionNameSuffix = "-standard"
-        }
-        create("npu") {
-            dimension = "runtime"
-            versionNameSuffix = "-npu"
-            buildConfigField("boolean", "HAS_QNN_RUNTIME", "true")
-        }
+        // LSPosed 作用域中的「本应用」条目随 applicationId 动态生成
+        resValue("string", "xposed_scope_app", appId)
     }
 
     // 只保留简体中文与英文依赖翻译，其余语言资源在打包时裁剪。
@@ -112,10 +102,12 @@ android {
 
     buildTypes {
         release {
+            // 正式签名缺失时不再静默回退到 debug 签名（debug 签名无法覆盖安装且可被任意包冒充），
+            // 由下方 doFirst 在打包 release 时直接失败并提示配置 keystore.properties。
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -130,13 +122,11 @@ android {
         jniLibs {
             // 压缩 .so 可显著减小下载体积；安装时由系统解压。
             useLegacyPackaging = true
-            // 仅保留轻量占位库；真实 ONNX / OpenCV / libc++ 原生库由按需下载包提供。
+            // 仅保留轻量占位库；真实 ONNX / ML Kit 原生库由按需下载包提供。
             pickFirsts += setOf(
                 "lib/arm64-v8a/libonnxruntime.so",
                 "lib/arm64-v8a/libonnxruntime4j_jni.so",
-                "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so",
-                "lib/arm64-v8a/libopencv_java4.so",
-                "**/libc++_shared.so"
+                "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so"
             )
         }
         resources {
@@ -161,6 +151,7 @@ android {
         viewBinding = true
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -171,6 +162,21 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        }
+    }
+}
+
+// 配置阶段缓存（configuration-cache）下不能使用 gradle.taskGraph.whenReady，这里改用任务级 doFirst：
+// 只有真正执行 release 打包任务时才检查 keystore.properties，不影响 debug / 单测构建。
+tasks.configureEach {
+    val n = name
+    val isReleasePackTask = (n.startsWith("assemble", ignoreCase = true) ||
+            n.startsWith("bundle", ignoreCase = true) ||
+            n.startsWith("package", ignoreCase = true)) && n.contains("Release")
+    val missingKeystore = !keystorePropertiesFile.exists()
+    if (isReleasePackTask && missingKeystore) {
+        doFirst {
+            throw GradleException("缺少 keystore.properties：release 包必须使用正式签名，已禁止回退 debug 签名。")
         }
     }
 }
@@ -194,11 +200,7 @@ dependencies {
 
     // --- 下面是手动添加的库 (直接用字符串，不要用 libs.xxx) ---
 
-    // 1. Navigation (导航)
-    implementation("androidx.navigation:navigation-fragment:2.7.7")
-    implementation("androidx.navigation:navigation-ui:2.7.7")
-
-    // 2. Room Database (数据库)
+    // 1. Room Database (数据库)
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     annotationProcessor("androidx.room:room-compiler:$roomVersion") // Java 项目使用 annotationProcessor
@@ -206,6 +208,8 @@ dependencies {
     // 3. ViewModel & LiveData
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.7.0")
     implementation("androidx.lifecycle:lifecycle-livedata:2.7.0")
+    // 进程级生命周期：应用退到后台立即复位应用锁解锁状态
+    implementation("androidx.lifecycle:lifecycle-process:2.7.0")
 
     // 4. MPAndroidChart (图表库)
     implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
@@ -227,13 +231,8 @@ dependencies {
 
     implementation("com.caverock:androidsvg-aar:1.4")
 
-    // 9. 本地文本向量推理 + PaddleOCR 离线文字识别
-    // 编译期统一按带 QNN 后端的 ORT API 编译；运行时按产品风味选择打包哪套原生库。
-    compileOnly(files("libs/onnxruntime-qnn.aar"))
-    compileOnly(files("libs/opencv-slim.aar"))
-    add("standardImplementation", "com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
-    add("npuImplementation", files("libs/onnxruntime-qnn.aar"))
-    add("npuImplementation", files("libs/opencv-slim.aar"))
+    // 9. 本地文本向量推理（CPU ONNX Runtime；离线 OCR 走 ML Kit）
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     // 10. LSPosed / Xposed Hook API（仅编译期依赖，零体积开销）
     compileOnly("de.robv.android.xposed:api:82")
@@ -241,7 +240,6 @@ dependencies {
     // 11. Jetpack Compose & Miuix OS4 UI
     implementation(libs.activity.compose)
     implementation("androidx.compose.runtime:runtime-livedata:1.10.5")
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.miuix.ui)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.blur)

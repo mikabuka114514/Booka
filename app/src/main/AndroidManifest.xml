@@ -40,11 +40,17 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/ic_app_logo"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_app_logo"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BudgetApp">
+
+        <!-- ONNX Runtime 1.22 的遥测初始化 Provider 在原生库加载前调用 JNI，启动时必然报
+             UnsatisfiedLinkError / Receiver not registered；遥测并非必需，移除该 Provider。 -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            tools:node="remove" />
 
         <activity
             android:name=".MainActivity"
@@ -64,9 +70,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.AutoTrackLogActivity"
-            android:exported="false" />
 
         <activity
             android:name=".ui.AutoTrackConfirmActivity"
@@ -95,15 +98,6 @@
         </service>
 
         <service
-            android:name=".service.ScreenshotBubbleService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="截图识别悬浮窗：监听系统截屏并在右下角显示 AI 识别入口" />
-        </service>
-
-        <service
             android:name=".service.VolumeShortcutAccessibilityService"
             android:enabled="true"
             android:exported="false"
@@ -120,6 +114,7 @@
         <service
             android:name=".service.KeepAliveService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -139,7 +134,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.example.budgetapp.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -158,7 +153,6 @@
             android:label="照片备注设置"
             android:theme="@style/Theme.BudgetApp"/>
 
-        <activity android:name=".ui.ThemeSettingsActivity" />
 
         <activity
             android:name=".miuix.MiuixReimburseActivity"
@@ -173,11 +167,6 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.BudgetApp" />
 
-        <activity
-            android:name=".miuix.MiuixBigItemEditorActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixTagDetailActivity"
@@ -300,11 +289,6 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"/>
 
-        <activity
-            android:name=".ui.AboutActivity"
-            android:label="关于"
-            android:theme="@style/Theme.BudgetApp"
-            android:exported="false"/>
 
         <activity
             android:name=".ui.SettingsActivity"
@@ -343,27 +327,13 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <activity
-            android:name=".ui.SecuritySettingsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"/>
 
         <activity
             android:name=".ui.AuthActivity"
             android:exported="false"
             android:screenOrientation="portrait"/>
 
-        <activity
-            android:name=".ui.BudgetManagementActivity"
-            android:label="预算管理设置"
-            android:exported="false"
-            android:theme="@style/Theme.BudgetApp" />
 
-        <activity
-            android:name=".ui.CategorySettingsActivity"
-            android:label="分类预设管理"
-            android:theme="@style/Theme.BudgetApp"
-            android:exported="false"/>
 
         <activity android:name=".ui.AssistantManagerActivity" />
 
@@ -372,10 +342,6 @@
             android:label="关键字设置"
             android:exported="false"/>
 
-        <activity android:name=".ui.AutoAssetActivity"
-            android:label="资产设置"
-            android:exported="false"
-            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".ui.AssetCategorySettingsActivity"
@@ -388,11 +354,6 @@
             android:exported="false"
             android:theme="@style/Theme.BudgetApp" />
 
-        <activity
-            android:name=".ui.YearCalendarActivity"
-            android:label="年度账单"
-            android:theme="@style/Theme.BudgetApp"
-            android:exported="false"/>
 
         <activity android:name=".ui.UserNoticeActivity" />
 
@@ -403,21 +364,8 @@
             android:theme="@style/Theme.BudgetApp"
             android:exported="false" />
 
-        <activity
-            android:name=".ui.CurrencySettingsActivity"
-            android:exported="false" />
 
-        <activity
-            android:name=".ui.AutoRenewalActivity"
-            android:label="自动续费提醒设置"
-            android:exported="false"
-            android:theme="@style/Theme.BudgetApp" />
 
-        <activity
-            android:name=".ui.RecurringTransactionActivity"
-            android:label="周期记账"
-            android:exported="false"
-            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".ui.InstallmentDetailActivity"
@@ -539,6 +487,16 @@
 
 
         <service
+            android:name=".service.PaymentNotificationListenerService"
+            android:exported="true"
+            android:label="布卡记账支付通知监听"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"
             android:exported="true"
             android:label="布卡记账无障碍记账"
@@ -569,7 +527,7 @@
             android:label="快捷记账模板">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.example.budgetapp.action.REFRESH_ENTRY_TEMPLATE_WIDGET" />
+                <action android:name="${applicationId}.action.REFRESH_ENTRY_TEMPLATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -625,7 +583,7 @@
             android:name=".service.DailyInterestService"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.example.budgetapp.action.DAILY_INTEREST" />
+                <action android:name="${applicationId}.action.DAILY_INTEREST" />
             </intent-filter>
         </receiver>
 
@@ -634,16 +592,16 @@
             android:name=".xiaoai.XiaoAiBillReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.example.budgetapp.ACTION_XIAOAI_BILL_BASIC" />
-                <action android:name="com.example.budgetapp.ACTION_XIAOAI_BILL_DETAIL" />
-                <action android:name="com.example.budgetapp.ACTION_XIAOAI_SCREENSHOT_FALLBACK" />
+                <action android:name="${applicationId}.ACTION_XIAOAI_BILL_BASIC" />
+                <action android:name="${applicationId}.ACTION_XIAOAI_BILL_DETAIL" />
+                <action android:name="${applicationId}.ACTION_XIAOAI_SCREENSHOT_FALLBACK" />
             </intent-filter>
         </receiver>
 
         <!-- 仅向超级小爱 Hook 暴露开关状态的只读配置 Provider -->
         <provider
             android:name=".xiaoai.XiaoAiConfigProvider"
-            android:authorities="com.example.budgetapp.xiaoai.config"
+            android:authorities="${applicationId}.xiaoai.config"
             android:exported="true" />
 
         <!-- LSPosed / Xposed 模块声明（仅用于小米澎湃 OS 4 小爱 AI 记账劫持） -->
@@ -659,15 +617,6 @@
         <meta-data
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
-<!--        <service android:name=".service.NotificationMonitorService"-->
-<!--            android:label="退款通知监听"-->
-<!--            android:exported="true"-->
-<!--            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">-->
-<!--            <intent-filter>-->
-<!--                <action android:name="android.service.notification.NotificationListenerService" />-->
-<!--            </intent-filter>-->
-<!--        </service>-->
-
     </application>
 
 </manifest>

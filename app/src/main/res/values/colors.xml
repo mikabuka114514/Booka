@@ -8,7 +8,6 @@
     <color name="text_white">#FFFFFFFF</color>
 
     <color name="app_blue">#327ffc</color>
-    <color name="ripple_yellow">#FFF59D</color>
     <color name="app_background">#FFFFFF</color>
 
     <color name="income_red">#FF5252</color>
@@ -16,8 +15,6 @@
     <color name="text_primary">#333333</color>
     <color name="text_secondary">#757575</color>
 
-    <color name="transfer_fab_bg">#FFFFFF</color>
-    <color name="transfer_fab_icon_tint">@color/text_primary</color>
 
     <color name="budget_safe_bg">#E8F5E9</color>
     <color name="budget_exceed_bg">#FFEBEE</color>
@@ -26,7 +23,6 @@
 
     <color name="black_marker">#FF000000</color>
 
-    <color name="fixed_yellow">#1677FF</color>
 
     <color name="divider">#E0E0E0</color>
 
@@ -38,16 +34,10 @@
 
     <color name="calendar_lunar_text">#666666</color>
 
-    <color name="pie_food">#FFF59D</color>
-    <color name="pie_fun">#A5D6A7</color>
-    <color name="pie_edu">#90CAF9</color>
-    <color name="pie_shop">#EF9A9A</color>
 
-    <color name="text_on_dark">#333333</color>
 
     <color name="input_bg">#F5F5F5</color>
 
-    <color name="highlight_bg_color">#FFF59D</color>
 
     <color name="down_background">#FFFFFF</color>
     <color name="bar_background">#F7F7F7</color>

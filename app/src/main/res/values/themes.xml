@@ -17,39 +17,11 @@
         <item name="colorControlActivated">@color/app_blue</item>
     </style>
 
-    <style name="TransparentIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@android:color/transparent</item>
-    </style>
 
     <style name="Theme.BudgetApp" parent="Base.Theme.BudgetApp" />
 
-    <style name="ThemeOverlay.App.DatePicker" parent="ThemeOverlay.Material3.MaterialCalendar">
-        <item name="colorPrimary">@color/app_blue</item>
-        <item name="colorOnPrimary">#000000</item>
 
-<!--        <item name="android:windowBackground">@color/app_background</item>-->
-<!--        <item name="colorSurface">@color/app_background</item>-->
-<!--        <item name="colorSurfaceContainer">@color/app_background</item>-->
-<!--        <item name="colorSurfaceContainerHigh">@color/app_background</item>-->
-<!--        <item name="colorSurfaceContainerHighest">@color/app_background</item>-->
-<!--        <item name="colorSurfaceContainerLow">@color/app_background</item>-->
-<!--        <item name="colorSurfaceContainerLowest">@color/app_background</item>-->
 
-        <item name="android:elevation">0dp</item>
-        <item name="elevation">0dp</item>
-
-        <item name="buttonBarPositiveButtonStyle">@style/Widget.App.DatePicker.Button</item>
-        <item name="buttonBarNegativeButtonStyle">@style/Widget.App.DatePicker.Button</item>
-    </style>
-
-    <style name="Widget.App.DatePicker.Button" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">@color/app_blue</item>
-    </style>
-
-    <style name="ThemeOverlay.App.NumberPicker" parent="ThemeOverlay.Material3.DynamicColors.DayNight">
-        <item name="android:selectionDividerHeight">0dp</item>
-        <item name="android:colorControlNormal">@android:color/transparent</item>
-    </style>
 
     <style name="Theme.BudgetApp.Transparent" parent="Theme.BudgetApp">
         <item name="android:windowIsTranslucent">true</item>
@@ -62,6 +34,16 @@
 
     <style name="Theme.BudgetApp.AutoTrackOverlay" parent="Theme.BudgetApp.Transparent">
         <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <!-- 底部选择弹窗（日期/时间）：透明全屏窗口，禁用系统窗口动画，进出场动画由 Compose 驱动 -->
+    <style name="Theme.BudgetApp.PickerSheet" parent="Theme.BudgetApp">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
