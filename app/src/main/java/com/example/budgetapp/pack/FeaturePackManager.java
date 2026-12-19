@@ -34,8 +34,10 @@ import java.net.UnknownHostException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,6 +60,12 @@ public final class FeaturePackManager {
     private static final String READY_MARKER = ".ready";
     private static final String NOTIFY_CHANNEL = "feature_pack_download";
     private static final int MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024;
+    /** GitHub 直连失败时依次尝试的镜像前缀（把完整 github.com 地址拼在域名后）。 */
+    private static final String[] GITHUB_MIRROR_PREFIXES = {
+            "https://gh-proxy.org/",
+            "https://gh-proxy.com/",
+    };
+    private static final int MAX_DOWNLOAD_ATTEMPTS = 80;
 
     private static final ExecutorService EXEC = Executors.newFixedThreadPool(2);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -67,7 +75,6 @@ public final class FeaturePackManager {
     private static final Set<String> LOADED_NATIVE_LIBS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private static boolean vectorNativeLoaded = false;
     private static boolean ocrNativeLoaded = false;
-    private static boolean paddleNativeLoaded = false;
     private static boolean ortNativeLoaded = false;
 
     private FeaturePackManager() {
@@ -89,39 +96,24 @@ public final class FeaturePackManager {
         VECTOR(
                 "vector",
                 "向量模型组件",
-                BuildConfig.HAS_QNN_RUNTIME
-                        ? "bge-small-zh + QNN ONNX Runtime，用于离线语义分类与向量学习"
-                        : "bge-small-zh + ONNX Runtime，用于离线语义分类与向量学习",
-                BuildConfig.HAS_QNN_RUNTIME
-                        ? "vector-pack-qnn-v1.zip"
-                        : "vector-pack-v1.zip",
-                BuildConfig.HAS_QNN_RUNTIME ? 25_511_783L : 22_841_906L,
-                BuildConfig.HAS_QNN_RUNTIME
-                        ? "56c40f37ef86f24c00011a7f511ac295d5a47f6a31ca334dc33c9df6fa5bf11e"
-                        : "81a746d1091be95703fe39a6ad4743a123bc803f1d3888c99bf4879f7b2e7608",
+                "bge-small-zh + CPU ONNX Runtime，用于离线语义分类与向量学习",
+                "vector-pack-v1.zip",
+                22_841_906L,
+                "81a746d1091be95703fe39a6ad4743a123bc803f1d3888c99bf4879f7b2e7608",
                 1,
-                BuildConfig.HAS_QNN_RUNTIME
-                        ? new PackFile[]{
-                                new PackFile("lib/arm64-v8a/libonnxruntime.so", 23_990_744L,
-                                        "f1caf5448b86fb5ab6584f26c219786dc3c807d20b2bc02667782c2dd3c7a32c"),
-                                new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 111_504L,
-                                        "2483a05bd68484eb6f68cca5e4ff505184d0fb94cc576ef59592cfe072bc0c6e"),
-                                new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
-                                        "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
-                        }
-                        : new PackFile[]{
-                                new PackFile("lib/arm64-v8a/libonnxruntime.so", 18_214_224L,
-                                        "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"),
-                                new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 100_600L,
-                                        "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"),
-                                new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
-                                        "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
-                        }
+                new PackFile[]{
+                        new PackFile("lib/arm64-v8a/libonnxruntime.so", 18_214_224L,
+                                "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"),
+                        new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 100_600L,
+                                "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"),
+                        new PackFile("models/bge-small-zh-v1.5-int8.onnx", 24_010_842L,
+                                "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc")
+                }
         ),
         OCR(
                 "ocr",
                 "OCR 识别组件",
-                "MLKit 中文 OCR 原生引擎，用于截图账单和自动记账图片识别",
+                "ML Kit 中文 OCR 原生引擎，用于截图账单和自动记账图片识别",
                 "ocr-pack-v1.zip",
                 4_395_483L,
                 "400968281a01d1385829db23d46131684040f0ad0cf0c642230a6d0070e495bf",
@@ -129,31 +121,6 @@ public final class FeaturePackManager {
                 new PackFile[]{
                         new PackFile("lib/arm64-v8a/libmlkit_google_ocr_pipeline.so", 11_064_544L,
                                 "fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646")
-                }
-        ),
-        PADDLE(
-                "paddle",
-                "PaddleOCR 识别组件",
-                "PP-OCRv6 模型 + OpenCV + QNN ONNX Runtime，用于 NPU 版离线文字识别",
-                "paddle-pack-v1.zip",
-                20_026_491L,
-                "2f9a35859308dd510a535e38d599edfa55d2ad120931c40396fba3d961dd2242",
-                1,
-                new PackFile[]{
-                        new PackFile("lib/arm64-v8a/libc++_shared.so", 1_292_904L,
-                                "4397241b4bd20a8e579bfb41d21107857e12985f6a01ca0c2a5f83380d1270b4"),
-                        new PackFile("lib/arm64-v8a/libopencv_java4.so", 9_933_384L,
-                                "188770d78084e8dfbfb6aef6911fa065a3085d24cbf4011e614c78ded7928b3c"),
-                        new PackFile("lib/arm64-v8a/libonnxruntime.so", 23_990_744L,
-                                "f1caf5448b86fb5ab6584f26c219786dc3c807d20b2bc02667782c2dd3c7a32c"),
-                        new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 111_504L,
-                                "2483a05bd68484eb6f68cca5e4ff505184d0fb94cc576ef59592cfe072bc0c6e"),
-                        new PackFile("models/ppocrv6_tiny/det/inference.onnx", 1_780_590L,
-                                "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"),
-                        new PackFile("models/ppocrv6_tiny/rec/inference.onnx", 4_462_639L,
-                                "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"),
-                        new PackFile("models/ppocrv6_tiny/rec/inference.yml", 62_518L,
-                                "32c85d25fe160a0326dafc932332bb15c20df4cff0b5b814b7676ec7bb5abb5b")
                 }
         );
 
@@ -265,14 +232,6 @@ public final class FeaturePackManager {
         return new File(getPackDir(context, Pack.VECTOR), "models/bge-small-zh-v1.5-int8.onnx");
     }
 
-    public static File paddleModelFile(Context context, String relativePath) {
-        return new File(getPackDir(context, Pack.PADDLE), relativePath);
-    }
-
-    public static boolean isPaddleRuntimeLoaded() {
-        return paddleNativeLoaded;
-    }
-
     /** 向量推理前调用：校验私有目录产物并预加载真实 ONNX Runtime JNI 库。 */
     public static synchronized void requireVectorRuntime(Context context) throws PackNotReadyException {
         Context app = context.getApplicationContext();
@@ -286,25 +245,6 @@ public final class FeaturePackManager {
             vectorNativeLoaded = true;
         } catch (Throwable t) {
             throw new PackNotReadyException("向量模型组件加载失败：" + safeMessage(t));
-        }
-    }
-
-    /** PaddleOCR 推理前调用：校验私有目录产物并预加载 OpenCV / libc++ / ONNX Runtime 原生库。 */
-    public static synchronized void requirePaddleRuntime(Context context) throws PackNotReadyException {
-        Context app = context.getApplicationContext();
-        if (!isInstalled(app, Pack.PADDLE)) {
-            throw new PackNotReadyException("PaddleOCR 识别组件未下载或完整性校验失败，请前往下载或导入离线功能包");
-        }
-        if (paddleNativeLoaded) return;
-        File dir = getPackDir(app, Pack.PADDLE);
-        try {
-            // OpenCV 依赖 libc++_shared，必须先加载它，再加载 opencv_java4。
-            loadLibOnce(new File(dir, "lib/arm64-v8a/libc++_shared.so"));
-            loadLibOnce(new File(dir, "lib/arm64-v8a/libopencv_java4.so"));
-            loadOrtLibsIfNeeded(dir);
-            paddleNativeLoaded = true;
-        } catch (Throwable t) {
-            throw new PackNotReadyException("PaddleOCR 识别组件加载失败：" + safeMessage(t));
         }
     }
 
@@ -371,14 +311,13 @@ public final class FeaturePackManager {
             if (listener != null) MAIN.post(() -> listener.onFinished(false, error));
             return;
         }
-        final String url = base + "/" + pack.fileName;
         PackStatus start = new PackStatus(PackStatus.State.DOWNLOADING, 0, "准备下载…");
         STATUS.put(pack, start);
         EXEC.execute(() -> {
             PackStatus result;
             try {
                 File tmp = new File(packRoot(app), "." + pack.id + ".download.tmp");
-                downloadToFile(url, tmp, pack);
+                downloadToFile(base, pack, tmp);
                 STATUS.put(pack, new PackStatus(PackStatus.State.VERIFYING, 100, "正在校验完整性…"));
                 installFromZip(app, pack, tmp);
                 result = new PackStatus(PackStatus.State.READY, 100, "已下载并通过完整性校验");
@@ -476,31 +415,106 @@ public final class FeaturePackManager {
         }
     }
 
-    private static void downloadToFile(String urlText, File tmp, Pack pack) throws IOException {
-        File parent = tmp.getParentFile();
-        if (parent != null && !parent.exists()) parent.mkdirs();
+    /**
+     * 下载组件包：官方地址与 GitHub 镜像线路轮流尝试；任一线路连接中断时保留已下载部分，
+     * 下一次尝试用 HTTP Range 从断点续传（各线路返回的文件内容一致）。
+     * 一整轮线路都没有任何进度才判定失败。
+     */
+    private static void downloadToFile(String base, Pack pack, File tmp) throws IOException {
+        List<String> candidates = new ArrayList<>();
+        String primary = base + "/" + pack.fileName;
+        candidates.add(primary);
+        if (primary.startsWith("https://github.com/")) {
+            for (String mirror : GITHUB_MIRROR_PREFIXES) {
+                candidates.add(mirror + primary);
+            }
+        }
         if (tmp.exists()) //noinspection ResultOfMethodCallIgnored
             tmp.delete();
+        IOException lastError = null;
+        int next = 0;
+        int noProgressAttempts = 0;
+        int maxNoProgressAttempts = candidates.size() * 2;
+        int attempts = 0;
+        while (noProgressAttempts < maxNoProgressAttempts && attempts < MAX_DOWNLOAD_ATTEMPTS) {
+            attempts++;
+            boolean isPrimary = next % candidates.size() == 0;
+            String url = candidates.get(next % candidates.size());
+            next++;
+            long before = tmp.exists() ? tmp.length() : 0;
+            try {
+                downloadAttempt(url, tmp, pack);
+                if (tmp.length() == pack.zipSize) return;
+                throw new IOException("下载包大小校验失败（实际 " + tmp.length()
+                        + "，预期 " + pack.zipSize + "）");
+            } catch (IOException e) {
+                lastError = e;
+                long after = tmp.exists() ? tmp.length() : 0;
+                if (after > before && after < pack.zipSize) {
+                    // 有进度：清空失败计数，下次换一条线路继续从断点续传
+                    noProgressAttempts = 0;
+                    int percent = (int) Math.min(99, after * 100 / pack.zipSize);
+                    STATUS.put(pack, new PackStatus(PackStatus.State.DOWNLOADING, percent,
+                            "连接中断，正在断点续传 " + percent + "%…"));
+                } else {
+                    noProgressAttempts++;
+                    if (after >= pack.zipSize) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
+                    }
+                    STATUS.put(pack, new PackStatus(PackStatus.State.DOWNLOADING, 0,
+                            isPrimary ? "主线路不可用，正在尝试备用下载源…"
+                                    : "下载源连接中断，正在切换线路重试…"));
+                }
+            }
+        }
+        if (lastError != null) throw lastError;
+        throw new IOException("没有可用的下载源，请导入离线功能包");
+    }
+
+    /** 单次下载尝试；tmp 已有部分数据时带 Range 续传，服务器忽略 Range 时自动从头覆盖。 */
+    private static void downloadAttempt(String urlText, File tmp, Pack pack) throws IOException {
+        long existing = tmp.exists() ? tmp.length() : 0;
+        if (existing > pack.zipSize) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            existing = 0;
+        }
+        if (existing == pack.zipSize) return;
+        File parent = tmp.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlText).openConnection();
             conn.setConnectTimeout(15_000);
             conn.setReadTimeout(30_000);
             conn.setInstanceFollowRedirects(true);
+            conn.setUseCaches(false);
             conn.setRequestProperty("User-Agent", "Tally-FeaturePack/1");
+            if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
             int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
+            if (code == HttpURLConnection.HTTP_PARTIAL && existing > 0) {
+                // 续传响应，按剩余字节校验大小；Content-Range 起点必须与断点一致
+                String contentRange = conn.getHeaderField("Content-Range");
+                if (contentRange != null && !contentRange.startsWith("bytes " + existing + "-")) {
+                    throw new IOException("断点续传位置不符：" + contentRange);
+                }
+            } else if (code == HttpURLConnection.HTTP_OK) {
+                existing = 0; // 服务器不支持或忽略了 Range，从头覆盖下载
+            } else if (code < 200 || code >= 300) {
                 throw new IOException("服务器返回 HTTP " + code);
             }
             long total = conn.getContentLengthLong();
-            if (total > 0 && total != pack.zipSize) {
-                throw new IOException("下载包大小不符（实际 " + total + "，预期 " + pack.zipSize + "）");
+            long expectedRemaining = pack.zipSize - existing;
+            if (total > 0 && total != expectedRemaining) {
+                throw new IOException("下载包大小不符（实际 " + (existing + total)
+                        + "，预期 " + pack.zipSize + "）");
             }
-            long copied = 0;
+            long copied = existing;
+            long lastReported = copied;
             byte[] buf = new byte[64 * 1024];
-            long lastReported = 0L;
             try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                 OutputStream out = new BufferedOutputStream(new FileOutputStream(tmp))) {
+                 OutputStream out = new BufferedOutputStream(new FileOutputStream(tmp, existing > 0))) {
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     copied += n;
@@ -508,23 +522,18 @@ public final class FeaturePackManager {
                         throw new IOException("下载包超过安全大小限制");
                     }
                     out.write(buf, 0, n);
-                    if (total > 0 && copied - lastReported >= 256 * 1024) {
+                    if (copied - lastReported >= 256 * 1024) {
                         lastReported = copied;
-                        int percent = (int) Math.min(99, copied * 100 / total);
+                        int percent = (int) Math.min(99, copied * 100 / pack.zipSize);
                         STATUS.put(pack, new PackStatus(
                                 PackStatus.State.DOWNLOADING, percent, "正在下载 " + percent + "%…"));
                     }
                 }
                 out.flush();
             }
-            if (tmp.length() != pack.zipSize) {
-                throw new IOException("下载包大小校验失败（实际 " + tmp.length()
-                        + "，预期 " + pack.zipSize + "）");
+            if (copied != pack.zipSize) {
+                throw new IOException("下载中断（已下载 " + copied + "/" + pack.zipSize + " 字节）");
             }
-        } catch (IOException e) {
-            if (tmp.exists()) //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            throw e;
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -630,14 +639,28 @@ public final class FeaturePackManager {
             }
 
             VERIFIED.remove(pack);
-            if (pack == Pack.VECTOR) vectorNativeLoaded = false;
+            if (pack == Pack.VECTOR) {
+                vectorNativeLoaded = false;
+                ortNativeLoaded = false;
+            }
             if (pack == Pack.OCR) ocrNativeLoaded = false;
-            if (pack == Pack.PADDLE) paddleNativeLoaded = false;
+            LOADED_NATIVE_LIBS.clear();
             File finalDir = getPackDir(app, pack);
-            deleteRecursively(finalDir);
+            File backupDir = new File(finalDir.getParentFile(), finalDir.getName() + ".bak");
+            deleteRecursively(backupDir);
+            boolean hadExisting = finalDir.exists();
+            if (hadExisting && !finalDir.renameTo(backupDir)) {
+                deleteRecursively(finalDir);
+                hadExisting = false;
+            }
             if (!staging.renameTo(finalDir)) {
+                if (hadExisting) {
+                    //noinspection ResultOfMethodCallIgnored
+                    backupDir.renameTo(finalDir);
+                }
                 throw new IOException("无法写入组件目录（请检查存储空间）");
             }
+            deleteRecursively(backupDir);
         } finally {
             if (zipFile.exists()) //noinspection ResultOfMethodCallIgnored
                 zipFile.delete();

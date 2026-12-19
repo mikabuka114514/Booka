@@ -67,6 +67,28 @@ public final class WalletHook {
 
     private WalletHook() {}
 
+    /** 最近一次从预算 App 配置 Provider 读到的广播校验令牌（进程内缓存，缺失时重新查询）。 */
+    private static volatile String sBroadcastToken = "";
+
+    private static String queryBroadcastToken(Context ctx) {
+        try {
+            Bundle res = ctx.getContentResolver().call(
+                    Uri.parse("content://" + XiaoAiHookConfig.CONFIG_PROVIDER_AUTHORITY),
+                    XiaoAiHookConfig.CONFIG_METHOD_GET,
+                    null,
+                    null
+            );
+            String token = res != null ? res.getString(XiaoAiHookConfig.CONFIG_KEY_BROADCAST_TOKEN, "") : "";
+            if (token != null && !token.isEmpty()) {
+                sBroadcastToken = token;
+                return token;
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": query broadcast token failed: " + t);
+        }
+        return sBroadcastToken != null ? sBroadcastToken : "";
+    }
+
     public static void init(XC_LoadPackage.LoadPackageParam lpparam) {
         hookOkHttpClientCapture(lpparam.classLoader);
         hookMipayServiceOnBind(lpparam.classLoader);
@@ -363,6 +385,7 @@ public final class WalletHook {
                     null
             );
             if (res == null) return false;
+            sBroadcastToken = res.getString(XiaoAiHookConfig.CONFIG_KEY_BROADCAST_TOKEN, "");
             return res.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)
                     && res.getBoolean(XiaoAiHookConfig.CONFIG_KEY_AUTO_BOOKKEEPING, false);
         } catch (Throwable t) {
@@ -477,6 +500,14 @@ public final class WalletHook {
         intent.putExtra(XiaoAiHookConfig.EXTRA_DETAIL_JSON, detailJson);
         if (fromAutoBookkeeping) {
             intent.putExtra(XiaoAiHookConfig.EXTRA_SOURCE_AUTO_BOOKKEEPING, true);
+        }
+        // 附上跨进程校验令牌，接收端会拒绝没有令牌或令牌不匹配的广播；缓存为空时向 Provider 补查一次
+        String token = sBroadcastToken;
+        if (token == null || token.isEmpty()) {
+            token = queryBroadcastToken(context);
+        }
+        if (token != null && !token.isEmpty()) {
+            intent.putExtra(XiaoAiHookConfig.EXTRA_BROADCAST_TOKEN, token);
         }
         intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
         context.sendBroadcast(intent);

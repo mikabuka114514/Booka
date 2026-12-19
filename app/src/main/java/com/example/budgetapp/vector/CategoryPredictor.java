@@ -3,7 +3,6 @@ package com.example.budgetapp.vector;
 import android.content.Context;
 import android.util.Log;
 
-import com.example.budgetapp.database.CategoryVector;
 import com.example.budgetapp.util.CategoryManager;
 
 import java.util.ArrayList;
@@ -94,7 +93,6 @@ public final class CategoryPredictor {
 
             CategoryVectorStore store = CategoryVectorStore.get(ctx);
             CategoryVectorStore.Index idx = store.index(ctx, type);
-            if (idx.size == 0) return null;
 
             List<String> cats = (type == 1)
                     ? CategoryManager.getIncomeCategories(ctx)

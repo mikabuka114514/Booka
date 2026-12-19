@@ -15,17 +15,14 @@ import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.util.CategoryManager;
 import java.util.Calendar;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class TodayBudgetWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         final PendingResult pendingResult = goAsync();
-        ExecutorService executor = Executors.newSingleThreadExecutor();
 
-        executor.execute(() -> {
+        WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
                 SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);

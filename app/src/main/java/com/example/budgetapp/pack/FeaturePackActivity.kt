@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.budgetapp.BuildConfig
 import com.example.budgetapp.miuix.MiuixAdaptiveScaffold
 import com.example.budgetapp.miuix.MiuixSubPageCard
 import com.example.budgetapp.miuix.SmallTitle
@@ -90,7 +89,10 @@ private fun FeaturePackScreen(
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(250)
+            val anyDownloading = FeaturePackManager.Pack.values().any {
+                FeaturePackManager.getStatus(context, it).isBusy()
+            }
+            delay(if (anyDownloading) 500 else 2000)
             tick++
         }
     }
@@ -117,9 +119,7 @@ private fun FeaturePackScreen(
         }
     }
 
-    val packs = FeaturePackManager.Pack.values().filter {
-        it != FeaturePackManager.Pack.PADDLE || BuildConfig.HAS_QNN_RUNTIME
-    }
+    val packs = FeaturePackManager.Pack.values()
     val statuses = remember(tick) {
         packs.associateWith { FeaturePackManager.getStatus(context, it) }
     }
@@ -138,7 +138,7 @@ private fun FeaturePackScreen(
         ) {
             item {
                 Text(
-                    text = "向量模型、OCR 引擎与 PaddleOCR 识别组件按需下载到应用私有目录，下载后校验 SHA-256；已就绪的组件不会重复下载。无网络或无法使用在线下载时，可先把对应的离线 zip 传到手机，再点「导入离线包」。",
+                    text = "向量模型与 OCR 引擎组件按需下载到应用私有目录，下载后校验 SHA-256；已就绪的组件不会重复下载。无网络或无法使用在线下载时，可先把对应的离线 zip 传到手机，再点「导入离线包」。",
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

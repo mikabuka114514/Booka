@@ -298,6 +298,7 @@ public final class VoiceAssistHook {
                         "com.example.budgetapp.xiaoai.XiaoAiBillReceiver"
                 ));
                 intent.putExtra(XiaoAiHookConfig.EXTRA_SCREENSHOT_PATH, path);
+                XiaoAiHookConfig.attachBroadcastToken(intent, cfg);
                 intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                 appCtx.sendBroadcast(intent);
                 XposedBridge.log(TAG + ": dispatched fallback screenshot to BudgetApp path=" + path);
@@ -386,6 +387,9 @@ public final class VoiceAssistHook {
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_SUB_TITLE, subTitle);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_APP_NAME, appName);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_RAW_PAYLOAD, payload);
+                        // 附上跨进程校验令牌；此前若未取到配置则补查一次，令牌缺失时接收端会拒绝该广播
+                        Bundle tokenCfg = cfg != null ? cfg : queryLiveConfig(ctx);
+                        XiaoAiHookConfig.attachBroadcastToken(basicIntent, tokenCfg);
                         basicIntent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                         ctx.sendBroadcast(basicIntent);
 

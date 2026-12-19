@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import com.example.budgetapp.BuildConfig;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.EntryTemplate;
@@ -17,21 +18,18 @@ import com.example.budgetapp.miuix.MiuixTemplateRecordActivity;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * 只负责把最多 3 个常用模板带到桌面。点击后打开已预填的确认页，不在后台静默入账。
  */
 public class EntryTemplateWidget extends AppWidgetProvider {
-    public static final String ACTION_REFRESH = "com.example.budgetapp.action.REFRESH_ENTRY_TEMPLATE_WIDGET";
+    public static final String ACTION_REFRESH = BuildConfig.APPLICATION_ID + ".action.REFRESH_ENTRY_TEMPLATE_WIDGET";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         final PendingResult pending = goAsync();
         final Context appContext = context.getApplicationContext();
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.execute(() -> {
+        WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
                 List<EntryTemplate> templates =
                         AppDatabase.getDatabase(appContext).entryTemplateDao().getActiveTemplatesSync();
@@ -42,7 +40,6 @@ public class EntryTemplateWidget extends AppWidgetProvider {
                 // 桌面组件失败不能影响记账主流程；下次更新会自愈。
             } finally {
                 pending.finish();
-                executor.shutdown();
             }
         });
     }
