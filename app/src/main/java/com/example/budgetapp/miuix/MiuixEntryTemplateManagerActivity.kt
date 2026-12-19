@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,10 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,7 +46,6 @@ import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.EntryTemplate
 import com.example.budgetapp.entrytemplate.EntryTemplateManager
 import com.example.budgetapp.util.CategoryManager
-import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.widget.EntryTemplateWidget
 import top.yukonga.miuix.kmp.basic.Text
@@ -112,12 +108,12 @@ private fun MiuixEntryTemplateManagerScreen(
                         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
                         EntryTemplateWidget.refreshAllWidgets(context)
                         Handler(Looper.getMainLooper()).post {
-                            Toast.makeText(context, "模板已保存", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "模板已保存")
                             editing = null
                         }
                     } catch (e: Throwable) {
                         Handler(Looper.getMainLooper()).post {
-                            Toast.makeText(context, "保存失败：${e.message ?: "请重试"}", Toast.LENGTH_LONG).show()
+                            MiuixToastHelper.showLong(context, "保存失败：${e.message ?: "请重试"}")
                         }
                     }
                 }
@@ -520,7 +516,7 @@ private fun MiuixEntryTemplateEditor(
                                 }
                             }
                             if (parsedAmount < 0.0) {
-                                Toast.makeText(context, "请输入正确的预设金额，或留空", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入正确的预设金额，或留空")
                             } else {
                                 val edited = copyTemplate(original).apply {
                                     this.name = name.trim()
@@ -537,7 +533,7 @@ private fun MiuixEntryTemplateEditor(
                                 }
                                 val error = EntryTemplateManager.validateForSave(edited)
                                 if (error != null) {
-                                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, error)
                                 } else {
                                     onSave(edited)
                                 }

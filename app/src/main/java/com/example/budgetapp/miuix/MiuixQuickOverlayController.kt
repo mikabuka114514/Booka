@@ -178,9 +178,6 @@ object MiuixQuickOverlayController {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(18).toFloat()
             setColor(subCardBg)
-            if (palette != null && palette.isCustomBgActive) {
-                setStroke(dp(1), ColorUtils.setAlphaComponent(palette.glassBorderColor, 140))
-            }
         }
 
         // 无痕「#场景标签」快选条（默认收起零占位，点击 # 展开常用标签）
@@ -482,9 +479,8 @@ object MiuixQuickOverlayController {
     }
 
     /**
-     * 弹出与项目应用内 MiuixDatePickerHelper 视觉及玻璃模糊完全统一的「日期 / 时间」滚轮悬浮窗。
-     * 使用 TYPE_APPLICATION_OVERLAY Dialog + applyHyperOsGlassWindow + applyGlassToCardView，
-     * 同时支持返回键关闭与硬件背景模糊。
+     * 弹出与项目应用内 MiuixDatePickerHelper 视觉统一的「日期 / 时间」滚轮悬浮窗。
+     * 使用 TYPE_APPLICATION_OVERLAY Dialog + applyHyperOsGlassWindow，同时支持返回键关闭。
      */
     private fun showOverlayDateTimePicker(
         context: Context,
@@ -500,7 +496,6 @@ object MiuixQuickOverlayController {
     ) {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density + 0.5f).toInt()
-        val isCustomBg = palette?.isCustomBgActive == true
         val isDark = palette?.isDark == true
 
         val cal = Calendar.getInstance().apply { timeInMillis = initialMillis }
@@ -524,7 +519,7 @@ object MiuixQuickOverlayController {
         val radiusPx = dp(28).toFloat()
         val card = CardView(context).apply {
             radius = radiusPx
-            cardElevation = if (isCustomBg) 0f else dp(if (isDark) 12 else 8).toFloat()
+            cardElevation = dp(if (isDark) 12 else 8).toFloat()
             setCardBackgroundColor(surfaceCard)
             isClickable = true
             layoutParams = FrameLayout.LayoutParams(
@@ -621,16 +616,8 @@ object MiuixQuickOverlayController {
         sheet.addView(dragHeader)
         attachSwipeToDismiss(card, dragHeader) { dialog.dismiss() }
 
-        val effectivePrimary = if (isCustomBg) {
-            ColorUtils.setAlphaComponent(primaryColor, 224)
-        } else {
-            primaryColor
-        }
-        val effectiveSecondary = if (isCustomBg) {
-            ColorUtils.setAlphaComponent(surfaceSecondary, if (isDark) 143 else 163)
-        } else {
-            surfaceSecondary
-        }
+        val effectivePrimary = primaryColor
+        val effectiveSecondary = surfaceSecondary
 
         val tabContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -639,9 +626,6 @@ object MiuixQuickOverlayController {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(14).toFloat()
                 setColor(effectiveSecondary)
-                if (isCustomBg && palette != null) {
-                    setStroke(dp(1), ColorUtils.setAlphaComponent(palette.glassBorderColor, 140))
-                }
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -870,9 +854,6 @@ object MiuixQuickOverlayController {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(16).toFloat()
                 setColor(effectiveSecondary)
-                if (isCustomBg && palette != null) {
-                    setStroke(dp(1), ColorUtils.setAlphaComponent(palette.glassBorderColor, 140))
-                }
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 marginEnd = dp(10)
@@ -914,18 +895,6 @@ object MiuixQuickOverlayController {
         sheet.addView(btnRow)
 
         card.addView(sheet)
-        if (isCustomBg && palette != null) {
-            MiuixWallpaperGlass.applyGlassToCardView(
-                card = card,
-                palette = palette,
-                radiusPx = radiusPx,
-                customTintAlpha = if (isDark) 152 else 172,
-                blurRadiusDp = 28f
-            )
-            if (card.childCount > 0) {
-                card.getChildAt(0).foreground = null
-            }
-        }
         outer.addView(card)
         dialog.setContentView(outer)
 

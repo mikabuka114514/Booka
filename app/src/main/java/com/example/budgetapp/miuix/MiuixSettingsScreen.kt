@@ -2,18 +2,14 @@ package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,15 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -38,13 +31,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.budgetapp.ui.AssistantManagerActivity
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 interface MiuixSettingsCallbacks {
@@ -52,15 +43,38 @@ interface MiuixSettingsCallbacks {
 }
 
 object MiuixSettingsEntry {
+    const val EXTRA_ROUTE = "miuix_settings_route"
+    const val ROUTE_RECORD_MANAGEMENT = "record_management"
+    const val ROUTE_BUDGET_MANAGEMENT = "budget_management"
+    const val ROUTE_AUTO_ASSET = "auto_asset"
+
     @JvmStatic
     fun attach(activity: ComponentActivity, callbacks: MiuixSettingsCallbacks) {
+        val routeKey = activity.intent?.getStringExtra(EXTRA_ROUTE)
         activity.setContent {
             MiuixSettingsScreen(
                 activity = activity,
                 onBack = { activity.finish() },
-                callbacks = callbacks
+                callbacks = callbacks,
+                initialRoute = routeFromKey(routeKey)
             )
         }
+    }
+
+    /** 从对应功能模块直接打开某个设置子页，返回时直接回到来源页。 */
+    @JvmStatic
+    fun launch(context: Context, routeKey: String) {
+        context.startActivity(
+            Intent(context, com.example.budgetapp.ui.SettingsActivity::class.java)
+                .putExtra(EXTRA_ROUTE, routeKey)
+        )
+    }
+
+    private fun routeFromKey(key: String?): MiuixSettingsRoute = when (key) {
+        ROUTE_RECORD_MANAGEMENT -> MiuixSettingsRoute.RecordManagement
+        ROUTE_BUDGET_MANAGEMENT -> MiuixSettingsRoute.BudgetManagement
+        ROUTE_AUTO_ASSET -> MiuixSettingsRoute.AutoAsset
+        else -> MiuixSettingsRoute.Root
     }
 }
 
@@ -68,19 +82,16 @@ object MiuixSettingsEntry {
 fun MiuixSettingsScreen(
     activity: ComponentActivity,
     onBack: () -> Unit,
-    callbacks: MiuixSettingsCallbacks
+    callbacks: MiuixSettingsCallbacks,
+    initialRoute: MiuixSettingsRoute = MiuixSettingsRoute.Root
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
 
     var colorMode by remember { mutableIntStateOf(ThemeConfig.getMiuixColorMode(context)) }
-    var customBgActive by remember { mutableStateOf(ThemeConfig.isMiuixCustomBgActive(context)) }
     var hideOvertime by remember { mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context)) }
     var minimalist by remember { mutableStateOf(prefs.getBoolean("minimalist_mode", false)) }
-    var multiLedgerEnabled by remember {
-        mutableStateOf(com.example.budgetapp.util.LedgerManager.isMultiLedgerEnabled(context))
-    }
     var singleLineRemark by remember { mutableStateOf(ThemeConfig.isSingleLineRemarkEnabled(context)) }
     var hapticEnabled by remember { mutableStateOf(com.example.budgetapp.util.HapticUtils.isEnabled(context)) }
     var hapticScopeVersion by remember { mutableIntStateOf(0) }
@@ -88,8 +99,6 @@ fun MiuixSettingsScreen(
     val enabledHapticScopeCount = remember(hapticScopeVersion, hapticEnabled) {
         com.example.budgetapp.util.HapticUtils.getEnabledScopeCount(context)
     }
-    var demoMode by remember { mutableStateOf(com.example.budgetapp.util.DemoModeManager.isDemoMode(context)) }
-    var demoSwitching by remember { mutableStateOf(false) }
     val appPrefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
     val hostView = androidx.compose.ui.platform.LocalView.current
     var superIslandEnabled by remember {
@@ -102,17 +111,7 @@ fun MiuixSettingsScreen(
         com.example.budgetapp.util.SuperIslandNotifier.setEnabled(context, granted)
     }
 
-    val displayItems = remember(hideOvertime) {
-        if (hideOvertime) listOf("结余", "收入", "支出") else listOf("结余", "收入", "支出", "加班")
-    }
     val quickItems = remember { listOf("进入账单详情页", "直接进入记一笔", "直接进入AI记账助手") }
-    var displayMode by remember {
-        mutableIntStateOf(
-            appPrefs.getInt("default_record_mode", 0)
-                .let { if (hideOvertime && it >= 3) 0 else it }
-                .coerceIn(0, displayItems.lastIndex)
-        )
-    }
     var quickMode by remember {
         mutableIntStateOf(appPrefs.getInt("quick_record_mode", 0).coerceIn(0, quickItems.lastIndex))
     }
@@ -124,7 +123,6 @@ fun MiuixSettingsScreen(
         colorMode = ThemeConfig.getMiuixColorMode(context)
         colorSource = ThemeConfig.getMiuixColorSource(context)
         paletteStyleIndex = ThemeConfig.getMiuixPaletteStyleIndex(context)
-        customBgActive = ThemeConfig.isMiuixCustomBgActive(context)
         hapticEnabled = com.example.budgetapp.util.HapticUtils.isEnabled(context)
         hapticScopeVersion++
     }
@@ -147,7 +145,7 @@ fun MiuixSettingsScreen(
     } else {
         "$darkModeLabel · $colorSourceLabel · $paletteStyleLabel"
     }
-    val navState = rememberMiuixNavStackState<MiuixSettingsRoute>(MiuixSettingsRoute.Root)
+    val navState = rememberMiuixNavStackState<MiuixSettingsRoute>(initialRoute)
     val financeViewModel = remember(activity) {
         ViewModelProvider(activity)[FinanceViewModel::class.java]
     }
@@ -167,9 +165,7 @@ fun MiuixSettingsScreen(
                 }
             }
             when (route) {
-                MiuixSettingsRoute.Root -> key(customBgActive) {
-                    var showMultiLedgerHintDialog by remember { mutableStateOf(false) }
-                    var showAaServerDialog by remember { mutableStateOf(false) }
+                MiuixSettingsRoute.Root -> {
                     MiuixAdaptiveScaffold(
                         title = "设置",
                         onBack = onBack,
@@ -187,355 +183,175 @@ fun MiuixSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
-                                SmallTitle(text = "外观与体验")
+                                SmallTitle(text = "外观与交互")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
                                         title = "主题设置",
-                                        summary = if (customBgActive) "$colorModeLabel · 自定义背景" else colorModeLabel,
+                                        summary = colorModeLabel,
                                         onClick = { navState.push(MiuixSettingsRoute.ThemeSettings) }
                                     )
                                     ArrowPreference(
                                         title = "应用默认页面设置",
                                         onClick = { navState.push(MiuixSettingsRoute.DefaultPage) }
                                     )
-                        GlassDropdownPreference(
-                            backdrop = LocalMiuixBackdrop.current,
-                            title = "记账界面默认显示",
-                            summary = displayItems[displayMode],
-                            items = displayItems,
-                            selectedIndex = displayMode,
-                            onSelectedIndexChange = { idx ->
-                                displayMode = idx
-                                appPrefs.edit().putInt("default_record_mode", idx).apply()
-                                Toast.makeText(context, "已设置为默认显示: ${displayItems[idx]}", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                        GlassDropdownPreference(
-                            backdrop = LocalMiuixBackdrop.current,
-                            title = "快捷按钮设置",
-                            summary = quickItems[quickMode],
-                            items = quickItems,
-                            selectedIndex = quickMode,
-                            onSelectedIndexChange = { idx ->
-                                quickMode = idx
-                                appPrefs.edit().putInt("quick_record_mode", idx).apply()
-                                Toast.makeText(context, "已设置为: ${quickItems[idx]}", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                        SwitchPreference(
-                            title = "振动",
-                            summary = "开启点击、滑动与切换的触感反馈",
-                            checked = hapticEnabled,
-                            onCheckedChange = { checked ->
-                                hapticEnabled = checked
-                                com.example.budgetapp.util.HapticUtils.setEnabled(context, checked)
-                                if (checked) {
-                                    com.example.budgetapp.util.HapticUtils.toggle(hostView, true)
+                                    GlassDropdownPreference(
+                                        backdrop = LocalMiuixBackdrop.current,
+                                        title = "快捷按钮设置",
+                                        summary = quickItems[quickMode],
+                                        items = quickItems,
+                                        selectedIndex = quickMode,
+                                        onSelectedIndexChange = { idx ->
+                                            quickMode = idx
+                                            appPrefs.edit().putInt("quick_record_mode", idx).apply()
+                                            MiuixToastHelper.showShort(context, "已设置为: ${quickItems[idx]}")
+                                        }
+                                    )
+                                    ArrowPreference(
+                                        title = "振动反馈",
+                                        summary = if (hapticEnabled) {
+                                            "已开启 $enabledHapticScopeCount/${hapticScopes.size} 项触感反馈"
+                                        } else {
+                                            "已关闭"
+                                        },
+                                        onClick = { navState.push(MiuixSettingsRoute.HapticSettings) }
+                                    )
+                                    SwitchPreference(
+                                        title = "账单备注单行显示",
+                                        summary = "开启后账单列表中的长备注仅显示一行，超出以“...”省略",
+                                        checked = singleLineRemark,
+                                        onCheckedChange = { checked ->
+                                            singleLineRemark = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            ThemeConfig.setSingleLineRemarkEnabled(context, checked)
+                                        }
+                                    )
                                 }
                             }
-                        )
-                        if (hapticEnabled) {
-                            ArrowPreference(
-                                title = "振动控件细分",
-                                summary = "已开启 $enabledHapticScopeCount/${hapticScopes.size} 项（导航栏、日历、选择器等）",
-                                onClick = { navState.push(MiuixSettingsRoute.HapticSettings) }
-                            )
-                        }
-                        SwitchPreference(
-                            title = "账单备注单行显示",
-                            summary = "开启后账单列表中的长备注仅显示一行，超出以“...”省略",
-                            checked = singleLineRemark,
-                            onCheckedChange = { checked ->
-                                singleLineRemark = checked
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                ThemeConfig.setSingleLineRemarkEnabled(context, checked)
-                            }
-                        )
-                        SwitchPreference(
-                            title = "隐藏加班",
-                            summary = "开启后隐藏所有加班相关入口与统计",
-                            checked = hideOvertime,
-                            onCheckedChange = { checked ->
-                                hideOvertime = checked
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                ThemeConfig.setHideOvertimeEnabled(context, checked)
-                                if (checked && displayMode >= 3) {
-                                    displayMode = 0
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (checked) "已隐藏加班元素" else "已显示加班元素",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        SwitchPreference(
-                            title = "极简模式",
-                            summary = "开启后隐藏记账页设置按钮，改为长按底部「统计」进入设置",
-                            checked = minimalist,
-                            onCheckedChange = { checked ->
-                                minimalist = checked
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                prefs.edit().putBoolean("minimalist_mode", checked).apply()
-                                Toast.makeText(
-                                    context,
-                                    if (checked) "极简模式已开启" else "极简模式已关闭",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        ArrowPreference(
-                            title = "统计模块显示",
-                            summary = "统计页 9 个板块（概览、趋势、饼图、标签、习惯等）的显示开关",
-                            onClick = { navState.push(MiuixSettingsRoute.StatsSections) }
-                        )
-                    }
-                }
 
-                item {
-                    SmallTitle(text = "记账与账本")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        SwitchPreference(
-                            title = "多账本",
-                            summary = "开启后，长按底部「记账」图标可切换或管理账本",
-                            checked = multiLedgerEnabled,
-                            onCheckedChange = { checked ->
-                                multiLedgerEnabled = checked
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                com.example.budgetapp.util.LedgerManager.setMultiLedgerEnabled(context, checked)
-                                if (checked && !com.example.budgetapp.util.LedgerManager.hasShownFirstEnableHint(context)) {
-                                    com.example.budgetapp.util.LedgerManager.markFirstEnableHintShown(context)
-                                    showMultiLedgerHintDialog = true
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        if (checked) "多账本已开启，长按底部「记账」可管理账本" else "多账本已关闭，已自动汇总显示总账本",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                            item {
+                                SmallTitle(text = "记账与 AI")
+                                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                    ArrowPreference(
+                                        title = "货币单位设置",
+                                        summary = "多币种支持、默认货币与汇率刷新",
+                                        onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "AI 记账配置",
+                                        onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
+                                    )
+                                    ArrowPreference(
+                                        title = "自动记账",
+                                        summary = "识别方式、截图方式与自动记账通道",
+                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrack) }
+                                    )
+                                    SwitchPreference(
+                                        title = "记账成功提醒",
+                                        summary = "记账后弹出通知，在支持的设备上以小米超级岛展示",
+                                        checked = superIslandEnabled,
+                                        onCheckedChange = { checked ->
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                                && ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    android.Manifest.permission.POST_NOTIFICATIONS
+                                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            if (checked && needsPermission) {
+                                                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                superIslandEnabled = checked
+                                                com.example.budgetapp.util.SuperIslandNotifier.setEnabled(context, checked)
+                                            }
+                                        }
+                                    )
                                 }
                             }
-                        )
-                        ArrowPreference(
-                            title = "账本管理",
-                            summary = "切换、新建、归档账本，管理 AA 多人记账",
-                            onClick = { MiuixLedgerManagerActivity.start(context) }
-                        )
-                        ArrowPreference(
-                            title = "分类预设设置",
-                            onClick = { navState.push(MiuixSettingsRoute.CategorySettings) }
-                        )
-                        ArrowPreference(
-                            title = "标签管理",
-                            summary = "统一查看、重命名或移除全部 #场景标签",
-                            onClick = { navState.push(MiuixSettingsRoute.TagManager) }
-                        )
-                        ArrowPreference(
-                            title = "周期记账设置",
-                            onClick = { navState.push(MiuixSettingsRoute.RecurringTransaction) }
-                        )
-                        ArrowPreference(
-                            title = "自动续费设置",
-                            onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
-                        )
-                        if (!hideOvertime) {
-                            ArrowPreference(
-                                title = "加班薪资标准",
-                                onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
-                            )
-                        }
-                        ArrowPreference(
-                            title = "AA 同步服务器",
-                            summary = if (com.example.budgetapp.aa.AaSyncConfig.isConfigured(context)) {
-                                "已配置 · 点击修改服务器地址与建房口令"
-                            } else {
-                                "Cloudflare Worker 自建服务（选填）"
-                            },
-                            onClick = { showAaServerDialog = true }
-                        )
-                    }
-                }
 
-                item {
-                    SmallTitle(text = "预算与资产")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = "预算管理设置",
-                            onClick = { navState.push(MiuixSettingsRoute.BudgetManagement) }
-                        )
-                        ArrowPreference(
-                            title = "资产设置",
-                            summary = "默认资产、活期计息与自动关联规则",
-                            onClick = { navState.push(MiuixSettingsRoute.AutoAsset) }
-                        )
-                        ArrowPreference(
-                            title = "货币单位设置",
-                            summary = "多币种支持、默认货币与汇率刷新",
-                            onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
-                        )
-                    }
-                }
-
-                item {
-                    SmallTitle(text = "智能与自动化")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = "AI 记账配置",
-                            onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
-                        )
-                        ArrowPreference(
-                            title = "截图方式",
-                            summary = com.example.budgetapp.capture.CaptureSettings.modeLabel(
-                                com.example.budgetapp.capture.CaptureSettings.getMode(context)
-                            ),
-                            onClick = { navState.push(MiuixSettingsRoute.ScreenshotSettings) }
-                        )
-                        ArrowPreference(
-                            title = "识别方式",
-                            summary = com.example.budgetapp.recognition.RecognitionSettings.label(
-                                com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
-                            ),
-                            onClick = { navState.push(MiuixSettingsRoute.RecognitionSettings) }
-                        )
-                        ArrowPreference(
-                            title = "记账助手设置",
-                            onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
-                        )
-                        ArrowPreference(
-                            title = "自动记账准确率",
-                            summary = "本地统计分类建议的采纳率与纠错率，可清空度量",
-                            onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
-                        )
-                        ArrowPreference(
-                            title = "后台隐藏与保活",
-                            summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
-                            onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
-                        )
-                        ArrowPreference(
-                            title = "MCP 服务",
-                            summary = if (com.example.budgetapp.mcp.McpLocalServer.isRunning()) "已开启 · 仅本机 127.0.0.1" else "本地 AI 客户端接入（默认关闭）",
-                            onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
-                        )
-                        SwitchPreference(
-                            title = "记账成功提醒",
-                            summary = "记账后弹出通知，在支持的设备上以小米超级岛展示",
-                            checked = superIslandEnabled,
-                            onCheckedChange = { checked ->
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
-                                    && ContextCompat.checkSelfPermission(
-                                        context,
-                                        android.Manifest.permission.POST_NOTIFICATIONS
-                                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                                if (checked && needsPermission) {
-                                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    superIslandEnabled = checked
-                                    com.example.budgetapp.util.SuperIslandNotifier.setEnabled(context, checked)
+                            item {
+                                SmallTitle(text = "数据与安全")
+                                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                    ArrowPreference(
+                                        title = "数据备份与恢复",
+                                        onClick = { navState.push(MiuixSettingsRoute.BackupRestore) }
+                                    )
+                                    ArrowPreference(
+                                        title = "WebDAV 云端备份",
+                                        onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "照片备注设置",
+                                        onClick = { navState.push(MiuixSettingsRoute.PhotoBackup) }
+                                    )
+                                    ArrowPreference(
+                                        title = "密码与生物识别",
+                                        onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) }
+                                    )
                                 }
                             }
-                        )
-                        ArrowPreference(
-                            title = "日志",
-                            onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
-                        )
-                    }
-                }
 
-                item {
-                    SmallTitle(text = "数据与安全")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = "数据备份与恢复",
-                            onClick = { navState.push(MiuixSettingsRoute.BackupRestore) }
-                        )
-                        ArrowPreference(
-                            title = "WebDAV 云端备份",
-                            onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
-                        )
-                        ArrowPreference(
-                            title = "照片备注设置",
-                            onClick = { navState.push(MiuixSettingsRoute.PhotoBackup) }
-                        )
-                        ArrowPreference(
-                            title = "密码与生物识别",
-                            onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) }
-                        )
-                        SwitchPreference(
-                            title = "演示数据",
-                            summary = "开启后使用虚拟数据覆盖显示，关闭后恢复原数据",
-                            checked = demoMode,
-                            enabled = !demoSwitching,
-                            onCheckedChange = { checked ->
-                                if (demoSwitching) return@SwitchPreference
-                                demoSwitching = true
-                                demoMode = checked
-                                com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                if (checked) {
-                                    com.example.budgetapp.util.DemoModeManager.enableDemoMode(context) {
-                                        demoSwitching = false
-                                        Toast.makeText(context, "已切换至演示数据", Toast.LENGTH_SHORT).show()
-                                        com.example.budgetapp.util.DemoModeManager.restartToMain(context)
+                            item {
+                                SmallTitle(text = "高级与诊断")
+                                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                    SwitchPreference(
+                                        title = "极简模式",
+                                        summary = "开启后隐藏记账页设置按钮，改为长按底部「统计」进入设置",
+                                        checked = minimalist,
+                                        onCheckedChange = { checked ->
+                                            minimalist = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            prefs.edit().putBoolean("minimalist_mode", checked).apply()
+                                            MiuixToastHelper.showShort(context, if (checked) "极简模式已开启" else "极简模式已关闭")
+                                        }
+                                    )
+                                    SwitchPreference(
+                                        title = "隐藏加班",
+                                        summary = "开启后隐藏所有加班相关入口与统计",
+                                        checked = hideOvertime,
+                                        onCheckedChange = { checked ->
+                                            hideOvertime = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            ThemeConfig.setHideOvertimeEnabled(context, checked)
+                                            MiuixToastHelper.showShort(context, if (checked) "已隐藏加班元素" else "已显示加班元素")
+                                        }
+                                    )
+                                    if (!hideOvertime) {
+                                        ArrowPreference(
+                                            title = "加班薪资标准",
+                                            onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
+                                        )
                                     }
-                                } else {
-                                    com.example.budgetapp.util.DemoModeManager.disableDemoMode(context) {
-                                        demoSwitching = false
-                                        Toast.makeText(context, "已恢复原有数据", Toast.LENGTH_SHORT).show()
-                                        com.example.budgetapp.util.DemoModeManager.restartToMain(context)
-                                    }
+                                    ArrowPreference(
+                                        title = "AI 记账质量",
+                                        summary = "本机统计分类建议采纳、静默入账数量与学习选择；不会上传",
+                                        onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
+                                    )
+                                    ArrowPreference(
+                                        title = "后台隐藏与保活",
+                                        summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
+                                        onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "MCP 服务",
+                                        summary = if (com.example.budgetapp.mcp.McpLocalServer.isRunning()) "已开启 · 仅本机 127.0.0.1" else "本地 AI 客户端接入（默认关闭）",
+                                        onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "日志",
+                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
+                                    )
                                 }
                             }
-                        )
-                    }
-                }
 
-                item {
-                    SmallTitle(text = "工具与关于")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        MiuixArrowPreference(
-                            title = "效率工具箱",
-                            summary = "记账模板、批量编辑、报销单、财务报告、净资产趋势与存钱计划",
-                            onClick = { context.startActivity(Intent(context, MiuixFeatureCenterActivity::class.java)) }
-                        )
-                        ArrowPreference(
-                            title = "关于",
-                            onClick = { navState.push(MiuixSettingsRoute.About) }
-                        )
-                    }
-                }
-                        }
-
-                        WindowDialog(
-                            show = showMultiLedgerHintDialog,
-                            title = "已开启多账本",
-                            summary = "长按底部导航栏「记账」图标，即可随时切换或管理账本。现在去管理账本吗？",
-                            onDismissRequest = { showMultiLedgerHintDialog = false }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                TextButton(
-                                    text = "知道了",
-                                    onClick = { showMultiLedgerHintDialog = false },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    text = "去管理账本",
-                                    onClick = {
-                                        showMultiLedgerHintDialog = false
-                                        MiuixLedgerManagerActivity.start(context)
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    modifier = Modifier.weight(1f)
-                                )
+                            item {
+                                SmallTitle(text = "关于")
+                                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                    ArrowPreference(
+                                        title = "关于",
+                                        onClick = { navState.push(MiuixSettingsRoute.About) }
+                                    )
+                                }
                             }
                         }
-
-                        AaServerConfigDialog(
-                            show = showAaServerDialog,
-                            onDismiss = { showAaServerDialog = false }
-                        )
-
                     }
                 }
 
@@ -599,10 +415,12 @@ fun MiuixSettingsScreen(
                 MiuixSettingsRoute.KeywordSetting -> MiuixKeywordSettingScreen(onBack = popPage)
                 MiuixSettingsRoute.StatsSections -> MiuixStatsSectionsScreen(onBack = popPage)
                 MiuixSettingsRoute.AccuracyMetrics -> MiuixAccuracyMetricsScreen(onBack = popPage)
-                MiuixSettingsRoute.TagManager -> MiuixTagManagerScreen(
+                            MiuixSettingsRoute.TagManager -> MiuixTagManagerScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+                MiuixSettingsRoute.RecordManagement -> MiuixRecordManagementScreen(onBack = popPage)
+                MiuixSettingsRoute.AutoTrack -> MiuixAutoTrackScreen(onBack = popPage)
             }
         }
     }
@@ -630,7 +448,7 @@ private fun MiuixPhotoBackupHost(onBack: () -> Unit) {
             }
             prefs.edit().putString("photo_backup_uri", uri.toString()).apply()
             pathText = MiuixPhotoBackupEntry.resolveDisplayPath(context, uri.toString())
-            Toast.makeText(context, "路径已设置", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "路径已设置")
         }
     }
     MiuixPhotoBackupScreen(
@@ -660,20 +478,20 @@ private fun MiuixSecurityHost(activity: ComponentActivity, onBack: () -> Unit) {
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
-                        Toast.makeText(context.applicationContext, "验证错误: $errString", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context.applicationContext, "验证错误: $errString")
                         biometricState.value = false
                     }
 
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         super.onAuthenticationSucceeded(result)
                         prefs.edit().putBoolean("biometric_enabled", true).apply()
-                        Toast.makeText(context.applicationContext, "指纹验证成功，已开启", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context.applicationContext, "指纹验证成功，已开启")
                         biometricState.value = true
                     }
 
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
-                        Toast.makeText(context.applicationContext, "验证失败，请重试", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context.applicationContext, "验证失败，请重试")
                         biometricState.value = false
                     }
                 }
@@ -685,7 +503,7 @@ private fun MiuixSecurityHost(activity: ComponentActivity, onBack: () -> Unit) {
                 .build()
             biometricPrompt.authenticate(promptInfo)
         } else {
-            Toast.makeText(context, "设备不支持或未录入指纹识别", Toast.LENGTH_LONG).show()
+            MiuixToastHelper.showLong(context, "设备不支持或未录入指纹识别")
             biometricState.value = false
         }
     }

@@ -15,7 +15,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 
 val LocalMiuixBackdrop = compositionLocalOf<Backdrop?> { null }
 val LocalMiuixTiltLightEnabled = compositionLocalOf { false }
@@ -29,13 +31,30 @@ object FinanceColors {
     val WarningLight = Color(0xFFFB8C00)
     val WarningDark = Color(0xFFFFB74D)
 
-    val ExpenseLight = RedLight
-    val ExpenseDark = RedDark
-    val IncomeLight = GreenLight
-    val IncomeDark = GreenDark
+    val ExpenseLight = GreenLight
+    val ExpenseDark = GreenDark
+    val IncomeLight = RedLight
+    val IncomeDark = RedDark
+
+    val SuccessLight = Color(0xFF2E9E5B)
+    val SuccessDark = Color(0xFF4CD99A)
+    val AmberLight = Color(0xFFFF9500)
+    val AmberDark = Color(0xFFFFB74D)
 
     val destructive: Color
         @Composable get() = MiuixTheme.colorScheme.error
+
+    val success: Color
+        @Composable get() {
+            val dark = isMiuixDarkTheme(ThemeConfig.getMiuixColorMode(LocalContext.current))
+            return if (dark) SuccessDark else SuccessLight
+        }
+
+    val amber: Color
+        @Composable get() {
+            val dark = isMiuixDarkTheme(ThemeConfig.getMiuixColorMode(LocalContext.current))
+            return if (dark) AmberDark else AmberLight
+        }
 
     val incomeRed: Color
         @Composable get() {
@@ -91,7 +110,7 @@ fun BudgetMiuixTheme(
     }
 
     val configuration = LocalConfiguration.current
-    val controller = remember(
+    val baseController = remember(
         context,
         configuration,
         resolvedMode,
@@ -107,6 +126,23 @@ fun BudgetMiuixTheme(
             seedColorOverride = seedColorOverride,
             paletteStyleIndexOverride = paletteStyleIndexOverride,
             monetUsePaletteOverride = monetUsePaletteOverride
+        )
+    }
+    // 主题控制器仍负责动态取色/调色板，这里只在结果上统一画布底色：
+    // 暗色纯黑背景 + 原有 surfaceContainer 卡片，避免页面背景与卡片同色糊成一片。
+    val resolvedColors = baseController.currentColors()
+    val appColors = remember(resolvedColors, isDark) {
+        applyAppCanvasColors(resolvedColors, isDark)
+    }
+    val controller = remember(baseController, appColors, isDark) {
+        ThemeController(
+            colorSchemeMode = if (isDark) ColorSchemeMode.Dark else ColorSchemeMode.Light,
+            lightColors = appColors,
+            darkColors = appColors,
+            keyColor = baseController.keyColor,
+            colorSpec = baseController.colorSpec,
+            paletteStyle = baseController.paletteStyle,
+            isDark = isDark
         )
     }
 

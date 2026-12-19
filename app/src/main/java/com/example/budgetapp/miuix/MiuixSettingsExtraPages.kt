@@ -1,6 +1,5 @@
 package com.example.budgetapp.miuix
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.AssistantConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -106,10 +104,10 @@ fun MiuixOvertimeSettingsPage(onBack: () -> Unit) {
                             config.monthlyBaseSalary = b
                             config.weekdayOvertimeRate = w
                             config.holidayOvertimeRate = h
-                            Toast.makeText(context, "设置已保存", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "设置已保存")
                             onBack()
                         } catch (_: NumberFormatException) {
-                            Toast.makeText(context, "输入格式错误", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "输入格式错误")
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

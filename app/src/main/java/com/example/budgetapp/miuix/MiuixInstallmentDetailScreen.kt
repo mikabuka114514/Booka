@@ -1,7 +1,6 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -321,7 +320,7 @@ private fun MiuixInstallmentDetailScreen(
                 account.updateTime = System.currentTimeMillis()
                 viewModel.updateAsset(account)
                 BackupManager.triggerAutoUploadIfEnabled(context)
-                Toast.makeText(context, "修改成功", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "修改成功")
                 showEditDialog = false
             }
         )
@@ -356,7 +355,7 @@ private fun MiuixInstallmentDetailScreen(
                         onClick = {
                             viewModel.deleteAsset(account)
                             BackupManager.triggerAutoUploadIfEnabled(context)
-                            Toast.makeText(context, "分期已删除", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "分期已删除")
                             showDeleteDialog = false
                             onBack()
                         },
@@ -442,9 +441,9 @@ private fun EditInstallmentDialog(
                         val periods = periodsText.trim().toIntOrNull()
                         val amount = amountText.trim().toDoubleOrNull()
                         when {
-                            name.isEmpty() -> Toast.makeText(context, "请输入分期对象名称", Toast.LENGTH_SHORT).show()
-                            periods == null || periods <= 0 -> Toast.makeText(context, "总期数必须大于0", Toast.LENGTH_SHORT).show()
-                            amount == null || amount <= 0.0 -> Toast.makeText(context, "每期金额必须大于0", Toast.LENGTH_SHORT).show()
+                            name.isEmpty() -> MiuixToastHelper.showShort(context, "请输入分期对象名称")
+                            periods == null || periods <= 0 -> MiuixToastHelper.showShort(context, "总期数必须大于0")
+                            amount == null || amount <= 0.0 -> MiuixToastHelper.showShort(context, "每期金额必须大于0")
                             else -> onSave(name, periods, amount)
                         }
                     },

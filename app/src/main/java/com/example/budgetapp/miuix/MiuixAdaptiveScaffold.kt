@@ -223,7 +223,8 @@ fun MiuixTopBarCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClickLabel: String? = null,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    iconModifier: Modifier = Modifier
 ) {
     val backdrop = LocalMiuixBackdrop.current
     val stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
@@ -240,7 +241,7 @@ fun MiuixTopBarCircleButton(
                 symbol = symbol,
                 contentDescription = contentDescription,
                 tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(MiuixTopBarActionIconSize)
+                modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
             )
         }
         if (onLongClick == null) {
@@ -410,23 +411,25 @@ fun WindowDialog(
     val inRootScaffold = LocalMiuixInRootScaffold.current
     if (!inRootScaffold) {
         if (!show) return
-        val fallbackBackdrop = LocalMiuixBackdrop.current ?: rememberLayerBackdrop(backgroundColor = Color.Transparent)
-        Scaffold(containerColor = Color.Transparent) {
-            CompositionLocalProvider(
-                LocalMiuixInRootScaffold provides true,
-                LocalMiuixBackdrop provides fallbackBackdrop
-            ) {
-                val stroke = rememberOs4EdgeStroke(GlassDialogDefaults.stroke())
-                GlassDialog(
-                    onDismissRequest = onDismissRequest ?: {},
-                    show = show,
-                    backdrop = fallbackBackdrop,
-                    renderInRootScaffold = true,
-                    title = title,
-                    summary = summary,
-                    stroke = stroke,
-                    content = content
-                )
+        BudgetMiuixTheme {
+            val backdrop = LocalMiuixBackdrop.current
+            Scaffold(containerColor = Color.Transparent) {
+                CompositionLocalProvider(
+                    LocalMiuixInRootScaffold provides true,
+                    LocalMiuixBackdrop provides backdrop
+                ) {
+                    val stroke = rememberOs4EdgeStroke(GlassDialogDefaults.stroke())
+                    GlassDialog(
+                        onDismissRequest = onDismissRequest ?: {},
+                        show = show,
+                        backdrop = backdrop,
+                        renderInRootScaffold = true,
+                        title = title,
+                        summary = summary,
+                        stroke = stroke,
+                        content = content
+                    )
+                }
             }
         }
         return
@@ -458,27 +461,29 @@ fun WindowBottomSheet(
     val inRootScaffold = LocalMiuixInRootScaffold.current
     if (!inRootScaffold) {
         if (!show) return
-        val fallbackBackdrop = LocalMiuixBackdrop.current ?: rememberLayerBackdrop(backgroundColor = Color.Transparent)
-        Scaffold(containerColor = Color.Transparent) {
-            CompositionLocalProvider(
-                LocalMiuixInRootScaffold provides true,
-                LocalMiuixBackdrop provides fallbackBackdrop
-            ) {
-                val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
-                GlassBottomSheet(
-                    onDismissRequest = onDismissRequest ?: {},
-                    show = show,
-                    backdrop = fallbackBackdrop,
-                    allowDismiss = allowDismiss,
-                    renderInRootScaffold = true,
-                    progressiveBlur = true,
-                    title = title,
-                    startAction = startAction,
-                    endAction = endAction,
-                    stroke = stroke
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding)) {
-                        content()
+        BudgetMiuixTheme {
+            val backdrop = LocalMiuixBackdrop.current
+            Scaffold(containerColor = Color.Transparent) {
+                CompositionLocalProvider(
+                    LocalMiuixInRootScaffold provides true,
+                    LocalMiuixBackdrop provides backdrop
+                ) {
+                    val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
+                    GlassBottomSheet(
+                        onDismissRequest = onDismissRequest ?: {},
+                        show = show,
+                        backdrop = backdrop,
+                        allowDismiss = allowDismiss,
+                        renderInRootScaffold = true,
+                        progressiveBlur = true,
+                        title = title,
+                        startAction = startAction,
+                        endAction = endAction,
+                        stroke = stroke
+                    ) { innerPadding ->
+                        Box(modifier = Modifier.padding(innerPadding)) {
+                            content()
+                        }
                     }
                 }
             }

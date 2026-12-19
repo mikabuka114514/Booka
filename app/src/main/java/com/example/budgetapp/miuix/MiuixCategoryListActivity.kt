@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -48,13 +47,11 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -63,7 +60,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full-screen Miuix page opened when tapping a slice on StatsFragment's expense/income pie chart.
+ * Full-screen Miuix page opened when tapping a slice on the stats page's expense/income pie chart.
  */
 class MiuixCategoryListActivity : ComponentActivity() {
 
@@ -130,7 +127,6 @@ private fun MiuixCategoryListScreen(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
     val allAssets by viewModel.allAssets.observeAsState(emptyList())
     val assetMap = remember(allAssets) { allAssets.associateBy { it.id } }
 
@@ -155,14 +151,19 @@ private fun MiuixCategoryListScreen(
         }
     }
 
+    // 只查询当前选中时间范围（年/月/周）内的账单，其余统计在内存中按分类过滤，避免全量加载整本账本
+    val rangeZone = remember { ZoneId.systemDefault() }
+    val rangeStartMs = remember(startDate) { startDate.atStartOfDay(rangeZone).toInstant().toEpochMilli() }
+    val rangeEndMs = remember(endDate) { endDate.plusDays(1).atStartOfDay(rangeZone).toInstant().toEpochMilli() - 1L }
+    val rangeLive = remember(rangeStartMs, rangeEndMs) { viewModel.observeTransactionsInRange(rangeStartMs, rangeEndMs) }
+    val allTransactions by rangeLive.observeAsState(emptyList())
+
     val baseList = remember(allTransactions, category, type, startDate, endDate) {
-        val zone = ZoneId.systemDefault()
         allTransactions.filter { tx ->
             if (tx.excludeFromStats) return@filter false
             if (tx.type != type) return@filter false
             if (tx.category != category) return@filter false
-            val txDate = Instant.ofEpochMilli(tx.date).atZone(zone).toLocalDate()
-            !txDate.isBefore(startDate) && !txDate.isAfter(endDate)
+            true
         }.sortedByDescending { it.date }
     }
 
@@ -325,24 +326,13 @@ private fun SubCategoryChip(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
 
-    val chipModifier = if (isCustomBg) {
-        val baseColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer
-        val alphaInt = if (selected) 204 else if (isDark) 132 else 156
-        val borderCol = if (selected) Color.White.copy(alpha = if (isDark) 0.28f else 0.65f) else null
-        Modifier
-            .miuixDialogItemGlass()
-            .clip(RoundedCornerShape(14.dp))
-    } else {
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (selected) MiuixTheme.colorScheme.primary
-                else MiuixTheme.colorScheme.surfaceContainer
-            )
-    }
+    val chipModifier = Modifier
+        .clip(RoundedCornerShape(14.dp))
+        .background(
+            if (selected) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.surfaceContainer
+        )
 
     Box(
         modifier = chipModifier
@@ -373,7 +363,8 @@ private fun CategoryBillRow(
     val symbol = if (!tx.currencySymbol.isNullOrEmpty()) tx.currencySymbol else "¥"
     val subtitleParts = buildList {
         add(dateTimeText)
-        if (!tx.remark.isNullOrBlank()) add(tx.remark)
+        val cleanRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(tx.remark).orEmpty().trim()
+        if (cleanRemark.isNotEmpty()) add(cleanRemark)
         else if (!tx.note.isNullOrBlank() && !tx.note.matches(Regex("\\d{2}-\\d{2} \\d{2}:\\d{2}"))) add(tx.note)
     }
 
@@ -429,9 +420,8 @@ private fun CategoryBillRow(
             if (asset != null) {
                 Spacer(modifier = Modifier.height(3.dp))
                 val context = LocalContext.current
-                val isDark = ThemeConfig.isMiuixEffectiveDark(context)
-                val redColor = if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)
-                val greenColor = if (isDark) Color(0xFF4CAF50) else Color(0xFF2E7D32)
+                val redColor = FinanceColors.incomeRed
+                val greenColor = FinanceColors.expenseGreen
                 val defaultAssetColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 val assetColor = remember(asset.colorType, asset.customColorHex, redColor, greenColor, defaultAssetColor) {
                     when (asset.colorType) {

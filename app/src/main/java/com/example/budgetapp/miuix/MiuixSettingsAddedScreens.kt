@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,7 +120,7 @@ internal fun MiuixStatsSectionsScreen(onBack: () -> Unit) {
                                 editor.putBoolean(it.key, true)
                             }
                             editor.apply()
-                            Toast.makeText(context, "已恢复全部统计板块", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已恢复全部统计板块")
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -166,10 +165,12 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val stats = remember(refresh) { AutoTrackAccuracyMetrics.snapshot(context) }
     val storedCount = remember(refresh) { AutoTrackAccuracyMetrics.storedEventCount(context) }
+    val unreviewedAutoPosts = remember(refresh) { AutoTrackAccuracyMetrics.unreviewedAutoPostCount(context) }
+    val learningChoices = remember(refresh) { AutoTrackAccuracyMetrics.learningChoiceCounts(context) }
     val report = remember(refresh) { AutoTrackAccuracyMetrics.buildAuditReport(context) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    MiuixAdaptiveScaffold(title = "自动记账准确率", onBack = onBack) { paddingValues, listState ->
+    MiuixAdaptiveScaffold(title = "AI 记账质量", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -185,8 +186,8 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                 SmallTitle(text = "本地度量")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
-                        title = "记录自动记账采纳率",
-                        summary = "仅在本机保存分类建议与最终提交的一致结果（最多 500 条），不存备注、金额、商户，也不会上传",
+                        title = "记录 AI 记账质量指标",
+                        summary = "滚动保留最近 500 条已确认的分类建议样本；另累计未确认自动入账笔数和学习范围选择次数。仅本机保存，不记录金额、商户或账单文本，也不会上传",
                         checked = enabled,
                         onCheckedChange = { checked ->
                             enabled = checked
@@ -222,8 +223,20 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                             "模型一级 / 二级采纳率",
                             "${formatPercent(stats.modelParentRate())} / ${formatPercent(stats.modelSubRate())}"
                         )
+                        MetricRow("历史记忆建议样本", "${stats.historyMemoryWithSuggestion} 条")
+                        MetricRow(
+                            "历史记忆纠错率",
+                            if (stats.historyMemoryWithSuggestion == 0L) "暂无确认样本"
+                            else formatPercent(stats.historyMemoryCorrectionRate())
+                        )
+                        HorizontalDivider()
+                        MetricRow("未核验自动入账", "$unreviewedAutoPosts 条")
+                        MetricRow(
+                            "学习范围（商户 / 品牌 / 仅本次）",
+                            "${learningChoices.merchant} / ${learningChoices.brand} / ${learningChoices.none}"
+                        )
                         Text(
-                            text = "采纳率 = 建议分类被原样提交的样本 / 有建议的样本；样本不足时百分比不具统计意义。关闭上方开关后不再记录新样本，已有数据仍会保留。",
+                            text = "采纳率和历史记忆纠错率仅根据用户确认后提交的分类建议计算；未确认自动入账只统计笔数，不视为正确样本。样本不足时百分比不具统计意义。关闭上方开关后不再记录新数据，已有数据仍会保留。",
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -233,28 +246,24 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
             }
 
             item {
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(
-                        text = "复制审计报告",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("自动记账准确率审计报告", report))
-                            Toast.makeText(context, "已复制审计报告", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                TextButton(
+                    text = "复制审计报告",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("AI 记账质量审计报告", report))
+                        MiuixToastHelper.showShort(context, "已复制审计报告")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             item {
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(
-                        text = "清空本地度量",
-                        onClick = { showClearConfirm = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                TextButton(
+                    text = "清空本地度量",
+                    onClick = { showClearConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -262,7 +271,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
     WindowDialog(
         show = showClearConfirm,
         title = "清空本地度量",
-        summary = "将删除本机保存的 $storedCount 条自动记账采纳样本，不影响任何账单记录。",
+        summary = "将删除本机保存的 $storedCount 条分类采纳样本及自动入账、学习选择汇总计数，不影响任何账单记录。",
         onDismissRequest = { showClearConfirm = false }
     ) {
         Row(
@@ -280,7 +289,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                     AutoTrackAccuracyMetrics.clear(context)
                     refresh++
                     showClearConfirm = false
-                    Toast.makeText(context, "已清空本地度量", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已清空本地度量")
                 },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f)
@@ -447,7 +456,7 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
                         BackupManager.triggerAutoUploadIfEnabled(context)
                     }
                     recentVersion++
-                    Toast.makeText(context, "已移除标签 #$target", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已移除标签 #$target")
                 },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f)

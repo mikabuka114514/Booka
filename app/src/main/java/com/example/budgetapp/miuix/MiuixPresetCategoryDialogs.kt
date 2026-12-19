@@ -2,7 +2,6 @@ package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,7 +104,7 @@ internal class MiuixPresetCategoryController(
                         loadingMessage = null
                         presetEnabled = true
                         onCategoriesUpdated()
-                        Toast.makeText(context, "已启用标准预设分类（支出 20 类 / 收入 10 类）", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已启用标准预设分类（支出 20 类 / 收入 10 类）")
                     } else {
                         loadingMessage = null
                         refineAmbiguous = info.aiReady
@@ -113,7 +112,7 @@ internal class MiuixPresetCategoryController(
                     }
                 } catch (e: Throwable) {
                     loadingMessage = null
-                    Toast.makeText(context, "检查失败：${e.message}", Toast.LENGTH_LONG).show()
+                    MiuixToastHelper.showLong(context, "检查失败：${e.message}")
                 }
             }
         } else {
@@ -148,7 +147,7 @@ internal class MiuixPresetCategoryController(
                 previewVersion++
             } catch (e: Throwable) {
                 loadingMessage = null
-                Toast.makeText(context, "生成迁移方案失败：${e.message}", Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(context, "生成迁移方案失败：${e.message}")
             }
         }
     }
@@ -211,7 +210,7 @@ internal class MiuixPresetCategoryController(
                 applyResultDialog = result
             } catch (e: Throwable) {
                 loadingMessage = null
-                Toast.makeText(context, "迁移失败（已自动回滚）：${e.message}", Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(context, "迁移失败（已自动回滚）：${e.message}")
             }
         }
     }
@@ -236,10 +235,10 @@ internal class MiuixPresetCategoryController(
                 } else {
                     "已关闭预设分类并恢复原有分类列表"
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(context, msg)
             } catch (e: Throwable) {
                 loadingMessage = null
-                Toast.makeText(context, "恢复失败：${e.message}", Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(context, "恢复失败：${e.message}")
             }
         }
     }

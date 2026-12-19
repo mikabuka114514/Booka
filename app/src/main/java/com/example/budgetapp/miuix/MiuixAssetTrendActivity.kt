@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -167,7 +166,7 @@ private fun MiuixAssetTrendScreen(onBack: () -> Unit) {
                                     } else {
                                         "记录今日快照失败，请稍后重试"
                                     }
-                                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(appContext, message)
                                 }
                             }
                         }
@@ -204,7 +203,7 @@ private fun MiuixAssetTrendScreen(onBack: () -> Unit) {
                                     } else {
                                         "记录今日快照失败，请稍后重试"
                                     }
-                                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(appContext, message)
                                 }
                             }
                         }

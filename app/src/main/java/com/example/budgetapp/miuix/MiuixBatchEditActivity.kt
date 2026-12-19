@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -218,7 +217,7 @@ private fun MiuixBatchEditScreen(
         }
         val error = spec.validate()
         if (error != null) {
-            Toast.makeText(appContext, error, Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(appContext, error)
             return null
         }
         return spec
@@ -227,7 +226,7 @@ private fun MiuixBatchEditScreen(
     fun applyEdit() {
         if (busy) return
         if (effectiveSelectedIds.isEmpty()) {
-            Toast.makeText(appContext, "请先选择要修改的交易", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(appContext, "请先选择要修改的交易")
             return
         }
         val spec = buildEditSpec() ?: return
@@ -239,7 +238,7 @@ private fun MiuixBatchEditScreen(
             spec,
             BulkTransactionManager.Callback<BulkEditResult> { result ->
                 busy = false
-                Toast.makeText(appContext, result.message, Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(appContext, result.message)
                 if (result.failedCount == 0 && result.successCount > 0) {
                     selectedIds = emptySet()
                     showEditPanel = false
@@ -252,7 +251,7 @@ private fun MiuixBatchEditScreen(
     fun confirmDelete() {
         if (busy) return
         if (effectiveSelectedIds.isEmpty()) {
-            Toast.makeText(appContext, "请先选择要删除的交易", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(appContext, "请先选择要删除的交易")
             return
         }
         showDeleteConfirm = false
@@ -265,7 +264,7 @@ private fun MiuixBatchEditScreen(
                 busy = false
                 undoAvailable = result.undoAvailable && result.deletedCount > 0
                 lastDeletedCount = result.deletedCount
-                Toast.makeText(appContext, result.message, Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(appContext, result.message)
                 if (result.failedCount == 0 && result.deletedCount > 0) {
                     selectedIds = emptySet()
                     showEditPanel = false
@@ -284,7 +283,7 @@ private fun MiuixBatchEditScreen(
                 // 无论成功、过期还是 id 冲突，本次尝试后都不再展示旧的撤销入口；消息由 Toast 明确说明。
                 undoAvailable = false
                 lastDeletedCount = 0
-                Toast.makeText(appContext, result.message, Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(appContext, result.message)
             }
         )
     }
@@ -693,7 +692,7 @@ private fun MiuixBatchEditScreen(
                             onClick = {
                                 if (!busy) {
                                     if (effectiveSelectedIds.isEmpty()) {
-                                        Toast.makeText(appContext, "请先选择要修改的交易", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(appContext, "请先选择要修改的交易")
                                     } else {
                                         showEditPanel = !showEditPanel
                                         if (showEditPanel) {
@@ -711,7 +710,7 @@ private fun MiuixBatchEditScreen(
                             onClick = {
                                 if (!busy) {
                                     if (effectiveSelectedIds.isEmpty()) {
-                                        Toast.makeText(appContext, "请先选择要删除的交易", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(appContext, "请先选择要删除的交易")
                                     } else {
                                         showDeleteConfirm = true
                                     }

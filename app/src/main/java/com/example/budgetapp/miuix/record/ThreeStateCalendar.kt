@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,13 +65,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nlf.calendar.Solar
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.RenewalItem
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
+import com.example.budgetapp.miuix.MiuixGlassTextButton
 import com.example.budgetapp.miuix.MiuixAssetTransferActivity
-import com.example.budgetapp.ui.DetailsAdapter
 import com.example.budgetapp.util.CreditCardBillingHelper
 import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.CoroutineScope
@@ -83,7 +81,6 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
-import java.time.YearMonth
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -146,7 +143,7 @@ private fun RecordDayBillRow(
     val catLabel = if (!bill.subCategory.isNullOrBlank()) "${bill.category} / ${bill.subCategory}" else bill.category.orEmpty()
     val noteText = com.example.budgetapp.util.ThemeConfig.extractEditableRemark(bill.note, bill.remark)
     val timeStr = remember(bill.date) {
-        java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(bill.date))
+        RECORD_DAY_TIME_FORMAT.get()!!.format(java.util.Date(bill.date))
     }
     val isIncome = bill.type == 1
     val amountColor = when (bill.type) {
@@ -279,6 +276,10 @@ internal class CalendarMotion(
 }
 
 
+private val RECORD_DAY_TIME_FORMAT = ThreadLocal.withInitial {
+    java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+}
+
 @Composable
 internal fun ThreeStateCalendar(
     modifier: Modifier,
@@ -295,6 +296,8 @@ internal fun ThreeStateCalendar(
     showBudgetDates: Boolean,
     showBudgetCard: Boolean,
     budgetLoaded: Boolean,
+    heatmapEnabled: Boolean,
+    heatmapMetric: Int,
     lunar: Map<LocalDate, String>,
     monthly: RecordCalendarTotals,
     filter: Int,
@@ -309,6 +312,7 @@ internal fun ThreeStateCalendar(
     summaryBackground: Color,
     openBill: (Transaction) -> Unit,
     billActions: (Transaction) -> Unit,
+    onAddBill: () -> Unit,
 ) {
     val creditAccounts = remember(assets) {
         assets.values.filter { it.hasCreditBillingConfig() }
@@ -323,13 +327,18 @@ internal fun ThreeStateCalendar(
             selection.date.year, selection.date.monthValue, creditAccounts
         )[selection.date.dayOfMonth].orEmpty()
     }
-    val gridData = remember(summaries, dailyBudgets, showBudgetDates, lunar, renewalItems, creditAccounts) {
+    val gridData = remember(
+        summaries, dailyBudgets, showBudgetDates, lunar, renewalItems, creditAccounts,
+        heatmapEnabled, heatmapMetric
+    ) {
         CalendarGridData(
             summaries = summaries,
             dailyBudgets = if (showBudgetDates) dailyBudgets else emptyMap(),
             lunar = lunar,
             renewalItems = renewalItems,
-            creditAccounts = creditAccounts
+            creditAccounts = creditAccounts,
+            heatmapEnabled = heatmapEnabled,
+            heatmapMetric = heatmapMetric
         )
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -486,9 +495,6 @@ internal fun ThreeStateCalendar(
                     item(key = "monthly_totals") {
                         MonthlySummary(monthly, filter, hideOvertime, onFilter, summaryBackground)
                     }
-                    item(key = "lunar_date") {
-                        LunarDateCard(selectedDate, summaryBackground)
-                    }
                     if (selectedDayRepayAccounts.isNotEmpty() || selectedDayBillAccounts.isNotEmpty()) {
                         item(key = "credit_reminder") {
                             CreditBillingReminderCard(
@@ -505,20 +511,28 @@ internal fun ThreeStateCalendar(
                     }
                     if (bills.isEmpty()) {
                         item(key = "empty_day") {
-                            Box(
-                                Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp),
-                                contentAlignment = Alignment.Center
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box {
-                                    
-                                    Text(
-                                        "当日暂无账单",
-                                        modifier = if (!wallpaper) Modifier
-                                            else Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                        color = colors.onSurfaceVariantSummary,
-                                        fontSize = 14.sp
-                                    )
-                                }
+                                Text(
+                                    if (selection.date == today) "今天还没有账单" else "这一天还没有账单",
+                                    modifier = if (!wallpaper) Modifier
+                                        else Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = colors.onSurfaceVariantSummary,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    "记下一笔，之后可以从月历里快速找到。",
+                                    color = colors.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                                    fontSize = 12.sp
+                                )
+                                MiuixGlassTextButton(
+                                    text = "记一笔",
+                                    onClick = onAddBill,
+                                    primary = true
+                                )
                             }
                         }
                     }
@@ -724,33 +738,6 @@ private fun DailyBudgetCard(
 
 
 @Composable
-private fun LunarDateCard(date: LocalDate, background: Color) {
-    val lunar = remember(date) {
-        runCatching { Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar }.getOrNull()
-    } ?: return
-    val colors = MiuixTheme.colorScheme
-    RecordSummaryCard(background) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                "${lunar.monthInChinese}月${lunar.dayInChinese}",
-                color = colors.primary,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                "${lunar.yearInGanZhi}年 ${lunar.monthInGanZhi}月 ${lunar.dayInGanZhi}日",
-                color = colors.onSurfaceVariantSummary,
-                fontSize = 13.sp
-            )
-        }
-    }
-}
-
-
-@Composable
 private fun MonthlySummary(
     totals: RecordCalendarTotals,
     filter: Int,
@@ -760,7 +747,7 @@ private fun MonthlySummary(
 ) {
     val colors = MiuixTheme.colorScheme
     // 与资产模块 @drawable/ripple_stat_item (#331677FF) 保持完全一致的水波纹色值
-    val pressColor = Color(0x331677FF)
+    val pressColor = colors.primary.copy(alpha = 0.20f)
     val pressIndication = remember(pressColor) { RecordSummaryIndication(pressColor) }
     val displaysHours = filter == 4
     val labels = if (hideOvertime) listOf("收入", "支出", "结余") else listOf("收入", "支出", "结余", "加班")
@@ -781,12 +768,14 @@ private fun MonthlySummary(
             add(FinanceColors.warning)
         }
     }
+    val activeFilter = if (filter in 3..4) 3 else filter
     RecordSummaryCard(background) {
         Row(
             Modifier.fillMaxWidth().padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             labels.indices.forEach { index ->
+                val active = filters[index] == activeFilter
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
                         .clickable(
@@ -798,7 +787,12 @@ private fun MonthlySummary(
                         .padding(horizontal = 3.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(labels[index], color = colors.onSurfaceVariantSummary, fontSize = 12.sp)
+                    Text(
+                        labels[index],
+                        color = if (active) colors.primary else colors.onSurfaceVariantSummary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                    )
                     Text(
                         values[index], color = valueColors[index], fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis

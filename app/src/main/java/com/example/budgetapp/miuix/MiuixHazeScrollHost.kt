@@ -33,7 +33,6 @@ class MiuixHazeScrollHost(
     scrollView: View,
     bgColor: Int,
     isDark: Boolean,
-    @Suppress("UNUSED_PARAMETER") customBg: Boolean,
     initialBarHeightPx: Int
 ) {
     val progress = mutableFloatStateOf(0f)

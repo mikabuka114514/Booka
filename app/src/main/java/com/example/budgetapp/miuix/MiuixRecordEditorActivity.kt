@@ -9,8 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
-import android.view.HapticFeedbackConstants
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -19,7 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,7 +75,6 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -190,7 +184,6 @@ private fun MiuixRecordEditorScreen(
     val isCurrencyEnabled = remember { prefs.getBoolean("enable_currency", false) }
     val isPhotoBackupEnabled = remember { prefs.getBoolean("enable_photo_backup", false) }
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
-    val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
 
     val selectableAssets = remember(allAssets) {
@@ -340,7 +333,7 @@ private fun MiuixRecordEditorScreen(
     fun performSave() {
         val amount = amountText.toDoubleOrNull()
         if (amount == null || amount <= 0.0) {
-            Toast.makeText(context, "请输入有效金额", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请输入有效金额")
             return
         }
         val txType = when (typeTabIndex) {
@@ -356,7 +349,7 @@ private fun MiuixRecordEditorScreen(
                 if (selectedCategory == "自定义") {
                     val custom = customCategoryText.trim()
                     if (custom.isEmpty()) {
-                        Toast.makeText(context, "请输入自定义分类", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "请输入自定义分类")
                         return
                     }
                     custom
@@ -368,7 +361,7 @@ private fun MiuixRecordEditorScreen(
         val finalTarget = if (txType == 3 || txType == 4) {
             val t = targetObjectText.trim()
             if (t.isEmpty()) {
-                Toast.makeText(context, "请输入负债/借出对象", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "请输入负债/借出对象")
                 return
             }
             t
@@ -382,7 +375,7 @@ private fun MiuixRecordEditorScreen(
         val liveTargetLedger = selectableLedgers.firstOrNull { it.id == selectedLedgerId }
         if (!isEditMode && isMultiLedgerEnabled && liveTargetLedger != null && liveTargetLedger.isAaMode) {
             if (txType != 0) {
-                Toast.makeText(context, "AA 账本仅支持记录支出", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "AA 账本仅支持记录支出")
                 return
             }
             val appCtx = context.applicationContext
@@ -413,9 +406,9 @@ private fun MiuixRecordEditorScreen(
                             "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
                             res.ledgerName, amount, res.payerName, res.memberCount
                         )
-                        Toast.makeText(appCtx, tip, Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(appCtx, tip)
                     } else {
-                        Toast.makeText(appCtx, "记入 AA 账本失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(appCtx, "记入 AA 账本失败，请稍后重试")
                     }
                     onFinish()
                 }
@@ -483,7 +476,7 @@ private fun MiuixRecordEditorScreen(
         com.example.budgetapp.util.HapticUtils.tap(hostView)
         if (existingTx != null) {
             viewModel.updateTransactionWithAssetSync(existingTx, newTx)
-            Toast.makeText(context, "已更新账单", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "已更新账单")
         } else {
             val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
                 val itemName = bigItemNameText.trim()
@@ -551,7 +544,7 @@ private fun MiuixRecordEditorScreen(
             }
         }
         photoPath = ""
-        Toast.makeText(context, "已移除照片备注", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "已移除照片备注")
     }
 
     val photoBitmap by produceState<Bitmap?>(initialValue = null, key1 = photoPath) {
@@ -754,7 +747,7 @@ private fun MiuixRecordEditorScreen(
                                                 .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f))
                                                 .clickable {
                                                     if (selectedTags.size >= 5) {
-                                                        Toast.makeText(context, "单笔最多添加 5 个标签", Toast.LENGTH_SHORT).show()
+                                                        MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
                                                     } else {
                                                         com.example.budgetapp.util.HapticUtils.tap(hostView, com.example.budgetapp.util.HapticUtils.Scope.TAB_FILTER)
                                                         selectedTags = selectedTags + tag
@@ -1070,7 +1063,7 @@ private fun MiuixRecordEditorScreen(
                             Text(
                                 text = "AA 账本快捷记账：默认自己买单 · 全员均摊，仅记录支出且不直接变动个人资产余额",
                                 fontSize = 12.sp,
-                                color = Color(0xFFE66A2C),
+                                color = FinanceColors.warning,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -1404,11 +1397,11 @@ private fun MiuixRecordEditorScreen(
                         onClick = {
                             val norm = com.example.budgetapp.util.TagManager.normalizeTag(newTagInput)
                             if (norm.isEmpty()) {
-                                Toast.makeText(context, "请输入标签名称", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入标签名称")
                                 return@TextButton
                             }
                             if (selectedTags.size >= 5 && !selectedTags.contains(norm)) {
-                                Toast.makeText(context, "单笔最多添加 5 个标签", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
                                 return@TextButton
                             }
                             if (!selectedTags.contains(norm)) {
@@ -1435,14 +1428,10 @@ private fun MiuixRecordEditorScreen(
             onConfirm = { txId, deltaAmount, targetAssetId, reimburseTime ->
                 viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
                     if (ok) {
-                        Toast.makeText(
-                            context,
-                            "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        MiuixToastHelper.showShort(context, "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}")
                         onFinish()
                     } else {
-                        Toast.makeText(context, "抵扣失败，请检查金额", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "抵扣失败，请检查金额")
                     }
                 }
                 showReimburseDialog = false
@@ -1458,7 +1447,7 @@ private fun MiuixRecordEditorScreen(
             onConfirm = { txId, revertToPending ->
                 viewModel.revokeReimbursement(txId, revertToPending) { ok ->
                     if (ok) {
-                        Toast.makeText(context, "已撤销抵扣并回滚资产余额", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已撤销抵扣并回滚资产余额")
                         onFinish()
                     }
                 }
@@ -1593,7 +1582,7 @@ private fun MiuixRecordEditorScreen(
                         val tx = existingTx ?: return@TextButton
                         viewModel.deleteTransaction(tx)
                         showDeleteConfirm = false
-                        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已删除")
                         onFinish()
                     },
                     modifier = Modifier.weight(1f)
@@ -1624,7 +1613,7 @@ private fun MiuixRecordEditorScreen(
                         val tx = existingTx ?: return@TextButton
                         viewModel.revokeTransaction(tx, tx.assetId)
                         showRevokeConfirm = false
-                        Toast.makeText(context, "已撤回并还原资产", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已撤回并还原资产")
                         onFinish()
                     },
                     modifier = Modifier.weight(1f)

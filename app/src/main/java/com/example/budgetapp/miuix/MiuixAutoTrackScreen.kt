@@ -1,0 +1,102 @@
+package com.example.budgetapp.miuix
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import com.example.budgetapp.ui.AssistantManagerActivity
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+
+/**
+ * 自动记账统一入口：把原先散落在设置根页的「记账助手设置 / 识别方式 / 截图方式」
+ * 收拢为一页，用 Miuix 偏好项承载。
+ */
+@Composable
+internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val navigator = LocalMiuixSettingsNavigator.current
+    var recognitionLabel by remember {
+        mutableStateOf(
+            com.example.budgetapp.recognition.RecognitionSettings.label(
+                com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
+            )
+        )
+    }
+    var captureLabel by remember {
+        mutableStateOf(
+            com.example.budgetapp.capture.CaptureSettings.modeLabel(
+                com.example.budgetapp.capture.CaptureSettings.getMode(context)
+            )
+        )
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                recognitionLabel = com.example.budgetapp.recognition.RecognitionSettings.label(
+                    com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
+                )
+                captureLabel = com.example.budgetapp.capture.CaptureSettings.modeLabel(
+                    com.example.budgetapp.capture.CaptureSettings.getMode(context)
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    MiuixAdaptiveScaffold(title = "自动记账", onBack = onBack) { paddingValues, _ ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "自动记账通道")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "记账助手设置",
+                        summary = "无障碍读屏、银行短信、截图与小爱等自动记账通道",
+                        onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "识别与截图")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "识别方式",
+                        summary = recognitionLabel,
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.RecognitionSettings) }
+                    )
+                    ArrowPreference(
+                        title = "截图方式",
+                        summary = captureLabel,
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.ScreenshotSettings) }
+                    )
+                }
+            }
+        }
+    }
+}

@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -93,7 +92,7 @@ class MiuixAaExpenseEditorActivity : ComponentActivity() {
         val ledgerId = intent.getLongExtra(EXTRA_LEDGER_ID, -1L)
         val editExpenseId = intent.getStringExtra(EXTRA_EXPENSE_ID)
         if (ledgerId <= 0L) {
-            Toast.makeText(this, "AA 账本不存在", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(this, "AA 账本不存在")
             finish()
             return
         }
@@ -133,8 +132,8 @@ class MiuixAaExpenseEditorActivity : ComponentActivity() {
     }
 }
 
-private val AA_GREEN = Color(0xFF2E9E5B)
-private val AA_ORANGE = Color(0xFFE66A2C)
+private val AA_GREEN: Color @Composable get() = FinanceColors.success
+private val AA_ORANGE: Color @Composable get() = FinanceColors.warning
 
 private fun sanitizeAaDecimal(input: String, maxDecimals: Int = 2): String {
     val filtered = input.filter { it.isDigit() || it == '.' }
@@ -157,7 +156,6 @@ private fun MiuixAaExpenseEditorScreen(
     val hostView = LocalView.current
     val colorMode = remember { ThemeConfig.getMiuixColorMode(context) }
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
-    val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
     val currency = remember {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         if (prefs.getBoolean("enable_currency", false)) {
@@ -301,22 +299,22 @@ private fun MiuixAaExpenseEditorScreen(
         val cents = AaSplitCalculator.parseYuanToCents(amountText)
         if (cents == null || cents <= 0L) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "请输入大于 0 的金额", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请输入大于 0 的金额")
             return
         }
         if (payerId.isBlank()) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "请选择买单人", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请选择买单人")
             return
         }
         if (previewShares.isEmpty()) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "请至少选择 1 位分摊成员", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请至少选择 1 位分摊成员")
             return
         }
         if (splitMode == SplitExpenseEntity.MODE_EXACT && exactSumCents != cents) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "各成员分摊金额之和必须等于总金额", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "各成员分摊金额之和必须等于总金额")
             return
         }
 
@@ -365,11 +363,7 @@ private fun MiuixAaExpenseEditorScreen(
 
         HapticUtils.confirm(hostView)
         viewModel.upsertAaExpense(entity)
-        Toast.makeText(
-            context,
-            if (isEditMode) "已更新 AA 账单" else "已记入 AA 账单",
-            Toast.LENGTH_SHORT
-        ).show()
+        MiuixToastHelper.showShort(context, if (isEditMode) "已更新 AA 账单" else "已记入 AA 账单")
         onFinish()
     }
 
@@ -1231,7 +1225,7 @@ private fun MiuixAaExpenseEditorScreen(
                             val target = existingExpense ?: return@TextButton
                             HapticUtils.confirm(hostView)
                             viewModel.softDeleteAaExpense(target.expenseId)
-                            Toast.makeText(context, "已删除账单", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已删除账单")
                             showDeleteConfirm = false
                             onFinish()
                         },

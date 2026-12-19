@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -267,7 +266,7 @@ private fun MiuixAssetEditorScreen(
             photoPaths = photoPaths + saved
             HapticUtils.confirm(hostView)
         } else {
-            Toast.makeText(context, "图片读取失败，请重试", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "图片读取失败，请重试")
         }
     }
 
@@ -912,7 +911,7 @@ private fun MiuixAssetEditorScreen(
                             val trimmedName = name.trim()
                             if (trimmedName.isEmpty()) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "请输入名称", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入名称")
                                 return@TextButton
                             }
 
@@ -921,7 +920,7 @@ private fun MiuixAssetEditorScreen(
                                 val parsed = amountText.trim().toDoubleOrNull()
                                 if (parsed == null) {
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "请输入有效的金额", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请输入有效的金额")
                                     return@TextButton
                                 }
                                 amount = parsed
@@ -938,7 +937,7 @@ private fun MiuixAssetEditorScreen(
                                         finalCustomHex = normalized
                                     } catch (_: Exception) {
                                         HapticUtils.reject(hostView)
-                                        Toast.makeText(context, "自定义色值格式不正确（示例：#4A90E2）", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "自定义色值格式不正确（示例：#4A90E2）")
                                         return@TextButton
                                     }
                                 }
@@ -987,7 +986,7 @@ private fun MiuixAssetEditorScreen(
                                     AndroidColor.parseColor(normalizedBillHex)
                                 } catch (_: Exception) {
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "高亮色值格式不正确（示例：#FF9500）", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "高亮色值格式不正确（示例：#FF9500）")
                                     return@TextButton
                                 }
                                 accountToSave.creditLimit = parsedLimit.coerceAtLeast(0.0)
@@ -1030,7 +1029,7 @@ private fun MiuixAssetEditorScreen(
                                 val perAmount = installmentAmountText.trim().toDoubleOrNull()
                                 if (periods == null || periods <= 0 || perAmount == null || perAmount <= 0.0) {
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "请输入有效的分期信息", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请输入有效的分期信息")
                                     return@TextButton
                                 }
                                 accountToSave.totalInstallments = periods

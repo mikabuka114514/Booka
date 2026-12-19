@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -40,24 +39,15 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.Badnng.moe.npu.NpuAccelerator
-import com.Badnng.moe.npu.NpuCapability
-import com.Badnng.moe.npu.NpuDeviceQuery
-import com.Badnng.moe.npu.NpuModelDownloader
-import com.Badnng.moe.npu.NpuStatusCode
-import com.Badnng.moe.npu.NpuSupport
-import com.example.budgetapp.BuildConfig
 import com.example.budgetapp.capture.AccessibilityShortcutHelper
 import com.example.budgetapp.capture.CaptureActivity
 import com.example.budgetapp.capture.CaptureSettings
-import com.example.budgetapp.capture.RootHelper
 import com.example.budgetapp.capture.ScreenshotBubbleSettings
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.recognition.RecognitionSettings
 import com.example.budgetapp.service.KeepAliveService
-import com.example.budgetapp.service.ScreenshotBubbleService
+import com.example.budgetapp.capture.ScreenshotBubbleWatcher
 import com.example.budgetapp.util.HapticUtils
-import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,8 +90,8 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
         bubbleEnabled = bubblePrefEnabled
         overlayGranted = overlayNow
         mediaGranted = mediaNow
-        if (bubblePrefEnabled && overlayNow && mediaNow) {
-            ScreenshotBubbleService.startIfEnabled(context)
+        if (bubblePrefEnabled && mediaNow && overlayNow) {
+            ScreenshotBubbleWatcher.startIfEnabled(context)
         }
         val stored = CaptureSettings.getMode(context)
         if ((stored == CaptureSettings.MODE_SHIZUKU && !sh) ||
@@ -166,11 +156,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
             else -> true
         }
         if (!available) {
-            Toast.makeText(
-                context,
-                if (target == CaptureSettings.MODE_ROOT) "未检测到可用的 Root 权限" else "请先启动并授权 Shizuku",
-                Toast.LENGTH_SHORT
-            ).show()
+            MiuixToastHelper.showShort(context, if (target == CaptureSettings.MODE_ROOT) "未检测到可用的 Root 权限" else "请先启动并授权 Shizuku")
         } else if (target != mode) {
             HapticUtils.tap(hostView)
             val previous = mode
@@ -209,9 +195,9 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                         CaptureSettings.setVolumeShortcutEnabled(context, false)
                         shortcut = false
                     }
-                    Toast.makeText(context, if (checked) "已开启共享屏幕免授权弹窗" else "已恢复共享屏幕授权弹窗", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, if (checked) "已开启共享屏幕免授权弹窗" else "已恢复共享屏幕授权弹窗")
                 } else {
-                    Toast.makeText(context, "设置失败，请确认 Shizuku 授权及系统限制", Toast.LENGTH_LONG).show()
+                    MiuixToastHelper.showLong(context, "设置失败，请确认 Shizuku 授权及系统限制")
                 }
             }
         }
@@ -242,14 +228,10 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                 if (ok) {
                     CaptureSettings.setVolumeShortcutEnabled(context, checked)
                     shortcut = checked
-                    Toast.makeText(
-                        context,
-                        if (checked) "已启用，按音量+ 和音量- 可快捷触发截图" else "已关闭音量键快捷触发",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    MiuixToastHelper.showShort(context, if (checked) "已启用，按音量+ 和音量- 可快捷触发截图" else "已关闭音量键快捷触发")
                 } else {
                     CaptureSettings.setSkipNextAccessibilityConnect(context, false)
-                    Toast.makeText(context, "配置失败，请检查当前截图方案的权限", Toast.LENGTH_LONG).show()
+                    MiuixToastHelper.showLong(context, "配置失败，请检查当前截图方案的权限")
                 }
             }
         }
@@ -260,12 +242,12 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
     ) { granted ->
         mediaGranted = granted
         if (granted) {
-            Toast.makeText(context, "已授予读取截图权限", Toast.LENGTH_SHORT).show()
-            if (ScreenshotBubbleSettings.isEnabled(context) && ScreenshotBubbleSettings.canDrawOverlays(context)) {
-                ScreenshotBubbleService.start(context)
+            MiuixToastHelper.showShort(context, "已授予读取截图权限")
+            if (ScreenshotBubbleSettings.isEnabled(context)) {
+                ScreenshotBubbleWatcher.start(context)
             }
         } else {
-            Toast.makeText(context, "未授予读取相册权限，无法发现新截图", Toast.LENGTH_LONG).show()
+            MiuixToastHelper.showLong(context, "未授予读取相册权限，无法发现新截图")
         }
     }
 
@@ -276,7 +258,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Throwable) {
-            Toast.makeText(context, "无法打开悬浮窗设置，请手动前往系统设置", Toast.LENGTH_LONG).show()
+            MiuixToastHelper.showLong(context, "无法打开悬浮窗设置，请手动前往系统设置")
         }
     }
 
@@ -286,15 +268,12 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
         ScreenshotBubbleSettings.setEnabled(context, checked)
         if (checked) {
             when {
-                !overlayGranted -> {
-                    Toast.makeText(context, "请先授予悬浮窗权限，返回后自动生效", Toast.LENGTH_LONG).show()
-                    openOverlaySettings()
-                }
+                !overlayGranted -> openOverlaySettings()
                 !mediaGranted -> mediaPermissionLauncher.launch(ScreenshotBubbleSettings.mediaPermissionName())
-                else -> ScreenshotBubbleService.start(context)
+                else -> ScreenshotBubbleWatcher.start(context)
             }
         } else {
-            ScreenshotBubbleService.stop(context)
+            ScreenshotBubbleWatcher.stop(context)
         }
     }
 
@@ -348,27 +327,33 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
             }
 
             item {
-                SmallTitle(text = "截图后 AI 识别悬浮窗")
+                SmallTitle(text = "系统截图 AI 记账")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
-                        title = "截图后显示 AI 识别悬浮窗",
+                        title = "截屏后显示「AI 记账」小按钮",
                         summary = when {
-                            bubbleEnabled && overlayGranted && mediaGranted ->
-                                "已开启：系统截屏后右下角弹出「AI识别」悬浮窗，点击直接调用 AI 识别账单"
+                            bubbleEnabled && mediaGranted && overlayGranted ->
+                                "已开启：系统截屏后右下角弹出「✦ AI 记账」小胶囊，点击后才识别并弹出确认窗，10 秒不点自动收起"
+                            bubbleEnabled && !overlayGranted ->
+                                "还需授予悬浮窗权限，授权后才能在截屏后显示「AI 记账」小按钮"
                             bubbleEnabled ->
-                                "还需授予下方两项权限，授权后自动生效"
+                                "还需授予读取截图权限，授权后自动生效"
                             else ->
-                                "系统截屏后右下角弹出「AI识别」悬浮窗，点击即可直接调用 AI 记账"
+                                "截屏后在右下角弹出「✦ AI 记账」小按钮，点击才对截图进行识别并弹出确认窗；不点不识别、不打扰"
                         },
                         checked = bubbleEnabled,
                         onCheckedChange = toggleBubble,
                     )
                     MiuixArrowPreference(
                         title = "悬浮窗权限",
-                        summary = if (overlayGranted) "已授予" else "未授予；点击前往系统设置开启「显示在其他应用上层」",
+                        summary = if (overlayGranted) "已授予" else "未授予；显示「AI 记账」小按钮需要此权限",
                         onClick = {
                             HapticUtils.tap(hostView)
-                            openOverlaySettings()
+                            if (!overlayGranted) {
+                                openOverlaySettings()
+                            } else {
+                                MiuixToastHelper.showShort(context, "悬浮窗权限已授予")
+                            }
                         },
                     )
                     MiuixArrowPreference(
@@ -379,7 +364,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                             if (!mediaGranted) {
                                 mediaPermissionLauncher.launch(ScreenshotBubbleSettings.mediaPermissionName())
                             } else {
-                                Toast.makeText(context, "读取截图权限已授予", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "读取截图权限已授予")
                             }
                         },
                     )
@@ -426,7 +411,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                         try {
                             context.startActivity(CaptureActivity.createIntent(context))
                         } catch (t: Throwable) {
-                            Toast.makeText(context, "无法启动截图：${t.message}", Toast.LENGTH_LONG).show()
+                            MiuixToastHelper.showLong(context, "无法启动截图：${t.message}")
                         }
                     },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -438,7 +423,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
 }
 
 // =========================================================================
-// 识别方式与 NPU 加速
+// 识别方式
 // =========================================================================
 
 @Composable
@@ -448,131 +433,8 @@ fun MiuixRecognitionSettingsScreen(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val scope = rememberCoroutineScope()
-    val buildHasQnn = BuildConfig.HAS_QNN_RUNTIME
-
     var mode by remember { mutableStateOf(RecognitionSettings.getMode(context)) }
-    var npuEnabled by remember { mutableStateOf(buildHasQnn && NpuAccelerator.isEnabled(context)) }
-    var capability by remember { mutableStateOf<NpuCapability?>(null) }
-    var deviceInfo by remember { mutableStateOf<NpuDeviceQuery.Info?>(null) }
-    var checking by remember { mutableStateOf(true) }
-    var downloading by remember { mutableStateOf(false) }
-    var downloadPercent by remember { mutableStateOf(0f) }
-
-    suspend fun refreshNpu() {
-        checking = true
-        if (!buildHasQnn) {
-            deviceInfo = withContext(Dispatchers.IO) { NpuDeviceQuery.query() }
-            capability = null
-            checking = false
-            if (NpuAccelerator.isEnabled(context)) {
-                NpuAccelerator.setEnabled(context, false)
-                npuEnabled = false
-            }
-            return
-        }
-        val result = withContext(Dispatchers.IO) {
-            val info = NpuDeviceQuery.query()
-            val cap = NpuSupport.detect(context.applicationContext, requireModel = true)
-            info to cap
-        }
-        deviceInfo = result.first
-        capability = result.second
-        checking = false
-        if (NpuAccelerator.isEnabled(context) && result.second.supported != true) {
-            // 资源被清理或设备不再满足条件时，把开关同步回真实可用状态。
-            NpuAccelerator.setEnabled(context, false)
-            npuEnabled = false
-        }
-    }
-
-    LaunchedEffect(Unit) { refreshNpu() }
-
-    val status = capability?.status
-    val downloadable = buildHasQnn && (status == NpuStatusCode.RUNTIME_NOT_DOWNLOADED ||
-        status == NpuStatusCode.HTP_ARCH_LIB_MISSING ||
-        status == NpuStatusCode.MODEL_NOT_FOUND)
-    val hardwareSupported = buildHasQnn && capability?.let {
-        it.supported || it.status in setOf(
-            NpuStatusCode.RUNTIME_NOT_DOWNLOADED,
-            NpuStatusCode.HTP_ARCH_LIB_MISSING,
-            NpuStatusCode.MODEL_NOT_FOUND,
-        )
-    } ?: false
-    val npuSwitchEnabled = !checking && !downloading && (hardwareSupported || npuEnabled)
-
-    suspend fun downloadRuntimeAndEnable() {
-        val arch = capability?.htpArch ?: NpuSupport.resolveHtpArch(deviceInfo)
-        if (arch == null) {
-            Toast.makeText(context, "未识别到可用的 Hexagon HTP 架构", Toast.LENGTH_LONG).show()
-            return
-        }
-        downloading = true
-        downloadPercent = 0f
-        val downloader = NpuModelDownloader(context)
-        downloader.onProgress = { progress ->
-            val fraction = progress.map { it.fraction }.average().toFloat()
-            scope.launch(Dispatchers.Main) {
-                downloadPercent = fraction.coerceIn(0f, 1f)
-            }
-        }
-        try {
-            val result = downloader.download(arch)
-            when (result) {
-                is NpuModelDownloader.Result.Success -> {
-                    refreshNpu()
-                    if (capability?.supported == true) {
-                        NpuAccelerator.setEnabled(context, true)
-                        npuEnabled = true
-                        Toast.makeText(context, "NPU 运行时已就绪，已开启骁龙 NPU 加速", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, capability?.message ?: "NPU 仍不可用", Toast.LENGTH_LONG).show()
-                    }
-                }
-                is NpuModelDownloader.Result.Failed -> {
-                    Toast.makeText(context, "NPU 运行时下载失败：${result.errors.firstOrNull() ?: "网络错误"}", Toast.LENGTH_LONG).show()
-                }
-                NpuModelDownloader.Result.Cancelled -> {
-                    Toast.makeText(context, "已取消下载", Toast.LENGTH_SHORT).show()
-                }
-            }
-        } catch (t: Throwable) {
-            Toast.makeText(context, "NPU 初始化失败：${t.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
-        } finally {
-            downloading = false
-        }
-    }
-
-    val toggleNpu: (Boolean) -> Unit = { checked ->
-        if (!buildHasQnn) {
-            Toast.makeText(context, "当前安装包为通用版，未内置 QNN 运行时；请安装 NPU 版", Toast.LENGTH_LONG).show()
-            npuEnabled = false
-        } else if (!downloading) {
-            HapticUtils.toggle(hostView, checked)
-            if (!checked) {
-                NpuAccelerator.setEnabled(context, false)
-                npuEnabled = false
-            } else if (capability?.supported == true) {
-                NpuAccelerator.setEnabled(context, true)
-                npuEnabled = true
-                Toast.makeText(context, "已开启骁龙 NPU 加速", Toast.LENGTH_SHORT).show()
-            } else if (downloadable) {
-                scope.launch { downloadRuntimeAndEnable() }
-            } else {
-                Toast.makeText(context, capability?.message ?: "当前设备不支持骁龙 NPU 加速", Toast.LENGTH_LONG).show()
-                npuEnabled = false
-            }
-        }
-    }
-
     val modeIndex = RecognitionSettings.MODES.indexOf(mode).coerceAtLeast(0)
-    val selectedArch = NpuSupport.resolveHtpArch(deviceInfo) ?: capability?.htpArch ?: deviceInfo?.htpArch
-    val socDisplay = capability?.socName?.takeIf { it.isNotBlank() }
-        ?: deviceInfo?.socModel?.takeIf { it.isNotBlank() }
-        ?: (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { Build.SOC_MODEL }.getOrNull()?.takeIf { it.isNotBlank() && it != "unknown" }
-        } else null)
-        ?: "未知"
 
     MiuixAdaptiveScaffold(title = "识别方式", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
@@ -605,91 +467,6 @@ fun MiuixRecognitionSettingsScreen(
 
             if (mode == RecognitionSettings.MODE_OFFLINE) {
                 item {
-                    SmallTitle(text = "NPU 加速")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        MiuixSwitchPreference(
-                            title = "骁龙 NPU 加速",
-                            summary = when {
-                                checking -> "正在检测设备 NPU 能力…"
-                                !buildHasQnn -> "当前安装包为通用版，未内置 QNN 运行时；请安装 NPU 版后开启"
-                                capability?.status == NpuStatusCode.NOT_QUALCOMM ->
-                                    "当前设备非高通骁龙平台，不支持 NPU 加速"
-                                capability?.status == NpuStatusCode.ABI_UNSUPPORTED ->
-                                    "设备 ABI 不含 arm64-v8a，无法加载 QNN NPU 运行时"
-                                capability?.status == NpuStatusCode.SOC_UNKNOWN ->
-                                    "无法识别当前 SoC 型号，NPU 加速不可用"
-                                capability?.status == NpuStatusCode.SOC_NOT_WHITELISTED ->
-                                    "当前骁龙平台暂未提供匹配的 HTP 运行库，NPU 加速不可用"
-                                else -> "使用高通 Hexagon NPU 加速文字检测，识别更快更省电"
-                            },
-                            checked = npuEnabled,
-                            enabled = npuSwitchEnabled,
-                            onCheckedChange = toggleNpu,
-                        )
-
-                        if (npuEnabled) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(9.dp),
-                            ) {
-                                NpuInfoRow("设备型号", Build.MODEL ?: "未知")
-                                NpuInfoRow("处理器", socDisplay)
-                                NpuInfoRow(
-                                    "NPU 架构",
-                                    selectedArch?.let { "Hexagon HTP v$it" } ?: "未识别",
-                                )
-                                NpuInfoRow(
-                                    "状态",
-                                    when {
-                                        checking -> "检测中…"
-                                        capability?.supported == true -> "可用"
-                                        else -> capability?.message ?: "未知"
-                                    },
-                                )
-                            }
-                        }
-
-                        if (downloading) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "正在准备 NPU 运行时与模型资源… ${(downloadPercent * 100).toInt()}%",
-                                    fontSize = 13.sp,
-                                    color = MiuixTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = "首次使用约需下载 25 MB（QNN 运行库 + 按本机 HTP 架构编译的检测模型），仅在点击开关后联网。",
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (buildHasQnn && !checking && !npuEnabled && downloadable) {
-                    item {
-                        TextButton(
-                            text = if (downloading) "正在下载 NPU 资源…" else "下载 / 修复 NPU 运行时（约 25 MB）",
-                            onClick = {
-                                if (!downloading) {
-                                    HapticUtils.tap(hostView)
-                                    scope.launch { downloadRuntimeAndEnable() }
-                                }
-                            },
-                            enabled = !downloading,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                item {
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -702,7 +479,7 @@ fun MiuixRecognitionSettingsScreen(
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "离线模式在本机完成取字与账单解析，不发送截图和识别文本。arm64 设备优先使用 PaddleOCR；其它架构自动回退系统离线 OCR。开启 NPU 后仅将文字检测模型交给 Hexagon HTP，识别模型仍留在 CPU，兼顾速度与精度。",
+                                text = "离线模式在本机完成取字与账单解析，不发送截图和识别文本。使用系统 ML Kit 中文 OCR，在设备本地离线识别。",
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -747,30 +524,6 @@ fun MiuixRecognitionSettingsScreen(
     }
 }
 
-@Composable
-private fun NpuInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.padding(end = 12.dp),
-        )
-        Text(
-            text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-        )
-    }
-}
-
 // =========================================================================
 // 后台隐藏与保活
 // =========================================================================
@@ -799,11 +552,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         notificationGranted = granted
-        Toast.makeText(
-            context,
-            if (granted) "通知权限已授予" else "未授予通知权限，保活服务仍可运行但通知可能被系统隐藏",
-            Toast.LENGTH_LONG
-        ).show()
+        MiuixToastHelper.showLong(context, if (granted) "通知权限已授予" else "未授予通知权限，保活服务仍可运行但通知可能被系统隐藏")
     }
 
     LaunchedEffect(lifecycleOwner) {
@@ -834,7 +583,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             } catch (_: Throwable) {
-                Toast.makeText(context, "无法打开电池优化设置，请手动前往系统设置", Toast.LENGTH_LONG).show()
+                MiuixToastHelper.showLong(context, "无法打开电池优化设置，请手动前往系统设置")
             }
         }
     }
@@ -882,6 +631,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             keepAlive = checked
                             KeepAliveSettings.setEnabled(context, checked)
                             if (checked) {
+                                KeepAliveService.onUiForegroundChanged(context, true)
                                 KeepAliveService.startIfEnabled(context)
                                 if (!notificationGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -922,7 +672,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         MiuixSwitchPreference(
                             title = "前台隐藏保活通知",
                             summary = if (hideForegroundNotification) {
-                                "使用应用时隐藏常驻通知；离开应用后自动显示，回到前台自动隐藏"
+                                "使用应用时以最低优先级显示保活通知（不占用状态栏）；离开应用后恢复常驻通知显示"
                             } else {
                                 "常驻通知始终显示，便于确认保活服务正在运行"
                             },
@@ -932,7 +682,8 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                                 HapticUtils.toggle(hostView, checked)
                                 hideForegroundNotification = checked
                                 KeepAliveSettings.setHideNotificationInForegroundEnabled(context, checked)
-                                if (checked) KeepAliveService.stop(context) else KeepAliveService.startIfEnabled(context)
+                                // 只切换通知样式，不要停止/重启前台服务，避免后台重建导致超时崩溃。
+                                KeepAliveService.refreshNotificationMode(context)
                             },
                         )
                     }
@@ -992,7 +743,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                                     }
                                 )
                             } catch (_: Throwable) {
-                                Toast.makeText(context, "无法打开应用详情", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "无法打开应用详情")
                             }
                         },
                     )

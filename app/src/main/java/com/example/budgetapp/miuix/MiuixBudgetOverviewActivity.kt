@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -209,7 +208,7 @@ private fun BudgetOverviewScreen(
                             onClick = {
                                 val reason = BudgetReport.carryForwardBlockReason(context, selectedMonth)
                                 if (reason != null) {
-                                    Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(context, reason)
                                 } else {
                                     val previousBudget = previous.budget
                                     MiuixDialogHelper.showConfirmDialog(
@@ -222,11 +221,7 @@ private fun BudgetOverviewScreen(
                                         onConfirm = Runnable {
                                             val ok = BudgetReport.carryForwardFromPreviousMonth(context, selectedMonth)
                                             reloadTick++
-                                            Toast.makeText(
-                                                context,
-                                                if (ok) "已沿用上月预算 ${money(previousBudget)}" else "沿用失败：上月没有可用预算",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            MiuixToastHelper.showShort(context, if (ok) "已沿用上月预算 ${money(previousBudget)}" else "沿用失败：上月没有可用预算")
                                         }
                                     )
                                 }
@@ -239,7 +234,7 @@ private fun BudgetOverviewScreen(
                             onClick = {
                                 val reason = BudgetReport.saveAsDefaultBlockReason(context, selectedMonth)
                                 if (reason != null) {
-                                    Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(context, reason)
                                 } else {
                                     MiuixDialogHelper.showConfirmDialog(
                                         activity = activity,
@@ -251,11 +246,7 @@ private fun BudgetOverviewScreen(
                                         onConfirm = Runnable {
                                             val ok = BudgetReport.saveAsDefaultBudget(context, selectedMonth)
                                             reloadTick++
-                                            Toast.makeText(
-                                                context,
-                                                if (ok) "已设为默认月预算" else "设置失败：所选月份没有可用预算",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            MiuixToastHelper.showShort(context, if (ok) "已设为默认月预算" else "设置失败：所选月份没有可用预算")
                                         }
                                     )
                                 }

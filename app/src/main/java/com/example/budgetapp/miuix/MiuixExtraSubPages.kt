@@ -1,7 +1,5 @@
 package com.example.budgetapp.miuix
 
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +60,6 @@ import com.example.budgetapp.util.RuleValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
@@ -208,11 +203,11 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
                 onClick = {
                     val name = inputText.trim()
                     if (name.isEmpty()) {
-                        Toast.makeText(context, "请输入资产分类名称", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "请输入资产分类名称")
                         return@TextButton
                     }
                     if (categories.contains(name)) {
-                        Toast.makeText(context, "该资产分类已存在", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "该资产分类已存在")
                         return@TextButton
                     }
                     val updated = categories + name
@@ -254,7 +249,7 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
                     val oldCat = editingCategory ?: return@TextButton
                     val newCat = inputText.trim()
                     if (newCat.isEmpty()) {
-                        Toast.makeText(context, "请输入资产分类名称", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "请输入资产分类名称")
                         return@TextButton
                     }
                     if (newCat == oldCat) {
@@ -262,7 +257,7 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
                         return@TextButton
                     }
                     if (categories.contains(newCat)) {
-                        Toast.makeText(context, "该资产分类已存在", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "该资产分类已存在")
                         return@TextButton
                     }
                     val updated = categories.map { if (it == oldCat) newCat else it }
@@ -405,7 +400,7 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
                             onClick = {
                                 val kw = keywordInput.trim()
                                 if (kw.isEmpty()) {
-                                    Toast.makeText(context, "请输入关键字", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请输入关键字")
                                     return@TextButton
                                 }
                                 if (currentPkg.isEmpty()) return@TextButton
@@ -413,7 +408,7 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
                                 KeywordManager.addKeyword(context, currentPkg, type, kw)
                                 keywordInput = ""
                                 refreshTick++
-                                Toast.makeText(context, "已添加: $kw", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已添加: $kw")
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -485,7 +480,7 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
                     val target = deletingItem ?: return@TextButton
                     KeywordManager.removeKeyword(context, currentPkg, target.type, target.keyword)
                     refreshTick++
-                    Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已删除")
                     deletingItem = null
                 },
                 modifier = Modifier.weight(1f)
@@ -693,24 +688,24 @@ fun MiuixAiModelManagerScreen(modelType: String, onBack: () -> Unit) {
                         val baseUrl = fUrl.trim()
                         val apiKey = fKey.trim()
                         if (name.isEmpty()) {
-                            Toast.makeText(context, "请输入配置名称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入配置名称")
                             return@TextButton
                         }
                         if (modelName.isEmpty()) {
-                            Toast.makeText(context, "请输入模型名称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入模型名称")
                             return@TextButton
                         }
                         val target = editingProfile
                         if (target == null) {
                             AiModelProfile.addProfile(context, AiModelProfile(name, modelName, baseUrl, apiKey, activeModelType))
-                            Toast.makeText(context, "添加成功", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "添加成功")
                         } else {
                             target.name = name
                             target.modelName = modelName
                             target.baseUrl = baseUrl
                             target.apiKey = apiKey
                             AiModelProfile.updateProfile(context, target)
-                            Toast.makeText(context, "保存成功", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "保存成功")
                         }
                         refreshTick++
                         showEditDialog = false
@@ -734,7 +729,7 @@ fun MiuixAiModelManagerScreen(modelType: String, onBack: () -> Unit) {
                 onClick = {
                     val target = deletingProfile ?: return@TextButton
                     AiModelProfile.deleteProfile(context, target.id)
-                    Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已删除")
                     refreshTick++
                     deletingProfile = null
                 },
@@ -790,17 +785,17 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
 
     fun saveValidKeywords(validKeywords: List<String>) {
         if (validKeywords.isEmpty()) {
-            Toast.makeText(context, "没有可添加的关键字", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "没有可添加的关键字")
             return
         }
         val type = if (isExpense) 0 else 1
         val newRules = validKeywords.map { CategoryRule(it, selectedCategory, selectedSubCategory, type) }
         if (editingIndex >= 0) {
             AiCategoryRuleManager.replaceRule(context, editingIndex, newRules)
-            Toast.makeText(context, "已更新为 ${newRules.size} 条规则", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "已更新为 ${newRules.size} 条规则")
         } else {
             AiCategoryRuleManager.addRules(context, newRules)
-            Toast.makeText(context, "已添加 ${newRules.size} 条规则", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "已添加 ${newRules.size} 条规则")
         }
         refreshTick++
         showEditor = false
@@ -958,7 +953,7 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 180.dp)
+                    .heightIn(max = 260.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 FlowRow(
@@ -1007,11 +1002,11 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
                         val parsed = BatchInputParser.parseKeywords(keywordInput.trim())
                         val validation = RuleValidator.validate(context, parsed, editingIndex)
                         if (!validation.isValid) {
-                            Toast.makeText(context, validation.errorMessage, Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, validation.errorMessage)
                             return@TextButton
                         }
                         if (selectedCategory.isEmpty()) {
-                            Toast.makeText(context, "请选择分类", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请选择分类")
                             return@TextButton
                         }
                         if (validation.duplicateKeywords.isNotEmpty()) {
@@ -1107,7 +1102,7 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
                     val target = deletingTarget ?: return@TextButton
                     AiCategoryRuleManager.deleteRule(context, target.second)
                     refreshTick++
-                    Toast.makeText(context, "规则已删除", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "规则已删除")
                     deletingTarget = null
                 },
                 modifier = Modifier.weight(1f)
@@ -1220,7 +1215,7 @@ fun MiuixAiPromptEditorScreen(
                         title = "导出到文件 (.txt)",
                         onClick = {
                             if (promptText.trim().isEmpty()) {
-                                Toast.makeText(context, "提示词内容为空，无法导出", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "提示词内容为空，无法导出")
                             } else {
                                 callbacks.onExportRequest(promptText)
                             }
@@ -1259,15 +1254,15 @@ fun MiuixAiPromptEditorScreen(
                                 onClick = {
                                     val res = PromptManager.validatePrompt(promptText)
                                     if (!res.isValid) {
-                                        Toast.makeText(context, res.errorMessage, Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, res.errorMessage)
                                         return@TextButton
                                     }
                                     if (res.warningMessage != null) {
-                                        Toast.makeText(context, res.warningMessage, Toast.LENGTH_LONG).show()
+                                        MiuixToastHelper.showLong(context, res.warningMessage)
                                     }
                                     PromptManager.saveCustomPrompt(context, promptText)
                                     bridge.isCustomState.value = true
-                                    Toast.makeText(context, "提示词已保存", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "提示词已保存")
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -1290,7 +1285,7 @@ fun MiuixAiPromptEditorScreen(
                 text = "清空",
                 onClick = {
                     bridge.promptState.value = ""
-                    Toast.makeText(context, "已清空编辑器内容", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已清空编辑器内容")
                     showClearDialog = false
                 },
                 modifier = Modifier.weight(1f)
@@ -1313,7 +1308,7 @@ fun MiuixAiPromptEditorScreen(
                     PromptManager.clearCustomPrompt(context)
                     bridge.promptState.value = PromptTemplate.buildEditableTemplate()
                     bridge.isCustomState.value = false
-                    Toast.makeText(context, "已恢复默认提示词", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已恢复默认提示词")
                     showRestoreDialog = false
                 },
                 modifier = Modifier.weight(1f)

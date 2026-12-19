@@ -69,6 +69,10 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.AiCategoryRule> { content(it as T) }
         entry<MiuixSettingsRoute.AiGuide> { content(it as T) }
         entry<MiuixSettingsRoute.AutoTrackLog> { content(it as T) }
+        entry<MiuixSettingsRoute.ScreenshotSettings> { content(it as T) }
+        entry<MiuixSettingsRoute.RecognitionSettings> { content(it as T) }
+        entry<MiuixSettingsRoute.KeepAliveSettings> { content(it as T) }
+        entry<MiuixSettingsRoute.McpSettings> { content(it as T) }
         entry<MiuixSettingsRoute.BackupRestore> { content(it as T) }
         entry<MiuixSettingsRoute.WebdavSettings> { content(it as T) }
         entry<MiuixSettingsRoute.PhotoBackup> { content(it as T) }
@@ -80,11 +84,13 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.KeywordSetting> { content(it as T) }
         entry<MiuixSettingsRoute.StatsSections> { content(it as T) }
         entry<MiuixSettingsRoute.AccuracyMetrics> { content(it as T) }
-        entry<MiuixSettingsRoute.TagManager> { content(it as T) }
+                entry<MiuixSettingsRoute.TagManager> { content(it as T) }
+        entry<MiuixSettingsRoute.RecordManagement> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrack> { content(it as T) }
     }
 }
 
-internal sealed interface MiuixSettingsRoute : NavKey {
+sealed interface MiuixSettingsRoute : NavKey {
     data object Root : MiuixSettingsRoute
     data object ThemeSettings : MiuixSettingsRoute
     data object DefaultPage : MiuixSettingsRoute
@@ -117,7 +123,9 @@ internal sealed interface MiuixSettingsRoute : NavKey {
     data object KeywordSetting : MiuixSettingsRoute
     data object StatsSections : MiuixSettingsRoute
     data object AccuracyMetrics : MiuixSettingsRoute
-    data object TagManager : MiuixSettingsRoute
+        data object TagManager : MiuixSettingsRoute
+    data object RecordManagement : MiuixSettingsRoute
+    data object AutoTrack : MiuixSettingsRoute
 }
 
 internal val LocalMiuixSettingsNavigator = compositionLocalOf<((MiuixSettingsRoute) -> Unit)?> { null }

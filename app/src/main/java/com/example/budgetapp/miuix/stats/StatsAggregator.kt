@@ -160,6 +160,7 @@ object StatsAggregator {
         var totalOvertimeIncome = 0.0
 
         for (t in transactions) {
+            if (!t.isSettled || t.excludeFromStats) continue
             val zdt = Instant.ofEpochMilli(t.date).atZone(zone)
             val d = zdt.toLocalDate()
             if (d.isBefore(startDate) || d.isAfter(endDate)) continue
@@ -194,21 +195,23 @@ object StatsAggregator {
                     incomePieMap[cat] = (incomePieMap[cat] ?: 0.0) + t.amount
                 }
             } else if (t.type == 0) {
-                totalExpense += t.amount
-                expenseSeries[index] = (expenseSeries[index] ?: 0.0) + t.amount
+                if (t.category == "资产互转") continue
+                val effAmount = t.getEffectiveAmount()
+                totalExpense += effAmount
+                expenseSeries[index] = (expenseSeries[index] ?: 0.0) + effAmount
                 val cat = t.category ?: "其他"
-                expensePieMap[cat] = (expensePieMap[cat] ?: 0.0) + t.amount
+                expensePieMap[cat] = (expensePieMap[cat] ?: 0.0) + effAmount
 
-                if (t.amount > 0) {
+                if (effAmount > 0) {
                     expensesForTop.add(t)
 
                     val place = extractMerchantName(t)
                     if (place.isNotEmpty()) {
                         placeCounts[place] = (placeCounts[place] ?: 0) + 1
-                        placeTotals[place] = (placeTotals[place] ?: 0.0) + t.amount
+                        placeTotals[place] = (placeTotals[place] ?: 0.0) + effAmount
                     }
 
-                    val nextDaySum = (dailyMap[d] ?: 0.0) + t.amount
+                    val nextDaySum = (dailyMap[d] ?: 0.0) + effAmount
                     dailyMap[d] = nextDaySum
                     if (nextDaySum > maxDay) maxDay = nextDaySum
 
@@ -219,7 +222,7 @@ object StatsAggregator {
                         hour in 15..21 -> 2
                         else -> 3
                     }
-                    slotSums[slotIdx] += t.amount
+                    slotSums[slotIdx] += effAmount
                     slotCounts[slotIdx]++
                 }
             }
@@ -368,7 +371,9 @@ object StatsAggregator {
     }
 
     private fun extractMerchantName(t: Transaction): String {
-        val raw = if (!t.remark.isNullOrBlank()) t.remark.trim() else t.note?.trim().orEmpty()
+        val source = if (!t.remark.isNullOrBlank()) t.remark.trim() else t.note?.trim().orEmpty()
+        // 历史账单导入把「单号 2026...」拼在备注里，商户聚合前先剥掉。
+        val raw = com.example.budgetapp.util.RemarkText.stripOrderNo(source).orEmpty()
         if (raw.isEmpty()) return ""
         val cleaned = LEADING_TIME_PREFIX.matcher(raw).replaceFirst("").trim()
         if (cleaned.isEmpty() || cleaned == "平账" || cleaned == "资产互转" || cleaned == "自动续费") {

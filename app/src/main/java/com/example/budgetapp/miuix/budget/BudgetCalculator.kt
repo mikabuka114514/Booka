@@ -49,8 +49,8 @@ object BudgetCalculator {
         var actualExpense = 0.0
         for (t in transactions) {
             val isTransfer = t.category == "资产互转"
-            if (t.date in startOfMonth..endOfMonth && t.type == 0 && !isTransfer && !t.excludeFromBudget) {
-                actualExpense += t.amount
+            if (t.isSettled && t.date in startOfMonth..endOfMonth && t.type == 0 && !isTransfer && !t.excludeFromBudget) {
+                actualExpense += t.getEffectiveAmount()
             }
         }
         val monthRemaining = monthlyBudget - actualExpense
@@ -82,8 +82,8 @@ object BudgetCalculator {
 
         val spentByCategory = HashMap<String, Double>()
         for (t in transactions) {
-            if (t.type == 0 && t.date in startOfMonth..endOfMonth && !t.excludeFromBudget && t.category != null) {
-                spentByCategory[t.category] = (spentByCategory[t.category] ?: 0.0) + t.amount
+            if (t.isSettled && t.type == 0 && t.date in startOfMonth..endOfMonth && !t.excludeFromBudget && t.category != null && t.category != "资产互转") {
+                spentByCategory[t.category] = (spentByCategory[t.category] ?: 0.0) + t.getEffectiveAmount()
             }
         }
 
@@ -134,9 +134,9 @@ object BudgetCalculator {
 
         val dailyExpenses = HashMap<LocalDate, Double>()
         for (t in allTransactions) {
-            if (t.type == 0 && t.category != "资产互转" && !t.excludeFromBudget) {
+            if (t.isSettled && t.type == 0 && t.category != "资产互转" && !t.excludeFromBudget) {
                 val d = Instant.ofEpochMilli(t.date).atZone(zone).toLocalDate()
-                dailyExpenses[d] = (dailyExpenses[d] ?: 0.0) + t.amount
+                dailyExpenses[d] = (dailyExpenses[d] ?: 0.0) + t.getEffectiveAmount()
             }
         }
 
@@ -146,9 +146,13 @@ object BudgetCalculator {
 
         var pool = 0.0
         var d = start
+        val monthBudgetCache = HashMap<Long, Float>()
         while (d.isBefore(today)) {
-            val monthBudget = monthBudgetProvider(d.year, d.monthValue).let {
-                if (it > 0f) it else defaultMonthlyBudget
+            val monthKey = (d.year.toLong() shl 4) or d.monthValue.toLong()
+            val monthBudget = monthBudgetCache.getOrPut(monthKey) {
+                monthBudgetProvider(d.year, d.monthValue).let {
+                    if (it > 0f) it else defaultMonthlyBudget
+                }
             }
             val dailyBudget = if (monthBudget > 0f) monthBudget.toDouble() / d.lengthOfMonth() else 0.0
             val expenseToday = dailyExpenses[d] ?: 0.0

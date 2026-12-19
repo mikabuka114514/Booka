@@ -15,7 +15,6 @@ import android.provider.MediaStore
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -54,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.util.FinancialReportGenerator
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
@@ -138,7 +136,7 @@ private fun MiuixFinancialReportScreen(
     val isDark = ThemeConfig.isMiuixEffectiveDark(context)
     val expenseColor = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
     val incomeColor = if (isDark) FinanceColors.RedDark else FinanceColors.RedLight
-    val amberColor = Color(0xFFFF9500)
+    val amberColor = FinanceColors.amber
 
     var isYearly by remember { mutableStateOf(initialYearly) }
     var year by remember { mutableIntStateOf(initialYear) }
@@ -172,13 +170,8 @@ private fun MiuixFinancialReportScreen(
             val curReport = report
             val primaryArgb = MiuixTheme.colorScheme.primary.toArgb()
             if (curReport != null && curReport.hasData) {
-                val isCustomBg = ThemeConfig.isMiuixCustomBgActive(context)
                 val shape = RoundedCornerShape(14.dp)
-                val bgMod = if (isCustomBg) {
-                    Modifier.miuixDialogItemGlass(cornerRadius = 14.dp)
-                } else {
-                    Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                }
+                val bgMod = Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
                 Text(
                     text = if (exporting) "导出中..." else "保存长图",
                     fontSize = 13.5.sp,
@@ -205,9 +198,9 @@ private fun MiuixFinancialReportScreen(
                                 }
                                 exporting = false
                                 if (savedPath != null) {
-                                    Toast.makeText(context, "已保存长图到相册 Pictures/布卡记账", Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(context, "已保存长图到相册 Pictures/布卡记账")
                                 } else {
-                                    Toast.makeText(context, "保存图片失败", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "保存图片失败")
                                 }
                             }
                         }

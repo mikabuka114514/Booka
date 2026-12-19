@@ -1,14 +1,15 @@
 package com.example.budgetapp.miuix
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,17 +64,10 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.KeywordManager
 import com.example.budgetapp.util.ThemeConfig
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -83,16 +75,8 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // =====================================================================
-// 1. AutoAssetActivity (资产设置)
+// 1. AutoAssetScreen (资产设置)
 // =====================================================================
-object MiuixAutoAssetEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixAutoAssetScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 @Composable
 internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
@@ -137,7 +121,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                 contentDescription = "新增规则",
                 onClick = {
                     if (assets.isEmpty()) {
-                        Toast.makeText(context, "暂无可用资产账户", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "暂无可用资产账户")
                     } else {
                         editingRule = null
                         showDialog = true
@@ -193,11 +177,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             onCheckedChange = { checked ->
                                 dailyInterestEnabled = checked
                                 com.example.budgetapp.service.DailyInterestService.setEnabled(context, checked)
-                                Toast.makeText(
-                                    context,
-                                    if (checked) "已开启每日活期计息" else "已关闭每日活期计息",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                MiuixToastHelper.showShort(context, if (checked) "已开启每日活期计息" else "已关闭每日活期计息")
                             }
                         )
                         ArrowPreference(
@@ -326,7 +306,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 text = "保存",
                                 onClick = {
                                     if (keyword.isBlank()) {
-                                        Toast.makeText(context, "请输入关键字", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "请输入关键字")
                                     } else {
                                         if (old != null) AutoAssetManager.removeRule(context, old)
                                         val newRule = AutoAssetManager.AssetRule(
@@ -373,7 +353,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 defaultAssetId = -1
                                 com.example.budgetapp.util.AssistantConfig(context).setDefaultAssetId(-1)
                                 showDefaultAssetDialog = false
-                                Toast.makeText(context, "已取消默认资产设置", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已取消默认资产设置")
                             }
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -422,7 +402,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                     defaultAssetId = account.id
                                     com.example.budgetapp.util.AssistantConfig(context).setDefaultAssetId(account.id)
                                     showDefaultAssetDialog = false
-                                    Toast.makeText(context, "默认资产已设为：${account.name}", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "默认资产已设为：${account.name}")
                                 }
                                 .padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -456,16 +436,8 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
 }
 
 // =====================================================================
-// 2. CurrencySettingsActivity (货币单位设置)
+// 2. CurrencySettingsScreen (货币单位设置)
 // =====================================================================
-object MiuixCurrencySettingsEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixCurrencySettingsScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 private data class CurrencyDef(val code: String, val symbol: String, val name: String)
 
@@ -539,7 +511,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                                 singleCurrency = it
                                 prefs.edit().putBoolean("single_currency_mode", it).apply()
                                 if (it) {
-                                    Toast.makeText(context, "已开启统一货币模式，总资产将按汇率转换", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "已开启统一货币模式，总资产将按汇率转换")
                                 }
                             }
                         )
@@ -607,7 +579,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                                                         rateRefreshing = false
                                                         rateLastUpdate = ratePrefs.getLong("last_update_time", 0L)
                                                         rateStatus = "汇率已更新"
-                                                        Toast.makeText(context, "汇率已刷新", Toast.LENGTH_SHORT).show()
+                                                        MiuixToastHelper.showShort(context, "汇率已刷新")
                                                     }
                                                 }
 
@@ -615,7 +587,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                                                     Handler(Looper.getMainLooper()).post {
                                                         rateRefreshing = false
                                                         rateStatus = "刷新失败：$error"
-                                                        Toast.makeText(context, "汇率刷新失败：$error", Toast.LENGTH_SHORT).show()
+                                                        MiuixToastHelper.showShort(context, "汇率刷新失败：$error")
                                                     }
                                                 }
                                             }
@@ -677,7 +649,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                                                     .putString("default_currency_code", item.code)
                                                     .putString("default_currency_symbol", item.symbol)
                                                     .apply()
-                                                Toast.makeText(context, "默认货币已设置为: ${item.name}", Toast.LENGTH_SHORT).show()
+                                                MiuixToastHelper.showShort(context, "默认货币已设置为: ${item.name}")
                                                 showPicker = false
                                             }
                                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -699,16 +671,8 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
 }
 
 // =====================================================================
-// 3. CategorySettingsActivity (分类预设设置)
+// 3. CategorySettingsScreen (分类预设设置)
 // =====================================================================
-object MiuixCategorySettingsEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixCategorySettingsScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -807,8 +771,6 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                 }
 
                 item {
-                    val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
-                    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
                     SmallTitle(text = "点击分类可编辑、删除或管理二级分类")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         FlowRow(
@@ -870,7 +832,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                             onClick = {
                                 val trimmed = newName.trim()
                                 if (trimmed.isEmpty() || trimmed in currentList) {
-                                    Toast.makeText(context, "名称为空或已存在", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "名称为空或已存在")
                                 } else {
                                     val updated = currentList.toMutableList()
                                     val customIdx = updated.indexOf("自定义")
@@ -932,8 +894,6 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             if (subList.isNotEmpty()) {
-                                val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
-                                val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -993,7 +953,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                                     incomeCats = CategoryManager.getIncomeCategories(context)
                                 }
                                 editingCategory = null
-                                Toast.makeText(context, "已删除分类 $targetCat", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已删除分类 $targetCat")
                             }) {
                                 Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "删除", tint = MiuixTheme.colorScheme.error)
                             }
@@ -1029,16 +989,8 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
 }
 
 // =====================================================================
-// 4. AutoTrackLogActivity (日志)
+// 4. AutoTrackLogScreen (日志)
 // =====================================================================
-object MiuixAutoTrackLogEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixAutoTrackLogScreen(activity = activity, onBack = { activity.finish() })
-        }
-    }
-}
 
 @Composable
 internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> Unit) {
@@ -1066,10 +1018,22 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
     var expandedKeys by remember { mutableStateOf(setOf<String>()) }
 
     DisposableEffect(Unit) {
-        AutoTrackLogManager.setObserver {
-            activity.runOnUiThread { refreshTick++ }
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var pending = false
+        val refreshRunnable = Runnable {
+            pending = false
+            refreshTick++
         }
-        onDispose { AutoTrackLogManager.setObserver(null) }
+        AutoTrackLogManager.setObserver {
+            if (!pending) {
+                pending = true
+                handler.postDelayed(refreshRunnable, 200L)
+            }
+        }
+        onDispose {
+            handler.removeCallbacks(refreshRunnable)
+            AutoTrackLogManager.setObserver(null)
+        }
     }
 
     val activeLevel = levelValues.getOrElse(selectedLevelIndex) { AutoTrackLogManager.LEVEL_ALL }
@@ -1102,9 +1066,8 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
         ).reversed()
     }
     val errorCount = remember(logs) { AutoTrackLogManager.countErrors(logs) }
-    val isDark = ThemeConfig.isMiuixEffectiveDark(activity)
-    val errorRed = if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)
-    val warnAmber = if (isDark) Color(0xFFFFB74D) else Color(0xFFEF6C00)
+    val errorRed = FinanceColors.incomeRed
+    val warnAmber = FinanceColors.warning
 
     MiuixAdaptiveScaffold(
         title = "日志",
@@ -1116,14 +1079,14 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                 onClick = {
                     com.example.budgetapp.util.HapticUtils.tap(hostView)
                     if (logs.isEmpty()) {
-                        Toast.makeText(activity, "当前没有可复制的日志", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(activity, "当前没有可复制的日志")
                     } else {
                         val summary = "级别=${levelLabels[selectedLevelIndex]}, 模块=$activeModule" +
                             (if (searchKeyword.isNotBlank()) ", 关键词=$searchKeyword" else "")
                         val text = AutoTrackLogManager.formatExportText(logs.reversed(), summary)
                         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log", text))
-                        Toast.makeText(activity, "已复制 ${logs.size} 条日志", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(activity, "已复制 ${logs.size} 条日志")
                     }
                 },
                 modifier = Modifier.padding(end = 6.dp)
@@ -1134,16 +1097,29 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                 onClick = {
                     com.example.budgetapp.util.HapticUtils.tap(hostView)
                     if (logs.isEmpty()) {
-                        Toast.makeText(activity, "当前没有可分享的日志", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(activity, "当前没有可分享的日志")
                     } else {
-                        val summary = "级别=${levelLabels[selectedLevelIndex]}, 模块=$activeModule"
+                        val summary = "级别=${levelLabels[selectedLevelIndex]}, 模块=$activeModule" +
+                            (if (searchKeyword.isNotBlank()) ", 关键词=$searchKeyword" else "")
                         val text = AutoTrackLogManager.formatExportText(logs.reversed(), summary)
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "布卡记账 运行日志")
-                            putExtra(Intent.EXTRA_TEXT, text)
+                        try {
+                            val logFile = java.io.File(activity.cacheDir, "buka_autotrack_log.txt")
+                            logFile.writeText(text, Charsets.UTF_8)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                activity,
+                                "${activity.packageName}.fileprovider",
+                                logFile
+                            )
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "布卡记账 运行日志")
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            activity.startActivity(Intent.createChooser(shareIntent, "分享日志"))
+                        } catch (e: Throwable) {
+                            MiuixToastHelper.showShort(activity, "分享日志失败: ${e.message}")
                         }
-                        activity.startActivity(Intent.createChooser(shareIntent, "分享日志"))
                     }
                 },
                 modifier = Modifier.padding(end = 6.dp)
@@ -1157,7 +1133,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     selectedPkgIndex = 0
                     expandedKeys = emptySet()
                     refreshTick++
-                    Toast.makeText(activity, "日志已清空", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(activity, "日志已清空")
                 },
                 modifier = Modifier.padding(end = 14.dp)
             )
@@ -1293,9 +1269,9 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
             } else {
                 itemsIndexed(
                     items = logs,
-                    key = { idx, e -> "${idx}_${e.time}_${e.tag}_${e.message.hashCode()}" }
-                ) { idx, entry ->
-                    val itemKey = "${idx}_${entry.time}_${entry.tag}"
+                    key = { idx, e -> "${e.time}_${e.tag}_${e.message.hashCode()}_$idx" }
+                ) { _, entry ->
+                    val itemKey = "${entry.tag}_${entry.message.hashCode()}_${entry.module}"
                     val isExpanded = expandedKeys.contains(itemKey)
                     val isErr = entry.isError()
                     val isWarn = !isErr && entry.isWarn()
@@ -1306,6 +1282,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                         else -> MiuixTheme.colorScheme.primary
                     }
                     val displaySource = if (entry.tag.isNotEmpty()) entry.tag else entry.packageName
+                    val isDark = ThemeConfig.isMiuixEffectiveDark(activity)
 
                     MiuixSubPageCard(
                         modifier = Modifier
@@ -1374,6 +1351,22 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                                         fontFamily = FontFamily.Monospace,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
+                                    if (entry.repeatCount > 1) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(accentColor.copy(alpha = 0.14f))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "×${entry.repeatCount}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = accentColor
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (displaySource.isNotEmpty()) {
@@ -1407,10 +1400,11 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                                                 .background(MiuixTheme.colorScheme.secondaryContainer)
                                                 .clickable {
                                                     com.example.budgetapp.util.HapticUtils.tap(hostView)
-                                                    val single = "[${entry.time}] [${entry.level}] [${entry.module}] $displaySource: ${entry.message}"
+                                                    val repeatSuffix = if (entry.repeatCount > 1) " (×${entry.repeatCount})" else ""
+                                                    val single = "[${entry.time}] [${entry.level}] [${entry.module}] $displaySource$repeatSuffix: ${entry.message}"
                                                     val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                     cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log_Item", single))
-                                                    Toast.makeText(activity, "已复制该条日志", Toast.LENGTH_SHORT).show()
+                                                    MiuixToastHelper.showShort(activity, "已复制该条日志")
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {

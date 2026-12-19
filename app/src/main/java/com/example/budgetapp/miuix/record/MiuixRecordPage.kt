@@ -10,7 +10,6 @@ import android.view.ViewTreeObserver
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -84,7 +83,9 @@ import com.example.budgetapp.miuix.MiuixModuleTopBarContentOffset
 import com.example.budgetapp.miuix.MiuixModuleTopBarHeight
 import com.example.budgetapp.miuix.MiuixModuleTitleStartPadding
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
+import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.TextButton
@@ -95,6 +96,9 @@ import com.example.budgetapp.ui.AiChatDialogActivity
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.AssistantConfig
@@ -156,9 +160,11 @@ class MiuixRecordPage(
     )
     private var filter by mutableIntStateOf(
         (savedState?.getInt("miuix_record_filter", defaultFilter()) ?: defaultFilter()).let {
-            if (ThemeConfig.isHideOvertimeEnabled(activity) && it in 3..4) 0 else it
+            if (ThemeConfig.isHideOvertimeEnabled(activity) && it in 3..4) RecordHeatmapPrefs.metric(prefs) else it
         }
     )
+    private var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
+    private var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
     private var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(activity))
     private var showSettings by mutableStateOf(!prefs.getBoolean("minimalist_mode", false))
     private var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(activity))
@@ -224,7 +230,10 @@ class MiuixRecordPage(
     fun refresh() {
         today = LocalDate.now()
         hideOvertime = ThemeConfig.isHideOvertimeEnabled(activity)
-        if (hideOvertime && filter in 3..4) filter = 0
+        heatmapEnabled = RecordHeatmapPrefs.isEnabled(prefs)
+        heatmapMetric = RecordHeatmapPrefs.metric(prefs)
+        if (hideOvertime && filter in 3..4) filter = heatmapMetric
+        if (filter in 0..2) filter = heatmapMetric
         showSettings = !prefs.getBoolean("minimalist_mode", false)
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(activity)
         renewalItems = assistantConfig.renewalList.toList()
@@ -234,15 +243,16 @@ class MiuixRecordPage(
     }
 
     private fun defaultFilter(): Int {
-        val mode = prefs.getInt("default_record_mode", 0)
-        if (ThemeConfig.isHideOvertimeEnabled(activity) && mode in 3..4) return 0
-        return if (mode in 3..4) prefs.getInt("overtime_display_mode", 3) else mode
+        return initialRecordFilter(prefs, ThemeConfig.isHideOvertimeEnabled(activity))
     }
 
     private fun changeFilter(value: Int) {
         if (value == 3 && hideOvertime) return
         if (value != 3) {
+            // 0 结余 / 1 收入 / 2 支出：同时作为日历热力图指标
+            heatmapMetric = value
             filter = value
+            prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, value).apply()
             return
         }
         val next = when (filter) {
@@ -583,6 +593,8 @@ class MiuixRecordPage(
                             showBudgetDates = showBudgetDates,
                             showBudgetCard = showBudgetCard,
                             budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
+                            heatmapEnabled = heatmapEnabled,
+                            heatmapMetric = heatmapMetric,
                             lunar = lunar,
                             monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
                             filter = filter,
@@ -596,7 +608,8 @@ class MiuixRecordPage(
                             drawerBackground = drawerBackground,
                             summaryBackground = summaryBackground,
                             openBill = { openBill.accept(it) },
-                            billActions = { billActions.accept(it) }
+                            billActions = { billActions.accept(it) },
+                            onAddBill = { dayDetails.accept(selectedDate) }
                         )
                         Box(Modifier.fillMaxSize()) {
                             if (stage != YearStage.MONTH) {
@@ -688,6 +701,8 @@ class MiuixRecordTabState(context: Context) {
     internal var mode by mutableStateOf(CalendarMode.MONTH)
     internal val yearTransition = RecordYearTransition(YearMonth.from(dateSelection.date), null)
     var filter by mutableIntStateOf(resolveDefaultFilter(context, prefs))
+    var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
+    var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
     var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context))
     var showSettings by mutableStateOf(!prefs.getBoolean("minimalist_mode", false))
     var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(context))
@@ -698,7 +713,10 @@ class MiuixRecordTabState(context: Context) {
     fun refresh(context: Context) {
         today = LocalDate.now()
         hideOvertime = ThemeConfig.isHideOvertimeEnabled(context)
-        if (hideOvertime && filter in 3..4) filter = 0
+        heatmapEnabled = RecordHeatmapPrefs.isEnabled(prefs)
+        heatmapMetric = RecordHeatmapPrefs.metric(prefs)
+        if (hideOvertime && filter in 3..4) filter = heatmapMetric
+        if (filter in 0..2) filter = heatmapMetric
         showSettings = !prefs.getBoolean("minimalist_mode", false)
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(context)
         renewalItems = AssistantConfig(context).renewalList.toList()
@@ -708,9 +726,7 @@ class MiuixRecordTabState(context: Context) {
     }
 
     private fun resolveDefaultFilter(context: Context, prefs: SharedPreferences): Int {
-        val m = prefs.getInt("default_record_mode", 0)
-        if (ThemeConfig.isHideOvertimeEnabled(context) && m in 3..4) return 0
-        return if (m in 3..4) prefs.getInt("overtime_display_mode", 3) else m
+        return initialRecordFilter(prefs, ThemeConfig.isHideOvertimeEnabled(context))
     }
 }
 
@@ -732,22 +748,11 @@ fun MiuixRecordTabScreen(
 
     var deletingTransfer by remember { mutableStateOf<Transaction?>(null) }
     var actionBill by remember { mutableStateOf<Transaction?>(null) }
-
-    val openQuickRecord: (View) -> Unit = { v ->
-        HapticUtils.tap(v)
-        val quickMode = prefs.getInt("quick_record_mode", 0)
-        when (quickMode) {
-            1 -> MiuixRecordEditorActivity.startForNew(context, LocalDate.now())
-            2 -> {
-                if (AiConfig.load(context).isEnabledAndReady) {
-                    AiChatDialogActivity.launch(context)
-                } else {
-                    Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
-                }
-            }
-            else -> MiuixDateDetailActivity.start(context, LocalDate.now())
-        }
-    }
+    var showDisplayMenu by remember { mutableStateOf(false) }
+    val displayMenuAnchor = rememberGlassPopupAnchor()
+    var showQuickRecord by remember { mutableStateOf(false) }
+    var quickRecordSession by remember { mutableIntStateOf(0) }
+    var quickRecordInitialDate by remember { mutableStateOf(state.dateSelection.date) }
 
     val openQuickAi: () -> Boolean = {
         if (AiConfig.load(context).isEnabledAndReady) {
@@ -755,7 +760,7 @@ fun MiuixRecordTabScreen(
             AiChatDialogActivity.launch(context)
             true
         } else {
-            Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_SHORT).show()
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
             false
         }
     }
@@ -797,6 +802,11 @@ fun MiuixRecordTabScreen(
                 key == "monthly_budget" || key.startsWith("budget_")
             ) {
                 state.budgetRevision++
+            } else if (key == RecordHeatmapPrefs.KEY_ENABLED) {
+                state.heatmapEnabled = RecordHeatmapPrefs.isEnabled(prefs)
+            } else if (key == RecordHeatmapPrefs.KEY_METRIC) {
+                state.heatmapMetric = RecordHeatmapPrefs.metric(prefs)
+                if (state.filter in 0..2) state.filter = state.heatmapMetric
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -876,15 +886,18 @@ fun MiuixRecordTabScreen(
             }
         }.orEmpty()
     }
+    val assets by viewModel.allAssets.observeAsState(emptyList())
+    val assetsById = remember(assets) { assets.orEmpty().associateBy { it.id } }
+    val dayBills = ledger.billsByDay[selectedDate].orEmpty()
     val initialLunar = remember(firstDay, endDay) { snapshotRecordLunar(firstDay, endDay) }
     val lunar by produceState(initialLunar, firstDay, endDay) {
         value = withContext(Dispatchers.Default) { resolveRecordLunarRange(firstDay, endDay) }
     }
-    val assets by viewModel.allAssets.observeAsState(emptyList())
-    val assetsById = remember(assets) { assets.orEmpty().associateBy { it.id } }
-    val dayBills = ledger.billsByDay[selectedDate].orEmpty()
     val density = LocalDensity.current
 
+    val displayMenuBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().layerBackdrop(displayMenuBackdrop)) {
     Column(modifier = Modifier.fillMaxSize().background(drawerBackground)) {
         val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"
         val relativeDate = relativeCalendarDateLabel(state.today, selectedDate)
@@ -986,15 +999,22 @@ fun MiuixRecordTabScreen(
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.Add,
                     contentDescription = "记一笔",
-                    onClick = { openQuickRecord(hostView) },
+                    onClick = {
+                        HapticUtils.tap(hostView)
+                        quickRecordInitialDate = selectedDate
+                        quickRecordSession++
+                        showQuickRecord = true
+                    },
                     onLongClickLabel = "AI 记账",
                     onLongClick = { openQuickAi() }
                 )
                 if (state.showSettings) {
                     MiuixTopBarCircleButton(
                         symbol = MiuixIcons.Symbol.More,
-                        contentDescription = "设置",
-                        onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+                        contentDescription = "更多",
+                        onClick = { showDisplayMenu = true },
+                        modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp),
+                        iconModifier = Modifier.glassPopupAnchorContent(displayMenuAnchor)
                     )
                 }
             }
@@ -1062,6 +1082,8 @@ fun MiuixRecordTabScreen(
                         showBudgetDates = showBudgetDates,
                         showBudgetCard = showBudgetCard,
                         budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
+                        heatmapEnabled = state.heatmapEnabled,
+                        heatmapMetric = state.heatmapMetric,
                         lunar = lunar,
                         monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
                         filter = state.filter,
@@ -1069,7 +1091,10 @@ fun MiuixRecordTabScreen(
                         onFilter = { value ->
                             if (!(value == 3 && state.hideOvertime)) {
                                 if (value != 3) {
+                                    // 0 结余 / 1 收入 / 2 支出：同时作为热力图指标
+                                    state.heatmapMetric = value
                                     state.filter = value
+                                    prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, value).apply()
                                 } else {
                                     val next = when (state.filter) {
                                         3 -> 4
@@ -1089,7 +1114,13 @@ fun MiuixRecordTabScreen(
                         drawerBackground = drawerBackground,
                         summaryBackground = summaryBackground,
                         openBill = openBill,
-                        billActions = { actionBill = it }
+                        billActions = { actionBill = it },
+                        onAddBill = {
+                            HapticUtils.tap(hostView)
+                            quickRecordInitialDate = selectedDate
+                            quickRecordSession++
+                            showQuickRecord = true
+                        }
                     )
                     Box(Modifier.fillMaxSize()) {
                         if (stage != YearStage.MONTH) {
@@ -1143,6 +1174,54 @@ fun MiuixRecordTabScreen(
             }
         }
     }
+    }
+
+    RecordDisplayMenu(
+        show = showDisplayMenu && state.showSettings,
+        onDismissRequest = { showDisplayMenu = false },
+        anchor = displayMenuAnchor,
+        backdrop = displayMenuBackdrop,
+        anchorContent = {
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.More,
+                contentDescription = null,
+                modifier = Modifier.size(MiuixTopBarActionIconSize),
+                tint = MiuixTheme.colorScheme.onSurface
+            )
+        },
+        heatmapEnabled = state.heatmapEnabled,
+        heatmapMetric = state.heatmapMetric,
+        onToggleHeatmap = {
+            val next = !state.heatmapEnabled
+            state.heatmapEnabled = next
+            prefs.edit().putBoolean(RecordHeatmapPrefs.KEY_ENABLED, next).apply()
+        },
+        onSelectMetric = { metric ->
+            state.heatmapMetric = metric
+            state.filter = metric
+            prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, metric).apply()
+        },
+        onOpenRecordManagement = {
+            com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                context,
+                com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_RECORD_MANAGEMENT
+            )
+        },
+        onOpenSettings = {
+            context.startActivity(Intent(context, SettingsActivity::class.java))
+        }
+    )
+
+    CompositionLocalProvider(LocalMiuixBackdrop provides displayMenuBackdrop) {
+        QuickRecordSheet(
+            show = showQuickRecord,
+            viewModel = viewModel,
+            sessionKey = quickRecordSession,
+            initialDate = quickRecordInitialDate,
+            onDismiss = { showQuickRecord = false }
+        )
+    }
+    }
 
     deletingTransfer?.let { tx ->
         WindowDialog(
@@ -1168,7 +1247,7 @@ fun MiuixRecordTabScreen(
                     ),
                     onClick = {
                         viewModel.deleteTransaction(tx)
-                        Toast.makeText(context, "转移记录已删除", Toast.LENGTH_SHORT).show()
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
                         deletingTransfer = null
                     },
                     modifier = Modifier.weight(1f)

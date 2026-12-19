@@ -1,36 +1,53 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
-import android.view.HapticFeedbackConstants
-import android.view.View
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.activity.ComponentDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import androidx.core.view.WindowCompat
+import com.example.budgetapp.R
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -57,34 +74,17 @@ object MiuixDatePickerHelper {
         initialDay: Int,
         listener: OnMiuixDatePickedListener
     ) {
-        val dialog = BottomSheetDialog(context)
-        val composeView = ComposeView(context).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                MiuixDatePickerSheetContent(
-                    initialYear = initialYear.coerceIn(2000, 2050),
-                    initialMonth = initialMonth.coerceIn(1, 12),
-                    initialDay = initialDay,
-                    onCancel = { dialog.dismiss() },
-                    onConfirm = { y, m, d ->
-                        dialog.dismiss()
-                        listener.onDatePicked(y, m, d)
-                    }
-                )
-            }
+        showPickerSheet(context) { requestDismiss ->
+            MiuixDatePickerSheetContent(
+                initialYear = initialYear.coerceIn(2000, 2050),
+                initialMonth = initialMonth.coerceIn(1, 12),
+                initialDay = initialDay,
+                onCancel = { requestDismiss {} },
+                onConfirm = { y, m, d ->
+                    requestDismiss { listener.onDatePicked(y, m, d) }
+                }
+            )
         }
-        dialog.setContentView(composeView)
-        dialog.behavior.isDraggable = false
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.setOnShowListener { d ->
-            val bsd = d as BottomSheetDialog
-            bsd.behavior.isDraggable = false
-            bsd.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            val sheet = bsd.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            sheet?.setBackgroundResource(android.R.color.transparent)
-        }
-        dialog.show()
     }
 
     @JvmStatic
@@ -94,33 +94,128 @@ object MiuixDatePickerHelper {
         initialMinute: Int,
         listener: OnMiuixTimePickedListener
     ) {
-        val dialog = BottomSheetDialog(context)
+        showPickerSheet(context) { requestDismiss ->
+            MiuixTimePickerSheetContent(
+                initialHour = initialHour.coerceIn(0, 23),
+                initialMinute = initialMinute.coerceIn(0, 59),
+                onCancel = { requestDismiss {} },
+                onConfirm = { h, m ->
+                    requestDismiss { listener.onTimePicked(h, m) }
+                }
+            )
+        }
+    }
+
+    /**
+     * 底部选择弹窗宿主：透明全屏 Dialog，禁用系统窗口动画，
+     * 遮罩淡入淡出 + 卡片上滑 / 下滑收起动画统一由 [MiuixPickerSheetFrame] 驱动。
+     */
+    private fun showPickerSheet(
+        context: Context,
+        content: @Composable (requestDismiss: (afterDismiss: () -> Unit) -> Unit) -> Unit
+    ) {
+        val dialog = MiuixPickerSheetDialog(context)
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                MiuixTimePickerSheetContent(
-                    initialHour = initialHour.coerceIn(0, 23),
-                    initialMinute = initialMinute.coerceIn(0, 59),
-                    onCancel = { dialog.dismiss() },
-                    onConfirm = { h, m ->
-                        dialog.dismiss()
-                        listener.onTimePicked(h, m)
+                BudgetMiuixTheme {
+                    MiuixPickerSheetFrame(onClosed = { dialog.dismiss() }) { requestDismiss ->
+                        content(requestDismiss)
                     }
-                )
+                }
             }
         }
         dialog.setContentView(composeView)
-        dialog.behavior.isDraggable = false
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.setOnShowListener { d ->
-            val bsd = d as BottomSheetDialog
-            bsd.behavior.isDraggable = false
-            bsd.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            val sheet = bsd.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            sheet?.setBackgroundResource(android.R.color.transparent)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0f)
+            // 系统窗口动画全部关闭，进场 / 退场只走 Compose 动画
+            window.setWindowAnimations(0)
+            @Suppress("DEPRECATION")
+            window.setStatusBarColor(android.graphics.Color.TRANSPARENT)
+            @Suppress("DEPRECATION")
+            window.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
         }
         dialog.show()
+    }
+}
+
+/**
+ * 继承 ComponentDialog 以提供 ViewTreeLifecycleOwner / OnBackPressedDispatcherOwner，
+ * ComposeView 才能正常挂载并支持 BackHandler。
+ */
+private class MiuixPickerSheetDialog(context: Context) : ComponentDialog(context, R.style.Theme_BudgetApp_PickerSheet)
+
+private val PickerSheetHyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+
+/**
+ * 弹窗进出场动画容器：半透明遮罩与卡片为兄弟节点；
+ * 进场 = 遮罩淡入 + 卡片自底部上滑；收起 = 遮罩淡出 + 卡片下滑至屏幕外，动画结束后再关闭 Dialog。
+ */
+@Composable
+private fun MiuixPickerSheetFrame(
+    onClosed: () -> Unit,
+    content: @Composable (requestDismiss: (afterDismiss: () -> Unit) -> Unit) -> Unit
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val scrimAlpha = remember { Animatable(0f) }
+    val sheetOffsetY = remember { Animatable(with(density) { 600.dp.toPx() }) }
+    var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 600.dp.toPx() }) }
+    var isClosing by remember { mutableStateOf(false) }
+    val scrimMax = 0.42f
+
+    // 统一关闭入口：先播放收起动画（遮罩淡出 + 卡片下滑），结束后关闭弹窗并执行后续动作
+    val requestDismiss: (afterDismiss: () -> Unit) -> Unit = { afterDismiss ->
+        if (!isClosing) {
+            isClosing = true
+            scope.launch {
+                launch { scrimAlpha.animateTo(0f, tween(220, easing = PickerSheetHyperOsEase)) }
+                sheetOffsetY.animateTo(sheetHeightPx, tween(260, easing = PickerSheetHyperOsEase))
+                onClosed()
+                afterDismiss()
+            }
+        }
+    }
+
+    // 系统返回键 / 手势返回同样走收起动画
+    BackHandler(enabled = !isClosing) { requestDismiss {} }
+
+    LaunchedEffect(Unit) {
+        launch { scrimAlpha.animateTo(scrimMax, tween(220)) }
+        launch { sheetOffsetY.animateTo(0f, tween(280, easing = PickerSheetHyperOsEase)) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 遮罩：与弹窗卡片为兄弟节点，点击遮罩取消
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { requestDismiss {} }
+                )
+        )
+
+        // 底部圆角弹窗卡片
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                .graphicsLayer { translationY = sheetOffsetY.value }
+        ) {
+            content(requestDismiss)
+        }
     }
 }
 

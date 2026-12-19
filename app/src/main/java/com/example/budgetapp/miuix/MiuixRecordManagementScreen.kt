@@ -1,0 +1,145 @@
+package com.example.budgetapp.miuix
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import com.example.budgetapp.aa.AaSyncConfig
+import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.LedgerManager
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+
+/**
+ * 记账管理：从记账页「更多」菜单或长按底部「记账」进入。
+ * 账本、AA、分类、标签、周期记账与自动续费属于记账模块自身的功能管理，
+ * 不再占用「设置」根页。
+ */
+@Composable
+internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val navigator = LocalMiuixSettingsNavigator.current
+    var multiLedgerEnabled by remember { mutableStateOf(LedgerManager.isMultiLedgerEnabled(context)) }
+    var showMultiLedgerHintDialog by remember { mutableStateOf(false) }
+    var showAaServerDialog by remember { mutableStateOf(false) }
+
+    MiuixAdaptiveScaffold(title = "记账管理", onBack = onBack) { paddingValues, _ ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "账本与 AA")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = "多账本",
+                        summary = "开启后，长按底部「记账」图标可切换或管理账本",
+                        checked = multiLedgerEnabled,
+                        onCheckedChange = { checked ->
+                            multiLedgerEnabled = checked
+                            HapticUtils.toggle(hostView, checked)
+                            LedgerManager.setMultiLedgerEnabled(context, checked)
+                            if (checked && !LedgerManager.hasShownFirstEnableHint(context)) {
+                                LedgerManager.markFirstEnableHintShown(context)
+                                showMultiLedgerHintDialog = true
+                            } else {
+                                MiuixToastHelper.showShort(
+                                    context,
+                                    if (checked) "多账本已开启，长按底部「记账」可管理账本" else "多账本已关闭，已自动汇总显示总账本"
+                                )
+                            }
+                        }
+                    )
+                    ArrowPreference(
+                        title = "账本管理",
+                        summary = "切换、新建、归档账本，管理 AA 多人记账",
+                        onClick = { MiuixLedgerManagerActivity.start(context) }
+                    )
+                    ArrowPreference(
+                        title = "AA 同步服务器",
+                        summary = if (AaSyncConfig.isConfigured(context)) {
+                            "已配置 · 点击修改服务器地址与建房口令"
+                        } else {
+                            "Cloudflare Worker 自建服务（选填）"
+                        },
+                        onClick = { showAaServerDialog = true }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "分类与自动化")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "分类预设设置",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.CategorySettings) }
+                    )
+                    ArrowPreference(
+                        title = "标签管理",
+                        summary = "统一查看、重命名或移除全部 #场景标签",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.TagManager) }
+                    )
+                    ArrowPreference(
+                        title = "周期记账设置",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.RecurringTransaction) }
+                    )
+                    ArrowPreference(
+                        title = "自动续费设置",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.AutoRenewal) }
+                    )
+                }
+            }
+        }
+
+        WindowDialog(
+            show = showMultiLedgerHintDialog,
+            title = "已开启多账本",
+            summary = "长按底部导航栏「记账」图标，即可随时切换或管理账本。现在去管理账本吗？",
+            onDismissRequest = { showMultiLedgerHintDialog = false }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "知道了",
+                    onClick = { showMultiLedgerHintDialog = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "去管理账本",
+                    onClick = {
+                        showMultiLedgerHintDialog = false
+                        MiuixLedgerManagerActivity.start(context)
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        AaServerConfigDialog(
+            show = showAaServerDialog,
+            onDismiss = { showAaServerDialog = false }
+        )
+    }
+}

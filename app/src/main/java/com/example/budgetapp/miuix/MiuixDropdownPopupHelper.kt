@@ -99,27 +99,14 @@ object MiuixDropdownPopupHelper {
         val palette = if (isMiuix) MiuixViewStyler.resolvePalette(context) else null
         val isDark = palette?.isDark ?: ((context.resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-        val isCustomBg = palette?.isCustomBgActive == true
 
         val primaryColor = palette?.primary ?: ContextCompat.getColor(context, R.color.app_blue)
-        val cardBgColor = if (palette != null) {
-            if (isCustomBg) {
-                ColorUtils.setAlphaComponent(palette.cardSurface, if (isDark) 232 else 244)
-            } else {
-                palette.cardSurface
-            }
-        } else {
-            ContextCompat.getColor(context, R.color.app_background)
-        }
+        val cardBgColor = palette?.cardSurface ?: ContextCompat.getColor(context, R.color.app_background)
         val textPrimary = palette?.onSurface ?: ContextCompat.getColor(context, R.color.text_primary)
         val textSecondary = palette?.onSurfaceSecondary ?: Color.parseColor("#888888")
         val selectedRowBg = ColorUtils.setAlphaComponent(primaryColor, if (isDark) 52 else 28)
         val rippleColor = ColorUtils.setAlphaComponent(textPrimary, if (isDark) 26 else 18)
-        val strokeColor = if (isCustomBg && palette != null) {
-            palette.glassBorderColor
-        } else {
-            palette?.outline ?: ColorUtils.setAlphaComponent(textPrimary, 24)
-        }
+        val strokeColor = palette?.outline ?: ColorUtils.setAlphaComponent(textPrimary, 24)
 
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val isCurrencyEnabled = prefs.getBoolean("enable_currency", false)

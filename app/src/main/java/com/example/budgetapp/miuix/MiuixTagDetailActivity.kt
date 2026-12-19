@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -38,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.example.budgetapp.database.AppDatabase
-import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
@@ -406,7 +404,7 @@ private fun MiuixTagDetailScreen(
                         onClick = {
                             val newName = TagManager.normalizeTag(renameInput)
                             if (newName.isEmpty()) {
-                                Toast.makeText(context, "请输入有效的标签名称", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入有效的标签名称")
                                 return@TextButton
                             }
                             val oldName = currentTag
@@ -425,7 +423,7 @@ private fun MiuixTagDetailScreen(
                             }
                             currentTag = newName
                             showRenameDialog = false
-                            Toast.makeText(context, "已重命名为 #$newName", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已重命名为 #$newName")
                         },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f)
@@ -467,7 +465,7 @@ private fun MiuixTagDetailScreen(
                             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
                         }
                         showRemoveConfirm = false
-                        Toast.makeText(context, "已移除标签 #$targetTag", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已移除标签 #$targetTag")
                         onBack()
                     },
                     colors = ButtonDefaults.textButtonColorsPrimary(),

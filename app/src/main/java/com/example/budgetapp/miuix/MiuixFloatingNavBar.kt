@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -28,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.example.budgetapp.R
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.util.HapticUtils
-import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -232,10 +230,8 @@ private fun handleNavTabLongPress(hostView: View, destinationId: Int) {
     val ctx = hostView.context
     when (destinationId) {
         R.id.nav_record -> {
-            if (LedgerManager.isMultiLedgerEnabled(ctx)) {
-                HapticUtils.longPress(hostView)
-                MiuixLedgerManagerActivity.start(ctx)
-            }
+            HapticUtils.longPress(hostView)
+            MiuixSettingsEntry.launch(ctx, MiuixSettingsEntry.ROUTE_RECORD_MANAGEMENT)
         }
         R.id.nav_stats -> {
             val prefs = ctx.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE)

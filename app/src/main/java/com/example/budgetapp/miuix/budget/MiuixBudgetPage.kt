@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix.budget
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +28,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -60,7 +59,9 @@ import com.example.budgetapp.ui.BudgetHistoryActivity
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -74,6 +75,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -118,32 +120,48 @@ fun MiuixBudgetPage(
         }
     }
 
-    val headerSummary = remember(allTransactions, monthlyBudget, today) {
-        BudgetCalculator.calculateMonthHeader(allTransactions.orEmpty(), monthlyBudget, today)
+    // 预算汇总/分类预算/结余分配都是对整本账单的 O(n) 计算：放到后台线程（produceState + Dispatchers.Default）
+    // 执行，避免主线程在大账本上每次记账后重复计算造成掉帧；输入不变时不会重复计算。
+    val headerSummary by produceState(
+        initialValue = BudgetCalculator.calculateMonthHeader(emptyList(), monthlyBudget, today),
+        allTransactions, monthlyBudget, today
+    ) {
+        value = withContext(Dispatchers.Default) {
+            BudgetCalculator.calculateMonthHeader(allTransactions.orEmpty(), monthlyBudget, today)
+        }
     }
-    val categoryBudgets = remember(allTransactions, expenseCategories, isDetailedEnabled, prefsRevision, today) {
-        if (!isDetailedEnabled) emptyList()
-        else BudgetCalculator.calculateCategoryBudgets(
-            transactions = allTransactions.orEmpty(),
-            expenseCategories = expenseCategories,
-            limitProvider = { cat -> prefs.getFloat("budget_cat_$cat", 0f) },
-            today = today
-        )
+    val categoryBudgets by produceState(
+        initialValue = emptyList<CategoryBudgetItem>(),
+        allTransactions, expenseCategories, isDetailedEnabled, prefsRevision, today
+    ) {
+        value = if (!isDetailedEnabled) emptyList() else withContext(Dispatchers.Default) {
+            BudgetCalculator.calculateCategoryBudgets(
+                transactions = allTransactions.orEmpty(),
+                expenseCategories = expenseCategories,
+                limitProvider = { cat -> prefs.getFloat("budget_cat_$cat", 0f) },
+                today = today
+            )
+        }
     }
     val activeGoals = remember(allGoals) {
         allGoals.orEmpty().filter { !it.isFinished }
     }
-    val surplusAllocations = remember(activeGoals, allTransactions, prefsRevision, today) {
-        val defaultBudget = prefs.getFloat("monthly_budget", 0f)
-        val startTs = prefs.getLong("budget_start_time", 0L).takeIf { it > 0L }
-        BudgetCalculator.allocateSurplusToGoals(
-            activeGoals = activeGoals,
-            allTransactions = allTransactions.orEmpty(),
-            defaultMonthlyBudget = defaultBudget,
-            monthBudgetProvider = { y, m -> prefs.getFloat("budget_${y}_$m", defaultBudget) },
-            budgetStartTimeMillis = startTs,
-            today = today
-        )
+    val surplusAllocations by produceState(
+        initialValue = emptyMap<Int, Double>(),
+        activeGoals, allTransactions, prefsRevision, today
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val defaultBudget = prefs.getFloat("monthly_budget", 0f)
+            val startTs = prefs.getLong("budget_start_time", 0L).takeIf { it > 0L }
+            BudgetCalculator.allocateSurplusToGoals(
+                activeGoals = activeGoals,
+                allTransactions = allTransactions.orEmpty(),
+                defaultMonthlyBudget = defaultBudget,
+                monthBudgetProvider = { y, m -> prefs.getFloat("budget_${y}_$m", defaultBudget) },
+                budgetStartTimeMillis = startTs,
+                today = today
+            )
+        }
     }
 
     val initialTab = remember(isDetailedEnabled) {
@@ -164,7 +182,7 @@ fun MiuixBudgetPage(
 
     val openSetMonthBudget = {
         if (isDetailedEnabled) {
-            Toast.makeText(context, "开启详细预算时，请在设置中修改分类金额", Toast.LENGTH_SHORT).show()
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "开启详细预算时，请在右上角「预算管理设置」中修改分类金额")
         } else {
             val defaultBudget = prefs.getFloat("monthly_budget", 0f)
             val monthKey = "budget_${today.year}_${today.monthValue}"
@@ -224,7 +242,7 @@ fun MiuixBudgetPage(
                     goal.finishedDate = System.currentTimeMillis()
                     goal.isPriority = false
                     viewModel.updateGoal(goal)
-                    Toast.makeText(context, "🎉 目标已完成！已归档至历史记录", Toast.LENGTH_SHORT).show()
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "🎉 目标已完成！已归档至历史记录")
                 }
 
                 override fun onDeleteGoal() {
@@ -238,7 +256,7 @@ fun MiuixBudgetPage(
                         true
                     ) {
                         viewModel.deleteGoal(goal)
-                        Toast.makeText(context, "已删除目标", Toast.LENGTH_SHORT).show()
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已删除目标")
                     }
                 }
             }
@@ -264,6 +282,17 @@ fun MiuixBudgetPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Settings,
+                                contentDescription = "预算管理设置",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                                        context,
+                                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT
+                                    )
+                                }
+                            )
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Timer,
                                 contentDescription = "预算历史",
@@ -332,7 +361,7 @@ fun MiuixBudgetPage(
                                     ) {
                                         if (categoryBudgets.isEmpty()) {
                                             item {
-                                                BudgetEmptyHint("暂无已设置的分类预算，请在设置中配置")
+                                                BudgetEmptyHint("暂无已设置的分类预算，请在右上角「预算管理设置」中配置")
                                             }
                                         } else {
                                             items(categoryBudgets, key = { it.name }) { item ->
@@ -348,7 +377,7 @@ fun MiuixBudgetPage(
                                                                 override fun onSave(newLimit: Float) {
                                                                     prefs.edit().putFloat("budget_cat_${item.name}", newLimit).apply()
                                                                     prefsRevision++
-                                                                    Toast.makeText(context, "预算已更新", Toast.LENGTH_SHORT).show()
+                                                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "预算已更新")
                                                                 }
                                                             }
                                                         )

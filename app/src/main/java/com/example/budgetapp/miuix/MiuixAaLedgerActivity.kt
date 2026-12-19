@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -99,7 +98,7 @@ class MiuixAaLedgerActivity : ComponentActivity() {
 
         val ledgerId = intent.getLongExtra(EXTRA_LEDGER_ID, -1L)
         if (ledgerId <= 0L) {
-            Toast.makeText(this, "AA 账本不存在", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(this, "AA 账本不存在")
             finish()
             return
         }
@@ -128,8 +127,8 @@ class MiuixAaLedgerActivity : ComponentActivity() {
     }
 }
 
-private val GREEN_RECEIVABLE = Color(0xFF2E9E5B)
-private val ORANGE_PAYABLE = Color(0xFFE66A2C)
+private val GREEN_RECEIVABLE: Color @Composable get() = FinanceColors.success
+private val ORANGE_PAYABLE: Color @Composable get() = FinanceColors.warning
 
 @Composable
 private fun MiuixAaLedgerScreen(
@@ -240,7 +239,7 @@ private fun MiuixAaLedgerScreen(
                     onClick = {
                         HapticUtils.tap(hostView)
                         if (activeMembers.isEmpty()) {
-                            Toast.makeText(context, "请先添加成员", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请先添加成员")
                             showMembersDialog = true
                         } else {
                             MiuixAaExpenseEditorActivity.startForNew(context, ledgerId)
@@ -314,11 +313,7 @@ private fun MiuixAaLedgerScreen(
                                     HapticUtils.toggle(hostView, checked)
                                     isTakeoverEnabled = checked
                                     AaQuickRecordHelper.setTakeoverLedgerId(context, if (checked) ledgerId else 0L)
-                                    Toast.makeText(
-                                        context,
-                                        if (checked) "已开启「$pageTitle」接管自动记账（弹出确认窗）" else "已关闭 AA 接管，自动记账恢复默认账本",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    MiuixToastHelper.showShort(context, if (checked) "已开启「$pageTitle」接管自动记账（弹出确认窗）" else "已关闭 AA 接管，自动记账恢复默认账本")
                                 }
                             )
                         }
@@ -327,7 +322,6 @@ private fun MiuixAaLedgerScreen(
 
                 // 2. 账单流水区标题
                 item(key = "aa_list_header") {
-                    val isCustomBg = ThemeConfig.isMiuixCustomBgActive(context)
                     val bareHintColor = miuixBareWallpaperTextColor(isSecondary = true)
                     val bareHintShadow = miuixBareWallpaperShadow()
                     Row(
@@ -350,7 +344,7 @@ private fun MiuixAaLedgerScreen(
                             text = "当前视角：$myNickname",
                             style = androidx.compose.ui.text.TextStyle(
                                 fontSize = 12.sp,
-                                color = if (isCustomBg) bareHintColor else MiuixTheme.colorScheme.primary,
+                                color = MiuixTheme.colorScheme.primary,
                                 shadow = bareHintShadow
                             ),
                             modifier = Modifier
@@ -431,12 +425,12 @@ private fun MiuixAaLedgerScreen(
                 onSelectMe = { memberId ->
                     HapticUtils.tap(hostView)
                     viewModel.setAaMyMemberId(ledgerId, memberId)
-                    Toast.makeText(context, "已切换当前视角", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已切换当前视角")
                 },
                 onRemoveMember = { member ->
                     if (activeMembers.size <= 1) {
                         HapticUtils.reject(hostView)
-                        Toast.makeText(context, "至少保留 1 位成员", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "至少保留 1 位成员")
                     } else {
                         HapticUtils.confirm(hostView)
                         viewModel.softDeleteAaMember(member.memberId)
@@ -446,7 +440,7 @@ private fun MiuixAaLedgerScreen(
                                 viewModel.setAaMyMemberId(ledgerId, next.memberId)
                             }
                         }
-                        Toast.makeText(context, "已删除成员「${member.nickname}」", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已删除成员「${member.nickname}」")
                     }
                 }
             )
@@ -464,7 +458,7 @@ private fun MiuixAaLedgerScreen(
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("AA结算清单", text))
                     HapticUtils.confirm(hostView)
-                    Toast.makeText(context, "已复制结算清单", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已复制结算清单")
                 },
                 onOpenAiBatchImport = { targetLedger ->
                     batchImportTargetLedgerId = targetLedger.id
@@ -932,7 +926,7 @@ private fun AaMembersDialog(
                     onClick = {
                         val clean = newName.trim()
                         if (clean.isEmpty()) {
-                            Toast.makeText(context, "请输入昵称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入昵称")
                         } else {
                             onAddMember(clean)
                             newName = ""
@@ -1056,7 +1050,7 @@ private fun AaMembersDialog(
                                 .clickable {
                                     if (members.size <= 1) {
                                         HapticUtils.reject(hostView)
-                                        Toast.makeText(context, "至少保留 1 位成员", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "至少保留 1 位成员")
                                     } else {
                                         HapticUtils.tap(hostView)
                                         deleteConfirmInput = ""
@@ -1140,7 +1134,7 @@ private fun AaMembersDialog(
                         val targetDel = deletingMember ?: return@TextButton
                         if (deleteConfirmInput.trim() != "确认删除") {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请输入「确认删除」", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入「确认删除」")
                             return@TextButton
                         }
                         deletingMember = null
@@ -1372,7 +1366,7 @@ private fun AaSettlementDialog(
                         onClick = {
                             val target = normalLedgers.firstOrNull { it.id == selectedTargetId } ?: defaultNormal
                             if (target == null) {
-                                Toast.makeText(context, "未找到可用的普通账本", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "未找到可用的普通账本")
                             } else {
                                 HapticUtils.tap(hostView)
                                 onOpenAiBatchImport(target)
@@ -1698,15 +1692,11 @@ private fun AaBatchImportSheet(
                             res.onSuccess { stat ->
                                 HapticUtils.confirm(hostView)
                                 val assetTip = if (!stat.assetName.isNullOrBlank()) "，已关联「${stat.assetName}」" else ""
-                                Toast.makeText(
-                                    context,
-                                    "已按日导入 ${stat.importedCount} 笔（$currency${AaSplitCalculator.formatCents(stat.totalImportedCents)}）$assetTip",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                MiuixToastHelper.showLong(context, "已按日导入 ${stat.importedCount} 笔（$currency${AaSplitCalculator.formatCents(stat.totalImportedCents)}）$assetTip")
                                 onDismiss()
                             }.onFailure { err ->
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "导入失败：${err.message}", Toast.LENGTH_LONG).show()
+                                MiuixToastHelper.showLong(context, "导入失败：${err.message}")
                             }
                         }
                     },

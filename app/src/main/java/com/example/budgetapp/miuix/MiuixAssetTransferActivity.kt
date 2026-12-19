@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -309,18 +308,18 @@ private fun MiuixAssetTransferScreen(
                     onClick = {
                         if (fromIndex <= 0 || toIndex <= 0) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请选择转出和转入账户", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请选择转出和转入账户")
                             return@TextButton
                         }
                         if (fromIndex == toIndex) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "转出和转入账户不能相同", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "转出和转入账户不能相同")
                             return@TextButton
                         }
                         val amount = amountText.trim().toDoubleOrNull()
                         if (amount == null || amount <= 0.0) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请输入有效的转账金额", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入有效的转账金额")
                             return@TextButton
                         }
                         var discount = 0.0
@@ -328,12 +327,12 @@ private fun MiuixAssetTransferScreen(
                             val parsedDiscount = discountText.trim().toDoubleOrNull()
                             if (parsedDiscount == null || parsedDiscount < 0.0) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "优惠金额格式不正确", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "优惠金额格式不正确")
                                 return@TextButton
                             }
                             if (parsedDiscount >= amount) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "优惠金额不能大于或等于转账金额", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "优惠金额不能大于或等于转账金额")
                                 return@TextButton
                             }
                             discount = parsedDiscount
@@ -342,12 +341,12 @@ private fun MiuixAssetTransferScreen(
                         val toAccount = allAssets.getOrNull(toIndex - 1)
                         if (fromAccount == null || toAccount == null) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "账户信息加载中，请重试", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "账户信息加载中，请重试")
                             return@TextButton
                         }
                         viewModel.transferAsset(fromAccount, toAccount, amount, discount, noteText.trim())
                         HapticUtils.confirm(hostView)
-                        Toast.makeText(context, "资产转移成功", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "资产转移成功")
                         onFinish()
                     },
                     colors = ButtonDefaults.textButtonColorsPrimary(),

@@ -1,8 +1,6 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
-import android.content.Intent
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,11 +51,9 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.vector.BgeEmbedder
 import com.example.budgetapp.vector.CategoryVectorStore
 import com.example.budgetapp.vector.VectorConfig
-import com.example.budgetapp.vector.VectorLearningPipeline
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -377,12 +372,12 @@ fun MiuixVectorLearningScreen(
                             text = "重建锚点",
                             enabled = vectorPackReady && !isRunning,
                             onClick = {
-                                Toast.makeText(context, "正在重建锚点…", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "正在重建锚点…")
                                 BgeEmbedder.get(context).executor().execute {
                                     CategoryVectorStore.get(context).rebuildAnchors(context)
                                     bridge.storeRefreshTick.intValue++
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        Toast.makeText(context, "锚点已重建", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "锚点已重建")
                                     }
                                 }
                             },
@@ -418,11 +413,11 @@ fun MiuixVectorLearningScreen(
                             bridge.storeRefreshTick.intValue++
                             bridge.resultTitle.value = null
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                Toast.makeText(context, "向量库已清空", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "向量库已清空")
                             }
                         } catch (e: Throwable) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                Toast.makeText(context, "清空失败：${e.message}", Toast.LENGTH_LONG).show()
+                                MiuixToastHelper.showLong(context, "清空失败：${e.message}")
                             }
                         }
                     }
@@ -712,7 +707,7 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 onClick = {
                     val target = deletingGoal ?: return@TextButton
                     viewModel.deleteGoal(target)
-                    Toast.makeText(context, "已删除目标记录", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已删除目标记录")
                     deletingGoal = null
                 },
                 modifier = Modifier.weight(1f)

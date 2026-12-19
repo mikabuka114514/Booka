@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -113,11 +112,7 @@ fun AaServerConfigDialog(
                         AaSyncConfig.setServerUrl(context, normalized)
                         AaSyncConfig.setCreatePasscode(context, passcode)
                         HapticUtils.confirm(hostView)
-                        Toast.makeText(
-                            context,
-                            if (normalized.isEmpty()) "已清空同步服务器地址" else "同步服务器配置已保存",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        MiuixToastHelper.showShort(context, if (normalized.isEmpty()) "已清空同步服务器地址" else "同步服务器配置已保存")
                         onSaved()
                         onDismiss()
                     },
@@ -217,13 +212,13 @@ fun AaJoinRoomDialog(
                     val decoded = if (bmp != null) AaCrypto.decodeQrFromBitmap(bmp) else null
                     if (!decoded.isNullOrBlank()) {
                         linkText = decoded
-                        Toast.makeText(context, "已识别邀请二维码", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已识别邀请二维码")
                     } else {
-                        Toast.makeText(context, "未在图片中识别到有效二维码", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "未在图片中识别到有效二维码")
                     }
                 }
             } catch (e: Throwable) {
-                Toast.makeText(context, "读取二维码失败：${e.message}", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "读取二维码失败：${e.message}")
             }
         }
     }
@@ -258,7 +253,7 @@ fun AaJoinRoomDialog(
                             if (clipText.isNotBlank()) {
                                 linkText = clipText.trim()
                             } else {
-                                Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "剪贴板为空")
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -286,7 +281,7 @@ fun AaJoinRoomDialog(
                         text = "已解析房间：${parsedInvite.ledgerName}（端到端密钥有效）",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF2E9E5B)
+                        color = FinanceColors.success
                     )
 
                     // 二选一身份绑定方式：认领已有成员视角 / 新建我的昵称
@@ -372,7 +367,7 @@ fun AaJoinRoomDialog(
                                 Text(
                                     text = "拉取成员失败：$membersLoadError",
                                     fontSize = 12.sp,
-                                    color = Color(0xFFE66A2C)
+                                    color = FinanceColors.warning
                                 )
                                 TextButton(
                                     text = "重试拉取成员",
@@ -441,7 +436,7 @@ fun AaJoinRoomDialog(
                                     .fillMaxWidth()
                                     .miuixDialogItemGlass(
                                         cornerRadius = 10.dp,
-                                        fallbackBg = Color(0xFFE66A2C).copy(alpha = 0.12f)
+                                        fallbackBg = FinanceColors.warning.copy(alpha = 0.12f)
                                     )
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -450,7 +445,7 @@ fun AaJoinRoomDialog(
                                 Text(
                                     text = "房间内已有「${duplicateExistingMember.nickname}」，避免重名建议直接认领",
                                     fontSize = 11.5.sp,
-                                    color = Color(0xFFE66A2C),
+                                    color = FinanceColors.warning,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
@@ -475,7 +470,7 @@ fun AaJoinRoomDialog(
                         Text(
                             text = "口令格式无效，请检查是否完整复制",
                             fontSize = 12.sp,
-                            color = Color(0xFFE66A2C)
+                            color = FinanceColors.warning
                         )
                     }
                     TextField(
@@ -491,7 +486,7 @@ fun AaJoinRoomDialog(
                     Text(
                         text = "当前尚未配置同步服务器地址，点击下方按钮填写后再加入。",
                         fontSize = 12.sp,
-                        color = Color(0xFFE66A2C)
+                        color = FinanceColors.warning
                     )
                     TextButton(
                         text = "配置同步服务器",
@@ -515,14 +510,14 @@ fun AaJoinRoomDialog(
                     onClick = {
                         if (joining) return@TextButton
                         if (!AaSyncConfig.isConfigured(context)) {
-                            Toast.makeText(context, "请先配置同步服务器地址", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请先配置同步服务器地址")
                             onOpenServerConfig()
                             return@TextButton
                         }
                         val invite = parsedInvite
                         if (invite == null) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请先输入或识别有效的邀请口令", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请先输入或识别有效的邀请口令")
                             return@TextButton
                         }
                         val claimId = if (useExistingMember) selectedMemberId else null
@@ -533,12 +528,12 @@ fun AaJoinRoomDialog(
                         }
                         if (useExistingMember && claimId.isNullOrBlank()) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请选择一个已有成员，或切换为新建昵称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请选择一个已有成员，或切换为新建昵称")
                             return@TextButton
                         }
                         if (!useExistingMember && cleanNick.isEmpty()) {
                             HapticUtils.reject(hostView)
-                            Toast.makeText(context, "请输入你在行程中的昵称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入你在行程中的昵称")
                             return@TextButton
                         }
                         joining = true
@@ -546,11 +541,11 @@ fun AaJoinRoomDialog(
                             joining = false
                             result.onSuccess { newLedgerId ->
                                 HapticUtils.confirm(hostView)
-                                Toast.makeText(context, "已加入 AA 账本「${invite.ledgerName}」", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已加入 AA 账本「${invite.ledgerName}」")
                                 onJoined(newLedgerId)
                             }.onFailure { err ->
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "加入失败：${err.message}", Toast.LENGTH_LONG).show()
+                                MiuixToastHelper.showLong(context, "加入失败：${err.message}")
                             }
                         }
                     },
@@ -642,7 +637,7 @@ fun AaRoomSyncDialog(
                     Text(
                         text = "请先点击右上角「服务器」配置同步服务器域名。",
                         fontSize = 12.sp,
-                        color = Color(0xFFE66A2C),
+                        color = FinanceColors.warning,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -660,11 +655,11 @@ fun AaRoomSyncDialog(
                             busy = false
                             result.onSuccess {
                                 HapticUtils.confirm(hostView)
-                                Toast.makeText(context, "已开启多人同步", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已开启多人同步")
                                 onSyncCompleted()
                             }.onFailure { err ->
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "开启失败：${err.message}", Toast.LENGTH_LONG).show()
+                                MiuixToastHelper.showLong(context, "开启失败：${err.message}")
                             }
                         }
                     },
@@ -678,9 +673,9 @@ fun AaRoomSyncDialog(
                     AaSyncEngine.WsState.DISCONNECTED -> "离线 / 待重连"
                 }
                 val wsColor = when (wsState) {
-                    AaSyncEngine.WsState.CONNECTED -> Color(0xFF2E9E5B)
+                    AaSyncEngine.WsState.CONNECTED -> FinanceColors.success
                     AaSyncEngine.WsState.CONNECTING -> MiuixTheme.colorScheme.primary
-                    AaSyncEngine.WsState.DISCONNECTED -> Color(0xFFE66A2C)
+                    AaSyncEngine.WsState.DISCONNECTED -> FinanceColors.warning
                 }
                 Row(
                     modifier = Modifier
@@ -747,7 +742,7 @@ fun AaRoomSyncDialog(
                             val shareText = "邀请你加入 AA 账本「${target.name}」：\n• 微信/浏览器直接打开即可实时查看账单与应付金额\n• 已安装 App 可复制整段到「多账本 -> 加入 AA」共同记账\n$inviteLink"
                             cm?.setPrimaryClip(ClipData.newPlainText("AA邀请口令", shareText))
                             HapticUtils.confirm(hostView)
-                            Toast.makeText(context, "已复制邀请口令", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已复制邀请口令")
                         },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f)
@@ -761,15 +756,11 @@ fun AaRoomSyncDialog(
                                 busy = false
                                 res.onSuccess { stats ->
                                     HapticUtils.confirm(hostView)
-                                    Toast.makeText(
-                                        context,
-                                        "同步完成：上传 ${stats.pushedCount} 条，拉取 ${stats.pulledCount} 条",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    MiuixToastHelper.showShort(context, "同步完成：上传 ${stats.pushedCount} 条，拉取 ${stats.pulledCount} 条")
                                     onSyncCompleted()
                                 }.onFailure { err ->
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "同步失败：${err.message}", Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(context, "同步失败：${err.message}")
                                 }
                             }
                         },

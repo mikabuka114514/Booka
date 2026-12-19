@@ -1,6 +1,5 @@
 package com.example.budgetapp.miuix
 
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -129,7 +128,7 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
         }
         AutoTagStore.saveRules(context, current)
         refreshTick++
-        Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "已删除")
     }
 
     MiuixAdaptiveScaffold(
@@ -297,12 +296,12 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
                         val trimmedKeyword = keyword.trim()
                         val trimmedCategory = category.trim()
                         if (trimmedKeyword.isEmpty()) {
-                            Toast.makeText(context, "关键词不能为空", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "关键词不能为空")
                             showEditor = false
                             return@TextButton
                         }
                         if (trimmedCategory.isEmpty()) {
-                            Toast.makeText(context, "分类不能为空", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "分类不能为空")
                             showEditor = false
                             return@TextButton
                         }
@@ -332,7 +331,7 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
                         AutoTagStore.saveRules(context, current)
                         refreshTick++
                         showEditor = false
-                        Toast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已保存")
                     },
                     modifier = Modifier.weight(1f)
                 )

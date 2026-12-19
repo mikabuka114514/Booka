@@ -133,7 +133,6 @@ object MiuixCoachMarkHelper {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val hostView = LocalView.current
-                val isCustomBg = remember { ThemeConfig.isMiuixCustomBgActive(activity) }
                 val isDark = remember { ThemeConfig.isMiuixEffectiveDark(activity) }
                 var stepIndex by remember { mutableIntStateOf(0) }
 
@@ -163,15 +162,11 @@ object MiuixCoachMarkHelper {
                             exit = fadeOut() + slideOutVertically { it / 3 }
                         ) {
                             val shape = RoundedCornerShape(20.dp)
-                            val cardMod = if (isCustomBg) {
-                                Modifier.miuixDialogItemGlass(cornerRadius = 20.dp)
-                            } else {
-                                val bg = if (isDark) MiuixTheme.colorScheme.surfaceContainerHigh else Color.White
-                                val border = MiuixTheme.colorScheme.outline.copy(alpha = 0.22f)
-                                Modifier
-                                    .background(bg)
-                                    .border(0.8.dp, border, shape)
-                            }
+                            val bg = if (isDark) MiuixTheme.colorScheme.surfaceContainerHigh else Color.White
+                            val border = MiuixTheme.colorScheme.outline.copy(alpha = 0.22f)
+                            val cardMod = Modifier
+                                .background(bg)
+                                .border(0.8.dp, border, shape)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -143,7 +142,7 @@ private fun ImportBatchScreen(
                                     }
                                     activity.runOnUiThread {
                                         busyBatchId = -1L
-                                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                        MiuixToastHelper.showLong(context, result.message)
                                     }
                                 }.start()
                             }

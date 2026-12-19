@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -321,7 +319,7 @@ private fun OnboardingRootScreen(
                             categoriesModified = true
                             if (selectedExpenseCats.contains(cat)) {
                                 if (selectedExpenseCats.size > 1) selectedExpenseCats.remove(cat)
-                                else Toast.makeText(context, "至少保留 1 个支出分类", Toast.LENGTH_SHORT).show()
+                                else MiuixToastHelper.showShort(context, "至少保留 1 个支出分类")
                             } else {
                                 selectedExpenseCats.add(cat)
                             }
@@ -333,7 +331,7 @@ private fun OnboardingRootScreen(
                             categoriesModified = true
                             if (selectedIncomeCats.contains(cat)) {
                                 if (selectedIncomeCats.size > 1) selectedIncomeCats.remove(cat)
-                                else Toast.makeText(context, "至少保留 1 个收入分类", Toast.LENGTH_SHORT).show()
+                                else MiuixToastHelper.showShort(context, "至少保留 1 个收入分类")
                             } else {
                                 selectedIncomeCats.add(cat)
                             }
@@ -619,7 +617,7 @@ private fun OnboardingPageWelcome(
         OnboardingPageHeader(
             badge = "欢迎使用布卡记账",
             title = "先挑一个顺眼的外观",
-            subtitle = "本地优先、轻量高效的个人账本。你可以先确定深浅色与取色偏好，稍后还可在主题设置中配置日夜间双壁纸。"
+            subtitle = "本地优先、轻量高效的个人账本。你可以先确定深浅色与取色偏好，稍后还可在主题设置中随时调整。"
         )
 
         OnboardingCard(cardColor) {
@@ -657,7 +655,7 @@ private fun OnboardingPageWelcome(
             Spacer(Modifier.height(12.dp))
             OnboardingSwitchRow(
                 title = "Monet 动态取色",
-                subtitle = "跟随系统或自定义壁纸自动提取主题配色",
+                subtitle = "跟随系统壁纸自动提取主题配色",
                 checked = monetEnabled,
                 onCheckedChange = { enabled ->
                     onSelectColorMode(if (enabled) baseMode + 3 else baseMode)

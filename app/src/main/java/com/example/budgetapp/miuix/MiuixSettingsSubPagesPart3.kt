@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -20,14 +19,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -44,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,7 +53,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.KeywordSettingActivity
 import com.example.budgetapp.ai.AiConfig
-import com.example.budgetapp.ai.AutoTrackAiRefiner
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.RecurringRule
 import com.example.budgetapp.database.RenewalItem
@@ -80,13 +75,9 @@ import com.example.budgetapp.vector.VectorConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -116,7 +107,6 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
     val appPrefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
 
     var enabled by remember { mutableStateOf(initial.enabled) }
-    var silentRecording by remember { mutableStateOf(AiConfig.isSilentAiRecordingEnabled(context)) }
     var screenshotAutoSave by remember { mutableStateOf(screenshotMgr.isEnabled) }
     var saveChatHistory by remember {
         mutableStateOf(com.example.budgetapp.ai.AiChatHistoryManager.isSaveHistoryEnabled(context))
@@ -179,15 +169,6 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             onCheckedChange = { enabled = it }
                         )
                         SwitchPreference(
-                            title = "AI 静默记账",
-                            summary = "解析完成后自动入账，无需每次弹窗确认",
-                            checked = silentRecording,
-                            onCheckedChange = {
-                                silentRecording = it
-                                AiConfig.setSilentAiRecordingEnabled(context, it)
-                            }
-                        )
-                        SwitchPreference(
                             title = "截图自动保存为照片备注",
                             summary = "AI 识图记账时自动保存原截图到照片备注目录",
                             checked = screenshotAutoSave,
@@ -226,13 +207,21 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            TextField(
-                                value = baseUrl,
-                                onValueChange = { baseUrl = it },
-                                label = "Base URL (如 https://api.openai.com/v1)",
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextField(
+                                    value = baseUrl,
+                                    onValueChange = { baseUrl = it },
+                                    label = "Base URL",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "例如 https://api.openai.com/v1",
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
                             TextField(
                                 value = apiKey,
                                 onValueChange = { apiKey = it },
@@ -361,11 +350,18 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                             this.audioBaseUrl = audioBaseUrl.trim()
                                             this.audioApiKey = audioApiKey.trim()
                                         }
+                                        // 先把用户填写的内容全部落盘，避免因为「启用 AI 记账」校验
+                                        // 没通过而连刚粘贴的 API Key 都保存不下来。
+                                        cfg.save(context)
                                         if (cfg.enabled && !cfg.isTextReady()) {
-                                            Toast.makeText(context, "启用 AI 记账前请先填写文本模型与连接信息", Toast.LENGTH_LONG).show()
+                                            val missing = buildList {
+                                                if (cfg.effectiveTextBaseUrl.isBlank()) add("Base URL")
+                                                if (cfg.effectiveTextApiKey.isBlank()) add("API Key")
+                                                if (cfg.textModel.isBlank()) add("文本模型名称")
+                                            }
+                                            MiuixToastHelper.showLong(context, "连接信息已保存，但要启用 AI 记账还缺少：${missing.joinToString("、")}")
                                         } else {
-                                            cfg.save(context)
-                                            Toast.makeText(context, "AI 配置已保存", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(context, "AI 配置已保存")
                                             onBack()
                                         }
                                     },
@@ -458,7 +454,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                     audioApiKey = p.apiKey.orEmpty()
                                 }
                             }
-                            Toast.makeText(context, "已应用配置：${p.name}", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已应用配置：${p.name}")
                             showProfilePicker = false
                         }
                     )
@@ -523,7 +519,6 @@ private fun MiuixAssistantManagerScreen(
     var assetsEnabled by remember { mutableStateOf(config.isAssetsEnabled) }
     var detailsEnabled by remember { mutableStateOf(config.isDetailsEnabled) }
     var vectorEnabled by remember { mutableStateOf(VectorConfig.isEnabled(context)) }
-    var autoTrackAiPrecise by remember { mutableStateOf(AutoTrackAiRefiner.isEnabled(context)) }
     var pendingVectorEnable by remember { mutableStateOf(false) }
     var packTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -545,7 +540,7 @@ private fun MiuixAssistantManagerScreen(
             vectorEnabled = true
             VectorConfig.setEnabled(context, true)
             com.example.budgetapp.vector.BgeEmbedder.get(context).warmUpAsync()
-            Toast.makeText(context, "向量模型组件已就绪，已开启本地向量智能分类", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "向量模型组件已就绪，已开启本地向量智能分类")
         }
     }
     var xiaoAiEnabled by remember { mutableStateOf(XiaoAiHookConfig.isEnabled(context)) }
@@ -566,11 +561,11 @@ private fun MiuixAssistantManagerScreen(
         if (granted) {
             SmsBillParser.setEnabled(context, true)
             smsBillEnabled = true
-            Toast.makeText(context, "已开启银行短信自动记账", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "已开启银行短信自动记账")
         } else {
             SmsBillParser.setEnabled(context, false)
             smsBillEnabled = false
-            Toast.makeText(context, "未授予短信权限，无法开启短信记账", Toast.LENGTH_LONG).show()
+            MiuixToastHelper.showLong(context, "未授予短信权限，无法开启短信记账")
         }
     }
 
@@ -606,7 +601,7 @@ private fun MiuixAssistantManagerScreen(
                                 if (it && xiaoAiAutoBk) {
                                     xiaoAiAutoBk = false
                                     XiaoAiHookConfig.setAutoBookkeepingEnabled(context, false)
-                                    Toast.makeText(context, "已开启无障碍自动记账，并自动停用小爱自动记账接管", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "已开启无障碍自动记账，并自动停用小爱自动记账接管")
                                 }
                             }
                         )
@@ -623,11 +618,7 @@ private fun MiuixAssistantManagerScreen(
                                     ) {
                                         SmsBillParser.setEnabled(context, true)
                                         smsBillEnabled = true
-                                        Toast.makeText(
-                                            context,
-                                            "已开启银行短信自动记账",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        MiuixToastHelper.showShort(context, "已开启银行短信自动记账")
                                     } else {
                                         smsBillEnabled = false
                                         smsPermissionLauncher.launch(
@@ -640,11 +631,7 @@ private fun MiuixAssistantManagerScreen(
                                 } else {
                                     SmsBillParser.setEnabled(context, false)
                                     smsBillEnabled = false
-                                    Toast.makeText(
-                                        context,
-                                        "已关闭银行短信自动记账",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    MiuixToastHelper.showShort(context, "已关闭银行短信自动记账")
                                 }
                             }
                         )
@@ -684,7 +671,7 @@ private fun MiuixAssistantManagerScreen(
                                 if (it && !vectorPackReady) {
                                     pendingVectorEnable = true
                                     vectorEnabled = false
-                                    Toast.makeText(context, "向量模型组件未下载，正在打开下载页面…", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "向量模型组件未下载，正在打开下载页面…")
                                     FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, true)
                                 } else {
                                     pendingVectorEnable = false
@@ -696,15 +683,6 @@ private fun MiuixAssistantManagerScreen(
                                 }
                             }
                         )
-                        SwitchPreference(
-                            title = "自动记账 AI 精确记账",
-                            summary = "自动记账确认窗顶部显示「使用 AI 进行精确记账」入口，点击后调用已配置的 AI 文本模型重新识别页面文本（需先启用 AI 记账）",
-                            checked = autoTrackAiPrecise,
-                            onCheckedChange = {
-                                autoTrackAiPrecise = it
-                                AutoTrackAiRefiner.setEnabled(context, it)
-                            }
-                        )
                         ArrowPreference(
                             title = "向量学习与样本管理",
                             summary = if (vectorPackReady) null else "向量模型组件未下载，进入后可查看下载状态",
@@ -712,7 +690,7 @@ private fun MiuixAssistantManagerScreen(
                         )
                         ArrowPreference(
                             title = "离线识别组件",
-                            summary = "向量模型 / OCR / PaddleOCR 组件按需下载与离线包导入",
+                            summary = "向量模型 / OCR 组件按需下载与离线包导入",
                             onClick = {
                                 FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
                             }
@@ -737,7 +715,7 @@ private fun MiuixAssistantManagerScreen(
                                     if (it && autoTrack) {
                                         autoTrack = false
                                         config.isEnabled = false
-                                        Toast.makeText(context, "已开启小爱自动记账接管，并自动停用本应用无障碍自动记账", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "已开启小爱自动记账接管，并自动停用本应用无障碍自动记账")
                                     }
                                 }
                             )
@@ -803,7 +781,18 @@ private fun MiuixAssistantManagerScreen(
                                 try {
                                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                                 } catch (_: Exception) {
-                                    Toast.makeText(context, "无法打开无障碍设置", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "无法打开无障碍设置")
+                                }
+                            }
+                        )
+                        ArrowPreference(
+                            title = "支付通知监听授权",
+                            summary = "开启后可在收到支付宝/微信/闲鱼到账通知时立即弹出记账确认",
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                } catch (_: Exception) {
+                                    MiuixToastHelper.showShort(context, "无法打开通知使用权设置")
                                 }
                             }
                         )
@@ -818,7 +807,7 @@ private fun MiuixAssistantManagerScreen(
                                         )
                                     )
                                 } catch (_: Exception) {
-                                    Toast.makeText(context, "无法打开悬浮窗设置", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "无法打开悬浮窗设置")
                                 }
                             }
                         )
@@ -829,16 +818,8 @@ private fun MiuixAssistantManagerScreen(
 }
 
 // =====================================================================
-// 3. AutoRenewalActivity (自动续费设置)
+// 3. AutoRenewalScreen (自动续费设置)
 // =====================================================================
-object MiuixAutoRenewalEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixAutoRenewalScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 @Composable
 internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
@@ -1025,7 +1006,7 @@ internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
                                 onClick = {
                                     val amt = amount.toFloatOrNull()
                                     if (name.isBlank() || amt == null || amt <= 0f) {
-                                        Toast.makeText(context, "请填写有效名称和金额", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "请填写有效名称和金额")
                                         return@TextButton
                                     }
                                     val saveItem = editing ?: RenewalItem()
@@ -1059,19 +1040,8 @@ internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
 }
 
 // =====================================================================
-// 4. RecurringTransactionActivity (周期记账设置)
+// 4. RecurringTransactionScreen (周期记账设置)
 // =====================================================================
-object MiuixRecurringTransactionEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity, viewModel: FinanceViewModel) {
-        activity.setContent {
-            MiuixRecurringTransactionScreen(
-                viewModel = viewModel,
-                onBack = { activity.finish() }
-            )
-        }
-    }
-}
 
 @Composable
 internal fun MiuixRecurringTransactionScreen(
@@ -1188,7 +1158,7 @@ internal fun MiuixRecurringTransactionScreen(
                                             AppDatabase.databaseWriteExecutor.execute {
                                                 db.recurringRuleDao().delete(rule)
                                             }
-                                            Toast.makeText(context, "已删除规则", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(context, "已删除规则")
                                         }
                                     )
                                 }
@@ -1311,7 +1281,7 @@ internal fun MiuixRecurringTransactionScreen(
                                 onClick = {
                                     val amt = amountStr.toDoubleOrNull()
                                     if (amt == null || amt <= 0.0) {
-                                        Toast.makeText(context, "请输入有效金额", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "请输入有效金额")
                                         return@TextButton
                                     }
                                     val rule = editing ?: RecurringRule().apply {
@@ -1349,7 +1319,7 @@ internal fun MiuixRecurringTransactionScreen(
                                         }
                                     }
                                     showDialog = false
-                                    Toast.makeText(context, "周期规则已保存", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "周期规则已保存")
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary()

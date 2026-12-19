@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -1180,7 +1179,7 @@ private fun ClaimMetadataDialog(
 // -------------------------------------------------------------------------------------------------
 
 private fun toastClaim(context: Context, message: String) {
-    Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+    MiuixToastHelper.showShort(context, message)
 }
 
 private fun toastCallback(context: Context): ReimbursementClaimManager.Callback {

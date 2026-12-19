@@ -5,10 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,34 +19,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.budgetapp.R
-import com.example.budgetapp.util.HapticUtils
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -56,14 +45,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private fun copyToClipboard(context: Context, label: String, text: String, toastMsg: String = "已复制到剪贴板") {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+    MiuixToastHelper.showShort(context, toastMsg)
 }
 
 private fun openBrowserUrl(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: Exception) {
-        Toast.makeText(context, "无法打开链接：$url", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "无法打开链接：$url")
     }
 }
 
@@ -289,7 +278,7 @@ fun MiuixUserNoticeScreen(onBack: () -> Unit) {
                         - **自动资产设置**：「开启自动资产」关闭
                         - **分类预设管理**：「开启二级分类」关闭
                         - **预算与周期**：「预算管理」关闭，「周期记账」与「自动续费」默认关闭
-                        - **记账界面与显示**：「结余」默认显示；「隐藏加班」关闭；「账单备注单行显示」关闭
+                        - **记账界面与显示**：日历格子同时显示每日支出与收入；「日历热力背景」默认开启、「热力图指标」默认「结余」；「隐藏加班」关闭；「账单备注单行显示」关闭
                         - **货币单位设置**：「开启货币单位」关闭，默认 `"￥"`
                         - **照片备注设置**：「开启照片备份」关闭。纯本地存储（复制一份至指定路径），推荐新建以 `"."` 开头（如 `.布卡记账`）的空白文件夹作为存储路径
                         - **WebDAV 云备份**：「自动同步」关闭。需配置服务器地址、用户名和密码（坚果云需使用应用密码）；开启后每次记账、修改资产或分类都会自动备份
@@ -335,6 +324,11 @@ fun MiuixUserNoticeScreen(onBack: () -> Unit) {
                         - **触发机制**：只要在指定的应用内的屏幕出现了设定的关键字，就会触发自动记账（弹出悬浮窗、自动输入对应的金额）。例如，在「微信」设定关键字 `"微信"`，打开对应界面时即可触发。
                         - **注意事项**：无障碍主要读取界面文本节点，不直接识别纯图片内容（图片账单可使用 AI 截图识别或系统分享识账）。
                         - **资产关联**：「自动资产设置」是对自动记账的补充；若未设定相关自动资产，将关联默认资产（长按资产可设为默认支付项）。
+                        - **微信 8.0.81 及更高版本的兼容性提示**：新版微信加强了页面节点保护，部分支付/账单页可能不再向无障碍服务提供完整文本，表现为自动记账不触发或读不到金额/商户。遇到时请使用降级路径：
+                            - **系统分享识账（推荐）**：在微信账单或支付详情页截屏，通过系统「分享」发送至 **「AI 记账助手」** 识别入账；
+                            - **手动补齐**：弹出确认窗但缺少商户名/分类时，手动补全后再保存；
+                            - **确认窗选择**：无法确定的中/低置信结果不会自动入账，会直接弹出记账确认窗，由你确认、修改或取消；
+                            - **敏感页保护**：进入密码、验证码或输入框页面时直接中止识别，不猜测入账，也不记录页面文本。
                     """.trimIndent()
                 )
             }
@@ -695,10 +689,7 @@ fun MiuixOpenSourceLicenseScreen(onBack: () -> Unit) {
             MiuixLicenseItem("ONNX Runtime", "MIT", "本地离线文本向量推理引擎", "https://github.com/microsoft/onnxruntime"),
             MiuixLicenseItem("BAAI/bge-small-zh-v1.5", "MIT", "本地离线中文文本向量嵌入模型（无障碍智能分类）", "https://huggingface.co/BAAI/bge-small-zh-v1.5"),
             MiuixLicenseItem("ML Kit Text Recognition", "Apache 2.0", "本地中文 OCR 文字识别支持", "https://developers.google.com/ml-kit/vision/text-recognition"),
-            MiuixLicenseItem("PaddleOCR", "Apache 2.0", "PP-OCRv6 Tiny 离线文字检测与识别引擎（据开源 Android 部署实现移植）", "https://github.com/PaddlePaddle/PaddleOCR"),
-            MiuixLicenseItem("Hyper-pick-up-code", "AGPL 3.0", "截图方案、QNN 骁龙 NPU 能力探测与无障碍快捷触发实现参考", "https://github.com/badnng/Hyper-pick-up-code"),
-            MiuixLicenseItem("OpenCV (Android slim)", "Apache 2.0", "PaddleOCR 图像透视裁剪与离线文字识别预处理", "https://github.com/opencv/opencv"),
-            MiuixLicenseItem("ONNX Runtime QNN", "MIT", "骁龙 Hexagon HTP（QNN）与 CPU 双后端离线推理运行时", "https://github.com/microsoft/onnxruntime"),
+            MiuixLicenseItem("Hyper-pick-up-code", "AGPL 3.0", "截图方案与无障碍快捷触发实现参考", "https://github.com/badnng/Hyper-pick-up-code"),
             MiuixLicenseItem("Xposed Framework API", "Apache 2.0", "澎湃 OS 小爱自动记账接管与 AI 记账劫持模块编译期接口", "https://github.com/rovo89/XposedBridge"),
             MiuixLicenseItem("Cloudflare Workers & Wrangler", "Apache 2.0", "AA 多人同步边缘计算服务端模板与 SQLite Durable Objects 运行时支持", "https://github.com/cloudflare/workers-sdk")
         )

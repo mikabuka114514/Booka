@@ -70,7 +70,9 @@ import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixStatsSectionDialogHelper
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.ui.CustomMarkerView
 import com.example.budgetapp.util.AssistantConfig
@@ -107,6 +109,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import java.time.DayOfWeek
@@ -207,15 +210,28 @@ fun MiuixStatsPage(
                     progressiveBlur = true,
                     stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
-                        MiuixTopBarCircleButton(
-                            imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
-                            contentDescription = "统计板块管理",
-                            onClick = {
-                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
-                            },
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
-                        )
+                        ) {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.GridView,
+                                contentDescription = "效率工具箱",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
+                                }
+                            )
+                            MiuixTopBarCircleButton(
+                                imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                                contentDescription = "统计板块管理",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
+                                }
+                            )
+                        }
                     }
                 )
             }

@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix.details
 import android.content.Context
 import android.content.Intent
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -129,7 +126,8 @@ data class DetailsFilterState(
     val isGlobalFilter: Boolean
         get() = startTime != null || endTime != null ||
             type != null || minAmount != null || maxAmount != null ||
-            !category.isNullOrBlank() || !assetName.isNullOrBlank()
+            !category.isNullOrBlank() || !assetName.isNullOrBlank() ||
+            reimburseFilter != null || !tagFilter.isNullOrBlank()
 }
 
 @Stable
@@ -253,7 +251,7 @@ fun MiuixDetailsPage(
                 if (aiCfg.isEnabledAndReady) {
                     AiChatDialogActivity.launch(context)
                 } else {
-                    Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
+                    com.example.budgetapp.miuix.MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
                 }
             }
             else -> MiuixDateDetailActivity.start(context, LocalDate.now())
@@ -266,7 +264,7 @@ fun MiuixDetailsPage(
             HapticUtils.longPress(hostView)
             AiChatDialogActivity.launch(context)
         } else {
-            Toast.makeText(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show()
+            com.example.budgetapp.miuix.MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
         }
     }
 
@@ -448,7 +446,7 @@ fun MiuixDetailsPage(
                             val keyword = state.filter.category?.trim()?.ifEmpty { null }
                             val assetName = state.filter.assetName?.trim()?.ifEmpty { null }
 
-                            val pageTransactions: List<Transaction> = if (isCurrentPage) {
+                            val rawPageTransactions: List<Transaction> = if (isCurrentPage) {
                                 val live = remember(
                                     range[0],
                                     range[1],
@@ -495,6 +493,13 @@ fun MiuixDetailsPage(
                                     }
                                 }
                                 loaded
+                            }
+                            val pageTransactions = remember(rawPageTransactions, state.filter.reimburseFilter, state.filter.tagFilter) {
+                                com.example.budgetapp.ui.DetailsFilterSpec.applyExtraFilters(
+                                    rawPageTransactions,
+                                    state.filter.reimburseFilter,
+                                    state.filter.tagFilter
+                                )
                             }
 
                             DetailsPeriodContent(
@@ -547,7 +552,7 @@ fun MiuixDetailsPage(
                             ),
                             onClick = {
                                 viewModel.deleteTransaction(tx)
-                                Toast.makeText(context, "转移记录已删除", Toast.LENGTH_SHORT).show()
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
                                 deletingTransfer = null
                             },
                             modifier = Modifier.weight(1f)

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -127,6 +128,8 @@ internal data class CalendarGridData(
     val lunar: Map<LocalDate, String>,
     val renewalItems: List<RenewalItem>,
     val creditAccounts: List<AssetAccount> = emptyList(),
+    val heatmapEnabled: Boolean = false,
+    val heatmapMetric: Int = RecordHeatmapPrefs.METRIC_BALANCE,
 )
 
 @Composable
@@ -241,6 +244,19 @@ private fun CalendarGrid(
     val billingMap = remember(month, creditAccounts) {
         CreditCardBillingHelper.getBillingMapForMonth(month.year, month.monthValue, creditAccounts)
     }
+    val heatmapMax = remember(month, data.summaries, data.heatmapEnabled, data.heatmapMetric) {
+        if (!data.heatmapEnabled) {
+            0.0
+        } else {
+            var max = 0.0
+            for (day in 1..month.lengthOfMonth()) {
+                val daySummary = data.summaries[month.atDay(day)] ?: continue
+                val magnitude = recordHeatmapMagnitude(daySummary, data.heatmapMetric)
+                if (magnitude > max) max = magnitude
+            }
+            max
+        }
+    }
     val selectedRow = (dates.indexOf(selectedDate).coerceAtLeast(0)) / 7
     Layout(
         modifier = Modifier.fillMaxSize(),
@@ -265,7 +281,9 @@ private fun CalendarGrid(
                             data.summaries[date], data.dailyBudgets[date],
                             filter, data.lunar[date].orEmpty(), date in renewals,
                             repayColor, billColor, visible,
-                            selected && !isToday && animateOutline, onSelectDate
+                            selected && !isToday && animateOutline,
+                            data.heatmapEnabled, data.heatmapMetric, heatmapMax,
+                            onSelectDate
                         )
                     }
                 }
@@ -323,6 +341,9 @@ private fun CalendarDay(
     billHighlightColor: Color?,
     visible: Boolean,
     animateSelection: Boolean,
+    heatmapEnabled: Boolean,
+    heatmapMetric: Int,
+    heatmapMax: Double,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val hostView = LocalView.current
@@ -331,12 +352,32 @@ private fun CalendarDay(
     val onAccent = colors.onPrimary
     val current = YearMonth.from(date) == month
     val creditHighlight = if (current) (repayHighlightColor ?: billHighlightColor) else null
-    val budget = dailyBudget?.takeIf { current && isBeforeToday }
+    // 开启热力背景时以热力底色为准，关闭后才回退到日历预算底色
+    val budget = dailyBudget?.takeIf { current && isBeforeToday && !heatmapEnabled }
     val budgetColor = when (budget?.exceeded) {
         true -> FinanceColors.incomeRed.copy(alpha = 0.22f)
         false -> FinanceColors.expenseGreen.copy(alpha = 0.22f)
         null -> Color.Transparent
     }
+    val heatValue = if (heatmapEnabled && current && !isToday) {
+        recordHeatmapValue(summary, heatmapMetric)
+    } else 0.0
+    val heatColor = if (heatValue != 0.0 && heatmapMax > 0.0 && creditHighlight == null) {
+        val base = when (heatmapMetric) {
+            RecordHeatmapPrefs.METRIC_INCOME -> FinanceColors.incomeRed
+            RecordHeatmapPrefs.METRIC_EXPENSE -> FinanceColors.expenseGreen
+            else -> if (heatValue > 0) FinanceColors.incomeRed else FinanceColors.expenseGreen
+        }
+        base.copy(alpha = recordHeatmapAlpha(abs(heatValue), heatmapMax))
+    } else null
+    val normalMode = filter !in 3..4
+    val expenseLine = if (normalMode && summary != null && summary.expense > 0.004) {
+        formatRecordDayAmount(summary.expense, '-')
+    } else null
+    val incomeLine = if (normalMode && summary != null && summary.income > 0.004) {
+        formatRecordDayAmount(summary.income, '+')
+    } else null
+    val showDualAmount = normalMode && (expenseLine != null || incomeLine != null)
     val amount = when (filter) {
         1 -> summary?.income
         2 -> summary?.expense?.unaryMinus()
@@ -344,7 +385,7 @@ private fun CalendarDay(
         4 -> summary?.overtimeHours
         else -> summary?.balance
     } ?: 0.0
-    val showAmount = abs(amount) > 0.001
+    val showAmount = !normalMode && abs(amount) > 0.001
     val creditTagText = when {
         !current -> ""
         repayHighlightColor != null && billHighlightColor != null -> "账/还"
@@ -352,8 +393,13 @@ private fun CalendarDay(
         billHighlightColor != null -> "账单"
         else -> ""
     }
-    val secondary = remember(showAmount, filter, amount, lunar, creditTagText) {
+    val secondary = remember(normalMode, showDualAmount, showAmount, filter, amount, lunar, creditTagText) {
         when {
+            normalMode -> when {
+                showDualAmount -> ""
+                creditTagText.isNotEmpty() -> creditTagText
+                else -> lunar
+            }
             !showAmount && creditTagText.isNotEmpty() -> creditTagText
             !showAmount -> lunar
             filter == 4 -> String.format(Locale.US, "%.1fh", amount)
@@ -366,9 +412,21 @@ private fun CalendarDay(
         current -> colors.onSurface
         else -> colors.onSurface.copy(alpha = 0.35f)
     }
+    val dimColor = colors.onSurface.copy(alpha = 0.32f)
+    val expenseColor = when {
+        isToday -> onAccent
+        !current -> dimColor
+        else -> FinanceColors.expenseGreen
+    }
+    val incomeColor = when {
+        isToday -> onAccent
+        !current -> dimColor
+        else -> FinanceColors.incomeRed
+    }
     val secondaryColor = when {
         isToday -> onAccent
-        !current -> colors.onSurface.copy(alpha = 0.32f)
+        !current -> dimColor
+        showDualAmount -> colors.onSurfaceVariantSummary
         !showAmount && creditHighlight != null -> creditHighlight
         !showAmount -> colors.onSurfaceVariantSummary
         filter == 3 -> FinanceColors.warning
@@ -385,18 +443,21 @@ private fun CalendarDay(
                 when {
                     isToday -> Modifier.background(accent.copy(alpha = if (current) 1f else 0.56f))
                     creditHighlight != null && !selected -> Modifier.background(creditHighlight.copy(alpha = 0.16f))
-                    budget == null && renewal && !selected -> Modifier.background(accent.copy(alpha = 0.12f))
+                    heatColor == null && budget == null && renewal && !selected -> Modifier.background(accent.copy(alpha = 0.12f))
                     else -> Modifier
                 }
             )
             .drawWithContent {
                 val progress = outlineProgress
                 val selectionScale = 0.88f + 0.12f * progress
-                val cellScale = if (budget != null && !selected) 1f else selectionScale
+                val cellScale = if ((heatColor != null || budget != null) && !selected) 1f else selectionScale
                 val cornerRadiusPx = dayCellCorner.toPx()
-                if (budget != null && creditHighlight == null) {
-                    scale(cellScale) {
-                        drawRoundRect(color = budgetColor, cornerRadius = CornerRadius(cornerRadiusPx))
+                if (creditHighlight == null) {
+                    val fillColor = heatColor ?: budgetColor.takeIf { budget != null }
+                    if (fillColor != null) {
+                        scale(cellScale) {
+                            drawRoundRect(color = fillColor, cornerRadius = CornerRadius(cornerRadiusPx))
+                        }
                     }
                 }
                 drawContent()
@@ -438,17 +499,42 @@ private fun CalendarDay(
         } else if (renewal && budget != null) {
             Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(4.dp).background(accent, CircleShape))
         }
+        val contentDensity = LocalDensity.current
         Column(
-            Modifier.padding(top = 4.dp),
+            Modifier.padding(top = if (showDualAmount) 2.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+            verticalArrangement = Arrangement.spacedBy(if (showDualAmount) 0.dp else 1.dp)
         ) {
-            Text(dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            if (secondary.isNotEmpty()) {
+            if (showDualAmount) {
+                // 双行数额模式：用 dp 固定字号（不随系统字体放大），确保在紧凑的月视图格子里完整显示
+                val numberSize = with(contentDensity) { 15.dp.toSp() }
+                val numberLineHeight = with(contentDensity) { 16.dp.toSp() }
+                val amountSize = with(contentDensity) { 10.dp.toSp() }
+                val amountLineHeight = with(contentDensity) { 11.dp.toSp() }
                 Text(
-                    secondary, color = secondaryColor, fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold,
+                    fontSize = numberSize, lineHeight = numberLineHeight
                 )
+                if (expenseLine != null) {
+                    Text(
+                        expenseLine, color = expenseColor, fontSize = amountSize, lineHeight = amountLineHeight,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (incomeLine != null) {
+                    Text(
+                        incomeLine, color = incomeColor, fontSize = amountSize, lineHeight = amountLineHeight,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                if (secondary.isNotEmpty()) {
+                    Text(
+                        secondary, color = secondaryColor, fontSize = 11.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

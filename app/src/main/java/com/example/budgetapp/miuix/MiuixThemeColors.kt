@@ -19,6 +19,19 @@ internal fun usesMiuixMonet(mode: Int): Boolean = when (mode) {
     else -> false
 }
 
+/**
+ * 统一应用画布色：暗色纯黑、浅色浅灰（与 [resolveMiuixColors] 的窗口底色保持一致）。
+ * 只替换 background / surface，surfaceContainer 仍是卡片灰/白色，
+ * 这样资产、明细、统计、设置等页面的分组内容会以圆角卡片的形式从画布上浮出来。
+ */
+internal fun applyAppCanvasColors(colors: Colors, dark: Boolean): Colors {
+    val canvas = if (dark) Color.Black else Color(0xFFF7F7F7)
+    return colors.copy(
+        background = canvas,
+        surface = canvas
+    )
+}
+
 internal fun resolveMiuixPaletteStyle(index: Int): ThemePaletteStyle = when (index) {
     0 -> ThemePaletteStyle.Cmf
     1 -> ThemePaletteStyle.TonalSpot

@@ -9,7 +9,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 
 /**
- * 「截图后右下角显示 AI 识别悬浮窗」开关与所需权限的本地偏好。
+ * 「截图后右下角显示 AI 记账小按钮」开关与所需权限的本地偏好（沿用原偏好 key 兼容旧配置）。
  * 与 CaptureSettings 共用 capture_settings 偏好文件，但使用独立 key，不影响其余截图设置。
  */
 object ScreenshotBubbleSettings {
@@ -28,7 +28,7 @@ object ScreenshotBubbleSettings {
         prefs(context).edit().putBoolean(KEY_BUBBLE_ENABLED, enabled).apply()
     }
 
-    /** 悬浮窗权限（显示在其他应用上层）。 */
+    /** 悬浮窗权限（显示在其他应用上层），用于截屏后弹出「AI 记账」小按钮。 */
     @JvmStatic
     fun canDrawOverlays(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)

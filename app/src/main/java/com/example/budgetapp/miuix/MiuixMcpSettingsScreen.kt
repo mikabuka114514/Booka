@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,12 +31,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 「本地 MCP 服务」设置页。
  *
  * 面向 AI 客户端（Claude Desktop / Cherry Studio / DSH 等）的标准 Model Context Protocol 服务：
- * 只监听 127.0.0.1，默认关闭，由用户在本页手动开启；提供只读账本查询工具。
+ * 只监听 127.0.0.1，默认关闭，由用户在本页手动开启；提供账本查询工具，并可选择开启账单写入工具。
  */
 @Composable
 fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(McpConfig.isEnabled(context)) }
+    var allowWrite by remember { mutableStateOf(McpConfig.isWriteEnabled(context)) }
     var portText by remember { mutableStateOf(McpConfig.getPort(context).toString()) }
     var token by remember { mutableStateOf(McpConfig.ensureToken(context)) }
     var running by remember { mutableStateOf(McpLocalServer.isRunning()) }
@@ -48,6 +48,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
         running = McpLocalServer.isRunning()
         lastError = McpLocalServer.getLastError()
         enabled = McpConfig.isEnabled(context)
+        allowWrite = McpConfig.isWriteEnabled(context)
         token = McpConfig.ensureToken(context)
         refresh++
     }
@@ -55,7 +56,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
     fun copyText(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "已复制")
     }
 
     val endpoint = "http://127.0.0.1:${McpConfig.getPort(context)}/mcp"
@@ -82,7 +83,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "启用本地 MCP 服务",
-                        summary = "仅监听本机 127.0.0.1，默认关闭；供支持 Model Context Protocol 的 AI 客户端读取账本",
+                        summary = "仅监听本机 127.0.0.1，默认关闭；供支持 Model Context Protocol 的 AI 客户端读取与管理账本",
                         checked = enabled,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -92,16 +93,26 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                                 if (!ok) {
                                     McpConfig.setEnabled(context, false)
                                     McpLocalServer.stop()
-                                    Toast.makeText(context, "启动失败：${McpLocalServer.getLastError()}", Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(context, "启动失败：${McpLocalServer.getLastError()}")
                                 } else {
-                                    Toast.makeText(context, "本地 MCP 服务已开启", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "本地 MCP 服务已开启")
                                 }
                             } else {
                                 McpConfig.setEnabled(context, false)
                                 McpLocalServer.stop()
-                                Toast.makeText(context, "本地 MCP 服务已关闭", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "本地 MCP 服务已关闭")
                             }
                             refreshState()
+                        }
+                    )
+                    MiuixSwitchPreference(
+                        title = "允许 AI 修改账单",
+                        summary = "开启后 AI 可调用 update_transaction / add_transaction / delete_transaction 改账单并自动同步资产余额；关闭后不展示写入工具",
+                        checked = allowWrite,
+                        onCheckedChange = { checked ->
+                            allowWrite = checked
+                            McpConfig.setWriteEnabled(context, checked)
+                            MiuixToastHelper.showShort(context, if (checked) "已允许 AI 修改账单" else "已关闭 AI 修改账单")
                         }
                     )
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -141,7 +152,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                                 onClick = {
                                     val p = portText.toIntOrNull()
                                     if (p == null || !McpConfig.isValidPort(p)) {
-                                        Toast.makeText(context, "端口需在 1024-65535 之间", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "端口需在 1024-65535 之间")
                                     } else {
                                         McpConfig.setPort(context, p)
                                         if (McpConfig.isEnabled(context)) {
@@ -149,7 +160,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                                             McpLocalServer.start(context)
                                         }
                                         refreshState()
-                                        Toast.makeText(context, "端口已保存", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "端口已保存")
                                     }
                                 },
                                 modifier = Modifier.padding(top = 4.dp)
@@ -175,7 +186,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                                         McpLocalServer.start(context)
                                     }
                                     refreshState()
-                                    Toast.makeText(context, "令牌已重置", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "令牌已重置")
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -196,15 +207,29 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
             }
 
             item {
-                SmallTitle(text = "可用工具（只读）")
+                SmallTitle(text = "可用工具")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = "list_transactions · 按月份/类型/分类查询账单", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_transactions · 账单查询（类型/分类/关键词/日期范围/翻页）", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "get_transaction · 单笔账单完整详情", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                         Text(text = "get_summary · 指定月份收入、支出、结余与笔数", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                         Text(text = "list_categories · 支出/收入分类与二级分类", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                         Text(text = "list_assets · 资产账户与余额", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_ledgers · 账本列表与当前生效账本", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "get_budget · 月度预算与执行情况", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_goals · 存钱目标与进度", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_saving_plans · 存钱计划与存取明细", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_recurring_rules · 周期记账规则与自动续费", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "list_reimbursements · 报销账单与报销单", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "get_asset_trend · 资产快照净值趋势", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = "get_category_stats · 月度分类收支统计", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        if (allowWrite) {
+                            Text(text = "update_transaction · 修改账单并同步资产余额（写入）", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
+                            Text(text = "add_transaction · 新增账单并同步资产余额（写入）", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
+                            Text(text = "delete_transaction · 删除符合条件的账单（写入，不可恢复）", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
+                        }
                         Text(
-                            text = "工具只读，不会修改账本。服务只在应用进程存活且开关开启时可用。",
+                            text = "前 13 个工具只读；写入工具仅在「允许 AI 修改账单」开启时提供，且受安全白名单限制（AA 账本、存钱计划/大件关联、已报销账单等会被拒绝）。服务只在应用进程存活且开关开启时可用。",
                             fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )

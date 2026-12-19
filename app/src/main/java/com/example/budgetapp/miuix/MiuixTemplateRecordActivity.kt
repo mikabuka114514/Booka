@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.example.budgetapp.database.AppDatabase
-import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.EntryTemplate
 import com.example.budgetapp.entrytemplate.EntryTemplateManager
 import com.example.budgetapp.util.BookkeepingToastHelper
@@ -53,8 +51,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -294,7 +290,7 @@ private fun MiuixTemplateRecordScreen(
                                 -1.0
                             }
                             if (!(amount > 0.0) || amount > 999999999.99) {
-                                Toast.makeText(context, "请输入大于 0 的有效金额", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入大于 0 的有效金额")
                                 return@MiuixGlassTextButton
                             }
                             val now = System.currentTimeMillis()
@@ -310,7 +306,7 @@ private fun MiuixTemplateRecordScreen(
                                     t.note.orEmpty(), safeRemark
                                 )
                             } catch (e: Throwable) {
-                                Toast.makeText(context, e.message ?: "无法创建账单", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, e.message ?: "无法创建账单")
                                 return@MiuixGlassTextButton
                             }
                             saving = true

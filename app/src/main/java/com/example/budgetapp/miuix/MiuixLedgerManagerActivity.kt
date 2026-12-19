@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -47,9 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
-import com.example.budgetapp.database.LedgerDao
 import com.example.budgetapp.database.LedgerEntity
-import com.example.budgetapp.util.CurrencyUtils
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
@@ -301,7 +297,6 @@ private fun MiuixLedgerManagerScreen(
                 // 3. 已归档账本折叠区
                 if (archivedLedgers.isNotEmpty()) {
                     item(key = "archived_toggle") {
-                        val isCustomBg = ThemeConfig.isMiuixCustomBgActive(context)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -322,7 +317,7 @@ private fun MiuixLedgerManagerScreen(
                                 text = if (showArchived) "收起" else "展开",
                                 style = androidx.compose.ui.text.TextStyle(
                                     fontSize = 12.sp,
-                                    color = if (isCustomBg) bareHintColor else MiuixTheme.colorScheme.primary,
+                                    color = MiuixTheme.colorScheme.primary,
                                     shadow = bareHintShadow
                                 ),
                                 modifier = Modifier
@@ -444,7 +439,7 @@ private fun MiuixLedgerManagerScreen(
                     menuTargetLedger = null
                     HapticUtils.confirm(hostView)
                     viewModel.setDefaultLedger(t.id)
-                    Toast.makeText(context, "已将「${t.name}」设为默认账本", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已将「${t.name}」设为默认账本")
                 },
                 onToggleArchive = {
                     val t = menuTargetLedger ?: return@LedgerActionMenuDialog
@@ -452,18 +447,14 @@ private fun MiuixLedgerManagerScreen(
                     val nextArchived = !t.isArchived
                     HapticUtils.confirm(hostView)
                     viewModel.setLedgerArchived(t.id, nextArchived)
-                    Toast.makeText(
-                        context,
-                        if (nextArchived) "已归档「${t.name}」" else "已取消归档「${t.name}」",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    MiuixToastHelper.showShort(context, if (nextArchived) "已归档「${t.name}」" else "已取消归档「${t.name}」")
                 },
                 onDelete = {
                     val t = menuTargetLedger ?: return@LedgerActionMenuDialog
                     menuTargetLedger = null
                     if (t.isNormalMode && normalLedgerCount <= 1) {
                         HapticUtils.reject(hostView)
-                        Toast.makeText(context, "至少保留一个普通账本", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "至少保留一个普通账本")
                     } else {
                         deleteTargetLedger = t
                     }
@@ -480,7 +471,7 @@ private fun MiuixLedgerManagerScreen(
                     if (type == LedgerEntity.TYPE_AA) {
                         viewModel.createAaLedger(name, desc, ownerNickname) { newId ->
                             (context as? ComponentActivity)?.runOnUiThread {
-                                Toast.makeText(context, "已新建 AA 账本「$name」", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已新建 AA 账本「$name」")
                                 if (newId > 0L) {
                                     MiuixAaLedgerActivity.start(context, newId)
                                 }
@@ -489,7 +480,7 @@ private fun MiuixLedgerManagerScreen(
                     } else {
                         viewModel.createLedger(name, desc, type, includeInTotal) { _ ->
                             (context as? ComponentActivity)?.runOnUiThread {
-                                Toast.makeText(context, "已新建账本「$name」", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已新建账本「$name」")
                             }
                         }
                     }
@@ -527,7 +518,7 @@ private fun MiuixLedgerManagerScreen(
                         this.isArchived = editTarget.isArchived
                     }
                     viewModel.updateLedger(updated)
-                    Toast.makeText(context, "已更新账本", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已更新账本")
                     editingLedger = null
                 }
             )
@@ -551,7 +542,7 @@ private fun MiuixLedgerManagerScreen(
                         (context as? ComponentActivity)?.runOnUiThread {
                             if (err != null) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, err)
                             } else {
                                 HapticUtils.confirm(hostView)
                                 val tip = if (txCount > 0 && migrateToDefault) {
@@ -559,7 +550,7 @@ private fun MiuixLedgerManagerScreen(
                                 } else {
                                     "已删除账本「${delTarget.name}」"
                                 }
-                                Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, tip)
                             }
                         }
                     }
@@ -607,7 +598,6 @@ private fun LedgerCardItem(
     onMoreClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
     val primaryColor = MiuixTheme.colorScheme.primary
     val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
     val shape = RoundedCornerShape(18.dp)
@@ -705,10 +695,12 @@ private fun LedgerCardItem(
 @Composable
 private fun LedgerTagChip(badge: LedgerBadge) {
     val primary = MiuixTheme.colorScheme.primary
+    val successColor = FinanceColors.success
+    val accentColor = FinanceColors.amber
     val (bg, fg) = when (badge.style) {
         BadgeStyle.PRIMARY -> primary.copy(alpha = 0.16f) to primary
-        BadgeStyle.SUCCESS -> Color(0xFF2E9E5B).copy(alpha = 0.16f) to Color(0xFF2E9E5B)
-        BadgeStyle.ACCENT -> Color(0xFFE67E22).copy(alpha = 0.16f) to Color(0xFFE67E22)
+        BadgeStyle.SUCCESS -> successColor.copy(alpha = 0.16f) to successColor
+        BadgeStyle.ACCENT -> accentColor.copy(alpha = 0.16f) to accentColor
         BadgeStyle.MUTED -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f) to MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Box(
@@ -774,7 +766,7 @@ private fun LedgerActionMenuDialog(
                 onClick = onDelete,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColors(
-                    textColor = Color(0xFFE53935)
+                    textColor = FinanceColors.incomeRed
                 )
             )
         }
@@ -815,18 +807,18 @@ private fun LedgerEditDialog(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "请输入账本名称", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请输入账本名称")
             return
         }
         if (trimmed.length > LedgerManager.MAX_NAME_LENGTH) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "账本名称最多 4 个字", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "账本名称最多 4 个字")
             return
         }
         val trimmedNick = ownerNickname.trim()
         if (isCreate && isAa && trimmedNick.isEmpty()) {
             HapticUtils.reject(hostView)
-            Toast.makeText(context, "请输入你在账本内的昵称", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context, "请输入你在账本内的昵称")
             return
         }
         onConfirm(
@@ -899,7 +891,7 @@ private fun LedgerEditDialog(
                         Text(
                             text = "AA 账本强制不计入总账本，支持多人端到端加密同步与行程结算转入个人账本。",
                             fontSize = 12.sp,
-                            color = Color(0xFFE67E22),
+                            color = FinanceColors.amber,
                             lineHeight = 16.sp
                         )
                     }
@@ -908,7 +900,7 @@ private fun LedgerEditDialog(
                 Text(
                     text = "当前为 AA 账本（强制不计入总账本）",
                     fontSize = 12.sp,
-                    color = Color(0xFFE67E22)
+                    color = FinanceColors.amber
                 )
             }
 
@@ -1116,7 +1108,7 @@ private fun LedgerDeleteConfirmDialog(
                     text = "连同账单彻底删除",
                     onClick = { onDelete(false) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(textColor = Color(0xFFE53935))
+                    colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
                 )
                 TextButton(
                     text = "取消",
@@ -1137,7 +1129,7 @@ private fun LedgerDeleteConfirmDialog(
                         text = "确认删除",
                         onClick = { onDelete(false) },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColors(textColor = Color(0xFFE53935))
+                        colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
                     )
                 }
             }

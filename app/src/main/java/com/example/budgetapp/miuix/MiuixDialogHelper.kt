@@ -2,7 +2,6 @@ package com.example.budgetapp.miuix
 
 import android.app.Activity
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -45,6 +44,94 @@ import java.util.function.Consumer
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import android.view.View
+import androidx.compose.ui.viewinterop.AndroidView
+
+/**
+ * 供 Java/XML 页面把既有 XML 布局（按钮仍在 XML 内）嵌入 OS4 玻璃弹窗外壳。
+ * 用法同 AlertDialog：create 后 show()/dismiss()；卡片容器由 GlassDialog 提供，XML 根背景会被清除避免双层卡片。
+ */
+class CustomViewDialog internal constructor(
+    private val activity: Activity,
+    private val view: View?,
+    private var cancelable: Boolean,
+    private val title: String? = null,
+    private val summary: String? = null,
+    private val confirmText: String? = null,
+    private val cancelText: String? = null,
+    private val onConfirm: Runnable? = null
+) {
+    private var visible by mutableStateOf(false)
+    private var composeView: ComposeView? = null
+
+    val isShowing: Boolean get() = composeView != null && visible
+
+    fun setCancelable(value: Boolean) { cancelable = value }
+
+    fun show() {
+        if (composeView != null) return
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        (view?.parent as? ViewGroup)?.removeView(view)
+        view?.background = null
+        val cv = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                BudgetMiuixTheme {
+                    LaunchedEffect(Unit) { visible = true }
+                    WindowDialog(
+                        show = visible,
+                        title = title,
+                        summary = summary,
+                        onDismissRequest = { if (cancelable) dismiss() }
+                    ) {
+                        if (view != null) {
+                            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth())
+                        }
+                        if (confirmText != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (cancelText != null) {
+                                    TextButton(
+                                        text = cancelText,
+                                        onClick = { dismiss() },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                TextButton(
+                                    text = confirmText,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    onClick = {
+                                        dismiss()
+                                        onConfirm?.run()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeView = cv
+        contentRoot.addView(
+            cv,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    fun dismiss() {
+        val cv = composeView ?: return
+        composeView = null
+        visible = false
+        cv.postDelayed({ (cv.parent as? ViewGroup)?.removeView(cv) }, 320L)
+    }
+}
 
 /**
  * 供传统 XML Activity 调用原生 Miuix 风格弹窗的桥接工具：
@@ -52,6 +139,24 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * - 自定义壁纸模式下弹窗本体与内部所有 `TextButton` 均自动应用实时 GPU 高斯模糊 (`miuixLiveGlass`)
  */
 object MiuixDialogHelper {
+
+    @JvmStatic
+    fun createCustomViewDialog(activity: Activity, view: View, cancelable: Boolean): CustomViewDialog =
+        CustomViewDialog(activity, view, cancelable)
+
+    /** 带标题/按钮的自定义视图弹窗；view 与 summary 可为 null（cancelText 为 null 时为单按钮信息弹窗）。 */
+    @JvmStatic
+    fun showViewDialog(
+        activity: Activity,
+        title: String?,
+        summary: String?,
+        view: View?,
+        confirmText: String,
+        cancelText: String?,
+        onConfirm: Runnable?
+    ) {
+        CustomViewDialog(activity, view, true, title, summary, confirmText, cancelText, onConfirm).show()
+    }
 
     @JvmStatic
     fun showConfirmDialog(
@@ -210,7 +315,6 @@ object MiuixDialogHelper {
         onConfirm: Consumer<String>
     ) {
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val isCustomBg = ThemeConfig.isMiuixCustomBgActive(activity)
         val isDark = ThemeConfig.isMiuixEffectiveDark(activity)
         var show by mutableStateOf(false)
         var cleanedUp = false
@@ -299,9 +403,9 @@ object MiuixDialogHelper {
                                     ) {
                                         TextButton(
                                             text = cancelText,
-                                            colors = if (!isCustomBg && !isDark) {
+                                            colors = if (!isDark) {
                                                 ButtonDefaults.textButtonColors(
-                                                    color = Color(0xFFE6E6E6),
+                                                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.09f),
                                                     textColor = MiuixTheme.colorScheme.onSurface
                                                 )
                                             } else {
@@ -316,7 +420,7 @@ object MiuixDialogHelper {
                                             onClick = {
                                                 val trimmed = inputText.trim()
                                                 if (trimmed.isEmpty()) {
-                                                    Toast.makeText(activity, "请输入名称", Toast.LENGTH_SHORT).show()
+                                                    MiuixToastHelper.showShort(activity, "请输入名称")
                                                 } else {
                                                     dismissAndRemove { onConfirm.accept(trimmed) }
                                                 }

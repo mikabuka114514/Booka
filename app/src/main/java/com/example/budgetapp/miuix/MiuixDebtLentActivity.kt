@@ -1,9 +1,9 @@
 package com.example.budgetapp.miuix
 
+import kotlin.math.abs
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,7 +71,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * 负债 / 借出 专属卡片总览与关联账单详情页（同时支持 Miuix 与传统主题）。
@@ -262,9 +260,9 @@ private fun DebtLentOverviewScreen(
     val isDark = ThemeConfig.isMiuixEffectiveDark(context)
 
     val pendingColor = if (isLiability) {
-        if (isDark) Color(0xFF4CAF50) else Color(0xFF2E7D32)
+        FinanceColors.expenseGreen
     } else {
-        if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)
+        FinanceColors.incomeRed
     }
 
     val filterTabs = remember { listOf("全部", "未结清", "已结清") }
@@ -630,8 +628,8 @@ private fun DebtLentDetailScreen(
     val isInstallment = account.type == 4
     val sym = if (!account.currencySymbol.isNullOrEmpty()) account.currencySymbol else "¥"
     val isDark = ThemeConfig.isMiuixEffectiveDark(context)
-    val incomeColor = if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)
-    val expenseColor = if (isDark) Color(0xFF4CAF50) else Color(0xFF2E7D32)
+    val incomeColor = FinanceColors.incomeRed
+    val expenseColor = FinanceColors.expenseGreen
     val sdfFull = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }
 
     // 快捷还款 / 收款弹窗状态
@@ -834,7 +832,8 @@ private fun DebtLentDetailScreen(
                     }
                     val subtitle = buildList {
                         if (!tx.note.isNullOrBlank()) add(tx.note.trim())
-                        if (!tx.remark.isNullOrBlank() && tx.remark.trim() != tx.note?.trim()) add(tx.remark.trim())
+                        val cleanRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(tx.remark).orEmpty().trim()
+                        if (cleanRemark.isNotEmpty() && cleanRemark != tx.note?.trim()) add(cleanRemark)
                     }.joinToString(" · ")
 
                     MiuixSubPageCard(
@@ -981,12 +980,12 @@ private fun DebtLentDetailScreen(
                                 val amount = settleAmountText.trim().toDoubleOrNull()
                                 if (chosenNormal == null) {
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "请先添加普通资产账户", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请先添加普通资产账户")
                                     return@TextButton
                                 }
                                 if (amount == null || amount <= 0.0) {
                                     HapticUtils.reject(hostView)
-                                    Toast.makeText(context, "请输入有效金额", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请输入有效金额")
                                     return@TextButton
                                 }
                                 val finalNote = settleNoteText.trim().ifEmpty {
@@ -998,7 +997,7 @@ private fun DebtLentDetailScreen(
                                     viewModel.transferAsset(account, chosenNormal, amount, 0.0, finalNote)
                                 }
                                 HapticUtils.confirm(hostView)
-                                Toast.makeText(context, if (isLiability) "还款记录已保存" else "收款记录已保存", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, if (isLiability) "还款记录已保存" else "收款记录已保存")
                                 showQuickSettleDialog.value = false
                             },
                             colors = ButtonDefaults.textButtonColorsPrimary(),

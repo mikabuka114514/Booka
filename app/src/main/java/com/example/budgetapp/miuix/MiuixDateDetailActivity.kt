@@ -3,15 +3,11 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.HapticFeedbackConstants
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -56,16 +52,13 @@ import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -74,7 +67,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full-screen Miuix page opened when double-tapping a date cell in RecordFragment.
+ * Full-screen Miuix page opened when double-tapping a date cell on the record page.
  */
 class MiuixDateDetailActivity : ComponentActivity() {
 
@@ -120,7 +113,12 @@ private fun MiuixDateDetailScreen(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
+    // 只查询当前这一天的账单（命中 date 范围 + 当前有效账本），不再全量加载整本账本后主线程过滤
+    val dayZone = remember { ZoneId.systemDefault() }
+    val dayStartMs = remember(date) { date.atStartOfDay(dayZone).toInstant().toEpochMilli() }
+    val dayEndMs = remember(date) { date.plusDays(1).atStartOfDay(dayZone).toInstant().toEpochMilli() - 1L }
+    val dayRangeLive = remember(dayStartMs, dayEndMs) { viewModel.observeTransactionsInRange(dayStartMs, dayEndMs) }
+    val allTransactions by dayRangeLive.observeAsState(emptyList())
     val allAssets by viewModel.allAssets.observeAsState(emptyList())
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
     val effectiveLedgerId by viewModel.effectiveLedgerId.observeAsState(
@@ -138,13 +136,9 @@ private fun MiuixDateDetailScreen(
         allLedgers.associate { it.id to it.name }
     }
 
-    val dayTransactions = remember(allTransactions, date) {
-        allTransactions.filter { tx ->
-            val txDate = Instant.ofEpochMilli(tx.date)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-            txDate == date
-        }.sortedByDescending { it.date }
+    // SQL 已按本地时区的 [当天 00:00, 次日 00:00) 过滤并按 date 降序，这里只需保持日期倒序
+    val dayTransactions = remember(allTransactions) {
+        allTransactions.sortedByDescending { it.date }
     }
 
     val (dayIncome, dayExpense) = remember(dayTransactions) {
@@ -318,7 +312,7 @@ private fun MiuixDateDetailScreen(
                                 expenseColor = expenseColor,
                                 onClick = {
                                     if ("PREVIEW_BILL" == tx.remark) {
-                                        Toast.makeText(context, "待扣费账单：到达日期后将自动执行", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "待扣费账单：到达日期后将自动执行")
                                         return@MiuixTransactionListRow
                                     }
                                     val isTransfer = tx.type == 2 || "资产互转" == tx.category
@@ -400,7 +394,7 @@ private fun MiuixDateDetailScreen(
                                 val r = rateText.toDoubleOrNull()
                                 val h = hoursText.toDoubleOrNull()
                                 if (r == null || h == null || r <= 0 || h <= 0) {
-                                    Toast.makeText(context, "请输入有效的时薪和时长", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "请输入有效的时薪和时长")
                                     return@TextButton
                                 }
                                 val cal = Calendar.getInstance().apply {
@@ -420,7 +414,7 @@ private fun MiuixDateDetailScreen(
                                 )
                                 viewModel.addTransaction(tx)
                                 showOvertimeDialog = false
-                                Toast.makeText(context, "已记录加班", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "已记录加班")
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -454,7 +448,7 @@ private fun MiuixDateDetailScreen(
                             val targetTransfer = deletingTransfer ?: return@TextButton
                             viewModel.deleteTransaction(targetTransfer)
                             deletingTransfer = null
-                            Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已删除")
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -596,7 +590,7 @@ private fun MiuixTransactionListRow(
                 }
                 if (tx.type == 0 && tx.reimburseStatus == Transaction.REIMBURSE_PENDING) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    val badgeColor = Color(0xFFFF9500)
+                    val badgeColor = FinanceColors.amber
                     Text(
                         text = if (tx.hasReimbursement()) "待报销" else "待报销",
                         fontSize = 11.sp,

@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -810,37 +809,33 @@ private fun CreatePlanForm(
                         )
                         val computedTarget = currentPreview.targetCents
                         if (name.isBlank()) {
-                            Toast.makeText(context.applicationContext, "请输入计划名称", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "请输入计划名称")
                             return@TextButton
                         }
                         if (computedTarget == null || currentPreview.error != null) {
-                            Toast.makeText(
-                                context.applicationContext,
-                                currentPreview.error ?: "请检查计划金额与期数",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            MiuixToastHelper.showShort(context.applicationContext, currentPreview.error ?: "请检查计划金额与期数")
                             return@TextButton
                         }
                         if (!isFlexible) {
                             if (yuanToCents(startText) == null || periodCountText.toIntOrNull() == null) {
-                                Toast.makeText(context.applicationContext, "请检查起始金额与期数", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context.applicationContext, "请检查起始金额与期数")
                                 return@TextButton
                             }
                             if (ruleType != SavingPlan.RULE_FIXED && stepText.isNotBlank() && yuanToCents(stepText) == null) {
-                                Toast.makeText(context.applicationContext, "请输入有效的递增/递减金额", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context.applicationContext, "请输入有效的递增/递减金额")
                                 return@TextButton
                             }
                         }
                         if (isFlexible && (yuanToCents(targetText) ?: 0L) <= 0L) {
-                            Toast.makeText(context.applicationContext, "目标金额必须大于 0", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "目标金额必须大于 0")
                             return@TextButton
                         }
                         if (activeSourceId != 0 && activeSourceId == activeTargetId) {
-                            Toast.makeText(context.applicationContext, "资金来源账户和目标账户不能相同", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "资金来源账户和目标账户不能相同")
                             return@TextButton
                         }
                         if ((activeSourceId == 0) != (activeTargetId == 0)) {
-                            Toast.makeText(context.applicationContext, "请同时选择两个转账账户，或都保持不设置", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "请同时选择两个转账账户，或都保持不设置")
                             return@TextButton
                         }
 
@@ -870,7 +865,7 @@ private fun CreatePlanForm(
                         manager.createPlan(draft, object : SavingPlanManager.Callback {
                             override fun onResult(result: SavingPlanManager.Result) {
                                 submitting = false
-                                Toast.makeText(context.applicationContext, result.message, Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context.applicationContext, result.message)
                                 if (result.ok) onCreated()
                             }
                         })
@@ -1066,23 +1061,19 @@ private fun SavingPlanEntryDialog(
                         if (submitting) return@TextButton
                         val amountCents = yuanToCents(amountText)
                         if (amountCents == null || amountCents <= 0L) {
-                            Toast.makeText(context.applicationContext, "请输入大于 0 且最多两位小数的金额", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "请输入大于 0 且最多两位小数的金额")
                             return@TextButton
                         }
                         if (direction == 1 && !isFlexible && next == null) {
-                            Toast.makeText(context.applicationContext, "当前计划没有待存入的固定期数", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "当前计划没有待存入的固定期数")
                             return@TextButton
                         }
                         if (direction == -1 && amountCents > savedCents) {
-                            Toast.makeText(context.applicationContext, "取出金额不能超过计划已存金额", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context.applicationContext, "取出金额不能超过计划已存金额")
                             return@TextButton
                         }
                         if (useTransfer && !transferReady) {
-                            Toast.makeText(
-                                context.applicationContext,
-                                transferIssue ?: "账户不满足真实转账条件",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            MiuixToastHelper.showShort(context.applicationContext, transferIssue ?: "账户不满足真实转账条件")
                             return@TextButton
                         }
 
@@ -1106,7 +1097,7 @@ private fun SavingPlanEntryDialog(
                             object : SavingPlanManager.Callback {
                                 override fun onResult(result: SavingPlanManager.Result) {
                                     submitting = false
-                                    Toast.makeText(context.applicationContext, result.message, Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context.applicationContext, result.message)
                                     if (result.ok) onDismiss()
                                 }
                             }
@@ -1128,7 +1119,7 @@ private fun SavingPlanEntryDialog(
 private fun simpleResultCallback(context: Context): SavingPlanManager.Callback {
     return object : SavingPlanManager.Callback {
         override fun onResult(result: SavingPlanManager.Result) {
-            Toast.makeText(context.applicationContext, result.message, Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(context.applicationContext, result.message)
         }
     }
 }

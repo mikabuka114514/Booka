@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -128,7 +126,7 @@ private fun MiuixReimburseScreen(
         onBack = onBack
     ) { paddingValues, listState ->
         val isDark = ThemeConfig.isMiuixEffectiveDark(context)
-        val amber = Color(0xFFFF9500)
+        val amber = FinanceColors.amber
         val green = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
 
         LazyColumn(
@@ -268,9 +266,9 @@ private fun MiuixReimburseScreen(
             onConfirm = { txId, deltaAmount, targetAssetId, reimburseTime ->
                 viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
                     if (ok) {
-                        Toast.makeText(context, "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}")
                     } else {
-                        Toast.makeText(context, "抵扣失败，请检查金额", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "抵扣失败，请检查金额")
                     }
                 }
                 targetTxForReimburse = null
@@ -286,7 +284,7 @@ private fun MiuixReimburseScreen(
             onConfirm = { txId, revertToPending ->
                 viewModel.revokeReimbursement(txId, revertToPending) { ok ->
                     if (ok) {
-                        Toast.makeText(context, "已撤销抵扣并回滚资产余额", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已撤销抵扣并回滚资产余额")
                     }
                 }
                 targetTxForRevoke = null
@@ -333,7 +331,7 @@ private fun ReimburseBillCard(
     val cleanRemark = remember(tx.note, tx.remark) { ThemeConfig.extractEditableRemark(tx.note, tx.remark) }
     val isPending = tx.reimburseStatus == Transaction.REIMBURSE_PENDING
     val remaining = tx.remainingReimbursableAmount
-    val amber = Color(0xFFFF9500)
+    val amber = FinanceColors.amber
     val primary = MiuixTheme.colorScheme.primary
     val badgeColor = if (isPending) amber else primary
     val badgeText = when {
@@ -599,15 +597,11 @@ fun MiuixReimburseActionDialog(
                         val target = currentTx ?: return@TextButton
                         val parsed = amountInput.trim().toDoubleOrNull()
                         if (parsed == null || parsed <= 0.004) {
-                            Toast.makeText(context, "请输入大于 0 的抵扣金额", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入大于 0 的抵扣金额")
                             return@TextButton
                         }
                         if (parsed > remaining + 0.005) {
-                            Toast.makeText(
-                                context,
-                                "抵扣金额不能超过剩余可抵金额 ${String.format(Locale.US, "%.2f", remaining)}",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            MiuixToastHelper.showShort(context, "抵扣金额不能超过剩余可抵金额 ${String.format(Locale.US, "%.2f", remaining)}")
                             return@TextButton
                         }
                         val assetId = if (selectedAssetIdx > 0 && selectedAssetIdx - 1 < targetAssets.size) {

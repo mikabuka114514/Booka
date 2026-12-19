@@ -1,0 +1,1692 @@
+package com.example.budgetapp.miuix.record
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
+import com.example.budgetapp.aa.AaQuickRecordHelper
+import com.example.budgetapp.database.AppDatabase
+import com.example.budgetapp.database.AssetAccount
+import com.example.budgetapp.database.BigItem
+import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.miuix.FinanceColors
+import com.example.budgetapp.miuix.MiuixSymbolIcon
+import com.example.budgetapp.miuix.TextButton
+import com.example.budgetapp.miuix.TextField
+import com.example.budgetapp.miuix.WindowBottomSheet
+import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.ui.PhotoActionActivity
+import com.example.budgetapp.util.AssistantConfig
+import com.example.budgetapp.util.BookkeepingToastHelper
+import com.example.budgetapp.util.CategoryManager
+import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.LedgerManager
+import com.example.budgetapp.util.TagManager
+import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.viewmodel.FinanceViewModel
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 「记一笔」半屏弹窗（Like 记账风格的 Miuix 实现）：
+ * 顶部分段类型（居中胶囊）→ 粉彩圆底线性图标分类网格 / 二级分类 → 备注 + 金额卡片 →
+ * 图标化快捷属性胶囊 → 带 + − × ÷ 的计算器键盘（再记 / 保存）。
+ * 仅用于新建账单，编辑账单仍走全屏 MiuixRecordEditorActivity。
+ */
+@Composable
+internal fun QuickRecordSheet(
+    show: Boolean,
+    viewModel: FinanceViewModel,
+    sessionKey: Int,
+    initialDate: LocalDate = LocalDate.now(),
+    onDismiss: () -> Unit
+) {
+    val hostView = LocalView.current
+    val colors = MiuixTheme.colorScheme
+    var searchActive by remember(sessionKey) { mutableStateOf(false) }
+    var searchQuery by remember(sessionKey) { mutableStateOf("") }
+    WindowBottomSheet(
+        show = show,
+        title = "记一笔",
+        startAction = {
+            QuickSheetHeaderButton(
+                symbol = MiuixIcons.Symbol.Close1,
+                label = "关闭",
+                tint = colors.onSurface
+            ) {
+                HapticUtils.tap(hostView)
+                onDismiss()
+            }
+        },
+        endAction = {
+            QuickSheetHeaderButton(
+                symbol = MiuixIcons.Symbol.Search,
+                label = if (searchActive) "关闭分类搜索" else "搜索分类",
+                tint = if (searchActive) colors.primary else colors.onSurface
+            ) {
+                HapticUtils.tap(hostView)
+                if (searchActive) {
+                    searchActive = false
+                    searchQuery = ""
+                } else {
+                    searchActive = true
+                }
+            }
+        },
+        onDismissRequest = onDismiss
+    ) {
+        key(sessionKey) {
+            QuickRecordSheetBody(
+                viewModel = viewModel,
+                initialDate = initialDate,
+                searchActive = searchActive,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                onDismiss = onDismiss
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickSheetHeaderButton(
+    symbol: VariableSymbol,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainer)
+            .clickable { onClick() }
+            .semantics { this.contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        MiuixSymbolIcon(
+            symbol = symbol,
+            contentDescription = null,
+            modifier = Modifier.size(19.dp),
+            tint = tint
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickRecordSheetBody(
+    viewModel: FinanceViewModel,
+    initialDate: LocalDate,
+    searchActive: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+    val assistantConfig = remember { AssistantConfig(context) }
+
+    val allAssets by viewModel.allAssets.observeAsState(emptyList())
+    val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
+
+    val isAssetEnabled = remember { assistantConfig.isAssetsEnabled }
+    val isBudgetFeatureEnabled = remember { prefs.getBoolean("is_budget_enabled", false) }
+    val isCurrencyEnabled = remember { prefs.getBoolean("enable_currency", false) }
+    val isPhotoBackupEnabled = remember { prefs.getBoolean("enable_photo_backup", false) }
+    val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
+    val isMultiLedgerEnabled = remember { LedgerManager.isMultiLedgerEnabled(context) }
+    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val colors = MiuixTheme.colorScheme
+
+    val selectableLedgers = remember(allLedgers) { allLedgers.filter { !it.isArchived } }
+    val selectableAssets = remember(allAssets) {
+        buildList {
+            add(AssetAccount("不关联资产", 0.0, 0).apply { id = 0 })
+            allAssets.filter { it.type == 0 || it.type == 1 || it.type == 2 }.forEach { add(it) }
+        }
+    }
+    val expenseCategories = remember { CategoryManager.getExpenseCategories(context) }
+    val incomeCategories = remember { CategoryManager.getIncomeCategories(context) }
+
+    // Form states（会话内保持；sessionKey 变化时整体重置）
+    var typeTabIndex by remember { mutableIntStateOf(0) } // 0=支出, 1=收入, 2=负债, 3=借出
+    var amountText by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(expenseCategories.firstOrNull() ?: "餐饮") }
+    var selectedSubCategory by remember { mutableStateOf("") }
+    var customCategoryText by remember { mutableStateOf("") }
+    var targetObjectText by remember { mutableStateOf("") }
+    var remarkText by remember { mutableStateOf("") }
+    var photoPath by remember { mutableStateOf("") }
+    var excludeFromBudget by remember { mutableStateOf(false) }
+    var excludeFromStats by remember { mutableStateOf(false) }
+    var markPendingReimburse by remember { mutableStateOf(false) }
+    var amortizeEnabled by remember { mutableStateOf(false) }
+    var amortizeMonthsText by remember { mutableStateOf("12") }
+    var syncToBigItem by remember { mutableStateOf(false) }
+    var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var recentTags by remember { mutableStateOf(TagManager.getRecentTags(context)) }
+    var currencySymbol by remember {
+        mutableStateOf(prefs.getString("default_currency_symbol", "¥") ?: "¥")
+    }
+    var selectedAssetIndex by remember { mutableIntStateOf(0) }
+    var selectedLedgerId by remember { mutableLongStateOf(LedgerManager.DEFAULT_LEDGER_ID) }
+    var ledgerInitialized by remember { mutableStateOf(false) }
+    var timestampMillis by remember {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, initialDate.year)
+            set(Calendar.MONTH, initialDate.monthValue - 1)
+            set(Calendar.DAY_OF_MONTH, initialDate.dayOfMonth)
+        }
+        mutableLongStateOf(cal.timeInMillis)
+    }
+
+    // Dialog states
+    var showRemarkDialog by remember { mutableStateOf(false) }
+    var showTagDialog by remember { mutableStateOf(false) }
+    var showTargetDialog by remember { mutableStateOf(false) }
+    var showCustomCategoryDialog by remember { mutableStateOf(false) }
+    var showAssetDialog by remember { mutableStateOf(false) }
+    var showLedgerDialog by remember { mutableStateOf(false) }
+    var showAmortizeDialog by remember { mutableStateOf(false) }
+    var showPhotoActionDialog by remember { mutableStateOf(false) }
+    var showCurrencyDialog by remember { mutableStateOf(false) }
+
+    val selectedLedgerEntity = remember(selectableLedgers, selectedLedgerId) {
+        selectableLedgers.firstOrNull { it.id == selectedLedgerId }
+    }
+    val isAaLedgerSelected = isMultiLedgerEnabled && (selectedLedgerEntity?.isAaMode == true)
+    LaunchedEffect(isAaLedgerSelected) {
+        if (isAaLedgerSelected && typeTabIndex != 0) {
+            typeTabIndex = 0
+            if (!expenseCategories.contains(selectedCategory)) {
+                selectedCategory = expenseCategories.firstOrNull() ?: "餐饮"
+                selectedSubCategory = ""
+            }
+        }
+    }
+
+    // 默认账本
+    LaunchedEffect(allLedgers) {
+        if (!ledgerInitialized && allLedgers.isNotEmpty()) {
+            selectedLedgerId = LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
+            ledgerInitialized = true
+        }
+    }
+    // 默认资产
+    LaunchedEffect(selectableAssets) {
+        if (selectedAssetIndex == 0 && selectableAssets.size > 1) {
+            val idx = selectableAssets.indexOfFirst { it.id == assistantConfig.defaultAssetId }
+            if (idx > 0) selectedAssetIndex = idx
+        }
+    }
+
+    val currentCategories = if (typeTabIndex == 1) incomeCategories else expenseCategories
+    val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
+        if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
+            CategoryManager.getSubCategories(context, selectedCategory)
+        } else {
+            emptyList()
+        }
+    }
+
+    val dividerColor = colors.dividerLine.copy(alpha = 0.55f)
+    val chipBg = colors.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
+    val amountColor = when (typeTabIndex) {
+        0 -> FinanceColors.expenseGreen
+        1 -> FinanceColors.incomeRed
+        else -> colors.onSurface
+    }
+
+    fun appendDigit(digit: String) {
+        amountText = QuickAmountExpression.appendDigit(amountText, digit)
+    }
+
+    fun appendDot() {
+        amountText = QuickAmountExpression.appendDot(amountText)
+    }
+
+    fun appendOperator(op: Char) {
+        amountText = QuickAmountExpression.appendOperator(amountText, op)
+    }
+
+    fun resetForNext() {
+        amountText = ""
+        remarkText = ""
+        selectedTags = emptyList()
+        photoPath = ""
+        excludeFromBudget = false
+        excludeFromStats = false
+        markPendingReimburse = false
+        amortizeEnabled = false
+        amortizeMonthsText = "12"
+        syncToBigItem = false
+    }
+
+    fun performSave(keepOpen: Boolean) {
+        val amount = QuickAmountExpression.evaluate(amountText)
+        if (amount == null || amount <= 0.0) {
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入有效金额")
+            HapticUtils.reject(hostView)
+            return
+        }
+        val txType = when (typeTabIndex) {
+            1 -> 1
+            2 -> 3
+            3 -> 4
+            else -> 0
+        }
+        val finalCategory = when (txType) {
+            3 -> "借入"
+            4 -> "借出"
+            else -> {
+                if (selectedCategory == "自定义") {
+                    val custom = customCategoryText.trim()
+                    if (custom.isEmpty()) {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入自定义分类")
+                        HapticUtils.reject(hostView)
+                        return
+                    }
+                    custom
+                } else {
+                    selectedCategory
+                }
+            }
+        }
+        val finalTarget = if (txType == 3 || txType == 4) {
+            val t = targetObjectText.trim()
+            if (t.isEmpty()) {
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入负债/借出对象")
+                HapticUtils.reject(hostView)
+                return
+            }
+            t
+        } else ""
+
+        val assetId = if (isAssetEnabled && selectedAssetIndex in selectableAssets.indices) {
+            selectableAssets[selectedAssetIndex].id
+        } else 0
+
+        // AA 账本快捷入账分流：默认自己买单 + 全员均摊，不写入个人 transactions 与资产余额
+        val liveTargetLedger = selectableLedgers.firstOrNull { it.id == selectedLedgerId }
+        if (isMultiLedgerEnabled && liveTargetLedger != null && liveTargetLedger.isAaMode) {
+            if (txType != 0) {
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "AA 账本仅支持记录支出")
+                HapticUtils.reject(hostView)
+                return
+            }
+            val appCtx = context.applicationContext
+            val aaLedgerId = liveTargetLedger.id
+            val aaSub = selectedSubCategory
+            val aaRemark = remarkText.trim()
+            HapticUtils.confirm(hostView)
+            AppDatabase.databaseWriteExecutor.execute {
+                val res = try {
+                    AaQuickRecordHelper.insertQuickAaExpenseSync(
+                        appCtx,
+                        aaLedgerId,
+                        amount,
+                        finalCategory,
+                        aaSub,
+                        aaRemark.ifEmpty { finalCategory },
+                        aaRemark,
+                        timestampMillis
+                    )
+                } catch (e: Throwable) {
+                    null
+                }
+                Handler(Looper.getMainLooper()).post {
+                    if (res != null) {
+                        val tip = String.format(
+                            Locale.CHINA,
+                            "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
+                            res.ledgerName, amount, res.payerName, res.memberCount
+                        )
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(appCtx, tip)
+                        if (keepOpen) resetForNext() else onDismiss()
+                    } else {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(appCtx, "记入 AA 账本失败，请稍后重试")
+                    }
+                }
+            }
+            return
+        }
+
+        val noteText = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(timestampMillis))
+        val newTx = Transaction(
+            timestampMillis,
+            txType,
+            finalCategory,
+            amount,
+            noteText,
+            remarkText.trim()
+        ).apply {
+            this.assetId = assetId
+            this.currencySymbol = currencySymbol
+            this.subCategory = if (txType == 0 || txType == 1) selectedSubCategory else ""
+            this.targetObject = finalTarget
+            this.excludeFromBudget = if (txType == 0) excludeFromBudget else false
+            this.excludeFromStats = if (txType == 0 || txType == 1) excludeFromStats else false
+            if (txType == 0) {
+                this.reimbursedAmount = 0.0
+                this.reimburseTime = 0L
+                this.reimburseAssetId = 0
+                this.reimburseStatus = if (markPendingReimburse) Transaction.REIMBURSE_PENDING else Transaction.REIMBURSE_NONE
+            } else {
+                this.reimburseStatus = Transaction.REIMBURSE_NONE
+                this.reimbursedAmount = 0.0
+                this.reimburseTime = 0L
+                this.reimburseAssetId = 0
+            }
+            this.amortizeMonths = if (txType == 0 && amortizeEnabled) {
+                (amortizeMonthsText.trim().toIntOrNull() ?: 12).coerceIn(2, 120)
+            } else {
+                0
+            }
+            val mergedTags = TagManager.mergeTagsWithRemark(selectedTags, remarkText)
+            this.tags = TagManager.encodeTags(mergedTags)
+            TagManager.recordUsedTags(context, mergedTags)
+            this.photoPath = photoPath
+            this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
+                selectedLedgerId
+            } else {
+                LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
+            }
+        }
+
+        HapticUtils.confirm(hostView)
+        val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
+            val itemName = remarkText.trim()
+                .ifEmpty { selectedSubCategory.ifBlank { finalCategory } }
+            BigItem(
+                itemName,
+                finalCategory,
+                amount,
+                timestampMillis,
+                if (amortizeEnabled) newTx.amortizeMonths else 0
+            ).apply {
+                this.subCategory = selectedSubCategory
+                this.note = remarkText.trim()
+            }
+        } else null
+        if (optionalBigItem != null) {
+            viewModel.addTransactionWithAssetSyncAndBigItem(newTx, optionalBigItem)
+        } else {
+            viewModel.addTransactionWithAssetSync(newTx)
+        }
+        BookkeepingToastHelper.show(
+            context, "手动记账", newTx.type, newTx.amount, newTx.category, newTx.subCategory, newTx.remark
+        )
+        if (keepOpen) resetForNext() else onDismiss()
+    }
+
+    fun launchPhotoAction(actionType: Int) {
+        val intent = Intent(context, PhotoActionActivity::class.java).apply {
+            putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, actionType)
+            putExtra(
+                PhotoActionActivity.EXTRA_RECEIVER,
+                object : ResultReceiver(Handler(Looper.getMainLooper())) {
+                    override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                        if (resultCode == 1 && resultData != null) {
+                            val uri = resultData.getString(PhotoActionActivity.KEY_RESULT_URI) ?: ""
+                            if (uri.isNotEmpty()) photoPath = uri
+                        }
+                    }
+                }
+            )
+        }
+        context.startActivity(intent)
+    }
+
+    fun removeCurrentPhoto() {
+        val path = photoPath
+        if (path.isNotEmpty()) {
+            try {
+                if (path.startsWith("content://")) {
+                    val doc = DocumentFile.fromSingleUri(context, Uri.parse(path))
+                    if (doc != null && doc.exists()) doc.delete()
+                } else {
+                    val f = File(path)
+                    if (f.exists()) f.delete()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        photoPath = ""
+        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已移除照片备注")
+    }
+
+val displayCategories = remember(currentCategories, searchActive, searchQuery) {
+        val q = searchQuery.trim()
+        if (searchActive && q.isNotEmpty()) {
+            currentCategories.filter { it.contains(q, ignoreCase = true) }
+        } else {
+            currentCategories
+        }
+    }
+
+    // 计算器实时结果：表达式里出现运算符且能算出结果时，在金额上方显示 "= 结果"
+    val hasOperator = amountText.any { QuickAmountExpression.isOperator(it) }
+    val resultPreview = if (hasOperator) {
+        QuickAmountExpression.evaluate(amountText)?.let { QuickAmountExpression.formatPreview(it) }
+    } else null
+
+    // 底部加系统导航栏（小白条）避让，避免键盘被手势条挡住
+    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+        // 1) 居中分段类型切换
+        QuickTypeTabs(
+            selectedIndex = typeTabIndex,
+            onSelected = { idx ->
+                if (idx != typeTabIndex) {
+                    HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                    typeTabIndex = idx
+                    selectedSubCategory = ""
+                    if (idx == 0 && !expenseCategories.contains(selectedCategory)) {
+                        selectedCategory = expenseCategories.firstOrNull() ?: "餐饮"
+                    } else if (idx == 1 && !incomeCategories.contains(selectedCategory)) {
+                        selectedCategory = incomeCategories.firstOrNull() ?: "工资"
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+        )
+        if (isAaLedgerSelected) {
+            Text(
+                "AA 账本快捷记账：默认自己买单 · 全员均摊，仅记录支出且不直接变动个人资产余额",
+                color = FinanceColors.warning,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+        if (searchActive) {
+            TextField(
+                value = searchQuery,
+                onValueChange = { onSearchQueryChange(it.replace("\n", "")) },
+                label = "搜索分类",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+
+        // 2) 分类区域（粉彩圆底 + 线性图标；可滚动，占满剩余空间但不超过 290dp）
+        val categoryScroll = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 290.dp)
+                .verticalScroll(categoryScroll)
+                .padding(horizontal = 8.dp)
+        ) {
+            if (typeTabIndex == 0 || typeTabIndex == 1) {
+                if (displayCategories.isEmpty()) {
+                    Text(
+                        text = "没有找到与「${searchQuery.trim()}」相关的分类",
+                        color = colors.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                    )
+                }
+                displayCategories.chunked(4).forEach { rowCats ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        rowCats.forEach { cat ->
+                            val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
+                            QuickCategoryCell(
+                                name = cat,
+                                index = catIndex,
+                                selected = selectedCategory == cat,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                HapticUtils.tap(hostView)
+                                if (selectedCategory != cat) {
+                                    selectedCategory = cat
+                                    selectedSubCategory = ""
+                                }
+                            }
+                        }
+                        repeat(4 - rowCats.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (selectedCategory == "自定义" && !searchActive) {
+                    QuickValueRow(
+                        label = "自定义分类",
+                        value = customCategoryText,
+                        placeholder = "点击输入自定义分类名称",
+                        onClick = { showCustomCategoryDialog = true },
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+                if (inlineSubCategories.isNotEmpty()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        inlineSubCategories.forEach { sub ->
+                            val isSelected = sub == selectedSubCategory
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isSelected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainer)
+                                    .clickable {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                        selectedSubCategory = if (isSelected) "" else sub
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = sub,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) colors.primary else colors.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                QuickValueRow(
+                    label = if (typeTabIndex == 2) "负债对象" else "借出对象",
+                    value = targetObjectText,
+                    placeholder = if (typeTabIndex == 2) "点击输入负债对象（必填）" else "点击输入借出对象（必填）",
+                    onClick = { showTargetDialog = true },
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        // 3) 备注 + 金额卡片（表达式有运算符时金额上方实时显示计算结果）
+        QuickRemarkAmountCard(
+            remark = remarkText,
+            amountDisplay = (if (isCurrencyEnabled) currencySymbol else "") + amountText.ifEmpty { "0.00" },
+            amountResultPreview = resultPreview,
+            amountColor = if (amountText.isNotEmpty()) amountColor else colors.onSurfaceVariantSummary.copy(alpha = 0.45f),
+            onRemarkClick = {
+                HapticUtils.tap(hostView)
+                showRemarkDialog = true
+            },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+
+        // 4) 快捷属性胶囊（图标 + 文字，自动换行）
+        val dateLabel = remember(timestampMillis) {
+            val cal = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+            val now = Calendar.getInstance()
+            if (cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)) "今天"
+            else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(timestampMillis))
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            QuickChip(text = dateLabel, iconRes = QuickRecordVisuals.CalendarDays, active = false) {
+                HapticUtils.tap(hostView, HapticUtils.Scope.CALENDAR)
+                val act = findActivityContext(context)
+                val cal = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                MiuixDatePickerHelperProxy.showDatePicker(
+                    act, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH)
+                ) { y, m, d ->
+                    val c2 = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                    c2.set(Calendar.YEAR, y); c2.set(Calendar.MONTH, m - 1); c2.set(Calendar.DAY_OF_MONTH, d)
+                    timestampMillis = c2.timeInMillis
+                    MiuixDatePickerHelperProxy.showTimePicker(
+                        act, c2.get(Calendar.HOUR_OF_DAY), c2.get(Calendar.MINUTE)
+                    ) { hh, mm ->
+                        val c3 = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        c3.set(Calendar.HOUR_OF_DAY, hh); c3.set(Calendar.MINUTE, mm); c3.set(Calendar.SECOND, 0)
+                        timestampMillis = c3.timeInMillis
+                    }
+                }
+            }
+            QuickChip(
+                text = if (selectedTags.isEmpty()) "标签" else "标签 ${selectedTags.size}",
+                iconRes = QuickRecordVisuals.Tags,
+                active = selectedTags.isNotEmpty()
+            ) {
+                HapticUtils.tap(hostView)
+                recentTags = TagManager.getRecentTags(context)
+                showTagDialog = true
+            }
+            if (isMultiLedgerEnabled && selectableLedgers.isNotEmpty()) {
+                QuickChip(
+                    text = selectedLedgerEntity?.name?.let { "账本·$it" } ?: "账本",
+                    iconRes = QuickRecordVisuals.BookOpen,
+                    active = false
+                ) {
+                    HapticUtils.tap(hostView)
+                    showLedgerDialog = true
+                }
+            }
+            if (isAssetEnabled && !isAaLedgerSelected && selectableAssets.size > 1) {
+                QuickChip(
+                    text = if (selectedAssetIndex in selectableAssets.indices) selectableAssets[selectedAssetIndex].name else "无账户",
+                    iconRes = QuickRecordVisuals.Wallet,
+                    active = selectedAssetIndex > 0
+                ) {
+                    HapticUtils.tap(hostView)
+                    showAssetDialog = true
+                }
+            }
+            if (typeTabIndex == 0 && !isAaLedgerSelected) {
+                QuickChip(text = "待报销", iconRes = QuickRecordVisuals.Receipt, active = markPendingReimburse) {
+                    HapticUtils.toggle(hostView, !markPendingReimburse)
+                    markPendingReimburse = !markPendingReimburse
+                }
+                QuickChip(
+                    text = if (amortizeEnabled) "摊销·${amortizeMonthsText.trim().ifEmpty { "12" }}月" else "摊销",
+                    iconRes = QuickRecordVisuals.Hourglass,
+                    active = amortizeEnabled
+                ) {
+                    HapticUtils.tap(hostView)
+                    showAmortizeDialog = true
+                }
+            }
+            if (typeTabIndex == 0 && isBudgetFeatureEnabled) {
+                QuickChip(text = "不计预算", iconRes = QuickRecordVisuals.EyeOff, active = excludeFromBudget) {
+                    HapticUtils.toggle(hostView, !excludeFromBudget)
+                    excludeFromBudget = !excludeFromBudget
+                }
+            }
+            if (typeTabIndex == 0 || typeTabIndex == 1) {
+                QuickChip(text = "不计统计", iconRes = QuickRecordVisuals.EyeOff, active = excludeFromStats) {
+                    HapticUtils.toggle(hostView, !excludeFromStats)
+                    excludeFromStats = !excludeFromStats
+                }
+            }
+            if (isPhotoBackupEnabled && !isAaLedgerSelected) {
+                QuickChip(
+                    text = if (photoPath.isEmpty()) "照片" else "已加照片",
+                    iconRes = QuickRecordVisuals.Image,
+                    active = photoPath.isNotEmpty()
+                ) {
+                    HapticUtils.tap(hostView)
+                    showPhotoActionDialog = true
+                }
+            }
+            if (typeTabIndex == 0 && !isAaLedgerSelected) {
+                QuickChip(text = "大件", iconRes = QuickRecordVisuals.PackageBox, active = syncToBigItem) {
+                    HapticUtils.toggle(hostView, !syncToBigItem)
+                    syncToBigItem = !syncToBigItem
+                }
+            }
+            if (isCurrencyEnabled) {
+                QuickChip(
+                    text = currencySymbol,
+                    iconRes = QuickRecordVisuals.Coins,
+                    active = false
+                ) {
+                    HapticUtils.tap(hostView)
+                    showCurrencyDialog = true
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 5) 计算器键盘（1 2 3 ⌫ / 4 5 6 +− / 7 8 9 ×÷ / . 0 再记 保存）
+        QuickNumberPad(
+            onDigit = { d ->
+                HapticUtils.tap(hostView)
+                appendDigit(d)
+            },
+            onDot = {
+                HapticUtils.tap(hostView)
+                appendDot()
+            },
+            onOperator = { op ->
+                HapticUtils.tap(hostView)
+                appendOperator(op)
+            },
+            onBackspace = {
+                HapticUtils.tap(hostView)
+                amountText = QuickAmountExpression.backspace(amountText)
+            },
+            onClear = {
+                HapticUtils.tap(hostView)
+                amountText = ""
+            },
+            onAgain = { performSave(keepOpen = true) },
+            onDone = { performSave(keepOpen = false) }
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+
+    // ===== 弹窗们 =====
+    if (showRemarkDialog) {
+        WindowDialog(
+            show = true,
+            title = "备注",
+            onDismissRequest = { showRemarkDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = remarkText,
+                    onValueChange = { remarkText = it.replace("\n", "") },
+                    label = "添加备注（可选，支持 #标签）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showRemarkDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showRemarkDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showTagDialog) {
+        WindowDialog(
+            show = true,
+            title = "标签",
+            summary = "选择或新建标签（单笔最多 5 个）",
+            onDismissRequest = { showTagDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (recentTags.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        recentTags.forEach { tag ->
+                            val selected = selectedTags.contains(tag)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) colors.primary else chipBg)
+                                    .clickable {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                        if (selected) {
+                                            selectedTags = selectedTags - tag
+                                        } else if (selectedTags.size >= 5) {
+                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
+                                        } else {
+                                            selectedTags = selectedTags + tag
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "#$tag",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) colors.onPrimary else colors.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text("暂无历史标签，可在下方新建", color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+                }
+                var newTagInput by remember { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextField(
+                        value = newTagInput,
+                        onValueChange = { newTagInput = it.replace("\n", "") },
+                        label = "新建标签（无需输入 #）",
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "添加",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val norm = TagManager.normalizeTag(newTagInput)
+                            if (norm.isEmpty()) {
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入标签名称")
+                                return@TextButton
+                            }
+                            if (selectedTags.size >= 5 && !selectedTags.contains(norm)) {
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
+                                return@TextButton
+                            }
+                            if (!selectedTags.contains(norm)) selectedTags = selectedTags + norm
+                            TagManager.recordUsedTags(context, listOf(norm))
+                            recentTags = TagManager.getRecentTags(context)
+                            newTagInput = ""
+                        }
+                    )
+                }
+                TextButton(
+                    text = "完成",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { showTagDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    if (showTargetDialog) {
+        WindowDialog(
+            show = true,
+            title = if (typeTabIndex == 2) "负债对象" else "借出对象",
+            onDismissRequest = { showTargetDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = targetObjectText,
+                    onValueChange = { targetObjectText = it.replace("\n", "") },
+                    label = "对象名称（必填）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showTargetDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showTargetDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCustomCategoryDialog) {
+        WindowDialog(
+            show = true,
+            title = "自定义分类",
+            onDismissRequest = { showCustomCategoryDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = customCategoryText,
+                    onValueChange = { customCategoryText = it.replace("\n", "") },
+                    label = "分类名称",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showCustomCategoryDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showCustomCategoryDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAssetDialog) {
+        WindowDialog(
+            show = true,
+            title = "关联资产账户",
+            onDismissRequest = { showAssetDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectableAssets.forEachIndexed { idx, acc ->
+                    TextButton(
+                        text = acc.name,
+                        colors = if (idx == selectedAssetIndex) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                        onClick = {
+                            selectedAssetIndex = idx
+                            showAssetDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLedgerDialog) {
+        WindowDialog(
+            show = true,
+            title = "所属账本",
+            onDismissRequest = { showLedgerDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectableLedgers.forEach { ledger ->
+                    TextButton(
+                        text = ledger.name,
+                        colors = if (ledger.id == selectedLedgerId) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                        onClick = {
+                            selectedLedgerId = ledger.id
+                            showLedgerDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAmortizeDialog) {
+        WindowDialog(
+            show = true,
+            title = "按月摊销",
+            summary = "大额消费均摊到后续各月，统计页切换「摊销视角」生效",
+            onDismissRequest = { showAmortizeDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("3", "6", "12", "24").forEach { mVal ->
+                        val selected = amortizeMonthsText.trim() == mVal
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.primary.copy(alpha = 0.16f) else chipBg)
+                                .clickable { amortizeMonthsText = mVal }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${mVal}个月",
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) colors.primary else colors.onSurface
+                            )
+                        }
+                    }
+                }
+                TextField(
+                    value = amortizeMonthsText,
+                    onValueChange = { raw -> amortizeMonthsText = raw.filter { it.isDigit() }.take(3) },
+                    label = "摊销期数（月，2~120）",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = if (amortizeEnabled) "关闭摊销" else "取消",
+                        onClick = {
+                            amortizeEnabled = false
+                            showAmortizeDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val m = amortizeMonthsText.trim().toIntOrNull()
+                            if (m == null || m < 2 || m > 120) {
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入 2~120 的摊销期数")
+                                return@TextButton
+                            }
+                            amortizeMonthsText = m.toString()
+                            amortizeEnabled = true
+                            showAmortizeDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPhotoActionDialog) {
+        WindowDialog(
+            show = true,
+            title = "添加照片备注",
+            onDismissRequest = { showPhotoActionDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = "拍照",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        showPhotoActionDialog = false
+                        launchPhotoAction(PhotoActionActivity.ACTION_CAMERA)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "从相册选择",
+                    onClick = {
+                        showPhotoActionDialog = false
+                        launchPhotoAction(PhotoActionActivity.ACTION_GALLERY)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (photoPath.isNotEmpty()) {
+                    TextButton(
+                        text = "移除照片",
+                        colors = ButtonDefaults.textButtonColors(
+                            color = colors.errorContainer,
+                            textColor = colors.onErrorContainer
+                        ),
+                        onClick = {
+                            showPhotoActionDialog = false
+                            removeCurrentPhoto()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                TextButton(
+                    text = "取消",
+                    onClick = { showPhotoActionDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    if (showCurrencyDialog) {
+        val currencySymbols = remember { listOf("¥", "$", "€", "£", "HK$", "NT$", "₩", "₽") }
+        WindowDialog(
+            show = true,
+            title = "选择货币单位",
+            onDismissRequest = { showCurrencyDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                currencySymbols.chunked(4).forEach { rowSyms ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowSyms.forEach { sym ->
+                            TextButton(
+                                text = sym,
+                                colors = if (sym == currencySymbol) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                                onClick = {
+                                    currencySymbol = sym
+                                    showCurrencyDialog = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTypeTabs(
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MiuixTheme.colorScheme
+    val tabs = listOf("支出", "收入", "负债", "借出")
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.surfaceContainer)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(if (selected) colors.surface else Color.Transparent)
+                    .then(if (selected) Modifier.border(0.5.dp, colors.dividerLine, shape) else Modifier)
+                    .clickable { onSelected(index) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariantSummary,
+                    fontSize = 15.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickCategoryCell(
+    name: String,
+    index: Int,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    val visual = remember(name, index) { QuickRecordVisuals.visualFor(name, index) }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(visual.background)
+                .then(if (selected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(visual.iconRes),
+                contentDescription = null,
+                tint = QuickRecordVisuals.Ink,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = name,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colors.primary else colors.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun QuickRemarkAmountCard(
+    remark: String,
+    amountDisplay: String,
+    amountResultPreview: String?,
+    amountColor: Color,
+    onRemarkClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MiuixTheme.colorScheme
+    val amountFontSize = when {
+        amountDisplay.length <= 8 -> 28.sp
+        amountDisplay.length <= 11 -> 23.sp
+        amountDisplay.length <= 15 -> 19.sp
+        else -> 16.sp
+    }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onRemarkClick() }
+            ) {
+                Text(text = "备注", fontSize = 11.5.sp, color = colors.onSurfaceVariantSummary)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = remark.ifEmpty { "添加备注" },
+                    fontSize = 14.5.sp,
+                    fontWeight = if (remark.isEmpty()) FontWeight.Normal else FontWeight.Medium,
+                    color = if (remark.isEmpty()) colors.onSurfaceVariantSummary.copy(alpha = 0.55f) else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .width(1.dp)
+                    .height(36.dp)
+                    .background(colors.dividerLine.copy(alpha = 0.55f))
+            )
+            Column(
+                modifier = Modifier.weight(1.25f),
+                horizontalAlignment = Alignment.End
+            ) {
+                // 实时计算结果（类似 Like 记账：金额上方一行小字 "= 结果"）
+                if (amountResultPreview != null) {
+                    Text(
+                        text = "= $amountResultPreview",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(1.dp))
+                }
+                Text(
+                    text = amountDisplay,
+                    fontSize = amountFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = amountColor,
+                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickChip(
+    text: String,
+    @DrawableRes iconRes: Int,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (active) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainer)
+            .clickable { onClick() }
+            .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (active) colors.primary else colors.onSurfaceVariantSummary,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (active) colors.primary else colors.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun QuickValueRow(
+    label: String,
+    value: String,
+    placeholder: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.onSurface.copy(alpha = 0.05f))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(label, color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = value.ifEmpty { placeholder },
+            color = if (value.isNotEmpty()) colors.onSurface else colors.onSurfaceVariantSummary.copy(alpha = 0.55f),
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun QuickNumberPad(
+    onDigit: (String) -> Unit,
+    onDot: () -> Unit,
+    onOperator: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onAgain: () -> Unit,
+    onDone: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    val keyBg = colors.surfaceContainer
+    val gap = 8.dp
+    val rowHeight = 54.dp
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(gap)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(rowHeight),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            QuickPadKey("1", Modifier.weight(1f), keyBg) { onDigit("1") }
+            QuickPadKey("2", Modifier.weight(1f), keyBg) { onDigit("2") }
+            QuickPadKey("3", Modifier.weight(1f), keyBg) { onDigit("3") }
+            QuickPadBackspaceKey(Modifier.weight(1f), keyBg, onBackspace, onClear)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(rowHeight),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            QuickPadKey("4", Modifier.weight(1f), keyBg) { onDigit("4") }
+            QuickPadKey("5", Modifier.weight(1f), keyBg) { onDigit("5") }
+            QuickPadKey("6", Modifier.weight(1f), keyBg) { onDigit("6") }
+            QuickPadOperatorKey(
+                topLeft = QuickAmountExpression.PLUS,
+                bottomRight = QuickAmountExpression.MINUS,
+                modifier = Modifier.weight(1f),
+                keyBg = keyBg,
+                description = "加号、减号",
+                onOperator = onOperator
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(rowHeight),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            QuickPadKey("7", Modifier.weight(1f), keyBg) { onDigit("7") }
+            QuickPadKey("8", Modifier.weight(1f), keyBg) { onDigit("8") }
+            QuickPadKey("9", Modifier.weight(1f), keyBg) { onDigit("9") }
+            QuickPadOperatorKey(
+                topLeft = QuickAmountExpression.TIMES,
+                bottomRight = QuickAmountExpression.DIVIDE,
+                modifier = Modifier.weight(1f),
+                keyBg = keyBg,
+                description = "乘号、除号",
+                onOperator = onOperator
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(rowHeight),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            QuickPadKey(".", Modifier.weight(0.8f), keyBg) { onDot() }
+            QuickPadKey("0", Modifier.weight(1f), keyBg) { onDigit("0") }
+            QuickPadKey("再记", Modifier.weight(1f), keyBg, small = true) { onAgain() }
+            QuickPadSaveKey("保存", Modifier.weight(1.55f), colors.primary) { onDone() }
+        }
+    }
+}
+
+@Composable
+private fun QuickPadKey(
+    text: String,
+    modifier: Modifier = Modifier,
+    keyBg: Color,
+    small: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(keyBg)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = colors.onSurface,
+            fontSize = if (small) 16.sp else 23.sp,
+            fontWeight = if (small) FontWeight.Medium else FontWeight.SemiBold
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun QuickPadBackspaceKey(
+    modifier: Modifier = Modifier,
+    keyBg: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(keyBg)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = "退格，长按清空" },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(QuickRecordVisuals.Backspace),
+            contentDescription = null,
+            tint = colors.onSurface,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuickPadOperatorKey(
+    topLeft: Char,
+    bottomRight: Char,
+    modifier: Modifier = Modifier,
+    keyBg: Color,
+    description: String,
+    onOperator: (Char) -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    val slashColor = colors.dividerLine
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(keyBg)
+            .drawBehind {
+                drawLine(
+                    color = slashColor,
+                    start = Offset(size.width * 0.30f, size.height * 0.78f),
+                    end = Offset(size.width * 0.70f, size.height * 0.22f),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            .pointerInput(topLeft, bottomRight) {
+                detectTapGestures { offset ->
+                    val hitTopLeft = size.width > 0 && size.height > 0 &&
+                        (offset.x / size.width + offset.y / size.height) < 1f
+                    onOperator(if (hitTopLeft) topLeft else bottomRight)
+                }
+            }
+            .semantics { contentDescription = description }
+    ) {
+        Text(
+            text = topLeft.toString(),
+            color = colors.onSurfaceVariantSummary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 11.dp, top = 5.dp)
+        )
+        Text(
+            text = bottomRight.toString(),
+            color = colors.onSurfaceVariantSummary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 11.dp, bottom = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuickPadSaveKey(
+    text: String,
+    modifier: Modifier = Modifier,
+    background: Color,
+    onClick: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = colors.onPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun findActivityContext(context: Context): Context {
+    var ctx: Context = context
+    while (ctx is ContextWrapper && ctx !is Activity) {
+        ctx = ctx.baseContext
+    }
+    return ctx
+}
+
+/** 避免与本文件同名的 MiuixDatePickerHelper 导入歧义 */
+private object MiuixDatePickerHelperProxy {
+    fun showDatePicker(
+        context: Context,
+        year: Int,
+        month: Int,
+        day: Int,
+        onPicked: (Int, Int, Int) -> Unit
+    ) {
+        com.example.budgetapp.miuix.MiuixDatePickerHelper.showDatePicker(
+            context, year, month, day
+        ) { y, m, d -> onPicked(y, m, d) }
+    }
+
+    fun showTimePicker(
+        context: Context,
+        hour: Int,
+        minute: Int,
+        onPicked: (Int, Int) -> Unit
+    ) {
+        com.example.budgetapp.miuix.MiuixDatePickerHelper.showTimePicker(
+            context, hour, minute
+        ) { h, m -> onPicked(h, m) }
+    }
+}

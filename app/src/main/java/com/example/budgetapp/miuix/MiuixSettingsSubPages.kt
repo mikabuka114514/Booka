@@ -1,16 +1,21 @@
 package com.example.budgetapp.miuix
 
+import java.util.Locale
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,15 +28,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,10 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -56,9 +60,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -76,21 +83,19 @@ import com.example.budgetapp.ui.UserNoticeActivity
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.MonthlyBudget
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.YearMonth
 import java.util.Calendar
-import java.util.Locale
 
 @Composable
 private fun MiuixSubPageScaffold(
@@ -153,7 +158,7 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
                         onSelectedIndexChange = { idx ->
                             selectedPage = idx
                             prefs.edit().putInt(DefaultPageActivity.KEY_DEFAULT_PAGE, idx).apply()
-                            Toast.makeText(context, "已设置默认页面为：${pageLabels[idx]}", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "已设置默认页面为：${pageLabels[idx]}")
                         }
                     )
                 }
@@ -177,19 +182,8 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
 }
 
 // =====================================================================
-// 2. AboutActivity
+// 2. AboutScreen
 // =====================================================================
-object MiuixAboutEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity, viewModel: FinanceViewModel) {
-        activity.setContent {
-            MiuixAboutScreen(
-                viewModel = viewModel,
-                onBack = { activity.finish() }
-            )
-        }
-    }
-}
 
 @Composable
 internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
@@ -203,6 +197,11 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
             "未知"
         }
     }
+    // 「检查更新」只在用户主动点击时联网；状态与结果弹窗都留在关于页内。
+    val updateScope = rememberCoroutineScope()
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val statsInfo = remember(statsSummary) {
         val summary = statsSummary
         if (summary == null || summary.count == 0 || summary.earliestDate == null) {
@@ -226,7 +225,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val heroHeightDp = 230.dp
+    val heroHeightDp = 262.dp
     val heroHeightPx = with(density) { heroHeightDp.toPx() }
 
     // Official Miuix About two-state smooth collapse (0f = expanded colorful hero, 1f = collapsed clean list with "关于" title)
@@ -421,7 +420,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = statusTopDp + 22.dp)
+                        .padding(top = statusTopDp + 54.dp)
                         .graphicsLayer {
                             alpha = heroAlpha
                             scaleX = heroScale
@@ -483,6 +482,65 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
+                    // 开发者卡片：GitHub 头像 + 昵称 + @handle，整行可点跳 GitHub 主页。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(cardBg)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.DEVELOPER_PROFILE_URL))
+                                        )
+                                    } catch (_: Exception) {
+                                        MiuixToastHelper.showShort(context, "无法打开浏览器")
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.dev_poorka_avatar),
+                                contentDescription = "开发者头像",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp)
+                            ) {
+                                Text(
+                                    text = UpdateChecker.DEVELOPER_NAME,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "@" + UpdateChecker.DEVELOPER_HANDLE + " · GitHub",
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(180f)
+                            )
+                        }
+                    }
+                }
+                item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -539,7 +597,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                         Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mikabuka114514/Booka"))
                                     )
                                 } catch (_: Exception) {
-                                    Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "无法打开浏览器")
                                 }
                             }
                         )
@@ -551,9 +609,36 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                     ?: context.startActivity(Intent(context, OpenSourceLicenseActivity::class.java))
                             }
                         )
+                        ArrowPreference(
+                            title = "检查更新",
+                            summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
+                            onClick = {
+                                if (!checkingUpdate) {
+                                    checkingUpdate = true
+                                    updateScope.launch {
+                                        updateResult = UpdateChecker.check(versionName.trimStart('v', 'V'))
+                                        checkingUpdate = false
+                                        showUpdateDialog = true
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
+
+            UpdateResultDialog(
+                show = showUpdateDialog,
+                result = updateResult,
+                onDismiss = { showUpdateDialog = false },
+                onOpenRelease = { url ->
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: Exception) {
+                        MiuixToastHelper.showShort(context, "无法打开浏览器")
+                    }
+                }
+            )
 
             // Top bar: minimalist back chevron + centered "关于" title fading in smoothly as cards glide up
             Box(
@@ -583,6 +668,103 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         color = backIconTint.copy(alpha = titleAlpha),
                         modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+        }
+    }
+}
+
+// =====================================================================
+// 2.1 检查更新结果弹窗
+// =====================================================================
+@Composable
+private fun UpdateResultDialog(
+    show: Boolean,
+    result: UpdateChecker.Result?,
+    onDismiss: () -> Unit,
+    onOpenRelease: (String) -> Unit
+) {
+    if (!show || result == null) return
+    val title: String
+    val body: String
+    val releaseUrl: String?
+    when (result) {
+        is UpdateChecker.Result.UpToDate -> {
+            title = "已是最新版本"
+            body = "当前版本 v${result.currentVersion} 已是最新版本。"
+            releaseUrl = null
+        }
+        is UpdateChecker.Result.UpdateAvailable -> {
+            title = "发现新版本 v${result.latestVersion}"
+            body = buildString {
+                append("当前版本 v${result.currentVersion}。")
+                if (result.notes.isBlank()) {
+                    append("\n\n本次更新内容请前往 Releases 页面查看。")
+                } else {
+                    append("\n\n更新内容\n")
+                    append(result.notes)
+                }
+            }
+            releaseUrl = result.releaseUrl
+        }
+        is UpdateChecker.Result.Failed -> {
+            title = "检查更新失败"
+            body = buildString {
+                append("所有更新源都没能返回版本信息。")
+                if (result.message.isNotBlank()) {
+                    append("\n\n")
+                    append(result.message)
+                }
+                append("\n\n请检查网络或稍后再试。")
+            }
+            releaseUrl = null
+        }
+    }
+    WindowDialog(
+        show = show,
+        title = title,
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = body,
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (releaseUrl != null) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "前往下载",
+                        onClick = {
+                            onDismiss()
+                            onOpenRelease(releaseUrl)
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    TextButton(
+                        text = "知道了",
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -665,7 +847,7 @@ internal fun MiuixPhotoBackupScreen(
                             enabled = checked
                             prefs.edit().putBoolean("enable_photo_backup", checked).apply()
                             if (checked && prefs.getString("photo_backup_uri", "").isNullOrEmpty()) {
-                                Toast.makeText(context, "请先设置照片存储路径", Toast.LENGTH_LONG).show()
+                                MiuixToastHelper.showLong(context, "请先设置照片存储路径")
                             }
                         }
                     )
@@ -681,34 +863,8 @@ internal fun MiuixPhotoBackupScreen(
 }
 
 // =====================================================================
-// 4. SecuritySettingsActivity
+// 4. SecuritySettingsScreen
 // =====================================================================
-class MiuixSecurityController(
-    private val biometricState: MutableState<Boolean>
-) {
-    fun setBiometricChecked(checked: Boolean) {
-        biometricState.value = checked
-    }
-}
-
-object MiuixSecurityEntry {
-    @JvmStatic
-    fun attach(
-        activity: ComponentActivity,
-        onRequestEnableBiometric: Runnable
-    ): MiuixSecurityController {
-        val prefs = activity.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE)
-        val biometricState = mutableStateOf(prefs.getBoolean("biometric_enabled", false))
-        activity.setContent {
-            MiuixSecurityScreen(
-                biometricState = biometricState,
-                onRequestEnableBiometric = { onRequestEnableBiometric.run() },
-                onBack = { activity.finish() }
-            )
-        }
-        return MiuixSecurityController(biometricState)
-    }
-}
 
 @Composable
 internal fun MiuixSecurityScreen(
@@ -718,7 +874,7 @@ internal fun MiuixSecurityScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
-    var hasPassword by remember { mutableStateOf(!prefs.getString("app_password", "").isNullOrEmpty()) }
+    var hasPassword by remember { mutableStateOf(com.example.budgetapp.util.AppLock.isPasswordSet(context)) }
     val showPwdDialog = remember { mutableStateOf(false) }
 
     MiuixSubPageScaffold(title = "密码与生物识别", onBack = onBack) { paddingValues, listState ->
@@ -752,7 +908,7 @@ internal fun MiuixSecurityScreen(
                             } else {
                                 biometricState.value = false
                                 prefs.edit().putBoolean("biometric_enabled", false).apply()
-                                Toast.makeText(context, "生物识别已关闭", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "生物识别已关闭")
                             }
                         }
                     )
@@ -786,11 +942,12 @@ internal fun MiuixSecurityScreen(
                         TextButton(
                             text = "清除密码",
                             onClick = {
-                                prefs.edit().remove("app_password").putBoolean("biometric_enabled", false).apply()
+                                prefs.edit().putBoolean("biometric_enabled", false).apply()
+                                com.example.budgetapp.util.AppLock.setPassword(context, "")
                                 hasPassword = false
                                 biometricState.value = false
                                 showPwdDialog.value = false
-                                Toast.makeText(context, "密码已清除，生物识别已自动关闭", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "密码已清除，生物识别已自动关闭")
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -805,13 +962,13 @@ internal fun MiuixSecurityScreen(
                         text = "确定",
                         onClick = {
                             if (pwdInput.length >= 4) {
-                                prefs.edit().putString("app_password", pwdInput).apply()
+                                com.example.budgetapp.util.AppLock.setPassword(context, pwdInput)
                                 MyApplication.isUnlocked = true
                                 hasPassword = true
                                 showPwdDialog.value = false
-                                Toast.makeText(context, "密码设置成功", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "密码设置成功")
                             } else {
-                                Toast.makeText(context, "密码长度不能少于4位", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "密码长度不能少于4位")
                             }
                         },
                         modifier = Modifier.weight(1f),
@@ -824,16 +981,8 @@ internal fun MiuixSecurityScreen(
 }
 
 // =====================================================================
-// 5. BudgetManagementActivity
+// 5. BudgetManagementScreen
 // =====================================================================
-object MiuixBudgetManagementEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixBudgetManagementScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 @Composable
 internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
@@ -904,7 +1053,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     )
                     SwitchPreference(
                         title = "日历预算底色",
-                        summary = "未超支显示绿色，超支显示红色",
+                        summary = "未超支显示绿色，超支显示红色；开启日历热力背景时不显示",
                         checked = showBudgetDates,
                         onCheckedChange = {
                             showBudgetDates = it
@@ -976,15 +1125,15 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                                             sum += v
                                         }
                                         editor.putFloat("monthly_budget", sum).apply()
-                                        Toast.makeText(context, "详细分类预算已保存\n月总额更新为: $sum", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "详细分类预算已保存\n月总额更新为: $sum")
                                         onBack()
                                     } else {
                                         val v = monthlyText.toFloatOrNull()
                                         if (v == null) {
-                                            Toast.makeText(context, "请输入有效的金额", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(context, "请输入有效的金额")
                                         } else {
                                             prefs.edit().putFloat("monthly_budget", v).apply()
-                                            Toast.makeText(context, "全局预算设置已保存", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(context, "全局预算设置已保存")
                                             onBack()
                                         }
                                     }
@@ -1017,7 +1166,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
     val prefs = remember { activity.getSharedPreferences("webdav_prefs", Context.MODE_PRIVATE) }
     var url by remember { mutableStateOf(prefs.getString("webdav_url", "") ?: "") }
     var username by remember { mutableStateOf(prefs.getString("webdav_username", "") ?: "") }
-    var password by remember { mutableStateOf(prefs.getString("webdav_password", "") ?: "") }
+    var password by remember { mutableStateOf(com.example.budgetapp.util.SecretStore.getSecret(activity, "webdav_prefs", "webdav_password")) }
     var autoSync by remember { mutableStateOf(prefs.getBoolean("webdav_auto_sync", false)) }
     var lastBackupTime by remember { mutableStateOf(prefs.getLong("webdav_last_backup_time", 0L)) }
     var isUploading by remember { mutableStateOf(false) }
@@ -1083,15 +1232,15 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                             text = "保存配置",
                             onClick = {
                                 if (url.isBlank() || username.isBlank() || password.isBlank()) {
-                                    Toast.makeText(activity, "请填写完整配置信息", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(activity, "请填写完整配置信息")
                                 } else {
                                     prefs.edit()
                                         .putString("webdav_url", url.trim())
                                         .putString("webdav_username", username.trim())
-                                        .putString("webdav_password", password.trim())
+                                        .putString("webdav_password", com.example.budgetapp.util.SecretStore.encrypt(activity, password.trim()))
                                         .putBoolean("webdav_auto_sync", autoSync)
                                         .apply()
-                                    Toast.makeText(activity, "WebDAV 配置已保存", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(activity, "WebDAV 配置已保存")
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1135,7 +1284,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                             enabled = !isUploading && !isSyncing,
                             onClick = {
                                 if (url.isBlank() || username.isBlank() || password.isBlank()) {
-                                    Toast.makeText(activity, "请先填写并保存 WebDAV 配置", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(activity, "请先填写并保存 WebDAV 配置")
                                     return@TextButton
                                 }
                                 isUploading = true
@@ -1152,12 +1301,12 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                                             prefs.edit().putLong("webdav_last_backup_time", now).apply()
                                             lastBackupTime = now
                                             isUploading = false
-                                            Toast.makeText(activity, "✅ 备份数据已成功上传至 WebDAV！", Toast.LENGTH_LONG).show()
+                                            MiuixToastHelper.showLong(activity, "✅ 备份数据已成功上传至 WebDAV！")
                                         }
                                     } catch (e: Exception) {
                                         activity.runOnUiThread {
                                             isUploading = false
-                                            Toast.makeText(activity, "❌ 上传失败: ${e.message}", Toast.LENGTH_LONG).show()
+                                            MiuixToastHelper.showLong(activity, "❌ 上传失败: ${e.message}")
                                         }
                                     }
                                 }.start()
@@ -1170,7 +1319,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                             enabled = !isUploading && !isSyncing,
                             onClick = {
                                 if (url.isBlank() || username.isBlank() || password.isBlank()) {
-                                    Toast.makeText(activity, "请先填写并保存 WebDAV 配置", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(activity, "请先填写并保存 WebDAV 配置")
                                 } else {
                                     showSyncConfirm = true
                                 }
@@ -1223,15 +1372,17 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                                     if (!data.goals.isNullOrEmpty()) {
                                         db.goalDao().insertAll(data.goals)
                                     }
+                                    // 与 WebdavSettingsActivity 的覆盖恢复保持一致：同一事务恢复模板、存钱计划、资产快照、报销单等 v9+ 新表
+                                    com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data)
                                 }
                                 activity.runOnUiThread {
                                     isSyncing = false
-                                    Toast.makeText(activity, "✅ 数据同步成功！请重新启动应用使设置生效。", Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(activity, "✅ 数据同步成功！请重新启动应用使设置生效。")
                                 }
                             } catch (e: Exception) {
                                 activity.runOnUiThread {
                                     isSyncing = false
-                                    Toast.makeText(activity, "❌ 同步失败: ${e.message}", Toast.LENGTH_LONG).show()
+                                    MiuixToastHelper.showLong(activity, "❌ 同步失败: ${e.message}")
                                 }
                             }
                         }.start()

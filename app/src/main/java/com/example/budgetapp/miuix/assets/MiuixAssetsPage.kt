@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix.assets
 import android.content.Context
 import android.content.Intent
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +66,6 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -78,6 +76,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -282,7 +281,7 @@ fun MiuixAssetsPage(
             val liabRes = convertCurrencyMap(rateManager, liabilityAmounts, defaultCode)
             val lentRes = convertCurrencyMap(rateManager, lentAmounts, defaultCode)
             if (assetRes.isFailure) {
-                Toast.makeText(context, "汇率获取失败: ${assetRes.exceptionOrNull()?.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "汇率获取失败: ${assetRes.exceptionOrNull()?.message.orEmpty()}")
             }
             summaryDisplay = AssetsSummaryDisplay(
                 totalAssetsText = assetRes.fold(
@@ -378,12 +377,23 @@ fun MiuixAssetsPage(
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
                             MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Settings,
+                                contentDescription = "资产设置",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                                        context,
+                                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
+                                    )
+                                }
+                            )
+                            MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Sort1,
                                 contentDescription = "资产转移",
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     if (safeAccounts.size < 2) {
-                                        Toast.makeText(context, "至少需要两个资产账户才能进行转移", Toast.LENGTH_SHORT).show()
+                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
                                     } else {
                                         MiuixAssetTransferActivity.start(context)
                                     }
@@ -519,14 +529,14 @@ fun MiuixAssetsPage(
                                             if (config.defaultAssetId == account.id) {
                                                 config.defaultAssetId = -1
                                                 defaultAssetId = -1
-                                                Toast.makeText(context, "已取消默认支付项", Toast.LENGTH_SHORT).show()
+                                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已取消默认支付项")
                                             } else {
                                                 config.defaultAssetId = account.id
                                                 defaultAssetId = account.id
-                                                Toast.makeText(context, "已设为默认支付项", Toast.LENGTH_SHORT).show()
+                                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已设为默认支付项")
                                             }
                                         } else {
-                                            Toast.makeText(context, "仅支持将资产或负债设为默认支付项", Toast.LENGTH_SHORT).show()
+                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "仅支持将资产或负债设为默认支付项")
                                         }
                                     }
                                 )

@@ -1,12 +1,11 @@
 package com.example.budgetapp.miuix
 
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -66,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +73,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.aa.AaQuickRecordHelper
@@ -86,7 +85,6 @@ import com.example.budgetapp.ui.ImageViewerActivity
 import com.example.budgetapp.util.BookkeepingToastHelper
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
-import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -229,7 +227,7 @@ private fun MiuixAiChatScreen(
         }
     }
 
-    val chatSurface: @Composable () -> Unit = {
+    val chatSurface: @Composable (Modifier, () -> Unit) -> Unit = { headerDragModifier, onCloseRequest ->
         CompositionLocalProvider(
             LocalMiuixBackdrop provides chatBackdrop,
             LocalMiuixInRootScaffold provides true
@@ -240,9 +238,10 @@ private fun MiuixAiChatScreen(
                     if (dialogMode) {
                         AiChatDialogHeader(
                             isSaveHistoryEnabled = state.isSaveHistoryEnabled,
-                            onClose = onBack,
+                            onClose = onCloseRequest,
                             onClearHistory = { showClearDialog = true },
-                            onOpenSettings = onOpenSettings
+                            onOpenSettings = onOpenSettings,
+                            modifier = headerDragModifier
                         )
                     } else {
                         MiuixAdaptiveTopAppBar(
@@ -280,7 +279,10 @@ private fun MiuixAiChatScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .then(
+                                    if (dialogMode) Modifier
+                                    else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                ),
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
@@ -350,11 +352,11 @@ private fun MiuixAiChatScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (dialogMode) {
-            AiChatDialogFrame(onDismiss = onBack) {
-                chatSurface()
+            AiChatDialogFrame(onDismiss = onBack) { dragModifier, onCloseRequest ->
+                chatSurface(dragModifier, onCloseRequest)
             }
         } else {
-            chatSurface()
+            chatSurface(Modifier, onBack)
         }
 
         if (state.isRecordingVoice) {
@@ -438,24 +440,67 @@ private fun MiuixAiChatScreen(
     }
 }
 
+private val AiDialogHyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+
 /**
  * 弹窗形态的 AI 记账外壳：半透明遮罩 + 底部圆角弹窗卡片 + 下滑关闭手势。
  * 仅调整视觉容器，不改变聊天/记账交互逻辑。
+ * 关闭时先播放遮罩淡出 + 卡片下滑动画，动画结束后再回调 [onDismiss] 真正关闭页面。
  */
 @Composable
 private fun AiChatDialogFrame(
     onDismiss: () -> Unit,
-    content: @Composable () -> Unit
+    content: @Composable (dragModifier: Modifier, onCloseRequest: () -> Unit) -> Unit
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val scrimAlpha = remember { Animatable(0f) }
     val sheetOffsetY = remember { Animatable(with(density) { 56.dp.toPx() }) }
+    var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 480.dp.toPx() }) }
+    var isClosing by remember { mutableStateOf(false) }
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val dragThresholdPx = with(density) { 72.dp.toPx() }
+    val scrimMax = 0.42f
+
+    // 统一关闭入口：先播放收起动画（遮罩淡出 + 卡片下滑），结束后再关闭
+    val requestDismiss: () -> Unit = {
+        if (!isClosing) {
+            isClosing = true
+            scope.launch {
+                launch { scrimAlpha.animateTo(0f, tween(220, easing = AiDialogHyperOsEase)) }
+                sheetOffsetY.animateTo(sheetHeightPx, tween(260, easing = AiDialogHyperOsEase))
+                onDismiss()
+            }
+        }
+    }
+
+    // 系统返回键 / 手势返回同样走收起动画
+    BackHandler(enabled = !isClosing) { requestDismiss() }
+
+    val dragModifier = Modifier.draggable(
+        orientation = Orientation.Vertical,
+        enabled = !isClosing,
+        state = rememberDraggableState { delta ->
+            scope.launch {
+                sheetOffsetY.snapTo((sheetOffsetY.value + delta).coerceAtLeast(0f))
+                val progress = (sheetOffsetY.value / sheetHeightPx).coerceIn(0f, 1f)
+                scrimAlpha.snapTo(scrimMax * (1f - progress))
+            }
+        },
+        onDragStopped = { velocity ->
+            if (sheetOffsetY.value > dragThresholdPx || velocity > 900f) {
+                requestDismiss()
+            } else {
+                scope.launch {
+                    launch { scrimAlpha.animateTo(scrimMax, tween(240, easing = AiDialogHyperOsEase)) }
+                    sheetOffsetY.animateTo(0f, tween(240, easing = AiDialogHyperOsEase))
+                }
+            }
+        }
+    )
 
     LaunchedEffect(Unit) {
-        launch { scrimAlpha.animateTo(0.42f, tween(220)) }
+        launch { scrimAlpha.animateTo(scrimMax, tween(220)) }
         launch { sheetOffsetY.animateTo(0f, tween(280)) }
     }
 
@@ -468,7 +513,7 @@ private fun AiChatDialogFrame(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss
+                    onClick = requestDismiss
                 )
         )
 
@@ -477,7 +522,8 @@ private fun AiChatDialogFrame(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
+                .fillMaxHeight(0.55f)
+                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
                 .graphicsLayer { translationY = sheetOffsetY.value }
                 .clip(sheetShape)
                 .background(MiuixTheme.colorScheme.background)
@@ -486,11 +532,6 @@ private fun AiChatDialogFrame(
                     color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
                     shape = sheetShape
                 )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
                 .navigationBarsPadding()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -498,22 +539,8 @@ private fun AiChatDialogFrame(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            state = rememberDraggableState { delta ->
-                                scope.launch {
-                                    sheetOffsetY.snapTo((sheetOffsetY.value + delta).coerceAtLeast(0f))
-                                }
-                            },
-                            onDragStopped = { velocity ->
-                                if (sheetOffsetY.value > dragThresholdPx || velocity > 900f) {
-                                    onDismiss()
-                                } else {
-                                    scope.launch { sheetOffsetY.animateTo(0f, tween(240)) }
-                                }
-                            }
-                        )
-                        .padding(top = 10.dp, bottom = 2.dp),
+                        .then(dragModifier)
+                        .padding(top = 12.dp, bottom = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -524,7 +551,7 @@ private fun AiChatDialogFrame(
                     )
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    content()
+                    content(dragModifier, requestDismiss)
                 }
             }
         }
@@ -536,12 +563,14 @@ private fun AiChatDialogHeader(
     isSaveHistoryEnabled: Boolean,
     onClose: () -> Unit,
     onClearHistory: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .then(modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1027,24 +1056,24 @@ private fun AiDraftCard(
                         onClick = {
                             val amount = editAmount.trim().toDoubleOrNull()
                             if (amount == null || amount <= 0.0) {
-                                Toast.makeText(context, "请输入有效金额。", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "请输入有效金额。")
                                 return@TextButton
                             }
                             if (draft.isTransfer) {
                                 if (draft.fromAssetId <= 0 || draft.toAssetId <= 0) {
-                                    Toast.makeText(context, "转账需要指定转出和转入资产。", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "转账需要指定转出和转入资产。")
                                     return@TextButton
                                 }
                                 val fromAcc = assets.firstOrNull { it.id == draft.fromAssetId }
                                 val toAcc = assets.firstOrNull { it.id == draft.toAssetId }
                                 if (fromAcc == null || toAcc == null) {
-                                    Toast.makeText(context, "找不到对应的资产账户。", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "找不到对应的资产账户。")
                                     return@TextButton
                                 }
                                 draft.amount = amount
                                 draft.note = editNote.trim()
                                 viewModel.transferAsset(fromAcc, toAcc, draft.amount, draft.discount, draft.note)
-                                Toast.makeText(context, "转账已完成。", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "转账已完成。")
                                 cardItem.saved = true
                                 cardItem.editing = false
                                 onSaved(draft)
@@ -1052,7 +1081,7 @@ private fun AiDraftCard(
                                 val selectedLedger = allLedgers.firstOrNull { it.id == editLedgerId }
                                 val isAaSelected = selectedLedger?.isAaMode == true
                                 if (isAaSelected && editType != 0) {
-                                    Toast.makeText(context, "AA 账本仅支持记录支出，请切换为支出或普通账本。", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "AA 账本仅支持记录支出，请切换为支出或普通账本。")
                                     return@TextButton
                                 }
                                 draft.type = editType
@@ -1080,15 +1109,11 @@ private fun AiDraftCard(
                                         )
                                         (context as? AppCompatActivity)?.runOnUiThread {
                                             if (res != null) {
-                                                Toast.makeText(
-                                                    context,
-                                                    String.format(
+                                                MiuixToastHelper.showShort(context, String.format(
                                                         Locale.CHINA,
                                                         "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
                                                         res.ledgerName, draft.amount, res.payerName, res.memberCount
-                                                    ),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                                                    ))
                                             }
                                         }
                                     }

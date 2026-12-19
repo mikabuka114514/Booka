@@ -1,8 +1,6 @@
 package com.example.budgetapp.miuix
 
 import android.os.Build
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,15 +38,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-object MiuixThemeSettingsEntry {
-    @JvmStatic
-    fun attach(activity: ComponentActivity) {
-        activity.setContent {
-            MiuixThemeSettingsScreen(onBack = { activity.finish() })
-        }
-    }
-}
 
 @Composable
 fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
@@ -139,11 +128,10 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             onSelectedIndexChange = { index ->
                                 topBarStyle = index
                                 ThemeConfig.setMiuixTopBarStyle(context, index)
-                                android.widget.Toast.makeText(
+                                MiuixToastHelper.showShort(
                                     context,
-                                    "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                    "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}"
+                                )
                             }
                         )
                     }

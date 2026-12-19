@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -206,7 +205,6 @@ object MiuixModuleDialogsHelper {
         onApply: (Int?, Float?, Float?, String, String, Long?, Long?, Int?, String?) -> Unit
     ) {
         val hostView = LocalView.current
-        val isCustomBg = remember(context) { ThemeConfig.isMiuixCustomBgActive(context) }
         val hideOvertime = remember(context) { ThemeConfig.isHideOvertimeEnabled(context) }
         val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
 
@@ -327,7 +325,6 @@ object MiuixModuleDialogsHelper {
                                     fontSize = 13.5.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = when {
-                                        selected && isCustomBg -> androidx.compose.ui.graphics.Color.White
                                         selected -> MiuixTheme.colorScheme.primary
                                         else -> MiuixTheme.colorScheme.onSurface
                                     },
@@ -396,7 +393,6 @@ object MiuixModuleDialogsHelper {
                                     fontSize = 13.5.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = when {
-                                        selected && isCustomBg -> androidx.compose.ui.graphics.Color.White
                                         selected -> MiuixTheme.colorScheme.primary
                                         else -> MiuixTheme.colorScheme.onSurface
                                     },
@@ -446,7 +442,6 @@ object MiuixModuleDialogsHelper {
                                         fontSize = 12.5.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = when {
-                                            selected && isCustomBg -> androidx.compose.ui.graphics.Color.White
                                             selected -> MiuixTheme.colorScheme.primary
                                             else -> MiuixTheme.colorScheme.onSurface
                                         }
@@ -657,12 +652,12 @@ object MiuixModuleDialogsHelper {
                             val maxAmt = maxAmountText.trim().takeIf { it.isNotEmpty() }?.toFloatOrNull()
                             if (minAmountText.isNotBlank() && minAmt == null) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "最小金额格式有误", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "最小金额格式有误")
                                 return@TextButton
                             }
                             if (maxAmountText.isNotBlank() && maxAmt == null) {
                                 HapticUtils.reject(hostView)
-                                Toast.makeText(context, "最大金额格式有误", Toast.LENGTH_SHORT).show()
+                                MiuixToastHelper.showShort(context, "最大金额格式有误")
                                 return@TextButton
                             }
                             HapticUtils.confirm(hostView)
@@ -762,7 +757,7 @@ object MiuixModuleDialogsHelper {
                                         val amt = targetText.trim().toDoubleOrNull()
                                         if (cleanName.isEmpty() || amt == null || amt <= 0.0) {
                                             HapticUtils.reject(hostView)
-                                            Toast.makeText(activity, "请输入完整且有效的目标信息", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(activity, "请输入完整且有效的目标信息")
                                             return@TextButton
                                         }
                                         HapticUtils.confirm(hostView)
@@ -937,7 +932,7 @@ object MiuixModuleDialogsHelper {
                                         val sAmt = savedText.trim().toDoubleOrNull()
                                         if (cleanName.isEmpty() || tAmt == null || sAmt == null) {
                                             HapticUtils.reject(hostView)
-                                            Toast.makeText(activity, "数据格式有误", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(activity, "数据格式有误")
                                             return@TextButton
                                         }
                                         HapticUtils.confirm(hostView)
@@ -1054,7 +1049,7 @@ object MiuixModuleDialogsHelper {
                                         val parsed = amountText.trim().toFloatOrNull()
                                         if (parsed == null || parsed < 0f) {
                                             HapticUtils.reject(hostView)
-                                            Toast.makeText(activity, "请输入有效的金额", Toast.LENGTH_SHORT).show()
+                                            MiuixToastHelper.showShort(activity, "请输入有效的金额")
                                             return@TextButton
                                         }
                                         HapticUtils.confirm(hostView)
