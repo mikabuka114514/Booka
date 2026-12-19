@@ -178,7 +178,7 @@ AI 是可选能力，需要自备兼容 OpenAI 的接口（`/v1/chat/completions
 ```json
 {
   "mcpServers": {
-    "buka-ledger": {
+    "booka-ledger": {
       "type": "http",
       "url": "http://127.0.0.1:8765/mcp",
       "headers": {
@@ -408,7 +408,7 @@ Booka/
 │   │   ├── reimbursement/   # 报销单与 FIFO 核销
 │   │   ├── savingplan/      # 存钱计划规则与事务
 │   │   ├── service/         # 快捷磁贴、短信、保活、截图服务
-│   │   ├── ui/              # 设置、AI、资产、预算等 Activity
+│   │   ├── ui/              # 仍保留的部分独立页面与辅助类
 │   │   ├── util/            # 工具与导入导出
 │   │   ├── util/autotrack/  # 无障碍自动记账引擎
 │   │   ├── vector/          # 本地向量推理与学习
@@ -417,7 +417,6 @@ Booka/
 │   │   ├── xiaoai/          # 小爱 / 小米钱包桥接
 │   │   └── xposed/          # LSPosed Hook（HyperOS 4）
 │   ├── schemas/             # 导出的 Room schema
-│   └── main/jniLibs/        # 原生库占位（真实实现由组件包提供）
 ├── aa-sync-worker/          # Cloudflare Workers E2EE 同步后端
 ├── dist/packs/              # 离线模型与 OCR 组件包
 ├── docs/                    # 需求、设计、规则与实现说明
@@ -452,7 +451,7 @@ Booka/
 **UI**
 - `MainActivity` 承载 `MiuixMainShell`，五个主 Tab 共享一个 `LayerBackdrop`，底部悬浮导航栏实时采样折射；
 - Compose 页面统一使用 Miuix OS4 组件；API < 33 时玻璃与陀螺仪高光安全降级；
-- 设置、AI、资产管理等独立页面仍在 `ui/`，由 `MiuixViewStyler` 套用同一套明暗与 OS4 样式，并逐步迁移到 Compose。
+- 大部分页面已迁移到 Compose Miuix OS4；`ui/` 下仅保留少量独立页面与辅助类，由 `MiuixViewStyler` 套用统一明暗与样式。
 
 **数据**
 - 所有数据库读写走后台线程，UI 只观察 LiveData；
@@ -492,7 +491,6 @@ Booka/
 - 需求、设计与规则文档在 [`docs/`](./docs)，包括无障碍识别规范、分类防误判审查、报销核销、预算对比、导入批次、MIUIX OS4 设计等。
 - 改代码前请先读 [`AGENTS.md`](./AGENTS.md)：数据库迁移、自动记账判定、Miuix 样式、WebDAV 触发点都有明确约束。
 - 欢迎提 Issue 反馈问题；提交 PR 前请确保 `./gradlew test` 与 `./gradlew :app:assembleDebug` 编译通过，并同步更新相关文档。
-- 本仓库不主动向上游仓库发起 PR，由维护者定期批量提交。
 
 ---
 
