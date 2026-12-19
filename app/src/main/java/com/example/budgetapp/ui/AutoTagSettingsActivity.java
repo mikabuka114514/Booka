@@ -118,10 +118,7 @@ public class AutoTagSettingsActivity extends AppCompatActivity {
             etCategory.setText(old.category);
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(old == null ? "新增分类规则" : "编辑分类规则")
-                .setView(view)
-                .setPositiveButton("保存", (d, w) -> {
+        com.example.budgetapp.miuix.MiuixDialogHelper.showViewDialog(this, old == null ? "新增分类规则" : "编辑分类规则", null, view, "保存", "取消", () -> {
                     String keyword = etKeyword.getText().toString().trim();
                     String category = etCategory.getText().toString().trim();
                     if (keyword.isEmpty()) {
@@ -155,9 +152,7 @@ public class AutoTagSettingsActivity extends AppCompatActivity {
                     AutoTagStore.saveRules(this, current);
                     loadRules();
                     Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                });
     }
 
     private double parseDouble(String s, double def) {

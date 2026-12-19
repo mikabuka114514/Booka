@@ -582,19 +582,15 @@ public class AssistantManagerActivity extends AppCompatActivity {
         String statusLine = "系统检测：" + (XiaoAiHookConfig.isXiaomiHyperOs4() ? "小米澎湃 " + osVer + " (支持)" : "非澎湃 OS 4 (" + osVer + ")")
                 + "\n模块状态：" + (XiaoAiHookConfig.isModuleActive() ? "LSPosed 已激活" : "未激活");
 
-        new AlertDialog.Builder(this)
-                .setTitle("小爱 AI 记账劫持说明")
-                .setMessage(statusLine
+        com.example.budgetapp.miuix.MiuixDialogHelper.showViewDialog(this, "小爱 AI 记账劫持说明", statusLine
                         + "\n\n使用前提：\n"
                         + "1. 仅支持小米澎湃 OS 4 系统，且手机已获取 Root 权限并安装 LSPosed 框架；\n"
                         + "2. 在 LSPosed 管理器中启用本模块，并勾选作用域：\n"
                         + "   • 超级小爱 (com.miui.voiceassist)\n"
                         + "   • 小米钱包 (com.mipay.wallet)\n"
-                        + "   • 本应用 (com.example.budgetapp)\n"
+                        + "   • 本应用 (" + getPackageName() + ")\n"
                         + "3. 勾选后强行停止并重启「超级小爱」与「小米钱包」（或重启手机）；\n"
-                        + "4. 若已在本应用配置 AI 文本模型，将自动按你的自定义一/二级分类进行语义对齐与备注清洗。")
-                .setPositiveButton("知道了", null)
-                .show();
+                        + "4. 若已在本应用配置 AI 文本模型，将自动按你的自定义一/二级分类进行语义对齐与备注清洗。", null, "知道了", null, null);
     }
 
     private void refreshVectorStatus() {
@@ -685,15 +681,8 @@ public class AssistantManagerActivity extends AppCompatActivity {
     }
 
     private void checkAccessibilityPermission() {        if (!isAccessibilitySettingsOn()) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(this);
             View view = LayoutInflater.from(this).inflate(R.layout.dialog_permission_request, null);
-            builder.setView(view);
-            AlertDialog dialog = builder.create();
-
-            if (dialog.getWindow() != null) {
-                // 背景透明以显示圆角
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            }
+            com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
 
             // 绑定数据
             TextView tvTitle = view.findViewById(R.id.tv_permission_title);
@@ -824,17 +813,11 @@ public class AssistantManagerActivity extends AppCompatActivity {
     }
 
     private void showEditDialog(KeywordItem oldItem) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         // 加载更新后的布局
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_keyword, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
 
         // 设置透明背景，显示圆角
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
         // 获取控件
         Spinner spApp = view.findViewById(R.id.sp_app);
         RadioGroup rgType = view.findViewById(R.id.rg_type);
@@ -900,16 +883,10 @@ public class AssistantManagerActivity extends AppCompatActivity {
 
     // 替换原有的 deleteItem 方法
     private void deleteItem(KeywordItem item) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
 
         // 设置背景透明，以便显示圆角
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
         // 初始化控件
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         TextView tvMsg = view.findViewById(R.id.tv_dialog_message);

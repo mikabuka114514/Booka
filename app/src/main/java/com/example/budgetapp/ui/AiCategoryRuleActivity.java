@@ -1,5 +1,7 @@
 package com.example.budgetapp.ui;
 
+import com.example.budgetapp.miuix.MiuixDialogHelper;
+
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -123,15 +125,9 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     }
 
     private void showRuleDialog(CategoryRule existingRule, int position, String title) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_add_rule, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
-
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         EditText etKeyword = view.findViewById(R.id.et_keyword);
         android.widget.RadioGroup rgType = view.findViewById(R.id.rg_type);
@@ -350,14 +346,8 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     private void showSubCategoryDialog(String category, String[] selectedSubCategory, Runnable onUpdate) {
         List<String> subCats = CategoryManager.getSubCategories(this, category);
         
-        AlertDialog.Builder subBuilder = new AlertDialog.Builder(this);
         View subCatView = LayoutInflater.from(this).inflate(R.layout.dialog_select_sub_category, null);
-        subBuilder.setView(subCatView);
-        AlertDialog subCatDialog = subBuilder.create();
-
-        if (subCatDialog.getWindow() != null) {
-            subCatDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog subCatDialog = MiuixDialogHelper.createCustomViewDialog(this, subCatView, true);
 
         TextView tvTitle = subCatView.findViewById(R.id.tv_title);
         tvTitle.setText(category + " - 选择细分");
@@ -420,36 +410,12 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     }
 
     private void showDeleteConfirmDialog(CategoryRule rule, int position) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
-
-        TextView tvMessage = view.findViewById(R.id.tv_dialog_message);
-        if (tvMessage != null) {
-            tvMessage.setText("确定要删除规则 \"" + rule.getKeyword() + "\" 吗？");
-        }
-
-        View btnConfirm = view.findViewById(R.id.btn_dialog_confirm);
-        if (btnConfirm != null) {
-            btnConfirm.setOnClickListener(v -> {
+        MiuixDialogHelper.showConfirmDialog(this, "删除规则",
+            "确定要删除规则 \"" + rule.getKeyword() + "\" 吗？", "删除", "取消", true, () -> {
                 AiCategoryRuleManager.deleteRule(this, position);
                 loadRules();
                 Toast.makeText(this, "规则已删除", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
             });
-        }
-
-        View btnCancel = view.findViewById(R.id.btn_dialog_cancel);
-        if (btnCancel != null) {
-            btnCancel.setOnClickListener(v -> dialog.dismiss());
-        }
-
-        dialog.show();
     }
 
     /**
@@ -458,15 +424,9 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     private void showDuplicateWarningDialog(RuleValidator.ValidationResult validation,
                                            String category, String subCategory, 
                                            boolean isExpense, int position, 
-                                           AlertDialog parentDialog) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+                                           com.example.budgetapp.miuix.CustomViewDialog parentDialog) {
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_duplicate_warning, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         TextView tvMessage = view.findViewById(R.id.tv_message);
         TextView tvDuplicates = view.findViewById(R.id.tv_duplicates);
@@ -513,17 +473,11 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     /**
      * 显示批量创建进度对话框
      */
-    private void showProgressDialog(List<CategoryRule> rules, AlertDialog parentDialog) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+    private void showProgressDialog(List<CategoryRule> rules, com.example.budgetapp.miuix.CustomViewDialog parentDialog) {
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_progress, null);
-        builder.setView(view);
-        builder.setCancelable(false);
-        AlertDialog dialog = builder.create();
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
-        
+        dialog.setCancelable(false);
         TextView tvProgress = view.findViewById(R.id.tv_progress);
         ProgressBar progressBar = view.findViewById(R.id.progress_bar);
         progressBar.setMax(rules.size());

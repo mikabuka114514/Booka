@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -43,14 +42,11 @@ public class AuthActivity extends AppCompatActivity {
                     new com.example.budgetapp.miuix.MiuixAuthCallbacks() {
                         @Override
                         public boolean onVerifyPassword(String password) {
-                            String correctPwd = prefs.getString("app_password", "");
-                            if (password.equals(correctPwd)) {
+                            if (checkPasswordWithLockout(password)) {
                                 unlockSuccess();
                                 return true;
-                            } else {
-                                Toast.makeText(AuthActivity.this, "密码错误", Toast.LENGTH_SHORT).show();
-                                return false;
                             }
+                            return false;
                         }
 
                         @Override
@@ -113,14 +109,32 @@ public class AuthActivity extends AppCompatActivity {
 
     private void verifyPassword() {
         String input = etPassword.getText().toString();
-        String correctPwd = prefs.getString("app_password", "");
-
-        if (input.equals(correctPwd)) {
+        if (checkPasswordWithLockout(input)) {
             unlockSuccess();
         } else {
-            Toast.makeText(this, "密码错误", Toast.LENGTH_SHORT).show();
             etPassword.setText(""); // 清空输入框
         }
+    }
+
+    /**
+     * 统一密码校验入口：PBKDF2 哈希校验（旧明文会在首次成功后自动迁移）+ 连续输错冷却。
+     */
+    private boolean checkPasswordWithLockout(String password) {
+        long remain = com.example.budgetapp.util.AppLock.lockoutRemainingMs(this);
+        if (remain > 0) {
+            Toast.makeText(this, "密码错误次数过多，请 " + ((remain + 999) / 1000) + " 秒后再试", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (com.example.budgetapp.util.AppLock.verifyPassword(this, password)) {
+            return true;
+        }
+        long lockedMs = com.example.budgetapp.util.AppLock.recordFailure(this);
+        if (lockedMs > 0) {
+            Toast.makeText(this, "密码错误次数过多，请 " + (lockedMs / 1000) + " 秒后再试", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "密码错误", Toast.LENGTH_SHORT).show();
+        }
+        return false;
     }
 
     private void showBiometricPrompt() {
@@ -155,7 +169,8 @@ public class AuthActivity extends AppCompatActivity {
     }
 
     private void unlockSuccess() {
-        // 更新全局状态为已解锁
+        // 清空失败计数后更新全局状态为已解锁
+        com.example.budgetapp.util.AppLock.recordSuccess(this);
         MyApplication.isUnlocked = true;
         finish();
         overridePendingTransition(0, 0); // 取消关闭动画，体验更好

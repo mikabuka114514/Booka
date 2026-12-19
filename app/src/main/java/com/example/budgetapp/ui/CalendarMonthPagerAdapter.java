@@ -1,12 +1,10 @@
 package com.example.budgetapp.ui;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
@@ -18,7 +16,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -28,7 +25,6 @@ import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.RenewalItem;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.miuix.MiuixViewStyler;
-import com.example.budgetapp.miuix.MiuixWallpaperGlass;
 import com.example.budgetapp.util.CreditCardBillingHelper;
 import com.example.budgetapp.util.MonthlyBudget;
 import com.example.budgetapp.util.HapticUtils;
@@ -505,9 +501,6 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
 
         // 预取本页共用颜色与配置（每页只查一次，不在 42 个格子里重复查）
         boolean isMiuix = ThemeConfig.isMiuixMode(context);
-        boolean isMiuixGlass = ThemeConfig.isMiuixCustomBgActive(context);
-        SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-        boolean isCustomBg = prefs.getInt("theme_mode", -1) == 3 || isMiuixGlass;
 
         int colorPrimaryText = isMiuix
                 ? MiuixViewStyler.resolveColor(context, R.color.text_primary)
@@ -519,10 +512,6 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
         int incomeRed = MiuixViewStyler.resolveColor(context, R.color.income_red);
         int expenseGreen = MiuixViewStyler.resolveColor(context, R.color.expense_green);
         int lunarColor = MiuixViewStyler.resolveColor(context, R.color.calendar_lunar_text);
-        int whiteSurface = ContextCompat.getColor(context, R.color.white);
-        int budgetExceedColor = ContextCompat.getColor(context, R.color.budget_exceed_bg);
-        int budgetSafeColor = ContextCompat.getColor(context, R.color.budget_safe_bg);
-        MiuixViewStyler.Palette palette = isMiuixGlass ? MiuixViewStyler.resolvePalette(context) : null;
 
         float monthlyBudget = MonthlyBudget.resolve(context, month);
         boolean isBudgetEnabled = monthlyBudget > 0f;
@@ -551,8 +540,7 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
             bindCell(
                     cell, date, isCurrentMonth, today, summaryMap.get(date), dayRepayAccounts, dayBillAccounts,
                     colorPrimaryText, colorSecondaryText, themeColor, incomeRed, expenseGreen,
-                    lunarColor, whiteSurface, budgetExceedColor, budgetSafeColor,
-                    isMiuixGlass, isCustomBg, palette,
+                    lunarColor,
                     isBudgetEnabled, monthlyBudget, insetH, insetV, radius11, stroke15
             );
         }
@@ -572,12 +560,6 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
             int incomeRed,
             int expenseGreen,
             int lunarColor,
-            int whiteSurface,
-            int budgetExceedColor,
-            int budgetSafeColor,
-            boolean isMiuixGlass,
-            boolean isCustomBg,
-            MiuixViewStyler.Palette palette,
             boolean isBudgetEnabled,
             float monthlyBudget,
             int insetH,
@@ -691,9 +673,7 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
         } else {
             bgKind = isCurrentMonth ? 8 : 9;
         }
-        int themeSig = (isMiuixGlass ? 2 : (isCustomBg ? 1 : 0))
-                + (palette != null && palette.isDark() ? 10 : 0)
-                + (themeColor * 31)
+        int themeSig = (themeColor * 31)
                 + (repayHighlightColor * 17)
                 + (billHighlightColor * 13);
         int bgKey = bgKind * 1000003 ^ themeSig;
@@ -705,40 +685,20 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
                 border.setShape(GradientDrawable.RECTANGLE);
                 border.setCornerRadius(radius11);
                 border.setStroke(stroke15, themeColor);
-                if (isMiuixGlass && palette != null) {
-                    Drawable glass = MiuixWallpaperGlass.createUniformGlassDrawable(
-                            cell.root, palette, 11f, false,
-                            isCurrentMonth ? (palette.isDark() ? 130 : 150) : (palette.isDark() ? 90 : 110)
-                    );
-                    border.setColor(Color.TRANSPARENT);
-                    cell.root.setBackground(new InsetDrawable(new LayerDrawable(new Drawable[]{glass, border}), insetH, insetV, insetH, insetV));
-                } else if (isCustomBg) {
-                    border.setColor(ColorUtils.setAlphaComponent(whiteSurface, isCurrentMonth ? 230 : 153));
-                    cell.root.setBackground(new InsetDrawable(border, insetH, insetV, insetH, insetV));
-                } else {
-                    border.setColor(Color.TRANSPARENT);
-                    cell.root.setBackground(new InsetDrawable(border, insetH, insetV, insetH, insetV));
-                }
+                border.setColor(Color.TRANSPARENT);
+                cell.root.setBackground(new InsetDrawable(border, insetH, insetV, insetH, insetV));
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(true);
         } else if (isToday) {
             if (needUpdateBg) {
-                if (isMiuixGlass && palette != null) {
-                    Drawable glass = MiuixWallpaperGlass.createTintedGlassDrawable(
-                            cell.root, palette.getPrimary(), isCurrentMonth ? 185 : 115,
-                            palette.getGlassBorderColor(), 11f, true
-                    );
-                    cell.root.setBackground(new InsetDrawable(glass, insetH, insetV, insetH, insetV));
-                } else {
-                    cell.root.setBackgroundResource(R.drawable.bg_calendar_today);
+                cell.root.setBackgroundResource(R.drawable.bg_calendar_today);
                     Drawable bg = cell.root.getBackground();
                     if (bg != null) {
                         bg = bg.mutate();
                         bg.setTint(themeColor);
-                        bg.setAlpha(isCustomBg ? (isCurrentMonth ? 230 : 153) : 255);
+                        bg.setAlpha(255);
                     }
-                }
             }
             cell.tvDay.setTextColor(Color.WHITE);
             cell.tvDay.setAlpha(isCurrentMonth ? 1.0f : 0.35f);
@@ -748,17 +708,9 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
                 GradientDrawable fill = new GradientDrawable();
                 fill.setShape(GradientDrawable.RECTANGLE);
                 fill.setCornerRadius(radius11);
-                if (isMiuixGlass && palette != null) {
-                    Drawable glass = MiuixWallpaperGlass.createUniformGlassDrawable(
-                            cell.root, palette, 11f, false, palette.isDark() ? 115 : 136
-                    );
-                    fill.setColor(ColorUtils.setAlphaComponent(repayHighlightColor, palette.isDark() ? 68 : 48));
-                    cell.root.setBackground(new InsetDrawable(new LayerDrawable(new Drawable[]{glass, fill}), insetH, insetV, insetH, insetV));
-                } else {
-                    boolean dark = ThemeConfig.isMiuixEffectiveDark(context);
-                    fill.setColor(ColorUtils.setAlphaComponent(repayHighlightColor, dark ? 64 : 44));
-                    cell.root.setBackground(new InsetDrawable(fill, insetH, insetV, insetH, insetV));
-                }
+                boolean dark = ThemeConfig.isMiuixEffectiveDark(context);
+                fill.setColor(ColorUtils.setAlphaComponent(repayHighlightColor, dark ? 64 : 44));
+                cell.root.setBackground(new InsetDrawable(fill, insetH, insetV, insetH, insetV));
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(false);
@@ -767,77 +719,32 @@ public class CalendarMonthPagerAdapter extends RecyclerView.Adapter<CalendarMont
                 GradientDrawable fill = new GradientDrawable();
                 fill.setShape(GradientDrawable.RECTANGLE);
                 fill.setCornerRadius(radius11);
-                if (isMiuixGlass && palette != null) {
-                    Drawable glass = MiuixWallpaperGlass.createUniformGlassDrawable(
-                            cell.root, palette, 11f, false, palette.isDark() ? 115 : 136
-                    );
-                    fill.setColor(ColorUtils.setAlphaComponent(billHighlightColor, palette.isDark() ? 64 : 42));
-                    cell.root.setBackground(new InsetDrawable(new LayerDrawable(new Drawable[]{glass, fill}), insetH, insetV, insetH, insetV));
-                } else {
-                    boolean dark = ThemeConfig.isMiuixEffectiveDark(context);
-                    fill.setColor(ColorUtils.setAlphaComponent(billHighlightColor, dark ? 58 : 38));
-                    cell.root.setBackground(new InsetDrawable(fill, insetH, insetV, insetH, insetV));
-                }
+                boolean dark = ThemeConfig.isMiuixEffectiveDark(context);
+                fill.setColor(ColorUtils.setAlphaComponent(billHighlightColor, dark ? 58 : 38));
+                cell.root.setBackground(new InsetDrawable(fill, insetH, insetV, insetH, insetV));
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(false);
         } else if (isRenewalDay) {
             if (needUpdateBg) {
-                if (isMiuixGlass && palette != null) {
-                    Drawable glass = MiuixWallpaperGlass.createUniformGlassDrawable(
-                            cell.root, palette, 11f, false, palette.isDark() ? 115 : 136
-                    );
-                    GradientDrawable border = new GradientDrawable();
-                    border.setShape(GradientDrawable.RECTANGLE);
-                    border.setCornerRadius(radius11);
-                    border.setColor(Color.TRANSPARENT);
-                    border.setStroke(stroke15, incomeRed);
-                    cell.root.setBackground(new InsetDrawable(new LayerDrawable(new Drawable[]{glass, border}), insetH, insetV, insetH, insetV));
-                } else {
-                    cell.root.setBackgroundResource(R.drawable.bg_selected_date);
-                    Drawable bg = cell.root.getBackground();
-                    if (bg != null) bg.mutate().setTint(incomeRed);
-                }
+                cell.root.setBackgroundResource(R.drawable.bg_selected_date);
+                Drawable bg = cell.root.getBackground();
+                if (bg != null) bg.mutate().setTint(incomeRed);
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(false);
         } else if (isBudgetEnabled && isCurrentMonth && !date.isAfter(today)) {
             if (needUpdateBg) {
                 boolean isExceed = (bgKind == 6);
-                if (isMiuixGlass && palette != null) {
-                    int tintColor = isExceed ? budgetExceedColor : budgetSafeColor;
-                    Drawable glass = MiuixWallpaperGlass.createTintedGlassDrawable(
-                            cell.root, tintColor, palette.isDark() ? 150 : 165,
-                            palette.getGlassBorderColor(), 11f, true
-                    );
-                    cell.root.setBackground(new InsetDrawable(glass, insetH, insetV, insetH, insetV));
-                } else {
-                    cell.root.setBackgroundResource(isExceed ? R.drawable.bg_budget_exceed : R.drawable.bg_budget_safe);
-                    Drawable bg = cell.root.getBackground();
-                    if (bg != null) bg.mutate().setAlpha(isCustomBg ? 230 : 255);
-                }
+                cell.root.setBackgroundResource(isExceed ? R.drawable.bg_budget_exceed : R.drawable.bg_budget_safe);
+                Drawable bg = cell.root.getBackground();
+                if (bg != null) bg.mutate().setAlpha(255);
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(false);
         } else {
             if (needUpdateBg) {
-                if (isMiuixGlass && palette != null) {
-                    int fillAlpha = isCurrentMonth
-                            ? (palette.isDark() ? 115 : 136)
-                            : (palette.isDark() ? 72 : 90);
-                    Drawable glass = MiuixWallpaperGlass.createUniformGlassDrawable(
-                            cell.root, palette, 11f, true, fillAlpha
-                    );
-                    cell.root.setBackground(new InsetDrawable(glass, insetH, insetV, insetH, insetV));
-                } else if (isCustomBg) {
-                    GradientDrawable shape = new GradientDrawable();
-                    shape.setShape(GradientDrawable.RECTANGLE);
-                    shape.setCornerRadius(radius11);
-                    shape.setColor(ColorUtils.setAlphaComponent(whiteSurface, isCurrentMonth ? 230 : 153));
-                    cell.root.setBackground(new InsetDrawable(shape, insetH, insetV, insetH, insetV));
-                } else {
-                    cell.root.setBackground(null);
-                }
+                cell.root.setBackground(null);
             }
             cell.tvDay.setTextColor(defaultDayColor);
             cell.root.setSelected(false);

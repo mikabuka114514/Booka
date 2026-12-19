@@ -116,14 +116,8 @@ public class AssetCategorySettingsActivity extends AppCompatActivity {
             return;
         }
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_add_category, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         EditText etInput = view.findViewById(R.id.et_category_name);
         Button btnCancel = view.findViewById(R.id.btn_cancel);
@@ -151,14 +145,8 @@ public class AssetCategorySettingsActivity extends AppCompatActivity {
     }
 
     private void showEditDialog(String oldCategory) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_category, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         EditText etInput = view.findViewById(R.id.et_category_name);
         Button btnDelete = view.findViewById(R.id.btn_delete);
@@ -204,14 +192,8 @@ public class AssetCategorySettingsActivity extends AppCompatActivity {
     }
 
     private void showDeleteDialog(String category) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         TextView tvMsg = view.findViewById(R.id.tv_dialog_message);
         tvTitle.setText("删除资产分类");

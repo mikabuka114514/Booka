@@ -1,5 +1,7 @@
 package com.example.budgetapp.ui;
 
+import com.example.budgetapp.miuix.MiuixDialogHelper;
+
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
@@ -11,7 +13,6 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -24,7 +25,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.example.budgetapp.R;
-import com.example.budgetapp.ai.AiAccountingClient;
 import com.example.budgetapp.ai.PromptTemplate;
 import com.example.budgetapp.util.PromptManager;
 
@@ -272,14 +272,8 @@ public class AiPromptEditorActivity extends AppCompatActivity {
     }
     
     private void showClearDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_clear_prompt, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         Button btnCancel = view.findViewById(R.id.btn_cancel);
         Button btnConfirm = view.findViewById(R.id.btn_confirm);
@@ -297,14 +291,8 @@ public class AiPromptEditorActivity extends AppCompatActivity {
     }
     
     private void showRestoreDefaultDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_restore_default, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         Button btnCancel = view.findViewById(R.id.btn_cancel);
         Button btnConfirm = view.findViewById(R.id.btn_confirm);
@@ -339,19 +327,12 @@ public class AiPromptEditorActivity extends AppCompatActivity {
     }
     
     private void showRulesDialog(boolean isFirstTime) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_prompt_rules, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         // 首次访问时不可取消
         if (isFirstTime) {
             dialog.setCancelable(false);
-            dialog.setCanceledOnTouchOutside(false);
         }
         
         TextView tvRulesContent = view.findViewById(R.id.tv_rules_content);
@@ -462,14 +443,8 @@ public class AiPromptEditorActivity extends AppCompatActivity {
      * 显示导入对话框
      */
     private void showImportDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_import_prompt, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         Button btnCancel = view.findViewById(R.id.btn_cancel);
         Button btnSelectFile = view.findViewById(R.id.btn_select_file);
@@ -497,14 +472,8 @@ public class AiPromptEditorActivity extends AppCompatActivity {
             return;
         }
         
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_export_prompt, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         Button btnCancel = view.findViewById(R.id.btn_cancel);
         Button btnExport = view.findViewById(R.id.btn_export);
@@ -557,18 +526,10 @@ public class AiPromptEditorActivity extends AppCompatActivity {
                 
                 runOnUiThread(() -> {
                     if (!result.isValid) {
-                        if (com.example.budgetapp.util.ThemeConfig.isMiuixMode(this)) {
-                            com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
-                                    this, "导入失败",
-                                    "导入的提示词不符合要求：\n\n" + result.errorMessage,
-                                    "确定", "取消", false, () -> {});
-                        } else {
-                            new AlertDialog.Builder(this)
-                                    .setTitle("导入失败")
-                                    .setMessage("导入的提示词不符合要求：\n\n" + result.errorMessage)
-                                    .setPositiveButton("确定", null)
-                                    .show();
-                        }
+                        MiuixDialogHelper.showViewDialog(
+                                this, "导入失败",
+                                "导入的提示词不符合要求：\n\n" + result.errorMessage,
+                                null, "确定", null, null);
                         return;
                     }
                     

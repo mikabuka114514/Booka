@@ -1,5 +1,7 @@
 package com.example.budgetapp.ui;
 
+import com.example.budgetapp.miuix.MiuixDialogHelper;
+
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
@@ -123,14 +125,8 @@ public class AiModelManagerActivity extends AppCompatActivity {
     }
     
     private void showEditDialog(AiModelProfile profile) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_ai_model_profile, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
-        
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         EditText etProfileName = view.findViewById(R.id.et_profile_name);
         EditText etModelName = view.findViewById(R.id.et_model_name);
         EditText etBaseUrl = view.findViewById(R.id.et_base_url);
@@ -187,14 +183,8 @@ public class AiModelManagerActivity extends AppCompatActivity {
     }
     
     private void showDeleteDialog(AiModelProfile profile) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         TextView tvTitle = view.findViewById(R.id.tv_dialog_title);
         TextView tvMessage = view.findViewById(R.id.tv_dialog_message);

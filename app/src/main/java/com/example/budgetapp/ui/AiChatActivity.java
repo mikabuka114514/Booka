@@ -17,10 +17,8 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -33,15 +31,10 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.example.budgetapp.R;
 import com.example.budgetapp.ai.AiAccountingClient;
@@ -86,6 +79,7 @@ public class AiChatActivity extends AppCompatActivity {
 
     private static final List<String> PRESET_QUESTIONS = java.util.Arrays.asList(
             "按当前节奏月底会超支吗？",
+            "根据近三个月支出，给我一个下月预算草案",
             "本月哪些消费最容易省下来？",
             "对比上月消费变化及原因",
             "帮我找出最近的异常大额支出",
@@ -93,7 +87,9 @@ public class AiChatActivity extends AppCompatActivity {
             "结合负债和目标给个理财建议"
     );
 
-    private static final String WELCOME_MESSAGE = "可以直接记账（输入、语音或发支付截图），也可以直接向我查账、问预算和资产情况。";
+    private static final String SCREENSHOT_PROMPT = "请识别这张截图里的账单。";
+    /** 旧版本欢迎语，仅用于过滤历史记录中残留的该条消息。 */
+    private static final String LEGACY_WELCOME_MESSAGE = "可以直接记账（输入、语音或发支付截图），也可以直接向我查账、问预算和资产情况。";
 
     private final MiuixAiChatState chatState = new MiuixAiChatState();
     private boolean isRestoringHistory = false;
@@ -198,7 +194,6 @@ public class AiChatActivity extends AppCompatActivity {
                 chatMessages.clear();
                 chatState.getMessages().clear();
                 recentQaHistory.clear();
-                addMessage(ChatMessage.aiText(WELCOME_MESSAGE), false);
                 if (AiConfig.isShowPresetQuestionsEnabled(AiChatActivity.this)) {
                     addMessage(ChatMessage.aiPresets(PRESET_QUESTIONS), false);
                 }
@@ -396,6 +391,10 @@ public class AiChatActivity extends AppCompatActivity {
         if (intent == null) {
             return;
         }
+        if (com.example.budgetapp.util.AppLock.isPasswordSet(this)
+                && !com.example.budgetapp.MyApplication.isUnlocked) {
+            return;
+        }
         
         // 处理语音触发
         if (intent.getBooleanExtra("trigger_voice", false)) {
@@ -410,13 +409,21 @@ public class AiChatActivity extends AppCompatActivity {
             return;
         }
 
-        // 处理澎湃 OS 小爱未触发记账时的截图重定向
+        // 处理澎湃 OS 小爱未触发记账时的截图重定向（仅允许应用私有缓存/图片目录）
         String fallbackPath = intent.getStringExtra(com.example.budgetapp.xiaoai.XiaoAiHookConfig.EXTRA_SCREENSHOT_PATH);
         if (fallbackPath != null && !fallbackPath.trim().isEmpty()) {
-            java.io.File file = new java.io.File(fallbackPath);
-            if (file.exists()) {
-                handleImageUri(Uri.fromFile(file));
-                return;
+            try {
+                java.io.File file = new java.io.File(fallbackPath).getCanonicalFile();
+                java.io.File cacheRoot = getCacheDir().getCanonicalFile();
+                java.io.File picRoot = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+                String path = file.getPath();
+                boolean inCache = path.startsWith(cacheRoot.getPath() + java.io.File.separator);
+                boolean inPics = picRoot != null && path.startsWith(picRoot.getCanonicalPath() + java.io.File.separator);
+                if ((inCache || inPics) && file.exists()) {
+                    handleImageUri(Uri.fromFile(file));
+                    return;
+                }
+            } catch (Exception ignored) {
             }
         }
         
@@ -484,8 +491,10 @@ public class AiChatActivity extends AppCompatActivity {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream);
 
-            addMessage(ChatMessage.mine("请识别这张截图里的账单。", scaledBitmap));
-            
+            // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
+            // 收图后直接展示识别状态和结果卡片。
+            removePresetQuestionsIfPresent();
+
             // 保存截图到照片备注目录（如果功能已启用）
             currentScreenshotPath = screenshotAutoSaveManager.saveScreenshot(scaledBitmap);
             
@@ -569,7 +578,10 @@ public class AiChatActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 String ledgerContext = com.example.budgetapp.ai.LocalLedgerContextBuilder.buildContextForQuestion(this, question);
-                String answer = aiClient.answerLedgerQuestion(this, question, ledgerContext, historySnapshot);
+                List<String[]> queryHistory = com.example.budgetapp.ai.LocalLedgerContextBuilder
+                        .isBudgetPlanningIntent(question)
+                        ? java.util.Collections.emptyList() : historySnapshot;
+                String answer = aiClient.answerLedgerQuestion(this, question, ledgerContext, queryHistory);
                 if (answer == null || answer.trim().isEmpty()) {
                     answer = "暂时没有查询到相关结果，请换个问法试试。";
                 }
@@ -875,7 +887,7 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     /**
-     * 离线识别统一出口：PaddleOCR / ML Kit 取字 + 本地账单解析，全流程不联网。
+     * 离线识别统一出口：ML Kit 中文 OCR 取字 + 本地账单解析，全流程不联网。
      * 调用方必须已经在后台线程。
      */
     private void recognizeOfflineScreenshot(Bitmap bitmap, int statusIndex, String intro) {
@@ -933,106 +945,64 @@ public class AiChatActivity extends AppCompatActivity {
         return assets;
     }
 
+    /**
+     * 所有 AI 文本/图片/语音草稿统一交给 AutoAccountingEngine：
+     * 高置信直接入账；中低置信/特殊流转/大额直接跳过，不写入账本也不进入待确认队列。
+     */
     private void addDraftCardsReply(List<TransactionDraft> drafts, List<AssetAccount> assets, String intro) {
-        // 【新增】：检查是否开启了AI静默记账 & AA 账本半静默接管（方案 2）
-        boolean isSilentAiRecordingEnabled = AiConfig.isSilentAiRecordingEnabled(this);
-        long aaTakeoverLedgerId = com.example.budgetapp.aa.AaQuickRecordHelper.getTakeoverLedgerId(this);
-        boolean hasExpenseDraft = false;
-        if (drafts != null) {
-            for (TransactionDraft d : drafts) {
-                if (d != null && !d.isTransfer && d.type == 0) {
-                    hasExpenseDraft = true;
-                    break;
-                }
-            }
-        }
-        boolean aaSemiSilentOverride = aaTakeoverLedgerId > 0L && hasExpenseDraft;
-
-        if (isSilentAiRecordingEnabled && !aaSemiSilentOverride) {
-            // 静默记账模式：直接保存所有账单，然后显示已保存的卡片
-            List<DraftCardModel> savedModels = new ArrayList<>();
-            int savedCount = 0;
-            
-            for (TransactionDraft draft : drafts) {
-                // 为所有 draft 设置相同的 photoPath（如果有截图）
-                if (currentScreenshotPath != null && !currentScreenshotPath.isEmpty()) {
-                    draft.photoPath = currentScreenshotPath;
-                }
-                
-                // 直接保存
-                boolean saved = false;
-                if (draft.isTransfer) {
-                    // 转账逻辑
-                    if (draft.fromAssetId > 0 && draft.toAssetId > 0) {
-                        AssetAccount fromAccount = null;
-                        AssetAccount toAccount = null;
-                        for (AssetAccount asset : assets) {
-                            if (asset.id == draft.fromAssetId) fromAccount = asset;
-                            if (asset.id == draft.toAssetId) toAccount = asset;
-                        }
-                        if (fromAccount != null && toAccount != null) {
-                            financeViewModel.transferAsset(fromAccount, toAccount, draft.amount, draft.discount, draft.note);
-                            saved = true;
-                            savedCount++;
-                        }
-                    }
-                } else {
-                    // 普通记账（静默记账按规范固定写入默认账本：ledgerId=0 由 ViewModel 兜底写入默认账本）
-                    draft.ledgerId = 0L;
-                    financeViewModel.addTransactionWithAssetSync(draft.toTransaction());
-                    saved = true;
-                    savedCount++;
-                }
-                
-                // 创建已保存状态的卡片模型
-                if (saved) {
-                    DraftCardModel model = new DraftCardModel(draft);
-                    model.saved = true;  // 标记为已保存
-                    model.editing = false;  // 不处于编辑状态
-                    savedModels.add(model);
-                }
-            }
-            
-            // 清空缓存的截图路径
-            currentScreenshotPath = null;
-            
-            // 显示保存结果和已保存的卡片
-            String message = savedCount > 0 ? 
-                String.format("已自动保存 %d 笔账单", savedCount) : 
-                "没有可保存的账单";
-            if (savedCount == 1 && !savedModels.isEmpty()) {
-                TransactionDraft d = savedModels.get(0).draft;
-                com.example.budgetapp.util.BookkeepingToastHelper.show(
-                        this, "AI对话记账", d.type, d.amount, d.category, d.subCategory, d.note);
-            } else if (savedCount > 1) {
-                com.example.budgetapp.util.BookkeepingToastHelper.showMessage(
-                        this, "AI对话记账：已自动保存 " + savedCount + " 笔账单");
-            }
-            addMessage(ChatMessage.aiDrafts(message, savedModels, new ArrayList<>(assets)));
+        if (drafts == null || drafts.isEmpty()) {
+            addMessage(ChatMessage.aiText("没有识别到可入账的账单。"));
             return;
         }
-        
-        // 原有逻辑：显示卡片让用户确认（预选当前浏览账本，总账本回退默认账本）
-        List<com.example.budgetapp.database.LedgerEntity> currentLedgers = financeViewModel.getAllLedgers().getValue();
-        long defaultTargetLedgerId = com.example.budgetapp.util.LedgerManager.resolveInAppDefaultTargetLedgerId(this, currentLedgers);
-        List<DraftCardModel> models = new ArrayList<>();
-        for (TransactionDraft draft : drafts) {
-            // 为所有 draft 设置相同的 photoPath（如果有截图）
-            if (currentScreenshotPath != null && !currentScreenshotPath.isEmpty()) {
-                draft.photoPath = currentScreenshotPath;
+        if (currentScreenshotPath != null && !currentScreenshotPath.isEmpty()) {
+            for (TransactionDraft draft : drafts) {
+                if (draft != null) draft.photoPath = currentScreenshotPath;
             }
-            if (draft.ledgerId <= 0L) {
-                if (!draft.isTransfer && draft.type == 0 && aaTakeoverLedgerId > 0L) {
-                    draft.ledgerId = aaTakeoverLedgerId;
-                } else {
-                    draft.ledgerId = defaultTargetLedgerId;
+        }
+        // 保留既有 AA 账本接管：开启接管的 AA 账本只接收支出草稿，仍走统一引擎的置信度门控。
+        try {
+            long aaTakeoverLedgerId = com.example.budgetapp.aa.AaQuickRecordHelper
+                    .resolveActiveTakeoverLedgerIdSync(getApplicationContext());
+            if (aaTakeoverLedgerId > 0L) {
+                for (TransactionDraft draft : drafts) {
+                    if (draft != null && !draft.isTransfer && draft.type == 0 && !draft.excludeFromStats) {
+                        draft.ledgerId = aaTakeoverLedgerId;
+                    }
                 }
             }
-            models.add(new DraftCardModel(draft));
+        } catch (Throwable ignored) {
         }
-        // 清空缓存的截图路径
+        com.example.budgetapp.automation.AutoAccountingEngine.Request req =
+                new com.example.budgetapp.automation.AutoAccountingEngine.Request();
+        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_SHARED_IMAGE;
+        req.allowAiClassification = true;
+        req.sourceName = "AI 对话记账";
+        req.appName = "AI 记账";
+        req.realtime = false;
+        req.photoPath = currentScreenshotPath == null ? "" : currentScreenshotPath;
+        req.receivedAt = System.currentTimeMillis();
         currentScreenshotPath = null;
-        addMessage(ChatMessage.aiDrafts(intro, models, new ArrayList<>(assets)));
+        com.example.budgetapp.automation.AutoAccountingEngine.processDraftsAsync(
+                getApplicationContext(), req, drafts,
+                results -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    int posted = 0, ignored = 0;
+                    if (results != null) {
+                        for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
+                            if (r == null) continue;
+                            if ("AUTO_POSTED".equals(r.action)) posted++;
+                            else ignored++;
+                        }
+                    }
+                    StringBuilder msg = new StringBuilder();
+                    if (posted > 0) msg.append("已自动入账 ").append(posted).append(" 笔");
+                    if (ignored > 0) {
+                        if (msg.length() > 0) msg.append("，");
+                        msg.append(ignored).append(" 笔未入账或需手动记录");
+                    }
+                    if (msg.length() == 0) msg.append("未写入账本。");
+                    addMessage(ChatMessage.aiText(msg.toString()));
+                }));
     }
 
     private void setupStatusBarImmersion() {
@@ -1127,12 +1097,15 @@ public class AiChatActivity extends AppCompatActivity {
     private void initInitialMessages() {
         isRestoringHistory = true;
         try {
-            addMessage(ChatMessage.aiText(WELCOME_MESSAGE), false);
             List<com.example.budgetapp.ai.AiChatHistoryManager.HistoryItem> saved =
                     com.example.budgetapp.ai.AiChatHistoryManager.loadMessages(this);
             if (!saved.isEmpty()) {
                 String lastUserQ = null;
                 for (com.example.budgetapp.ai.AiChatHistoryManager.HistoryItem item : saved) {
+                    String text = item.content != null ? item.content.trim() : "";
+                    // 过滤旧版本遗留的欢迎语和截图占位消息，避免重新打开时又出现
+                    if (!item.isMine && LEGACY_WELCOME_MESSAGE.equals(text)) continue;
+                    if (item.isMine && SCREENSHOT_PROMPT.equals(text)) continue;
                     if (item.isMine) {
                         addMessage(ChatMessage.mine(item.content, null), false);
                         lastUserQ = item.content;
@@ -1150,10 +1123,9 @@ public class AiChatActivity extends AppCompatActivity {
                 if (!chatMessages.isEmpty()) {
                     chatState.setScrollTick(chatState.getScrollTick() + 1);
                 }
-            } else {
-                if (AiConfig.isShowPresetQuestionsEnabled(this)) {
-                    addMessage(ChatMessage.aiPresets(PRESET_QUESTIONS), false);
-                }
+            }
+            if (chatMessages.isEmpty() && AiConfig.isShowPresetQuestionsEnabled(this)) {
+                addMessage(ChatMessage.aiPresets(PRESET_QUESTIONS), false);
             }
         } finally {
             isRestoringHistory = false;
@@ -1170,7 +1142,8 @@ public class AiChatActivity extends AppCompatActivity {
             if (m.kind == MessageKind.PRESETS || m.kind == MessageKind.DRAFTS) continue;
             String text = m.content != null ? m.content.trim() : "";
             if (text.isEmpty()) continue;
-            if (!m.isMine && i == 0 && WELCOME_MESSAGE.equals(text)) continue;
+            if (LEGACY_WELCOME_MESSAGE.equals(text)) continue;
+            if (m.isMine && SCREENSHOT_PROMPT.equals(text)) continue;
             if (!m.isMine && text.startsWith("正在")) continue;
             toSave.add(new com.example.budgetapp.ai.AiChatHistoryManager.HistoryItem(m.isMine, text));
         }
@@ -1185,7 +1158,6 @@ public class AiChatActivity extends AppCompatActivity {
             chatState.setScrollTick(chatState.getScrollTick() + 1);
             isRestoringHistory = true;
             try {
-                addMessage(ChatMessage.aiText(WELCOME_MESSAGE), false);
                 if (AiConfig.isShowPresetQuestionsEnabled(this)) {
                     addMessage(ChatMessage.aiPresets(PRESET_QUESTIONS), false);
                 }
@@ -1195,8 +1167,7 @@ public class AiChatActivity extends AppCompatActivity {
             Toast.makeText(this, "已删除对话历史记录", Toast.LENGTH_SHORT).show();
         };
 
-        if (com.example.budgetapp.util.ThemeConfig.isMiuixMode(this)) {
-            com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                    com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
                     this,
                     "删除历史记录",
                     "确定要清空所有已保存的 AI 对话记录吗？",
@@ -1205,14 +1176,6 @@ public class AiChatActivity extends AppCompatActivity {
                     true,
                     doClear
             );
-        } else {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("删除历史记录")
-                    .setMessage("确定要清空所有已保存的 AI 对话记录吗？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除", (dialog, which) -> doClear.run())
-                    .show();
-        }
     }
 
     private void removeMessage(int index) {
@@ -1413,28 +1376,18 @@ public class AiChatActivity extends AppCompatActivity {
                 pill.setFocusable(true);
 
                 android.graphics.drawable.Drawable baseBg;
-                if (isMiuix && pal.isCustomBgActive()) {
-                    baseBg = com.example.budgetapp.miuix.MiuixWallpaperGlass.INSTANCE.createUniformGlassDrawable(
-                            pill,
-                            pal,
-                            18f,
-                            true,
-                            pal.isDark() ? 126 : 156
-                    );
+                android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+                gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                gd.setCornerRadius(radiusPx);
+                if (isMiuix) {
+                    gd.setColor(pal.getCardSurface());
+                    gd.setStroke(Math.max(1, Math.round(0.8f * d)), pal.getOutline());
                 } else {
-                    android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-                    gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-                    gd.setCornerRadius(radiusPx);
-                    if (isMiuix) {
-                        gd.setColor(pal.getCardSurface());
-                        gd.setStroke(Math.max(1, Math.round(0.8f * d)), pal.getOutline());
-                    } else {
-                        gd.setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.white));
-                        gd.setStroke(Math.max(1, Math.round(0.8f * d)),
-                                androidx.core.content.ContextCompat.getColor(ctx, R.color.divider));
-                    }
-                    baseBg = gd;
+                    gd.setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.white));
+                    gd.setStroke(Math.max(1, Math.round(0.8f * d)),
+                            androidx.core.content.ContextCompat.getColor(ctx, R.color.divider));
                 }
+                baseBg = gd;
 
                 android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
                 mask.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
@@ -1507,7 +1460,7 @@ public class AiChatActivity extends AppCompatActivity {
                                 act.processImageAccountingWithRetry(msg.image, msg);
                             } else if (msg.content != null && !msg.content.trim().isEmpty()
                                     && !msg.content.contains("正在")
-                                    && !msg.content.equals("请识别这张截图里的账单。")) {
+                                    && !msg.content.equals(SCREENSHOT_PROMPT)) {
                                 act.processTextAccountingWithRetry(msg.content, msg);
                             }
                         }
@@ -1767,16 +1720,11 @@ public class AiChatActivity extends AppCompatActivity {
             }
 
             // 1. 居中悬浮窗
-            android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(AiChatActivity.this);
             View view = LayoutInflater.from(AiChatActivity.this).inflate(R.layout.dialog_select_sub_category, null);
             com.example.budgetapp.miuix.MiuixViewStyler.applyToViewTree(AiChatActivity.this, view);
-            builder.setView(view);
-            android.app.AlertDialog dialog = builder.create();
+            com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(AiChatActivity.this, view, true);
 
             // 2. 悬浮窗透明背景（让 XML 里的圆角完美显示）
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            }
 
             TextView tvTitle = view.findViewById(R.id.tv_title);
             tvTitle.setText("选择细分");

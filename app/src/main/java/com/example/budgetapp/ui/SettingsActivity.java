@@ -1,36 +1,22 @@
 package com.example.budgetapp.ui;
 
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.widget.EditText;
-import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Map;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.appcompat.widget.SwitchCompat;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.budgetapp.BackupData;
 import com.example.budgetapp.BackupManager;
-import com.example.budgetapp.R;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.importbatch.ImportBatchManager;
-import com.example.budgetapp.importbatch.ImportBatchPreview;
-import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.CategoryManager;
 import com.example.budgetapp.util.ExternalImportHelper;
 import com.example.budgetapp.util.UniversalBookkeepingImporter;
@@ -53,8 +39,27 @@ public class SettingsActivity extends AppCompatActivity {
     private List<Transaction> allTransactions = new ArrayList<>();
     private List<AssetAccount> allAssets = new ArrayList<>();
     private String pendingUniversalImportSource = null;
-    private SwitchCompat switchMinimalist;
-    private boolean attachedMiuixMode = false;
+
+    // --- 系统页面往返期间保护任务：文件选择器打开时应用会退到后台，
+    // 若此时被「后台隐藏与保活」finishAndRemoveTask，ActivityResult 会丢失，导入就表现为没反应。
+    @Override
+    public void startActivityForResult(android.content.Intent intent, int requestCode) {
+        com.example.budgetapp.util.PickerGuard.begin();
+        super.startActivityForResult(intent, requestCode);
+    }
+
+    @Override
+    public void startActivityForResult(android.content.Intent intent, int requestCode,
+                                       @androidx.annotation.Nullable android.os.Bundle options) {
+        com.example.budgetapp.util.PickerGuard.begin();
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        com.example.budgetapp.util.PickerGuard.end();
+        super.onActivityResult(requestCode, resultCode, data);
+    }
 
     // --- 查重辅助方法 开始 ---
     private boolean isDuplicateAsset(AssetAccount a, List<AssetAccount> existingList) {
@@ -67,30 +72,6 @@ public class SettingsActivity extends AppCompatActivity {
         }
         return false;
     }
-
-    // 新增：用于选择自定义背景图片的 Launcher
-    private final ActivityResultLauncher<String[]> pickCustomBgLauncher = registerForActivityResult(
-            new ActivityResultContracts.OpenDocument(),
-            uri -> {
-                if (uri != null) {
-                    try {
-                        // 获取持久化读取权限，保证应用重启后依然可以读取该图片
-                        getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-                        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-                        prefs.edit()
-                                .putInt("theme_mode", 3) // 使用 3 代表自定义背景模式
-                                .putString("custom_bg_uri", uri.toString())
-                                .apply();
-
-                        Toast.makeText(this, "自定义背景已保存，请返回主页查看", Toast.LENGTH_SHORT).show();
-                    } catch (SecurityException e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "获取图片权限失败", Toast.LENGTH_SHORT).show();
-                    }
-                }
-            }
-    );
 
     // =========================================================
     // Verifin 导入 Launcher
@@ -118,57 +99,14 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importFeiyaLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-
-                        BackupData data = BackupManager.importFromFeiya(this, uri, allAssets);
-                        int recordCount = 0;
-                        int assetCount = 0;
-
-                        // 导入资产
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    assetCount++;
-                                }
-                            }
-                        }
-
-                        // 同步分类配置
-                        if (data.expenseCategories != null) CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        if (data.incomeCategories != null) CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        if (data.subCategoryMap != null) {
-                            for (Map.Entry<String, List<String>> entry : data.subCategoryMap.entrySet()) {
-                                CategoryManager.saveSubCategories(this, entry.getKey(), entry.getValue());
-                            }
-                        }
-
-                        // 导入账单记录
-                        List<Transaction> currentTxs = new ArrayList<>(allTransactions);
-                        if (data.records != null) {
-                            for (Transaction t : data.records) {
-                                if (!isDuplicateTransaction(t, currentTxs)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTxs.add(t);
-                                    recordCount++;
-                                }
-                            }
-                        }
-
-                        String msg = "成功从飞鸭记账导入 " + recordCount + " 条账单";
-                        if (assetCount > 0) msg += "\n创建了 " + assetCount + " 个新资产账户";
-                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "飞鸭记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                if (uri == null) return;
+                try {
+                    BackupData data = BackupManager.importFromFeiya(this, uri, allAssets);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "飞鸭记账", data, "飞鸭记账账单");
+                    showImportPreview("飞鸭记账", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "飞鸭记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -178,54 +116,14 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importGenericCsvLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-
-                        BackupData data = BackupManager.importFromGenericCsv(this, uri, allAssets);
-                        int recordCount = 0;
-                        int assetCount = 0;
-
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    assetCount++;
-                                }
-                            }
-                        }
-
-                        if (data.expenseCategories != null) CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        if (data.incomeCategories != null) CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        if (data.subCategoryMap != null) {
-                            for (Map.Entry<String, List<String>> entry : data.subCategoryMap.entrySet()) {
-                                CategoryManager.saveSubCategories(this, entry.getKey(), entry.getValue());
-                            }
-                        }
-
-                        if (data.records != null) {
-                            for (Transaction t : data.records) {
-                                financeViewModel.addTransaction(t);
-                                recordCount++;
-                            }
-                        }
-
-                        if (recordCount == 0) {
-                            Toast.makeText(this, "未识别到可导入的账单，请确认表格含「金额」与「日期」列", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-
-                        String msg = "成功导入 " + recordCount + " 条账单";
-                        if (assetCount > 0) msg += "\n创建了 " + assetCount + " 个新资产账户";
-                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "表格导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                if (uri == null) return;
+                try {
+                    BackupData data = BackupManager.importFromGenericCsv(this, uri, allAssets);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "通用表格账单", data, "通用表格账单");
+                    showImportPreview("通用表格账单", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "通用表格账单导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -271,15 +169,16 @@ public class SettingsActivity extends AppCompatActivity {
 
     private boolean isDuplicateTransaction(Transaction newTx, List<Transaction> existingList) {
         if (existingList == null || existingList.isEmpty()) return false;
+        // 时间、类型、金额、分类、备注一致视为重复；备注先剥掉历史数据里的「单号」后缀再比。
+        String newRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(newTx.remark);
         for (Transaction ext : existingList) {
-            // 时间、类型、金额、分类、备注完全一致视为重复
             if (ext.date == newTx.date &&
                     ext.type == newTx.type &&
                     Math.abs(ext.amount - newTx.amount) < 0.01 &&
                     Objects.equals(ext.category, newTx.category) &&
                     Objects.equals(ext.subCategory, newTx.subCategory) &&
                     Objects.equals(ext.note, newTx.note) &&
-                    Objects.equals(ext.remark, newTx.remark)) {
+                    Objects.equals(com.example.budgetapp.util.RemarkText.stripOrderNo(ext.remark), newRemark)) {
                 return true;
             }
         }
@@ -314,67 +213,14 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importBeeCountLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        BackupData data = BackupManager.importFromBeeCount(this, uri, allAssets);
-
-                        int recordCount = 0;
-                        int newAssetCount = 0;
-
-                        // 添加资产
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null && !data.assets.isEmpty()) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    newAssetCount++;
-                                }
-                            }
-                        }
-
-                        // 保存更新后的一级分类
-                        if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
-                            CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        }
-                        if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
-                            CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        }
-                        // 保存更新后的二级分类（如果没有则自动生成后会存储到这里）
-                        if (data.subCategoryMap != null && !data.subCategoryMap.isEmpty()) {
-                            for (Map.Entry<String, List<String>> entry : data.subCategoryMap.entrySet()) {
-                                CategoryManager.saveSubCategories(this, entry.getKey(), entry.getValue());
-                            }
-                        }
-
-                        // 添加账单记录
-                        List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
-                        if (data.records != null && !data.records.isEmpty()) {
-                            for (Transaction t : data.records) {
-                                if (!isDuplicateTransaction(t, currentTransactions)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTransactions.add(t);
-                                    recordCount++;
-                                }
-                            }
-                        }
-
-                        if (recordCount > 0) {
-                            String msg = "成功从蜜蜂记账导入 " + recordCount + " 条账单 (已过滤重复)";
-                            if (newAssetCount > 0) {
-                                msg += "\n自动创建了 " + newAssetCount + " 个新资产账户";
-                            }
-                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-                        } else {
-                            Toast.makeText(this, "所有账单均已存在，或未找到有效数据", Toast.LENGTH_LONG).show();
-                        }
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "蜜蜂记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                if (uri == null) return;
+                try {
+                    BackupData data = BackupManager.importFromBeeCount(this, uri, allAssets);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "蜜蜂记账", data, "蜜蜂记账账单");
+                    showImportPreview("蜜蜂记账", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "蜜蜂记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -468,41 +314,26 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importExternalJsonLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        InputStream inputStream = getContentResolver().openInputStream(uri);
-                        BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            sb.append(line);
-                        }
-                        reader.close();
-                        inputStream.close();
-
-                        String jsonContent = sb.toString();
-                        List<Transaction> externalTransactions = ExternalImportHelper.parseExternalData(jsonContent);
-
-                        if (!externalTransactions.isEmpty()) {
-                            int recordCount = 0;
-                            List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
-                            for (Transaction t : externalTransactions) {
-                                if (!isDuplicateTransaction(t, currentTransactions)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTransactions.add(t);
-                                    recordCount++;
-                                }
-                            }
-                            Toast.makeText(this, "成功导入 " + recordCount + " 条外部数据 (已过滤重复)", Toast.LENGTH_SHORT).show();
-                        } else {
-                            Toast.makeText(this, "未解析到有效数据，请检查文件格式", Toast.LENGTH_LONG).show();
-                        }
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "外部导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                if (uri == null) return;
+                try {
+                    InputStream inputStream = getContentResolver().openInputStream(uri);
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) sb.append(line);
+                    reader.close();
+                    inputStream.close();
+                    List<Transaction> externalTransactions = ExternalImportHelper.parseExternalData(sb.toString());
+                    if (externalTransactions == null || externalTransactions.isEmpty()) {
+                        Toast.makeText(this, "未解析到有效数据，请检查文件格式", Toast.LENGTH_LONG).show();
+                        return;
                     }
+                    BackupData data = new BackupData(externalTransactions, new ArrayList<>());
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "外部 JSON", data, "外部 JSON 账单");
+                    showImportPreview("外部 JSON", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "外部导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -516,297 +347,25 @@ public class SettingsActivity extends AppCompatActivity {
         financeViewModel.getAllTransactions().observe(this, list -> allTransactions = list);
         financeViewModel.getAllAssets().observe(this, list -> allAssets = list);
 
-        if (com.example.budgetapp.util.ThemeConfig.isMiuixMode(this)) {
-            attachedMiuixMode = true;
-            com.example.budgetapp.miuix.MiuixSettingsEntry.attach(this, new com.example.budgetapp.miuix.MiuixSettingsCallbacks() {
-                @Override
-                public void onBackupAction(String actionKey) {
-                    handleMiuixBackupAction(actionKey);
-                }
-            });
-            return;
-        }
-        attachedMiuixMode = false;
-
-        setContentView(R.layout.activity_settings);
-
-        View rootView = findViewById(R.id.settings_root);
-        final int originalPaddingLeft = rootView.getPaddingLeft();
-        final int originalPaddingTop = rootView.getPaddingTop();
-        final int originalPaddingRight = rootView.getPaddingRight();
-        final int originalPaddingBottom = rootView.getPaddingBottom();
-        ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, windowInsets) -> {
-            androidx.core.graphics.Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(originalPaddingLeft + insets.left, originalPaddingTop + insets.top, originalPaddingRight + insets.right, originalPaddingBottom + insets.bottom);
-            return WindowInsetsCompat.CONSUMED;
-        });
-
-        findViewById(R.id.btn_category_setting).setOnClickListener(v -> startActivity(new Intent(this, CategorySettingsActivity.class)));
-
-        // 新增：跳转到预算管理页面
-        findViewById(R.id.btn_budget_management).setOnClickListener(v -> startActivity(new Intent(this, BudgetManagementActivity.class)));
-
-        findViewById(R.id.btn_backup_restore).setOnClickListener(v -> showBackupOptions());
-
-        findViewById(R.id.btn_webdav_backup).setOnClickListener(v -> startActivity(new Intent(this, WebdavSettingsActivity.class)));
-
-        findViewById(R.id.btn_ai_setting).setOnClickListener(v -> startActivity(new Intent(this, AiSettingActivity.class)));
-
-        findViewById(R.id.btn_auto_asset).setOnClickListener(v -> startActivity(new Intent(this, AutoAssetActivity.class)));
-        findViewById(R.id.btn_default_page).setOnClickListener(v -> startActivity(new Intent(this, DefaultPageActivity.class)));
-        findViewById(R.id.btn_toggle_night_mode).setOnClickListener(v -> startActivity(new Intent(this, ThemeSettingsActivity.class)));
-        findViewById(R.id.btn_assistant_setting).setOnClickListener(v -> startActivity(new Intent(this, AssistantManagerActivity.class)));
-        findViewById(R.id.btn_overtime_setting).setOnClickListener(v -> showSetOvertimeRateDialog());
-        findViewById(R.id.btn_default_record_display).setOnClickListener(v -> showDefaultRecordDisplayDialog());
-
-        findViewById(R.id.btn_auto_track_log).setOnClickListener(v -> {
-            startActivity(new Intent(this, AutoTrackLogActivity.class));
-        });
-
-        View btnPhotoBackup = findViewById(R.id.btn_photo_backup_setting);
-        if (btnPhotoBackup != null) {
-            btnPhotoBackup.setOnClickListener(v -> startActivity(new Intent(this, PhotoBackupSettingsActivity.class)));
-        }
-
-        findViewById(R.id.btn_currency_setting).setOnClickListener(v -> {
-            startActivity(new Intent(this, CurrencySettingsActivity.class));
-        });
-
-        findViewById(R.id.btn_auto_renewal_setting).setOnClickListener(v -> {
-            startActivity(new Intent(this, AutoRenewalActivity.class));
-        });
-
-        // 周期记账设置
-        findViewById(R.id.btn_recurring_transaction).setOnClickListener(v -> {
-            startActivity(new Intent(this, RecurringTransactionActivity.class));
-        });
-        View btnFeatureToolbox = findViewById(R.id.btn_feature_toolbox);
-        if (btnFeatureToolbox != null) {
-            btnFeatureToolbox.setOnClickListener(v -> com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(this));
-        }
-
-        // 新增：快捷按钮设置
-        findViewById(R.id.btn_quick_record_setting).setOnClickListener(v -> showQuickRecordSettingDialog());
-
-        // 新增：点击进入密码与生物识别页面
-        findViewById(R.id.btn_security_settings).setOnClickListener(v -> {
-            startActivity(new Intent(this, SecuritySettingsActivity.class));
-        });
-
-        // 演示数据开关逻辑
-        SwitchCompat switchDemoMode = findViewById(R.id.switch_demo_mode);
-        if (switchDemoMode != null) {
-            switchDemoMode.setChecked(com.example.budgetapp.util.DemoModeManager.isDemoMode(this));
-            switchDemoMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                buttonView.setEnabled(false);
-                com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-                if (isChecked) {
-                    com.example.budgetapp.util.DemoModeManager.enableDemoMode(this, () -> {
-                        Toast.makeText(this, "已切换至演示数据", Toast.LENGTH_SHORT).show();
-                        com.example.budgetapp.util.DemoModeManager.restartToMain(this);
-                    });
-                } else {
-                    com.example.budgetapp.util.DemoModeManager.disableDemoMode(this, () -> {
-                        Toast.makeText(this, "已恢复原有数据", Toast.LENGTH_SHORT).show();
-                        com.example.budgetapp.util.DemoModeManager.restartToMain(this);
-                    });
-                }
-            });
-        }
-
-        // 新增：点击进入关于页面
-        findViewById(R.id.btn_about).setOnClickListener(v -> {
-            startActivity(new Intent(this, AboutActivity.class));
-        });
-
-        // 振动开关逻辑（点击整行可细分控制各类控件振动）
-        SwitchCompat switchHaptic = findViewById(R.id.switch_haptic);
-        if (switchHaptic != null) {
-            switchHaptic.setChecked(com.example.budgetapp.util.HapticUtils.isEnabled(this));
-            switchHaptic.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                com.example.budgetapp.util.HapticUtils.setEnabled(this, isChecked);
-                if (isChecked) {
-                    com.example.budgetapp.util.HapticUtils.toggle(buttonView, true);
-                }
-            });
-            if (switchHaptic.getParent() instanceof View) {
-                ((View) switchHaptic.getParent()).setOnClickListener(v -> showHapticScopeDialog(v));
+        com.example.budgetapp.miuix.MiuixSettingsEntry.attach(this, new com.example.budgetapp.miuix.MiuixSettingsCallbacks() {
+            @Override
+            public void onBackupAction(String actionKey) {
+                handleMiuixBackupAction(actionKey);
             }
-        }
-
-        // 隐藏加班逻辑
-        View btnOvertimeSetting = findViewById(R.id.btn_overtime_setting);
-        View dividerOvertimeSetting = findViewById(R.id.divider_overtime_setting);
-        // 多账本开关（默认关闭；首次开启弹轻量提示，关闭时自动回退总账本且不删数据）
-        SwitchCompat switchMultiLedger = findViewById(R.id.switch_multi_ledger);
-        if (switchMultiLedger != null) {
-            switchMultiLedger.setChecked(com.example.budgetapp.util.LedgerManager.isMultiLedgerEnabled(this));
-            switchMultiLedger.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-                com.example.budgetapp.util.LedgerManager.setMultiLedgerEnabled(this, isChecked);
-                if (isChecked) {
-                    if (!com.example.budgetapp.util.LedgerManager.hasShownFirstEnableHint(this)) {
-                        com.example.budgetapp.util.LedgerManager.markFirstEnableHintShown(this);
-                        Toast.makeText(this, "已开启多账本：长按底部「记账」图标即可切换或管理账本", Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this, "多账本已开启", Toast.LENGTH_SHORT).show();
-                    }
-                } else {
-                    Toast.makeText(this, "多账本已关闭（数据已保留并汇总展示）", Toast.LENGTH_SHORT).show();
-                }
-            });
-        }
-
-        boolean isHideOvertime = com.example.budgetapp.util.ThemeConfig.isHideOvertimeEnabled(this);
-        if (btnOvertimeSetting != null) {
-            btnOvertimeSetting.setVisibility(isHideOvertime ? View.GONE : View.VISIBLE);
-        }
-        if (dividerOvertimeSetting != null) {
-            dividerOvertimeSetting.setVisibility(isHideOvertime ? View.GONE : View.VISIBLE);
-        }
-        SwitchCompat switchHideOvertime = findViewById(R.id.switch_hide_overtime);
-        if (switchHideOvertime != null) {
-            switchHideOvertime.setChecked(isHideOvertime);
-            switchHideOvertime.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-                com.example.budgetapp.util.ThemeConfig.setHideOvertimeEnabled(this, isChecked);
-                if (btnOvertimeSetting != null) {
-                    btnOvertimeSetting.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                }
-                if (dividerOvertimeSetting != null) {
-                    dividerOvertimeSetting.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                }
-                Toast.makeText(this, isChecked ? "已隐藏加班元素" : "已显示加班元素", Toast.LENGTH_SHORT).show();
-            });
-        }
-
-        // 极简模式逻辑
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        switchMinimalist = findViewById(R.id.switch_minimalist);
-        boolean isMinimalist = prefs.getBoolean("minimalist_mode", false);
-        switchMinimalist.setChecked(isMinimalist);
-        switchMinimalist.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-            prefs.edit().putBoolean("minimalist_mode", isChecked).apply();
-            Toast.makeText(this, isChecked ? "极简模式已开启" : "极简模式已关闭", Toast.LENGTH_SHORT).show();
         });
-
-        // 统一备注与资产原色（传统模式开关）
-        SwitchCompat switchUnifiedRemark = findViewById(R.id.switch_unified_remark);
-        if (switchUnifiedRemark != null) {
-            switchUnifiedRemark.setChecked(com.example.budgetapp.util.ThemeConfig.isUnifiedRemarkPrefEnabled(this));
-            switchUnifiedRemark.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-                com.example.budgetapp.util.ThemeConfig.setUnifiedRemarkPrefEnabled(this, isChecked);
-            });
-        }
-
-        // 账单备注单行显示开关
-        SwitchCompat switchSingleLineRemark = findViewById(R.id.switch_single_line_remark);
-        if (switchSingleLineRemark != null) {
-            switchSingleLineRemark.setChecked(com.example.budgetapp.util.ThemeConfig.isSingleLineRemarkEnabled(this));
-            switchSingleLineRemark.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                com.example.budgetapp.util.HapticUtils.toggle(buttonView, isChecked);
-                com.example.budgetapp.util.ThemeConfig.setSingleLineRemarkEnabled(this, isChecked);
-            });
-        }
-    }
-
-    private void showHapticScopeDialog(View anchor) {
-        if (!com.example.budgetapp.util.HapticUtils.isEnabled(this)) {
-            Toast.makeText(this, "请先开启总振动开关", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        com.example.budgetapp.util.HapticUtils.Scope[] scopes = com.example.budgetapp.util.HapticUtils.Scope.values();
-        String[] labels = new String[scopes.length];
-        boolean[] checked = new boolean[scopes.length];
-        for (int i = 0; i < scopes.length; i++) {
-            labels[i] = scopes[i].getTitle();
-            checked[i] = com.example.budgetapp.util.HapticUtils.isScopeFlagEnabled(this, scopes[i]);
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("振动控件细分")
-                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> {
-                    com.example.budgetapp.util.HapticUtils.setScopeEnabled(this, scopes[which], isChecked);
-                    if (isChecked) {
-                        com.example.budgetapp.util.HapticUtils.preview(anchor, scopes[which]);
-                    }
-                })
-                .setPositiveButton("完成", null)
-                .show();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (com.example.budgetapp.util.ThemeConfig.isMiuixMode(this) != attachedMiuixMode) {
-            recreate();
-        }
     }
 
     private final ActivityResultLauncher<String[]> importYimuLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        BackupData data = BackupManager.importFromYimu(this, uri, allAssets);
-
-                        int recordCount = 0;
-                        int newAssetCount = 0;
-
-                        // 1. 添加并保存资产
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null && !data.assets.isEmpty()) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    newAssetCount++;
-                                }
-                            }
-                        }
-
-                        // 2. 保存更新后的分类
-                        if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
-                            CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        }
-                        if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
-                            CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        }
-                        if (data.subCategoryMap != null && !data.subCategoryMap.isEmpty()) {
-                            for (Map.Entry<String, List<String>> entry : data.subCategoryMap.entrySet()) {
-                                CategoryManager.saveSubCategories(this, entry.getKey(), entry.getValue());
-                            }
-                        }
-
-                        // 3. 添加账单记录
-                        List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
-                        if (data.records != null && !data.records.isEmpty()) {
-                            for (Transaction t : data.records) {
-                                if (!isDuplicateTransaction(t, currentTransactions)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTransactions.add(t);
-                                    recordCount++;
-                                }
-                            }
-                        }
-
-                        if (recordCount > 0) {
-                            String msg = "成功从一木记账导入 " + recordCount + " 条账单 (已过滤重复)";
-                            if (newAssetCount > 0) {
-                                msg += "\n自动创建了 " + newAssetCount + " 个新资产账户";
-                            }
-                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-                        } else {
-                            Toast.makeText(this, "所有账单均已存在，或未找到有效数据", Toast.LENGTH_LONG).show();
-                        }
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "一木记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                if (uri == null) return;
+                try {
+                    BackupData data = BackupManager.importFromYimu(this, uri, allAssets);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "一木记账", data, "一木记账账单");
+                    showImportPreview("一木记账", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "一木记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -815,54 +374,14 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importXiaoqingLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        // 防止 Activity 恢复时 ViewModel 尚未准备好，增加简单判空
-                        if (financeViewModel == null) return;
-
-                        BackupData data = BackupManager.importFromXiaoqing(this, uri, allAssets);
-                        int recordCount = 0;
-                        int assetCount = 0;
-
-                        // 导入资产
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    assetCount++;
-                                }
-                            }
-                        }
-
-                        // 同步分类
-                        if (data.expenseCategories != null) CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        if (data.incomeCategories != null) CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        if (data.subCategoryMap != null) {
-                            for (Map.Entry<String, List<String>> entry : data.subCategoryMap.entrySet()) {
-                                CategoryManager.saveSubCategories(this, entry.getKey(), entry.getValue());
-                            }
-                        }
-
-                        // 导入账单
-                        List<Transaction> currentTxs = new ArrayList<>(allTransactions);
-                        if (data.records != null) {
-                            for (Transaction t : data.records) {
-                                if (!isDuplicateTransaction(t, currentTxs)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTxs.add(t);
-                                    recordCount++;
-                                }
-                            }
-                        }
-                        Toast.makeText(this, "小青账导入完成: " + recordCount + "条账单", Toast.LENGTH_SHORT).show();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                if (uri == null) return;
+                try {
+                    BackupData data = BackupManager.importFromXiaoqing(this, uri, allAssets);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "小青账", data, "小青账账单");
+                    showImportPreview("小青账", data, info, null);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(this, "小青账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             }
     );
@@ -923,22 +442,21 @@ public class SettingsActivity extends AppCompatActivity {
         );
     }
 
-    /** 解析完成但尚未写入数据库时先展示预演，用户确认后才执行写入。 */
+    /**
+     * 账单文件解析完成后的统一出口：不再弹「导入预演/确认导入」窗口，
+     * 直接批量交给 AI 分类与置信度门控；高置信自动写入，低置信进入待确认账单。
+     */
     private void showImportPreview(
             String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo, Runnable onConfirm) {
-        String message = ImportBatchPreview.buildSummary(data, sourceName);
-        if (sourceInfo.fileName != null && !sourceInfo.fileName.isEmpty()) {
-            message = "文件：" + sourceInfo.fileName + "\n" + message;
-        }
-        com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
-                this,
-                sourceName + " · 导入预演",
-                message,
-                "确认导入",
-                "取消",
-                false,
-                onConfirm
-        );
+        Toast.makeText(this, sourceName + " 解析完成，正在自动识别并分类…", Toast.LENGTH_SHORT).show();
+        com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
+                getApplicationContext(), data, sourceName, sourceInfo,
+                outcome -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || outcome == null) return;
+                    String message = outcome.message == null || outcome.message.isEmpty()
+                            ? sourceName + " 自动处理完成" : outcome.message;
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                }));
     }
 
     // =========================================================
@@ -997,44 +515,92 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importWeChatLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        BackupData data = BackupManager.importFromWeChat(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "微信账单", data, "微信支付账单");
-                        showImportPreview("微信账单", data, info, () ->
-                                processImportedData(data, "微信账单", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "微信导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri != null) startStatementImport(uri, true, null);
             }
     );
 
     private final ActivityResultLauncher<String[]> importAlipayLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        BackupData data = BackupManager.importFromAlipay(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "支付宝账单", data, "支付宝账单");
-                        showImportPreview("支付宝账单", data, info, () ->
-                                processImportedData(data, "支付宝账单", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "支付宝导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri != null) startStatementImport(uri, false, null);
             }
     );
+
+    /**
+     * 微信 / 支付宝账单导入。
+     *
+     * <p>官方「账单流水文件 / 流水证明」是加密 ZIP（里面才是 CSV），首次不带密码解析，
+     * 命中加密就弹密码框，密码错误则提示重输。</p>
+     */
+    private void startStatementImport(final android.net.Uri uri, final boolean wechat, final String password) {
+        final String sourceName = wechat ? "微信账单" : "支付宝账单";
+        // 500 行级别的 POI 解析 + 分类需要数秒，必须在后台线程执行，否则主线程会卡住甚至 ANR。
+        android.util.Log.i("StmtImport", sourceName + " 开始解析 uri=" + uri
+                + " password=" + (password == null || password.isEmpty() ? "无" : "有"));
+        Toast.makeText(this, sourceName + "解析中，请稍候…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            final long startAt = System.currentTimeMillis();
+            try {
+                final BackupData data = wechat
+                        ? BackupManager.importFromWeChat(getApplicationContext(), uri, allAssets, password)
+                        : BackupManager.importFromAlipay(getApplicationContext(), uri, allAssets, password);
+                final int recordCount = data == null || data.records == null ? 0 : data.records.size();
+                final int assetCount = data == null || data.assets == null ? 0 : data.assets.size();
+                android.util.Log.i("StmtImport", sourceName + " 解析完成: 候选 " + recordCount
+                        + " 条, 新资产 " + assetCount + " 个, 耗时 " + (System.currentTimeMillis() - startAt)
+                        + "ms, summary=" + (data == null ? "null" : data.importSummary));
+                if (data == null) {
+                    runOnUiThread(() -> Toast.makeText(this, sourceName + "解析结果为空", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                final ImportBatchManager.SourceInfo info = buildImportSourceInfo(
+                        uri, sourceName, data,
+                        data.importSummary == null || data.importSummary.isEmpty()
+                                ? (wechat ? "微信支付账单" : "支付宝账单") : data.importSummary);
+                runOnUiThread(() -> showImportPreview(sourceName, data, info, () ->
+                        processImportedData(data, sourceName, info)));
+            } catch (com.example.budgetapp.util.statement.StatementArchive.WrongPasswordException e) {
+                android.util.Log.w("StmtImport", sourceName + " 解压密码错误");
+                runOnUiThread(() -> askStatementPassword(uri, wechat, true));
+            } catch (com.example.budgetapp.util.statement.StatementArchive.PasswordRequiredException e) {
+                android.util.Log.w("StmtImport", sourceName + " 需要解压密码");
+                runOnUiThread(() -> askStatementPassword(uri, wechat, false));
+            } catch (Throwable e) {
+                android.util.Log.e("StmtImport", sourceName + " 导入失败: " + e, e);
+                final String detail = e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, sourceName + "导入失败：" + detail, Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "stmt-import").start();
+    }
+
+    private void askStatementPassword(android.net.Uri uri, boolean wechat, boolean wrong) {
+        com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
+                this,
+                wechat ? "微信账单已加密" : "支付宝账单已加密",
+                wrong
+                        ? "密码不正确，请重新输入解压密码"
+                        : "请输入账单压缩包的解压密码（微信见支付消息下发的密码，支付宝见申请时填写的邮箱）",
+                "解密并导入",
+                "取消",
+                pwd -> {
+                    String p = pwd == null ? "" : pwd.trim();
+                    if (p.isEmpty()) return;
+                    startStatementImport(uri, wechat, p);
+                }
+        );
+    }
 
     private void handleMiuixBackupAction(String key) {
         final String[] excelTypes = {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "application/vnd.ms-excel", "text/csv", "text/plain", "*/*"};
-        final String[] csvTypes = {"text/csv", "text/plain", "application/vnd.ms-excel", "*/*"};
+        final String[] csvTypes = {
+                "text/csv", "text/plain", "application/vnd.ms-excel",
+                "application/zip", "application/x-zip-compressed", "*/*"};
         final String[] jsonTypes = {"application/json", "text/plain", "*/*"};
         switch (key) {
             case "export_zip": {
@@ -1141,405 +707,6 @@ public class SettingsActivity extends AppCompatActivity {
             default:
                 break;
         }
-    }
-
-    private void showBackupOptions() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_backup_options, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        // Verifin 导入绑定 (支持 JSON 和 ZIP)
-        view.findViewById(R.id.tv_import_verifin).setOnClickListener(v -> {
-            importVerifinLauncher.launch(new String[]{
-                    "application/zip",
-                    "application/x-zip-compressed",
-                    "application/json",
-                    "text/plain",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        // 绑定咔皮记账点击事件
-        view.findViewById(R.id.tv_import_kapi).setOnClickListener(v -> {
-            importKapiLauncher.launch(new String[]{
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "application/vnd.ms-excel",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        View tvImportXiaoXing = view.findViewById(R.id.tv_import_xiaoxing);
-        if (tvImportXiaoXing != null) {
-            tvImportXiaoXing.setOnClickListener(v -> {
-                importXiaoXingLauncher.launch(new String[]{
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        "application/vnd.ms-excel",
-                        "text/csv",
-                        "text/plain",
-                        "*/*"
-                });
-                dialog.dismiss();
-            });
-        }
-
-        view.findViewById(R.id.tv_export).setOnClickListener(v -> {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-            String timeStr = sdf.format(new Date()).replace(":", "-");
-            String fileName = "布卡记账 " + timeStr + ".zip";
-            exportLauncher.launch(fileName);
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_export_excel).setOnClickListener(v -> {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-            String timeStr = sdf.format(new Date());
-            String fileName = "布卡记账_账单_" + timeStr + ".csv";
-            exportExcelLauncher.launch(fileName);
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_xiaoqing).setOnClickListener(v -> {
-            importXiaoqingLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_feiya).setOnClickListener(v -> {
-            importFeiyaLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_generic_csv).setOnClickListener(v -> {
-            importGenericCsvLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});
-            dialog.dismiss();
-        });
-
-
-        view.findViewById(R.id.tv_import).setOnClickListener(v -> {
-            importLauncher.launch(new String[]{"application/zip"});
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_excel).setOnClickListener(v -> {
-            importExcelLauncher.launch(new String[]{
-                    "text/csv",
-                    "text/plain",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_yimu).setOnClickListener(v -> {
-            importYimuLauncher.launch(new String[]{
-                    "text/csv",
-                    "text/plain",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        View tvImportXiaomi = view.findViewById(R.id.tv_import_xiaomi);
-        if (tvImportXiaomi != null) {
-            tvImportXiaomi.setOnClickListener(v -> {
-                importXiaomiLauncher.launch(new String[]{
-                        "application/vnd.ms-excel",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        "*/*"
-                });
-                dialog.dismiss();
-            });
-        }
-
-        view.findViewById(R.id.tv_import_external).setOnClickListener(v -> {
-            importExternalJsonLauncher.launch(new String[]{"application/json", "text/plain", "*/*"});
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_wechat).setOnClickListener(v -> {
-            importWeChatLauncher.launch(new String[]{
-                    "text/csv",
-                    "text/plain",
-                    "application/vnd.ms-excel",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        view.findViewById(R.id.tv_import_alipay).setOnClickListener(v -> {
-            importAlipayLauncher.launch(new String[]{
-                    "text/csv",
-                    "text/plain",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-
-        View tvImportBatches = view.findViewById(R.id.tv_import_batches);
-        if (tvImportBatches != null) {
-            tvImportBatches.setOnClickListener(v -> {
-                com.example.budgetapp.miuix.MiuixImportBatchActivity.start(this);
-                dialog.dismiss();
-            });
-        }
-
-        // ============ 新增 ============
-        view.findViewById(R.id.tv_import_beecount).setOnClickListener(v -> {
-            importBeeCountLauncher.launch(new String[]{
-                    "text/csv",
-                    "text/plain",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "*/*"
-            });
-            dialog.dismiss();
-        });
-        // ==============================
-
-        // --- 新增：导出分类预设 JSON ---
-        View tvExportCategory = view.findViewById(R.id.tv_export_category_json);
-        if (tvExportCategory != null) {
-            tvExportCategory.setOnClickListener(v -> {
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd", Locale.getDefault());
-                String fileName = "布卡记账_分类预设_" + sdf.format(new Date()) + ".json";
-                exportCategoryJsonLauncher.launch(fileName);
-                dialog.dismiss();
-            });
-        }
-
-        // --- 新增：导入分类预设 JSON ---
-        View tvImportCategory = view.findViewById(R.id.tv_import_category_json);
-        if (tvImportCategory != null) {
-            tvImportCategory.setOnClickListener(v -> {
-                importCategoryJsonLauncher.launch(new String[]{"application/json", "text/plain", "*/*"});
-                dialog.dismiss();
-            });
-        }
-
-        view.findViewById(R.id.btn_cancel_backup).setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
-    }
-
-    private void showThemeSettingDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_theme_settings, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        android.widget.RadioGroup rgTheme = view.findViewById(R.id.rg_theme);
-        int currentMode = com.example.budgetapp.util.ThemeConfig.getThemeMode(this);
-
-        // 新增对 mode == 3 (自定义背景) 与 mode == 4 (Miuix) 的判断
-        if (currentMode == AppCompatDelegate.MODE_NIGHT_NO) {
-            rgTheme.check(R.id.rb_day_mode);
-        } else if (currentMode == AppCompatDelegate.MODE_NIGHT_YES) {
-            rgTheme.check(R.id.rb_night_mode);
-        } else if (currentMode == com.example.budgetapp.util.ThemeConfig.THEME_MODE_CUSTOM_BG) {
-            rgTheme.check(R.id.rb_custom_bg);
-        } else if (currentMode == com.example.budgetapp.util.ThemeConfig.THEME_MODE_MIUIX) {
-            rgTheme.check(R.id.rb_miuix_mode);
-        } else {
-            rgTheme.check(R.id.rb_follow_system);
-        }
-
-        rgTheme.setOnCheckedChangeListener((group, checkedId) -> {
-            // 如果用户点击了自定义背景，触发选择图片并直接返回
-            if (checkedId == R.id.rb_custom_bg) {
-                pickCustomBgLauncher.launch(new String[]{"image/*"});
-                view.postDelayed(dialog::dismiss, 200);
-                return;
-            }
-
-            int selectedMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
-            if (checkedId == R.id.rb_day_mode) {
-                selectedMode = AppCompatDelegate.MODE_NIGHT_NO;
-            } else if (checkedId == R.id.rb_night_mode) {
-                selectedMode = AppCompatDelegate.MODE_NIGHT_YES;
-            } else if (checkedId == R.id.rb_miuix_mode) {
-                selectedMode = com.example.budgetapp.util.ThemeConfig.THEME_MODE_MIUIX;
-            }
-
-            com.example.budgetapp.util.ThemeConfig.setThemeMode(this, selectedMode);
-
-            final int finalSelectedMode = selectedMode;
-            com.example.budgetapp.util.ThemeConfig.applyNightMode(this);
-            view.postDelayed(() -> {
-                dialog.dismiss();
-                if (finalSelectedMode == com.example.budgetapp.util.ThemeConfig.THEME_MODE_MIUIX) {
-                    recreate();
-                }
-            }, 200);
-        });
-
-        view.findViewById(R.id.btn_cancel_theme).setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
-    }
-
-    private void showSetOvertimeRateDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_set_overtime_rate, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        EditText etBaseSalary = view.findViewById(R.id.et_base_salary);
-        EditText etWeekday = view.findViewById(R.id.et_weekday_rate);
-        EditText etHoliday = view.findViewById(R.id.et_holiday_rate);
-
-        AssistantConfig config = new AssistantConfig(this);
-        float currentBase = config.getMonthlyBaseSalary();
-        float currentWeekday = config.getWeekdayOvertimeRate();
-        float currentHoliday = config.getHolidayOvertimeRate();
-
-        if (currentBase > 0) etBaseSalary.setText(String.valueOf(currentBase));
-        if (currentWeekday > 0) etWeekday.setText(String.valueOf(currentWeekday));
-        if (currentHoliday > 0) etHoliday.setText(String.valueOf(currentHoliday));
-
-        view.findViewById(R.id.btn_save_overtime).setOnClickListener(v -> {
-            String bStr = etBaseSalary.getText().toString();
-            String wStr = etWeekday.getText().toString();
-            String hStr = etHoliday.getText().toString();
-            try {
-                float bRate = bStr.isEmpty() ? 0f : Float.parseFloat(bStr);
-                float wRate = wStr.isEmpty() ? 0f : Float.parseFloat(wStr);
-                float hRate = hStr.isEmpty() ? 0f : Float.parseFloat(hStr);
-                config.setMonthlyBaseSalary(bRate);
-                config.setWeekdayOvertimeRate(wRate);
-                config.setHolidayOvertimeRate(hRate);
-                Toast.makeText(this, "设置已保存", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
-            } catch (NumberFormatException e) {
-                Toast.makeText(this, "输入格式错误", Toast.LENGTH_SHORT).show();
-            }
-        });
-
-        view.findViewById(R.id.btn_cancel_overtime).setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
-    }
-
-    private void showDefaultRecordDisplayDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_default_display_settings, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        android.widget.RadioGroup rgDisplay = view.findViewById(R.id.rg_default_display);
-        View rbOvertime = view.findViewById(R.id.rb_display_overtime);
-        boolean hideOvertime = com.example.budgetapp.util.ThemeConfig.isHideOvertimeEnabled(this);
-        if (rbOvertime != null) {
-            rbOvertime.setVisibility(hideOvertime ? View.GONE : View.VISIBLE);
-        }
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        int currentMode = prefs.getInt("default_record_mode", 0);
-        if (hideOvertime && currentMode >= 3) {
-            currentMode = 0;
-        }
-
-        switch (currentMode) {
-            case 1: rgDisplay.check(R.id.rb_display_income); break;
-            case 2: rgDisplay.check(R.id.rb_display_expense); break;
-            case 3: rgDisplay.check(R.id.rb_display_overtime); break;
-            default: rgDisplay.check(R.id.rb_display_balance); break;
-        }
-
-        rgDisplay.setOnCheckedChangeListener((group, checkedId) -> {
-            int selectedMode = 0;
-            String text = "结余";
-            if (checkedId == R.id.rb_display_income) {
-                selectedMode = 1;
-                text = "收入";
-            } else if (checkedId == R.id.rb_display_expense) {
-                selectedMode = 2;
-                text = "支出";
-            } else if (checkedId == R.id.rb_display_overtime) {
-                selectedMode = 3;
-                text = "加班";
-            }
-
-            prefs.edit().putInt("default_record_mode", selectedMode).apply();
-            Toast.makeText(this, "已设置为默认显示: " + text, Toast.LENGTH_SHORT).show();
-
-            view.postDelayed(dialog::dismiss, 200);
-        });
-
-        view.findViewById(R.id.btn_cancel_display).setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
-    }
-
-    private void showQuickRecordSettingDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_quick_record_settings, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-
-        // 设置弹窗背景为透明，以便显示 CardView 的圆角
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        android.widget.RadioGroup rgQuickRecord = view.findViewById(R.id.rg_quick_record);
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        int currentMode = prefs.getInt("quick_record_mode", 0);
-
-        // 初始化选中状态
-        if (currentMode == 1) {
-            rgQuickRecord.check(R.id.rb_quick_add);
-        } else if (currentMode == 2) {
-            rgQuickRecord.check(R.id.rb_quick_ai_assistant);
-        } else {
-            rgQuickRecord.check(R.id.rb_quick_default);
-        }
-
-        // 监听选项改变
-        rgQuickRecord.setOnCheckedChangeListener((group, checkedId) -> {
-            int selectedMode = 0;
-            String text = "进入账单详情页";
-
-            if (checkedId == R.id.rb_quick_add) {
-                selectedMode = 1;
-                text = "直接进入记一笔";
-            } else if (checkedId == R.id.rb_quick_ai_assistant) {
-                selectedMode = 2;
-                text = "直接进入AI记账助手";
-            }
-
-            prefs.edit().putInt("quick_record_mode", selectedMode).apply();
-            Toast.makeText(this, "已设置为: " + text, Toast.LENGTH_SHORT).show();
-
-            // 延迟一点关闭,让用户能看到选中的反馈效果
-            view.postDelayed(dialog::dismiss, 200);
-        });
-
-        // 取消按钮点击事件
-        view.findViewById(R.id.btn_cancel_quick_record).setOnClickListener(v -> dialog.dismiss());
-
-        dialog.show();
     }
 
     // --- 新增：导出分类预设为 JSON ---

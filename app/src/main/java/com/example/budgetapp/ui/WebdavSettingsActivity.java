@@ -16,7 +16,6 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.budgetapp.BackupManager;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.Transaction;
-import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.List;
 
@@ -135,10 +134,14 @@ public class WebdavSettingsActivity extends AppCompatActivity {
             }
 
             // 弹出二次确认框，防止用户误触导致本地数据被覆盖
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("同步数据确认")
-                    .setMessage("从 WebDAV 同步数据将会覆盖本地现有的所有账单、资产和分类设置，是否继续？")
-                    .setPositiveButton("确认同步", (dialog, which) -> {
+            com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                    this,
+                    "同步数据确认",
+                    "从 WebDAV 同步数据将会覆盖本地现有的所有账单、资产和分类设置，是否继续？",
+                    "确认同步",
+                    "取消",
+                    true,
+                    () -> {
                         btnSync.setEnabled(false);
                         btnSync.setText("下载同步中...");
 
@@ -206,9 +209,8 @@ public class WebdavSettingsActivity extends AppCompatActivity {
                                 });
                             }
                         }).start();
-                    })
-                    .setNegativeButton("取消", null)
-                    .show();
+                    }
+            );
         });
     }
 
@@ -223,7 +225,7 @@ public class WebdavSettingsActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
         etUrl.setText(prefs.getString(KEY_URL, ""));
         etUsername.setText(prefs.getString(KEY_USERNAME, ""));
-        etPassword.setText(prefs.getString(KEY_PASSWORD, ""));
+        etPassword.setText(com.example.budgetapp.util.SecretStore.getSecret(this, PREF_NAME, KEY_PASSWORD));
         switchAutoSync.setChecked(prefs.getBoolean(KEY_AUTO_SYNC, false));
     }
 
@@ -241,7 +243,8 @@ public class WebdavSettingsActivity extends AppCompatActivity {
         prefs.edit()
                 .putString(KEY_URL, url)
                 .putString(KEY_USERNAME, username)
-                .putString(KEY_PASSWORD, password)
+                // 密码经 Keystore AES-GCM 加密后保存，不再明文落盘
+                .putString(KEY_PASSWORD, com.example.budgetapp.util.SecretStore.encrypt(this, password))
                 .putBoolean(KEY_AUTO_SYNC, switchAutoSync.isChecked())
                 .apply();
 

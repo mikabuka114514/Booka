@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.documentfile.provider.DocumentFile;
 
-import com.example.budgetapp.R;
 
 import java.io.File;
 import java.io.IOException;
@@ -125,7 +124,7 @@ public class PhotoActionActivity extends AppCompatActivity {
         }
         if (photoFile != null) {
             currentPhotoUri = FileProvider.getUriForFile(this,
-                    "com.example.budgetapp.fileprovider",
+                    getPackageName() + ".fileprovider",
                     photoFile);
             takePhotoLauncher.launch(currentPhotoUri);
         }

@@ -6,7 +6,7 @@ package com.example.budgetapp.ui;
 public class AutoTrackConfirmState {
     public boolean active = false;
     public String amountText = "";
-    public int type = 0; // 0支出, 1收入, 3负债, 4借出
+    public int type = 0; // 0支出, 1收入, 2转账, 3负债, 4借出
     public String category = "";
     public String subCategory = null;
     public String customCategory = "";
@@ -15,11 +15,20 @@ public class AutoTrackConfirmState {
     public String targetObject = "";
     public int matchedAssetId = 0;
     public int selectedAssetId = -1; // -1 表示尚未手动选择，使用 matched/default
+    /** 转账模式下的转入账户 ID；-1 表示尚未选择。转出账户复用 selectedAssetId。 */
+    public int transferToAssetId = -1;
     public String currencySymbol = "¥";
     public String photoPath = null;
     public long transactionTime = 0L;
     public boolean excludeFromBudget = false;
+    public boolean excludeFromStats = false;
+    /** 层 2 退款/押金退回：类型为 0（不计收支）但资产方向应为入账（+），不是扣款（-）。 */
+    public boolean refundInflow = false;
     public boolean isReimbursable = false;
+    /** 已选场景标签（逗号分隔，见 TagManager.encodeTags）。 */
+    public String tags = "";
+    /** 目标账本 ID；0 表示默认账本。 */
+    public long ledgerId = 0L;
 
     // ===== 自动记账准确率度量的“初始建议快照”：reset 时冻结，用户编辑不覆盖 =====
     /** 展示给用户的初始一级分类建议，为空表示无建议（不计入采纳率分母）。 */
@@ -30,6 +39,11 @@ public class AutoTrackConfirmState {
     public boolean suggestedModelAssisted = false;
     /** 度量来源标签（无障碍确认窗 / 离线截图等）。 */
     public String accuracySource = "";
+    /** 持久化去重指纹：用户在确认窗保存后写入指纹库，跨通道防止通知/读屏双记。 */
+    public String fingerprintExact = "";
+    public String fingerprintShort = "";
+    /** 统一管道 reserve 占位时写入短窗口表的时间戳；确认窗复核重复时据此排除自占位。 */
+    public long fingerprintReservedAt = 0L;
 
     // ===== 自动记账弹窗「AI 精确记账」使用的页面上下文 =====
     /** 触发自动记账时从目标页面捕获的文本（节点清洗文本或 OCR 文本）。 */
@@ -38,6 +52,23 @@ public class AutoTrackConfirmState {
     public String sourcePackage = "";
     /** 来源应用可读名称（如 微信 / 支付宝）。 */
     public String sourceApp = "";
+    /** 实时弹窗先展示本地结果、后台 AI 正在识别中时为 true；返回后清除并原地刷新 UI。 */
+    public boolean aiRecognizing = false;
+    /** 每次 reset 递增，避免旧会话的后台 AI 回调覆盖新弹窗。 */
+    public int sessionVersion = 0;
+
+    public interface OnAiResultListener {
+        void onAiUpdated(int sessionVersion);
+    }
+
+    public static volatile OnAiResultListener aiResultListener;
+
+    public static void notifyAiUpdated(int version) {
+        OnAiResultListener listener = aiResultListener;
+        if (listener != null) {
+            listener.onAiUpdated(version);
+        }
+    }
 
     private static AutoTrackConfirmState instance;
 
@@ -51,6 +82,8 @@ public class AutoTrackConfirmState {
     public synchronized void reset(double amount, int type, String category, String note,
                                    int matchedAssetId, String initialSymbol, long transactionTime) {
         this.active = true;
+        this.sessionVersion++;
+        this.aiRecognizing = false;
         this.amountText = String.valueOf(amount);
         this.type = type;
         this.category = category != null ? category : "";
@@ -61,11 +94,16 @@ public class AutoTrackConfirmState {
         this.targetObject = "";
         this.matchedAssetId = matchedAssetId;
         this.selectedAssetId = -1;
+        this.transferToAssetId = -1;
         this.currencySymbol = initialSymbol != null ? initialSymbol : "¥";
         this.photoPath = null;
         this.transactionTime = transactionTime;
         this.excludeFromBudget = false;
+        this.excludeFromStats = false;
+        this.refundInflow = false;
         this.isReimbursable = false;
+        this.tags = "";
+        this.ledgerId = 0L;
         // 初始建议快照在 freezeSuggested 中单独设置；此处先清空，避免上一次会话残留。
         this.suggestedCategory = "";
         this.suggestedSubCategory = "";
@@ -74,6 +112,9 @@ public class AutoTrackConfirmState {
         this.sourceText = "";
         this.sourcePackage = "";
         this.sourceApp = "";
+        this.fingerprintExact = "";
+        this.fingerprintShort = "";
+        this.fingerprintReservedAt = 0L;
     }
 
     /** 设置触发本次自动记账的页面上下文，供确认窗内的 AI 精确记账复用。 */
@@ -96,9 +137,15 @@ public class AutoTrackConfirmState {
 
     public synchronized void clear() {
         this.active = false;
+        this.aiRecognizing = false;
         this.photoPath = null;
         this.subCategory = null;
         this.selectedAssetId = -1;
+        this.transferToAssetId = -1;
+        this.tags = "";
+        this.ledgerId = 0L;
+        this.excludeFromStats = false;
+        this.refundInflow = false;
         this.suggestedCategory = "";
         this.suggestedSubCategory = "";
         this.suggestedModelAssisted = false;
@@ -106,5 +153,8 @@ public class AutoTrackConfirmState {
         this.sourceText = "";
         this.sourcePackage = "";
         this.sourceApp = "";
+        this.fingerprintExact = "";
+        this.fingerprintShort = "";
+        this.fingerprintReservedAt = 0L;
     }
 }

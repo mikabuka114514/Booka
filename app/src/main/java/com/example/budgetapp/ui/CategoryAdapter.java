@@ -8,7 +8,6 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.budgetapp.R;
@@ -31,12 +30,6 @@ public class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.ViewHo
     private int unselectedColor;
     private int selectedTextColor;
     private int unselectedTextColor;
-    private boolean useMiuixGlass;
-    private boolean isMiuixDark;
-    private int glassPrimaryBase;
-    private int glassSecondaryBase;
-    private int glassBorderColor;
-    private int selectedGlassBorderColor;
 
     public interface OnCategoryClickListener {
         void onCategoryClick(String category);
@@ -56,20 +49,8 @@ public class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.ViewHo
         if (com.example.budgetapp.util.ThemeConfig.isMiuixMode(context)) {
             com.example.budgetapp.miuix.MiuixViewStyler.Palette palette =
                     com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(context);
-            this.useMiuixGlass = palette.isCustomBgActive();
-            this.isMiuixDark = palette.isDark();
-            if (this.useMiuixGlass) {
-                this.glassPrimaryBase = palette.getPrimary();
-                this.glassSecondaryBase = palette.getSecondaryContainer();
-                this.selectedColor = palette.getPrimary();
-                this.unselectedColor = palette.getSecondaryContainer();
-                this.glassBorderColor = palette.getGlassBorderColor();
-                this.selectedGlassBorderColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                        android.graphics.Color.WHITE, palette.isDark() ? 82 : 180);
-            } else {
-                this.selectedColor = palette.getPrimary();
-                this.unselectedColor = palette.getSecondaryContainer();
-            }
+            this.selectedColor = palette.getPrimary();
+            this.unselectedColor = palette.getSecondaryContainer();
             this.selectedTextColor = palette.getOnPrimary();
             this.unselectedTextColor = palette.getOnSecondaryContainer();
         } else {
@@ -202,32 +183,14 @@ public class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.ViewHo
 
         boolean isSelected = category.equals(selectedCategory);
 
-        if (useMiuixGlass) {
-            float radiusDp = isCompactPillMode ? 10.5f : (isDetailed ? 24f : 16f);
-            int baseColor = isSelected ? glassPrimaryBase : glassSecondaryBase;
-            int tintAlpha = isSelected ? 172 : (isMiuixDark ? 120 : 144);
-            int borderCol = isSelected ? selectedGlassBorderColor : glassBorderColor;
-            holder.tvIcon.setBackground(
-                    com.example.budgetapp.miuix.MiuixWallpaperGlass.INSTANCE.createTintedGlassDrawable(
-                            holder.tvIcon,
-                            baseColor,
-                            tintAlpha,
-                            borderCol,
-                            radiusDp,
-                            true
-                    )
-            );
-            holder.tvIcon.setTextColor(isSelected ? selectedTextColor : unselectedTextColor);
+        if (isSelected) {
+            background.setColor(selectedColor);
+            holder.tvIcon.setTextColor(selectedTextColor);
         } else {
-            if (isSelected) {
-                background.setColor(selectedColor);
-                holder.tvIcon.setTextColor(selectedTextColor);
-            } else {
-                background.setColor(unselectedColor);
-                holder.tvIcon.setTextColor(unselectedTextColor);
-            }
-            holder.tvIcon.setBackground(background);
+            background.setColor(unselectedColor);
+            holder.tvIcon.setTextColor(unselectedTextColor);
         }
+        holder.tvIcon.setBackground(background);
 
         holder.itemView.setOnClickListener(v -> {
             selectedCategory = category;

@@ -24,7 +24,6 @@ import android.view.animation.PathInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
 
 import com.example.budgetapp.R;
 
@@ -77,7 +76,14 @@ public final class MinimizedAutoTrackHandle {
 
                 LinearLayout root = new LinearLayout(themeContext);
                 root.setOrientation(LinearLayout.VERTICAL);
-                root.setBackgroundResource(R.drawable.bg_bottom_sheet_confirm);
+                // 与 OS4 全局柔光玻璃统一：顶部圆角玻璃底板 + 渐变高光描边 + 柔光高光。
+                com.example.budgetapp.miuix.MiuixViewStyler.Palette palette =
+                        com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(themeContext);
+                root.setBackground(com.example.budgetapp.miuix.MiuixOs4GlassDrawable.create(
+                        themeContext, palette, dp(themeContext, 28),
+                        palette.getCardSurface(), palette.isDark() ? 206 : 222,
+                        palette.getPrimary(), true));
+                root.setElevation(dp(themeContext, 10));
                 root.setClickable(true);
                 root.setFocusable(false);
 
@@ -111,7 +117,7 @@ public final class MinimizedAutoTrackHandle {
                 tvAmount.setText(!TextUtils.isEmpty(amountDisplay) ? amountDisplay : "记一笔");
                 tvAmount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 tvAmount.setTypeface(null, Typeface.BOLD);
-                tvAmount.setTextColor(ContextCompat.getColor(themeContext, R.color.text_primary));
+                tvAmount.setTextColor(palette.getOnSurface());
                 tvAmount.setSingleLine(true);
                 tvAmount.setEllipsize(TextUtils.TruncateAt.END);
                 tvAmount.setPaddingRelative(0, 0, dp(themeContext, 8), 0);
@@ -121,7 +127,7 @@ public final class MinimizedAutoTrackHandle {
                 TextView tvHint = new TextView(themeContext);
                 tvHint.setText("上滑或轻触展开");
                 tvHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                tvHint.setTextColor(ContextCompat.getColor(themeContext, R.color.text_secondary));
+                tvHint.setTextColor(palette.getOnSurfaceSecondary());
                 tvHint.setSingleLine(true);
                 tvHint.setPaddingRelative(0, 0, dp(themeContext, 10), 0);
                 row.addView(tvHint, new LinearLayout.LayoutParams(
@@ -131,7 +137,7 @@ public final class MinimizedAutoTrackHandle {
                 btnClose.setText("×");
                 btnClose.setGravity(Gravity.CENTER);
                 btnClose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                btnClose.setTextColor(ContextCompat.getColor(themeContext, R.color.text_secondary));
+                btnClose.setTextColor(palette.getOnSurfaceSecondary());
                 btnClose.setIncludeFontPadding(false);
                 btnClose.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
@@ -227,6 +233,8 @@ public final class MinimizedAutoTrackHandle {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     params.setFitInsetsTypes(0);
                 }
+                // 不要给悬浮窗加 FLAG_BLUR_BEHIND：HyperOS 等 ROM 会把窗口级背景模糊铺满整块屏幕，
+                // Peek 条弹出时整页背景都会被模糊掉。玻璃质感完全由半透明 MiuixOs4GlassDrawable 本体提供。
 
                 wm.addView(root, params);
                 activeWm = wm;

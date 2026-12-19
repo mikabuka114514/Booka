@@ -24,7 +24,6 @@ import com.example.budgetapp.ai.AiAccountingClient;
 import com.example.budgetapp.ai.AiConfig;
 import com.example.budgetapp.util.ScreenshotAutoSaveManager;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class AiSettingActivity extends AppCompatActivity {
@@ -142,9 +141,6 @@ public class AiSettingActivity extends AppCompatActivity {
         // 初始化截图自动保存开关
         initScreenshotAutoSaveSwitch();
         
-        // 初始化静默记账开关
-        initAiSilentRecordingSwitch();
-
         // 初始化保存对话历史开关
         initSaveChatHistorySwitch();
         initShowPresetQuestionsSwitch();
@@ -322,14 +318,8 @@ public class AiSettingActivity extends AppCompatActivity {
     }
     
     private void showPrerequisiteDialog(String message) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_prerequisite_check, null);
-        builder.setView(view);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
         
         TextView tvMessage = view.findViewById(R.id.tv_message);
         tvMessage.setText(message);
@@ -357,18 +347,6 @@ public class AiSettingActivity extends AppCompatActivity {
         }
     }
     
-    private void initAiSilentRecordingSwitch() {
-        switchAiSilentRecording = findViewById(R.id.switchAiSilentRecording);
-        switchAiSilentRecording.setChecked(AiConfig.isSilentAiRecordingEnabled(this));
-        
-        switchAiSilentRecording.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            AiConfig.setSilentAiRecordingEnabled(this, isChecked);
-            Toast.makeText(this, 
-                isChecked ? "已开启AI静默记账" : "已关闭AI静默记账", 
-                Toast.LENGTH_SHORT).show();
-        });
-    }
-
     private void initSaveChatHistorySwitch() {
         SwitchCompat switchSaveHistory = findViewById(R.id.switchAiSaveChatHistory);
         if (switchSaveHistory == null) return;
@@ -398,14 +376,8 @@ public class AiSettingActivity extends AppCompatActivity {
             com.example.budgetapp.ai.AiModelProfile.loadProfilesByType(this, modelType);
         
         // 创建自定义对话框
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_model_switch, null);
-        builder.setView(dialogView);
-        AlertDialog dialog = builder.create();
-        
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        }
+        com.example.budgetapp.miuix.CustomViewDialog dialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, dialogView, true);
         
         // 设置标题
         TextView tvTitle = dialogView.findViewById(R.id.tv_dialog_title);

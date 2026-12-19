@@ -85,7 +85,7 @@ public class BudgetHistoryActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         float defaultBudget = prefs.getFloat("monthly_budget", 0f);
 
-        // 【修复2】：同步 BudgetFragment 中的详细分类预算总额逻辑
+        // 【修复2】：同步详细分类预算总额逻辑
         boolean isDetailedEnabled = prefs.getBoolean("is_detailed_budget_enabled", false);
         float detailedTotalBudget = 0f;
         if (isDetailedEnabled) {
@@ -236,15 +236,9 @@ public class BudgetHistoryActivity extends AppCompatActivity {
      * 弹出确认删除目标记录的对话框
      */
     private void showDeleteGoalDialog(Goal goal) {
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_delete, null);
-        builder.setView(view);
 
-        android.app.AlertDialog confirmDialog = builder.create();
-        if (confirmDialog.getWindow() != null) {
-            confirmDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        }
-
+        com.example.budgetapp.miuix.CustomViewDialog confirmDialog = com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(this, view, true);
         TextView tvMessage = view.findViewById(R.id.tv_dialog_message);
         if (tvMessage != null) {
             tvMessage.setText("确定要删除历史记录中的“" + goal.name + "”吗？\n删除后将无法恢复。");
