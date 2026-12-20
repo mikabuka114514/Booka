@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BOOKA // 布卡记账 v4.0.0</title>
+  <meta name="description" content="布卡记账（Booka）— 四通道自动记账、AI 记账助手、AA 端到端加密分账与本地 MCP 服务。" />
+  <link rel="icon" type="image/png" href="assets/ic_app_icon.png" />
+  <style>
+    :root {
+      --white: #ffffff;
+      --cream: #faf7ee;
+      --champagne: #e8d9a8;
+      --gold-line: rgba(186, 156, 86, 0.28);
+      --ink: #101010;
+      --ink-2: #525252;
+      --ink-3: #8c8c8c;
+      --line: rgba(16, 16, 16, 0.1);
+      --yellow: #ffe600;
+      --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+      --rail-w: 58px;
+      --surface-soft: #f2f2f0;
+      --grid-line: rgba(16, 16, 16, 0.035);
+      --hero-glow: rgba(125, 180, 255, 0.12);
+      --card-bg: rgba(255, 255, 255, 0.88);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --white: #101012;
+        --cream: #17171a;
+        --ink: #f2f2ef;
+        --ink-2: #b8b8b2;
+        --ink-3: #969690;
+        --line: rgba(255, 255, 255, 0.16);
+        --surface-soft: #1d1d21;
+        --grid-line: rgba(255, 255, 255, 0.06);
+        --hero-glow: rgba(110, 165, 255, 0.18);
+        --card-bg: rgba(28, 28, 34, 0.92);
+      }
+    }
+    :root[data-theme="dark"] {
+      --white: #101012;
+      --cream: #17171a;
+      --ink: #f2f2ef;
+      --ink-2: #b8b8b2;
+      --ink-3: #969690;
+      --line: rgba(255, 255, 255, 0.16);
+      --surface-soft: #1d1d21;
+      --grid-line: rgba(255, 255, 255, 0.06);
+      --hero-glow: rgba(110, 165, 255, 0.18);
+      --card-bg: rgba(28, 28, 34, 0.92);
+    }
+    .theme-toggle {
+      width: 34px; height: 34px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: background 0.18s, border-color 0.18s;
+    }
+    .theme-toggle:hover { border-color: var(--ink); }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-font-smoothing: antialiased; }
+    body {
+      background: var(--white);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-x: clip;
+    }
+    a { color: inherit; text-decoration: none; }
+    .mono { font-family: var(--mono); }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* Endfield-style fast preloader curtain */
+    .preloader {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: #101010;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: clip-path 0.6s cubic-bezier(0.77, 0, 0.175, 1), opacity 0.4s ease;
+      clip-path: inset(0 0 0 0);
+    }
+    .preloader.done {
+      clip-path: inset(0 0 100% 0);
+      pointer-events: none;
+    }
+    .pl-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.28em;
+      color: rgba(255,255,255,0.65);
+    }
+    .pl-pct {
+      font-family: var(--mono);
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--yellow);
+    }
+    .pl-bar {
+      width: 220px;
+      height: 2px;
+      background: rgba(255,255,255,0.16);
+      overflow: hidden;
+    }
+    .pl-bar i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: var(--yellow);
+    }
+
+    /* Tactical wipe transition on console switch */
+    .console-card { position: relative; overflow: hidden; }
+    .console-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,230,0,0.22) 50%, rgba(16,16,16,0.08) 100%);
+      transform: translateX(-105%);
+      pointer-events: none;
+    }
+    .console-card.wiping::after {
+      animation: cardWipe 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes cardWipe {
+      from { transform: translateX(-105%); }
+      to { transform: translateX(105%); }
+    }
+
+    /* Fixed Left Vertical Navigation Rail (expands smoothly on hover) */
+    .rail {
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      width: var(--rail-w);
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 16px 11px 18px;
+      overflow: hidden;
+      white-space: nowrap;
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+    }
+    .rail:hover {
+      width: 188px;
+      box-shadow: 12px 0 36px rgba(16, 16, 16, 0.08);
+    }
+    .rail-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding-left: 3px;
+    }
+    .rail-brand img {
+      width: 30px; height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .rail-brand span {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--ink);
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity 0.2s ease, transform 0.22s ease;
+    }
+    .rail:hover .rail-brand span {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .rail-nav {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    .rail-link {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 10px;
+      color: var(--ink-3);
+      transition: background 0.18s ease, color 0.18s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .rail-link svg { flex-shrink: 0; }
+    .rail-link .rl-text {
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity 0.18s ease, transform 0.22s ease;
+    }
+    .rail:hover .rail-link .rl-text {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .rail-link:hover { color: var(--ink); background: var(--surface-soft); }
+    .rail-link.active {
+      background: var(--ink);
+      color: var(--white);
+    }
+    .rail-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .rail-cta {
+      writing-mode: vertical-rl;
+      background: var(--ink);
+      color: var(--white);
+      padding: 12px 7px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.18s, color 0.18s;
+    }
+    .rail-cta:hover { background: var(--yellow); color: var(--ink); }
+    .rail-cta i {
+      width: 0; height: 0;
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-top: 6px solid var(--yellow);
+    }
+    .rail-cta:hover i { border-top-color: var(--ink); }
+    .rail-scroll {
+      writing-mode: vertical-rl;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.22em;
+      color: var(--ink-3);
+    }
+
+    /* Main Offset */
+    main, footer { margin-left: var(--rail-w); }
+
+    /* Hero Stage (#home) — Clean Architectural Endfield Layout */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100svh;
+      background:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+        var(--white);
+      background-size: 64px 64px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      padding: 64px 56px 120px;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 55% 60% at 72% 48%, var(--hero-glow), transparent 70%);
+      pointer-events: none;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 120px;
+      background: linear-gradient(180deg, transparent, var(--white));
+      pointer-events: none;
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 64px;
+      align-items: center;
+    }
+    .hero-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--line);
+      padding: 28px;
+      position: relative;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.08);
+      animation: crestIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      top: -1px; left: -1px;
+      width: 48px; height: 3px;
+      background: var(--yellow);
+    }
+    .hc-top {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 18px;
+    }
+    .hc-top img {
+      width: 64px; height: 64px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+    }
+    .hc-top .name { font-size: 18px; font-weight: 800; }
+    .hc-top .ver {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      letter-spacing: 0.1em;
+      margin-top: 2px;
+    }
+    .hc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .hc-row:last-child { border-bottom: none; }
+    .hc-row span { color: var(--ink-3); }
+    .hc-row strong { color: var(--ink); font-weight: 700; }
+    @keyframes beamSweep {
+      0%, 100% { transform: rotate(18deg) translateX(-4%); opacity: 0.75; }
+      50% { transform: rotate(18deg) translateX(6%); opacity: 1; }
+    }
+    @keyframes crestFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+    @keyframes heroEnter {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes crestIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes dockIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .anim-up { opacity: 0; animation: heroEnter 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .d1 { animation-delay: 0.08s; }
+    .d2 { animation-delay: 0.18s; }
+    .d3 { animation-delay: 0.28s; }
+    .d4 { animation-delay: 0.38s; }
+
+    /* Scroll reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transition-delay: var(--d, 0s);
+    }
+    .reveal.in { opacity: 1; transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      .anim-up, .reveal { opacity: 1; transform: none; }
+    }
+    /* Edge dissolve removed (handled cleanly by hero::after) */
+
+    /* CAD Hairlines & Concentric Arcs */
+    .cad-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .cad-ring {
+      position: absolute;
+      left: 34%; top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1px solid rgba(16, 16, 16, 0.08);
+    }
+    .cad-r1 { width: 420px; height: 420px; animation: slowSpin 48s linear infinite; border-style: dashed; }
+    .cad-r2 { width: 580px; height: 580px; }
+    .cad-r3 { width: 760px; height: 760px; opacity: 0.45; }
+    @keyframes slowSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+    .spark {
+      position: absolute;
+      width: 8px; height: 8px;
+      background: var(--yellow);
+      transform: rotate(45deg);
+      opacity: 0.65;
+      animation: twinkle 3.2s ease-in-out infinite;
+    }
+    .sp1 { top: 22%; left: 26%; animation-delay: 0s; }
+    .sp2 { top: 64%; left: 48%; width: 6px; height: 6px; animation-delay: 1.1s; }
+    .sp3 { top: 30%; right: 20%; width: 5px; height: 5px; animation-delay: 2s; }
+    @keyframes twinkle { 0%, 100% { opacity: 0.25; transform: rotate(45deg) scale(0.8); } 50% { opacity: 0.9; transform: rotate(45deg) scale(1.25); } }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 0.95fr 1.05fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    /* Central Crest */
+    .crest-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .crest {
+      width: 260px; height: 260px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(186, 156, 86, 0.45);
+      box-shadow: 0 24px 70px rgba(176, 142, 62, 0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      position: relative;
+      animation: crestIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both, crestFloat 6s ease-in-out 0.7s infinite;
+    }
+    .crest::before {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(16, 16, 16, 0.08);
+    }
+    .crest img {
+      width: 112px; height: 112px;
+      border-radius: 26px;
+      box-shadow: 0 12px 32px rgba(16, 16, 16, 0.14);
+    }
+    .crest-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--ink-2);
+      font-weight: 600;
+    }
+
+    /* Hero Title Lockup */
+    .title-lockup { max-width: 540px; }
+    .micro-rule {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: var(--ink-2);
+      margin-bottom: 14px;
+    }
+    .micro-rule::before {
+      content: "";
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
+    }
+    .micro-rule::after {
+      content: "";
+      flex: 1;
+      max-width: 80px;
+      height: 1px;
+      background: var(--line);
+    }
+    h1 {
+      font-size: clamp(38px, 5.4vw, 62px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+    }
+    .hero-desc {
+      font-size: 15.5px;
+      color: var(--ink-2);
+      line-height: 1.7;
+      margin-bottom: 26px;
+    }
+    .hero-btns { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      font-size: 13.5px;
+      font-weight: 650;
+      border: 1px solid var(--ink);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .btn-dark { background: var(--ink); color: var(--white); }
+    .btn-dark:hover { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
+    .btn-light { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
+    .btn-light:hover { background: var(--ink); color: var(--white); }
+
+    /* Bottom-Right Floating Download Dock (Endfield signature!) */
+    .dl-dock {
+      position: absolute;
+      right: 36px;
+      bottom: 32px;
+      z-index: 4;
+      background: rgba(16, 16, 16, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #fff;
+      padding: 14px 18px;
+      min-width: 300px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      animation: dockIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+    }
+    .dock-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .dock-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+    }
+    .dock-arrow {
+      width: 24px; height: 24px;
+      background: var(--yellow);
+      color: #101010;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 900;
+    }
+    .dot-matrix {
+      display: grid;
+      grid-template-columns: repeat(4, 3px);
+      gap: 3px;
+      opacity: 0.55;
+    }
+    .dot-matrix i { width: 3px; height: 3px; background: #fff; display: block; }
+    .dock-links {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .dock-btn {
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 7px 10px;
+      text-align: center;
+      transition: background 0.16s, color 0.16s, border-color 0.16s;
+    }
+    .dock-btn:hover { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
+
+    /* Content Sections */
+    .sec {
+      padding: 88px 56px;
+      border-top: 1px solid var(--line);
+    }
+    .sec-inner { max-width: 1060px; margin: 0 auto; }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      margin-bottom: 44px;
+      flex-wrap: wrap;
+    }
+    .sec-idx {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--ink-3);
+      margin-bottom: 6px;
+    }
+    .sec-head h2 {
+      font-size: clamp(26px, 3.6vw, 36px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .sec-head p { max-width: 400px; font-size: 14px; color: var(--ink-2); }
+
+    /* Clean architectural feature grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 28px;
+    }
+    .feat-item {
+      border-top: 2px solid var(--ink);
+      padding-top: 18px;
+      transition: border-color 0.2s;
+    }
+    .feat-item:hover { border-top-color: #c7a900; }
+    .feat-num { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-bottom: 6px; }
+    .feat-item h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .feat-item p { font-size: 13.5px; color: var(--ink-2); }
+
+    /* Endfield #gameplay-inspired Showcase Section */
+    .ef-mega-title {
+      font-size: clamp(54px, 10vw, 128px);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 0.92;
+      color: var(--ink);
+      margin-bottom: 36px;
+      user-select: none;
+    }
+    .ef-stage {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    .ef-meta-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 6px;
+    }
+    .ef-arrow-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      width: 58px;
+      height: 22px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 800;
+      padding-right: 8px;
+    }
+    .ef-meta-label {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+    .ef-color-bar {
+      width: 4px;
+      height: 76px;
+      background: linear-gradient(180deg, #ffe600 0 33%, #00d4ff 33% 66%, #ff2e88 66% 100%);
+      margin-top: 8px;
+    }
+    .ef-frame-wrap { position: relative; }
+    .ef-frame {
+      display: grid;
+      grid-template-columns: 1fr 78px;
+      border: 1px solid var(--line);
+      background: var(--cream);
+      overflow: hidden;
+      min-height: 300px;
+      position: relative;
+    }
+    .ef-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,230,0,0.28) 50%, rgba(16,16,16,0.08) 100%);
+      transform: translateX(-105%);
+      pointer-events: none;
+    }
+    .ef-frame.wiping::after { animation: cardWipe 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ef-frame-body {
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .ef-spine {
+      background: #fffa00;
+      color: #101010;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      user-select: none;
+      border-left: 1px solid rgba(16,16,16,0.08);
+    }
+    .ef-nav-pill {
+      position: absolute;
+      left: 18px;
+      bottom: -20px;
+      display: inline-flex;
+      gap: 6px;
+      background: var(--white);
+      padding: 4px;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      z-index: 3;
+    }
+    .ef-circ-btn {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
+      background: var(--white);
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    .ef-circ-btn:hover { background: var(--ink); color: var(--white); }
+    .ef-caption {
+      margin-top: 34px;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .ef-frac {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink-3);
+      font-weight: 700;
+    }
+    .ef-caption h3 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .ef-caption-desc {
+      margin-top: 8px;
+      max-width: 620px;
+      font-size: 14.5px;
+      color: var(--ink-2);
+    }
+    @media (max-width: 900px) {
+      .ef-stage { grid-template-columns: 1fr; }
+      .ef-meta-col { flex-direction: row; align-items: center; }
+      .ef-color-bar { display: none; }
+      .ef-frame { grid-template-columns: 1fr 48px; }
+      .ef-spine { font-size: 18px; }
+    }
+
+    /* Interactive Console */
+    .seg-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .seg-btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 8px 16px;
+      border: 1px solid var(--line);
+      background: var(--white);
+      color: var(--ink-2);
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .seg-btn:hover { border-color: var(--ink); color: var(--ink); }
+    .seg-btn.active { background: var(--ink); border-color: var(--ink); color: var(--yellow); }
+
+    .console-card {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      padding: 30px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 32px;
+      align-items: center;
+      transition: opacity 0.2s ease;
+    }
+    .c-title { font-size: 20px; font-weight: 750; margin-bottom: 8px; }
+    .c-desc { font-size: 14px; color: var(--ink-2); margin-bottom: 16px; }
+    .c-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .c-tags span {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border: 1px solid var(--line);
+      background: var(--white);
+      color: var(--ink-2);
+    }
+    .kv-box { background: var(--white); border: 1px solid var(--line); padding: 18px; }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 12.5px;
+    }
+    .kv-row:last-child { border-bottom: none; }
+    .kv-k { color: var(--ink-3); }
+    .kv-v { font-weight: 700; }
+
+    /* Comparison table */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 16px 14px; border-bottom: 1px solid var(--line); }
+    th { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); font-weight: 600; border-bottom: 2px solid var(--ink); }
+    td.dim { color: var(--ink-3); }
+    .badge-y {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--yellow);
+      color: #101010;
+      padding: 2px 8px;
+    }
+
+    /* MCP Code */
+    .split { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 40px; align-items: center; }
+    .code-box { background: #141418; color: #f5f5f5; border: 1px solid rgba(255,255,255,0.12); }
+    .code-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: rgba(255,255,255,0.68);
+    }
+    .copy-btn {
+      background: var(--yellow);
+      color: #101010;
+      border: none;
+      padding: 4px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    pre {
+      margin: 0;
+      padding: 20px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+
+    /* Interactive Particle Emblem Section (Rhodes Island / Endfield inspired) */
+    .particle-sec {
+      position: relative;
+      background: #0d0d0e;
+      color: #fff;
+      border-top: 1px solid #222;
+      overflow: hidden;
+      padding: 0;
+    }
+    .particle-sec canvas {
+      display: block;
+      width: 100%;
+      height: 480px;
+      cursor: crosshair;
+    }
+    .particle-hud {
+      position: absolute;
+      left: 56px;
+      top: 24px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+    .particle-hint {
+      position: absolute;
+      right: 56px;
+      bottom: 20px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: rgba(255, 230, 0, 0.72);
+      pointer-events: none;
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 32px 56px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+    footer a:hover { color: var(--ink); }
+
+    @media (max-width: 960px) {
+      .hero-inner, .feat-grid, .console-card, .split { grid-template-columns: 1fr; }
+      .hero { padding: 48px 28px 180px; }
+      .sec { padding: 64px 28px; }
+      /* Interactive Particle Emblem Section (Rhodes Island / Endfield inspired) */
+    .particle-sec {
+      position: relative;
+      background: #0d0d0e;
+      color: #fff;
+      border-top: 1px solid #222;
+      overflow: hidden;
+      padding: 0;
+    }
+    .particle-sec canvas {
+      display: block;
+      width: 100%;
+      height: 480px;
+      cursor: crosshair;
+    }
+    .particle-hud {
+      position: absolute;
+      left: 56px;
+      top: 24px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+    .particle-hint {
+      position: absolute;
+      right: 56px;
+      bottom: 20px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: rgba(255, 230, 0, 0.72);
+      pointer-events: none;
+    }
+
+    footer { padding: 28px; }
+      .dl-dock { left: 20px; right: 20px; min-width: auto; }
+    }
+    @media (max-width: 600px) {
+      :root { --rail-w: 0px; }
+      .rail { display: none; }
+      .crest { width: 200px; height: 200px; }
+      .crest img { width: 84px; height: 84px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Endfield-style Preloader Curtain -->
+  <div class="preloader" id="preloader" aria-hidden="true">
+    <div class="pl-label">BOOKA // LOCAL-FIRST LEDGER</div>
+    <div class="pl-pct num" id="plPct">0%</div>
+    <div class="pl-bar"><i id="plFill"></i></div>
+  </div>
+
+  <!-- Fixed Left Vertical Navigation Rail -->
+  <aside class="rail" aria-label="侧边导航">
+    <a href="#home" class="rail-brand" title="BOOKA">
+      <img src="assets/ic_app_icon.png" alt="Booka" />
+      <span>BOOKA</span>
+    </a>
+    <nav class="rail-nav">
+      <a href="#home" class="rail-link active" title="首页">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+        <span class="rl-text">首页</span>
+      </a>
+      <a href="#features" class="rail-link" title="核心功能">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <span class="rl-text">核心功能</span>
+      </a>
+      <a href="#preview" class="rail-link" title="交互演示">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span class="rl-text">交互演示</span>
+      </a>
+      <a href="#compare" class="rail-link" title="优势对比">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        <span class="rl-text">优势对比</span>
+      </a>
+      <a href="#mcp" class="rail-link" title="本地 MCP">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        <span class="rl-text">本地 MCP</span>
+      </a>
+    </nav>
+    <div class="rail-bottom">
+      <button class="theme-toggle" id="themeToggle" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
+      <a class="rail-cta" href="https://github.com/mikabuka114514/Booka/releases" target="_blank" rel="noopener">
+        <i></i><span>GET APK</span>
+      </a>
+      <span class="rail-scroll">SCROLL</span>
+    </div>
+  </aside>
+
+  <main>
+    <!-- Hero (#home) -->
+    <section class="hero" id="home">
+      <div class="cad-bg" aria-hidden="true">
+        <div class="cad-ring cad-r1"></div>
+        <div class="cad-ring cad-r2"></div>
+        <div class="cad-ring cad-r3"></div>
+        <span class="spark sp1"></span>
+        <span class="spark sp2"></span>
+        <span class="spark sp3"></span>
+      </div>
+
+      <div class="hero-inner">
+        <div class="title-lockup">
+          <div class="micro-rule anim-up d1">BOOKA // LOCAL-FIRST LEDGER</div>
+          <h1 class="anim-up d2">布卡记账<br />把每一笔账记清楚</h1>
+          <p class="hero-desc anim-up d3">
+            集齐四通道自动记账、AI 记账助手、AA 端到端加密分账与本地 MCP 服务。
+            不绑账号、没有广告，数据始终留在你自己手里。
+          </p>
+          <div class="hero-btns anim-up d4">
+            <a class="btn btn-dark" href="https://github.com/mikabuka114514/Booka/releases" target="_blank" rel="noopener">前往下载 v4.0.0 →</a>
+            <a class="btn btn-light" href="https://github.com/mikabuka114514/Booka" target="_blank" rel="noopener">查看源代码</a>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div class="hc-top">
+            <img src="assets/ic_app_icon.png" alt="布卡记账 · Booka" />
+            <div>
+              <div class="name">布卡记账 · Booka</div>
+              <div class="ver">VERSION 4.0.0 // ARM64-V8A</div>
+            </div>
+          </div>
+          <div class="hc-row"><span>自动记账通道</span><strong>04 (含置信度门控)</strong></div>
+          <div class="hc-row"><span>AI 记账助手</span><strong>TEXT / VISION / AUDIO</strong></div>
+          <div class="hc-row"><span>AA 多人分账</span><strong>AES-256-GCM 密文同步</strong></div>
+          <div class="hc-row"><span>本地 MCP 服务</span><strong>16 TOOLS · 127.0.0.1</strong></div>
+          <div class="hc-row"><span>账号 / 广告</span><strong>免注册 · 零广告</strong></div>
+        </div>
+      </div>
+
+      <!-- Bottom-right Download Dock -->
+      <div class="dl-dock">
+        <div class="dock-top">
+          <div class="dock-label">
+            <span class="dock-arrow">↓</span>
+            <span>Download</span>
+          </div>
+          <div class="dot-matrix" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <div class="dock-links">
+          <a class="dock-btn" href="https://github.com/mikabuka114514/Booka/releases" target="_blank" rel="noopener">Android arm64</a>
+          <a class="dock-btn" href="https://github.com/mikabuka114514/Booka/blob/main/README.md" target="_blank" rel="noopener">文档 / 说明</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 Features -->
+    <section class="sec" id="features">
+      <div class="sec-inner">
+        <div class="sec-head">
+          <div>
+            <div class="sec-idx">01 // FEATURES</div>
+            <h2>核心功能</h2>
+          </div>
+          <p>日常手工记账开箱即用；自动通道、AI 助手与多人分账按需开启。</p>
+        </div>
+
+        <div class="feat-grid">
+          <div class="feat-item">
+            <div class="feat-num">01</div>
+            <h3>四通道自动记账</h3>
+            <p>无障碍读屏 + 本地向量模型、银行短信、截图 OCR 与 HyperOS 4 小爱 Hook。带置信度门控，大额与敏感页一律拦下。</p>
+          </div>
+          <div class="feat-item">
+            <div class="feat-num">02</div>
+            <h3>AI 记账助手</h3>
+            <p>兼容任意 OpenAI 风格接口，支持文本、图片、语音生成账单草稿与预算建议；不配置也能离线 OCR 兜底。</p>
+          </div>
+          <div class="feat-item">
+            <div class="feat-num">03</div>
+            <h3>AA 端到端加密分账</h3>
+            <p>均摊 / 按金额 / 按权重分摊，最少转账次数清账。AES-256-GCM 密文同步，好友点链接免安装 H5 查账。</p>
+          </div>
+          <div class="feat-item">
+            <div class="feat-num">04</div>
+            <h3>资产快照与免息期</h3>
+            <p>按 (账户, 日期) 记录真实采样余额，历史日不被重写；自动计算当日刷卡免息天数并标出最长免息卡。</p>
+          </div>
+          <div class="feat-item">
+            <div class="feat-num">05</div>
+            <h3>三态日历与报销核销</h3>
+            <p>周历 / 月历 / 拉伸月历跟手折叠，支持多账本、模板、周期记账、分期与报销单 FIFO 核销。</p>
+          </div>
+          <div class="feat-item">
+            <div class="feat-num">06</div>
+            <h3>导入预演与 WebDAV</h3>
+            <p>兼容微信、支付宝、一木、蜜蜂等账单，预演确认后同事务写入并支持按批次撤销；支持 WebDAV 自动备份。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 Interactive Preview (Endfield #gameplay inspired) -->
+    <section class="sec" id="preview">
+      <div class="sec-inner">
+        <div class="ef-mega-title">// BOOKA</div>
+        <div class="ef-stage">
+          <div class="ef-meta-col">
+            <span class="ef-arrow-chip">↘</span>
+            <div class="ef-meta-label">PREVIEW</div>
+            <div class="ef-color-bar" aria-hidden="true"></div>
+          </div>
+          <div class="ef-frame-wrap">
+            <div style="position: relative;">
+              <div class="ef-frame" id="consoleCard">
+                <div class="ef-frame-body" id="efFrameBody"></div>
+                <div class="ef-spine">BOOKA</div>
+              </div>
+              <div class="ef-nav-pill" role="group" aria-label="切换模块">
+                <button class="ef-circ-btn" id="prevTab" aria-label="上一个">‹</button>
+                <button class="ef-circ-btn" id="nextTab" aria-label="下一个">›</button>
+              </div>
+            </div>
+            <div class="ef-caption">
+              <span class="ef-frac num" id="efFrac">1/4</span>
+              <h3 id="efCapTitle">置信度门控与敏感页硬中止</h3>
+            </div>
+            <p class="ef-caption-desc" id="efCapDesc"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 Comparison -->
+    <section class="sec" id="compare">
+      <div class="sec-inner">
+        <div class="sec-head">
+          <div>
+            <div class="sec-idx">03 // COMPARE</div>
+            <h2>优势对比</h2>
+          </div>
+          <p>把自动化效率、财务级严谨性与隐私边界放在同一套标准里。</p>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>维度</th>
+                <th>布卡记账 · Booka</th>
+                <th>常见记账软件</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>账号与广告</strong></td>
+                <td><span class="badge-y">免注册 · 零广告</span></td>
+                <td class="dim">多需绑定手机号，含开屏与推广</td>
+              </tr>
+              <tr>
+                <td><strong>自动记账</strong></td>
+                <td>四通道 + 置信度门控 + 敏感页硬中止</td>
+                <td class="dim">通道单一，误判难解释</td>
+              </tr>
+              <tr>
+                <td><strong>AI 与外部接入</strong></td>
+                <td>自备接口 + 内置本地 MCP (127.0.0.1)</td>
+                <td class="dim">封闭生态，难以接入桌面 AI</td>
+              </tr>
+              <tr>
+                <td><strong>多人 AA 分账</strong></td>
+                <td>AES-256-GCM 密文同步，免安装 H5 查账</td>
+                <td class="dim">服务端明文托管，好友需装 App</td>
+              </tr>
+              <tr>
+                <td><strong>导入与回退</strong></td>
+                <td>先预演再入库，支持按批次安全撤销</td>
+                <td class="dim">出错后常需手工逐笔删除</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 Local MCP -->
+    <section class="sec" id="mcp">
+      <div class="sec-inner split">
+        <div>
+          <div class="sec-idx">04 // LOCAL MCP</div>
+          <h2 style="font-size: 28px; font-weight: 800; margin-bottom: 12px;">把账本接进桌面 AI</h2>
+          <p style="font-size: 14px; color: var(--ink-2);">
+            默认关闭，仅监听 <code class="mono">127.0.0.1</code> 并强制令牌校验。内置 13 个只读查询工具与 3 个受边界保护的写入工具。
+          </p>
+        </div>
+        <div class="code-box">
+          <div class="code-top">
+            <span>mcp-config.json</span>
+            <button class="copy-btn" id="copyBtn">复制</button>
+          </div>
+          <pre id="mcpCode">{
+  "mcpServers": {
+    "booka-ledger": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer 你的令牌"
+      }
+    }
+  }
+}</pre>
+        </div>
+      </div>
+    </section>
+    <!-- Interactive Particle Emblem -->
+    <section class="particle-sec" aria-label="交互粒子徽章">
+      <div class="particle-hud">PARTICLE FIELD // BOOKA v4.0.0</div>
+      <canvas id="particleCanvas"></canvas>
+      <div class="particle-hint">MOVE CURSOR TO REPEL</div>
+    </section>
+  </main>
+
+  <footer>
+    <div>© 2026 布卡记账 · Booka // Android 8.0+ · arm64-v8a</div>
+    <div style="display:flex;gap:20px;">
+      <a href="https://github.com/mikabuka114514/Booka" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/mikabuka114514/Booka/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/mikabuka114514/Booka/issues" target="_blank" rel="noopener">问题反馈</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const panels = {
+        auto: {
+          title: '置信度门控与敏感页硬中止',
+          desc: '渠道解析 → 敏感页守卫 → 端侧向量分类 → 置信度门控。高置信度静默入账，大额或异常一律弹确认窗。',
+          tags: ['ALIPAY / WECHAT', 'BGE-SMALL-ZH', 'HARD ABORT'],
+          rows: [['商户', '全家便利店'], ['金额', '-¥24.50'], ['分类', '餐饮 / 零食'], ['判定', '静默入账 (0.92)']]
+        },
+        ai: {
+          title: '自然语言 / 图片 / 语音记账',
+          desc: '自备 OpenAI 兼容接口，直接生成账单草稿，支持预算建议与脱敏财务点评。不配置也可离线 OCR 兜底。',
+          tags: ['TEXT / VISION / AUDIO', 'KEYSTORE AES-256'],
+          rows: [['输入', '火锅 328 招商卡'], ['草稿', '-¥328.00'], ['分类', '餐饮 / 聚餐'], ['状态', '待用户确认']]
+        },
+        aa: {
+          title: '端到端加密与最少转账清账',
+          desc: '均摊、按金额、按权重三种分摊，贪心算法给出最少转账方案。密钥仅留客户端，好友免安装 H5 查账。',
+          tags: ['AES-256-GCM', 'MIN TRANSFERS', 'H5 READ-ONLY'],
+          rows: [['总支出', '¥1,240.00'], ['转账 01', '阿明 → 你 ¥210'], ['转账 02', '小林 → 你 ¥185'], ['服务端', '仅保存密文']]
+        },
+        asset: {
+          title: '按日真实快照与信用卡免息期',
+          desc: '历史日不因后续调账被重写；自动计算当日刷卡免息天数并标出最长免息卡。',
+          tags: ['DAILY SNAPSHOT', 'GRACE PERIOD'],
+          rows: [['招行储蓄卡', '¥28,450.00'], ['余额宝', '¥12,300.50'], ['信用卡待还', '-¥2,180.00'], ['最长免息', '50 天']]
+        }
+      };
+
+      // Fast Endfield-style preloader wipe
+      const pre = document.getElementById('preloader');
+      const plPct = document.getElementById('plPct');
+      const plFill = document.getElementById('plFill');
+      if (pre && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        let p = 0;
+        const timer = setInterval(() => {
+          p = Math.min(100, p + Math.floor(Math.random() * 18) + 14);
+          plPct.textContent = p + '%';
+          plFill.style.width = p + '%';
+          if (p >= 100) {
+            clearInterval(timer);
+            setTimeout(() => pre.classList.add('done'), 120);
+            setTimeout(() => pre.remove(), 800);
+          }
+        }, 45);
+      } else if (pre) {
+        pre.remove();
+      }
+
+      const keys = ['auto', 'ai', 'aa', 'asset'];
+      let idx = 0;
+      const card = document.getElementById('consoleCard');
+      const body = document.getElementById('efFrameBody');
+      const frac = document.getElementById('efFrac');
+      const capTitle = document.getElementById('efCapTitle');
+      const capDesc = document.getElementById('efCapDesc');
+
+      function render(i) {
+        idx = (i + keys.length) % keys.length;
+        const p = panels[keys[idx]];
+        card.classList.remove('wiping');
+        void card.offsetWidth;
+        card.classList.add('wiping');
+        frac.textContent = `${idx + 1}/${keys.length}`;
+        capTitle.textContent = p.title;
+        capDesc.textContent = p.desc;
+        body.innerHTML = `
+          <div class="c-tags">${p.tags.map(t => `<span>${t}</span>`).join('')}</div>
+          <div class="kv-box">
+            ${p.rows.map(([k, v]) => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v num">${v}</span></div>`).join('')}
+          </div>
+        `;
+      }
+
+      document.getElementById('prevTab').addEventListener('click', () => render(idx - 1));
+      document.getElementById('nextTab').addEventListener('click', () => render(idx + 1));
+      render(0);
+
+      // Highlight active rail link on scroll & smooth scroll only on click
+      const sections = ['home', 'features', 'preview', 'compare', 'mcp'].map(id => document.getElementById(id));
+      const railLinks = Array.from(document.querySelectorAll('.rail-link'));
+      railLinks.forEach(a => {
+        a.addEventListener('click', (e) => {
+          const target = document.querySelector(a.getAttribute('href'));
+          if (target) {
+            e.preventDefault();
+            target.scrollIntoView({ behavior: 'smooth' });
+          }
+        });
+      });
+      window.addEventListener('scroll', () => {
+        const y = window.scrollY + window.innerHeight * 0.35;
+        let current = 'home';
+        sections.forEach(sec => { if (sec && sec.offsetTop <= y) current = sec.id; });
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) current = 'mcp';
+        railLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + current));
+      }, { passive: true });
+
+      // Subtle mouse parallax on CAD rings (Endfield-style layered depth)
+      const hero = document.getElementById('home');
+      const cadBg = document.querySelector('.cad-bg');
+      const crest = document.querySelector('.crest-wrap');
+      if (hero && cadBg && crest && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        hero.addEventListener('pointermove', (e) => {
+          const r = hero.getBoundingClientRect();
+          const dx = (e.clientX - r.left) / r.width - 0.5;
+          const dy = (e.clientY - r.top) / r.height - 0.5;
+          cadBg.style.transform = `translate3d(${dx * -14}px, ${dy * -10}px, 0)`;
+          crest.style.transform = `translate3d(${dx * 8}px, ${dy * 6}px, 0)`;
+        });
+        cadBg.style.transition = 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)';
+        crest.style.transition = 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)';
+      }
+
+      // Prevent unexpected scroll jump on reload without hash
+      if (!location.hash) {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        window.scrollTo(0, 0);
+      }
+
+      // Scroll reveal with stagger
+      const revealEls = document.querySelectorAll('.feat-item, .sec-head, .console-card, tbody tr, .code-box');
+      revealEls.forEach((el, i) => {
+        el.classList.add('reveal');
+        if (el.classList.contains('feat-item')) el.style.setProperty('--d', `${(i % 3) * 0.08}s`);
+      });
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+        });
+      }, { threshold: 0.12 });
+      revealEls.forEach((el) => io.observe(el));
+
+      // Interactive repelling dot-matrix particle canvas (samples BOOKA wordmark + geometric triangle emblem)
+      const canvas = document.getElementById('particleCanvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let mouse = { x: -9999, y: -9999 };
+        let w = 0, h = 0;
+
+        function buildParticles() {
+          const rect = canvas.getBoundingClientRect();
+          w = Math.max(320, Math.floor(rect.width));
+          h = Math.max(260, Math.floor(rect.height));
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const off = document.createElement('canvas');
+          off.width = w;
+          off.height = h;
+          const octx = off.getContext('2d');
+          octx.fillStyle = '#fff';
+          octx.textAlign = 'center';
+          octx.textBaseline = 'middle';
+
+          // Clean, monumental typographic dot-matrix: BOOKA + flanking horizon rules
+          const cx = w / 2, cy = h * 0.48;
+          const fontSize = Math.min(180, Math.max(68, Math.floor(w * 0.165)));
+          octx.font = `900 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, sans-serif`;
+          octx.fillText('BOOKA', cx, cy);
+
+          // Thin industrial horizon ticks beneath
+          octx.fillRect(cx - fontSize * 1.55, cy + fontSize * 0.56, fontSize * 3.1, 6);
+
+          const img = octx.getImageData(0, 0, w, h).data;
+          particles = [];
+          const step = w < 640 ? 6 : 5;
+          for (let y = 0; y < h; y += step) {
+            for (let x = 0; x < w; x += step) {
+              if (img[(y * w + x) * 4 + 3] > 140) {
+                particles.push({
+                  x: x + (Math.random() - 0.5) * 20,
+                  y: y + (Math.random() - 0.5) * 20,
+                  ox: x, oy: y,
+                  vx: 0, vy: 0,
+                  r: 1.35 + Math.random() * 0.65
+                });
+              }
+            }
+          }
+        }
+
+        function drawGrid() {
+          ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+          ctx.lineWidth = 1;
+          const size = 90;
+          ctx.beginPath();
+          for (let x = 0; x < w; x += size) {
+            ctx.moveTo(x, 0); ctx.lineTo(x, h);
+          }
+          for (let y = 0; y < h; y += size) {
+            ctx.moveTo(0, y); ctx.lineTo(w, y);
+          }
+          ctx.moveTo(0, 0); ctx.lineTo(w, h);
+          ctx.moveTo(w, 0); ctx.lineTo(0, h);
+          ctx.stroke();
+        }
+
+        function tick(now) {
+          const t = (now || 0) * 0.0012;
+          ctx.clearRect(0, 0, w, h);
+          drawGrid();
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const dx = p.x - mouse.x;
+            const dy = p.y - mouse.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 12100 && distSq > 0.1) {
+              const dist = Math.sqrt(distSq);
+              const force = (110 - dist) / 110;
+              p.vx += (dx / dist) * force * 0.95;
+              p.vy += (dy / dist) * force * 0.95;
+            }
+            const idleX = Math.cos(t * 0.7 + p.oy * 0.02 + p.ox * 0.01) * 0.28;
+            const idleY = Math.sin(t * 0.8 + p.ox * 0.018 + p.oy * 0.012) * 0.32;
+            p.vx += (p.ox + idleX - p.x) * 0.045;
+            p.vy += (p.oy + idleY - p.y) * 0.045;
+            p.vx *= 0.88;
+            p.vy *= 0.88;
+            p.x += p.vx;
+            p.y += p.vy;
+
+            const disp = Math.hypot(p.x - p.ox, p.y - p.oy);
+            const near = distSq < 16000 || disp > 6;
+            ctx.fillStyle = near ? 'rgba(255, 255, 255, 1)' : 'rgba(255, 255, 255, 0.78)';
+            const radius = near ? Math.min(2.2, p.r + disp * 0.015) : p.r;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          requestAnimationFrame(tick);
+        }
+
+        canvas.addEventListener('pointermove', (e) => {
+          const r = canvas.getBoundingClientRect();
+          mouse.x = e.clientX - r.left;
+          mouse.y = e.clientY - r.top;
+        });
+        canvas.addEventListener('pointerdown', (e) => {
+          const r = canvas.getBoundingClientRect();
+          const cx = e.clientX - r.left;
+          const cy = e.clientY - r.top;
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const dx = p.x - cx;
+            const dy = p.y - cy;
+            const d = Math.hypot(dx, dy);
+            if (d < 150 && d > 0.1) {
+              const push = ((150 - d) / 150) * 6.5;
+              p.vx += (dx / d) * push;
+              p.vy += (dy / d) * push;
+            }
+          }
+        });
+        canvas.addEventListener('pointerleave', () => { mouse.x = -9999; mouse.y = -9999; });
+        window.addEventListener('resize', buildParticles);
+        buildParticles();
+        tick();
+      }
+
+      const copyBtn = document.getElementById('copyBtn');
+      const root = document.documentElement;
+      const savedTheme = localStorage.getItem('booka-theme');
+      if (savedTheme) root.setAttribute('data-theme', savedTheme);
+      document.getElementById('themeToggle').addEventListener('click', () => {
+        const isDark = root.getAttribute('data-theme') === 'dark' ||
+          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        const next = isDark ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('booka-theme', next);
+      });
+      const mcpCode = document.getElementById('mcpCode');
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(mcpCode.textContent);
+          copyBtn.textContent = '已复制';
+          setTimeout(() => (copyBtn.textContent = '复制'), 1500);
+        } catch {
+          copyBtn.textContent = '请手动复制';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
