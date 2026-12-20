@@ -234,8 +234,8 @@ dependencies {
     // 9. 本地文本向量推理（CPU ONNX Runtime；离线 OCR 走 ML Kit）
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
-    // 10. LSPosed / Xposed Hook API（仅编译期依赖，零体积开销）
-    compileOnly("de.robv.android.xposed:api:82")
+    // 10. LSPosed / libxposed API 102（仅编译期依赖，零体积开销）
+    compileOnly("io.github.libxposed:api:102.0.0")
 
     // 11. Jetpack Compose & Miuix OS4 UI
     implementation(libs.activity.compose)

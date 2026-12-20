@@ -27,8 +27,13 @@
 -keep class com.example.budgetapp.util.ExternalImportHelper$ExternalRecord { *; }
 
 # ---------------------------------------------------------------------------
-# LSPosed / Xposed 入口由 assets/xposed_init 与运行时代码按类名加载。
+# LSPosed / libxposed API 102 入口由 META-INF/xposed/java_init.list 加载。
 # ---------------------------------------------------------------------------
+-dontwarn io.github.libxposed.annotation.**
+-adaptresourcefilecontents META-INF/xposed/java_init.list
+-keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
+}
 -keep class com.example.budgetapp.xposed.** { *; }
 -keep class com.example.budgetapp.xiaoai.XiaoAiHookConfig { *; }
 -keep class com.example.budgetapp.xiaoai.XiaoAiBillReceiver { *; }

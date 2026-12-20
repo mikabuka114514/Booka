@@ -1,6 +1,6 @@
 package com.example.budgetapp.xposed;
 
-import android.app.AndroidAppHelper;
+import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.Log;
 
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig;
 
@@ -27,15 +28,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import io.github.libxposed.api.XposedModule;
 
 /**
- * 超级小爱 (com.miui.voiceassist) Hook：
+ * 超级小爱 (com.miui.voiceassist) Hook（libxposed API 102）：
  * 1) Hook VoiceService.triggerMemoryWithScreenshot()：当三指上滑且用户开启「强制走 AI 记账」时，
- *    将默认 query "记一下" 改写为 "帮我把屏幕上的消费记一笔账"，保留原生动画与截屏并强制走记账意图。
+ *    动态扫描并 Hook 内部截屏处理器，若窗口期内未命中 BILL 卡片则转发截图给 BudgetApp 内置 AI 兜底。
  * 2) Hook InstructionAcceptJsModule.getPayload()：拦截 BILL 卡片 JSON，
  *    立即发兜底基础账单给 BudgetApp，并并行 bindService 拉起小米钱包抓取完整备注与二级分类，
  *    同时将卡片 deepLink 指向 BudgetApp（交互方式 A）。
@@ -58,6 +56,7 @@ public final class VoiceAssistHook {
     // 三指上滑截屏兜底会话状态
     private static final Object SESSION_LOCK = new Object();
     private static final AtomicLong SESSION_SEQ = new AtomicLong(0L);
+    private static volatile XposedModule sModule = null;
     private static volatile long activeSessionId = 0L;
     private static volatile long activeSessionStartMs = 0L;
     private static volatile long lastFallbackDispatchMs = 0L;
@@ -77,9 +76,36 @@ public final class VoiceAssistHook {
 
     private VoiceAssistHook() {}
 
-    public static void init(XC_LoadPackage.LoadPackageParam lpparam) {
-        hookBillPayload(lpparam.classLoader);
-        hookMemoryScreenshotTrigger(lpparam.classLoader);
+    public static void init(XposedModule module, ClassLoader classLoader) {
+        sModule = module;
+        hookBillPayload(module, classLoader);
+        hookMemoryScreenshotTrigger(module, classLoader);
+    }
+
+    private static void log(String message) {
+        XposedModule m = sModule;
+        if (m != null) {
+            m.log(Log.INFO, TAG, message);
+        }
+    }
+
+    private static Class<?> findClassIfExists(String className, ClassLoader classLoader) {
+        try {
+            return Class.forName(className, false, classLoader);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Context currentApplication() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Method m = at.getMethod("currentApplication");
+            Object app = m.invoke(null);
+            return app instanceof Application ? (Application) app : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /**
@@ -88,68 +114,69 @@ public final class VoiceAssistHook {
      * 2) 动态扫描并 Hook 内部 MemorySessionEffectHandler 的截屏方法，零延迟拿到干净 Bitmap；
      * 3) 若窗口期内未命中 BILL 卡片，将截图转发给 BudgetApp 内置 AI 兜底。
      */
-    private static void hookMemoryScreenshotTrigger(ClassLoader classLoader) {
+    private static void hookMemoryScreenshotTrigger(XposedModule module, ClassLoader classLoader) {
         try {
-            Class<?> voiceServiceCls = XposedHelpers.findClassIfExists(TARGET_VOICE_SERVICE_CLASS, classLoader);
+            Class<?> voiceServiceCls = findClassIfExists(TARGET_VOICE_SERVICE_CLASS, classLoader);
             if (voiceServiceCls == null) {
-                XposedBridge.log(TAG + ": VoiceService not found");
+                log("VoiceService not found");
                 return;
             }
-            XposedBridge.hookAllMethods(voiceServiceCls, "triggerMemoryWithScreenshot", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+            int count = 0;
+            for (Method m : voiceServiceCls.getDeclaredMethods()) {
+                if (!"triggerMemoryWithScreenshot".equals(m.getName())) continue;
+                module.hook(m).intercept(chain -> {
                     try {
-                        Context ctx = AndroidAppHelper.currentApplication();
-                        if (ctx == null) return;
-                        Bundle cfg = queryLiveConfig(ctx);
-                        if (cfg == null
-                                || !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)
-                                || !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_FALLBACK_AI, false)) {
-                            return;
-                        }
+                        Context ctx = currentApplication();
+                        if (ctx != null) {
+                            Bundle cfg = queryLiveConfig(ctx);
+                            if (cfg != null
+                                    && cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)
+                                    && cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_FALLBACK_AI, false)) {
+                                ensureScreenshotHandlerHooked(module, chain.getThisObject());
 
-                        // 动态 Hook 内部截屏处理器（不写死混淆类名，适配小爱版本更新）
-                        ensureScreenshotHandlerHooked(param.thisObject);
+                                final long sid;
+                                synchronized (SESSION_LOCK) {
+                                    long now = System.currentTimeMillis();
+                                    if (activeSessionId != 0L && (now - activeSessionStartMs) < SESSION_DEBOUNCE_MS) {
+                                        log("debounced duplicate triggerMemoryWithScreenshot within " + (now - activeSessionStartMs) + "ms");
+                                    } else {
+                                        sid = SESSION_SEQ.incrementAndGet();
+                                        activeSessionId = sid;
+                                        activeSessionStartMs = now;
+                                        pendingScreenshotBytes = null;
+                                        sessionBillMatched = false;
+                                        sessionDispatched = false;
 
-                        final long sid;
-                        synchronized (SESSION_LOCK) {
-                            long now = System.currentTimeMillis();
-                            if (activeSessionId != 0L && (now - activeSessionStartMs) < SESSION_DEBOUNCE_MS) {
-                                XposedBridge.log(TAG + ": debounced duplicate triggerMemoryWithScreenshot within " + (now - activeSessionStartMs) + "ms");
-                                return;
-                            }
-                            sid = SESSION_SEQ.incrementAndGet();
-                            activeSessionId = sid;
-                            activeSessionStartMs = now;
-                            pendingScreenshotBytes = null;
-                            sessionBillMatched = false;
-                            sessionDispatched = false;
-
-                            if (pendingTimeoutTask != null) {
-                                MAIN_HANDLER.removeCallbacks(pendingTimeoutTask);
-                            }
-                            Runnable timeoutTask = () -> {
-                                if (activeSessionId == sid && !sessionBillMatched && !sessionDispatched) {
-                                    XposedBridge.log(TAG + ": fallback timeout reached for session=" + sid);
-                                    dispatchFallbackIfReady(ctx, sid);
+                                        if (pendingTimeoutTask != null) {
+                                            MAIN_HANDLER.removeCallbacks(pendingTimeoutTask);
+                                        }
+                                        Runnable timeoutTask = () -> {
+                                            if (activeSessionId == sid && !sessionBillMatched && !sessionDispatched) {
+                                                log("fallback timeout reached for session=" + sid);
+                                                dispatchFallbackIfReady(ctx, sid);
+                                            }
+                                        };
+                                        pendingTimeoutTask = timeoutTask;
+                                        MAIN_HANDLER.postDelayed(timeoutTask, FALLBACK_TIMEOUT_MS);
+                                        log("three-finger screenshot session started sid=" + sid);
+                                    }
                                 }
-                            };
-                            pendingTimeoutTask = timeoutTask;
-                            MAIN_HANDLER.postDelayed(timeoutTask, FALLBACK_TIMEOUT_MS);
+                            }
                         }
-                        XposedBridge.log(TAG + ": three-finger screenshot session started sid=" + sid);
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": triggerMemoryWithScreenshot hook error: " + t);
+                        log("triggerMemoryWithScreenshot hook error: " + t);
                     }
-                }
-            });
-            XposedBridge.log(TAG + ": hooked VoiceService.triggerMemoryWithScreenshot successfully");
+                    return chain.proceed();
+                });
+                count++;
+            }
+            log("hooked VoiceService.triggerMemoryWithScreenshot (" + count + " overload(s))");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": hookMemoryScreenshotTrigger failed: " + t);
+            log("hookMemoryScreenshotTrigger failed: " + t);
         }
     }
 
-    private static synchronized void ensureScreenshotHandlerHooked(Object voiceService) {
+    private static synchronized void ensureScreenshotHandlerHooked(XposedModule module, Object voiceService) {
         if (screenshotHandlerHooked || voiceService == null) return;
         try {
             Class<?> cls = voiceService.getClass();
@@ -160,16 +187,16 @@ public final class VoiceAssistHook {
                     if (fieldVal == null) continue;
                     Class<?> fc = fieldVal.getClass();
                     if (hasMethodNamed(fc, "triggerMemoryWithScreenshot")) {
-                        hookBitmapScreenshotMethods(fc);
+                        hookBitmapScreenshotMethods(module, fc);
                         screenshotHandlerHooked = true;
-                        XposedBridge.log(TAG + ": dynamically hooked screenshot handler class=" + fc.getName());
+                        log("dynamically hooked screenshot handler class=" + fc.getName());
                         return;
                     }
                 }
                 cls = cls.getSuperclass();
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": ensureScreenshotHandlerHooked error: " + t);
+            log("ensureScreenshotHandlerHooked error: " + t);
         }
     }
 
@@ -180,33 +207,30 @@ public final class VoiceAssistHook {
         return false;
     }
 
-    private static void hookBitmapScreenshotMethods(Class<?> handlerClass) {
+    private static void hookBitmapScreenshotMethods(XposedModule module, Class<?> handlerClass) {
         for (Method m : handlerClass.getDeclaredMethods()) {
             if (m.getReturnType() != Bitmap.class) continue;
-            // 优先匹配截屏方法（如 access$takeScreenshotWithPermissionCheck / c(boolean)）
-            XposedBridge.hookMethod(m, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        long now = System.currentTimeMillis();
-                        if (activeSessionId == 0L || (now - activeSessionStartMs) > 10_000L || sessionBillMatched) {
-                            return;
-                        }
-                        Object res = param.getResult();
-                        if (!(res instanceof Bitmap)) return;
-                        Bitmap bmp = (Bitmap) res;
-                        if (bmp.isRecycled() || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return;
-
-                        final long sid = activeSessionId;
-                        byte[] jpeg = compressBitmapToJpeg(bmp);
-                        if (jpeg != null && jpeg.length > 0 && activeSessionId == sid && !sessionBillMatched) {
-                            pendingScreenshotBytes = jpeg;
-                            XposedBridge.log(TAG + ": captured screenshot bitmap for sid=" + sid + " bytes=" + jpeg.length);
-                        }
-                    } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": capture bitmap error: " + t);
+            module.hook(m).intercept(chain -> {
+                Object res = chain.proceed();
+                try {
+                    long now = System.currentTimeMillis();
+                    if (activeSessionId == 0L || (now - activeSessionStartMs) > 10_000L || sessionBillMatched) {
+                        return res;
                     }
+                    if (!(res instanceof Bitmap)) return res;
+                    Bitmap bmp = (Bitmap) res;
+                    if (bmp.isRecycled() || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return res;
+
+                    final long sid = activeSessionId;
+                    byte[] jpeg = compressBitmapToJpeg(bmp);
+                    if (jpeg != null && jpeg.length > 0 && activeSessionId == sid && !sessionBillMatched) {
+                        pendingScreenshotBytes = jpeg;
+                        log("captured screenshot bitmap for sid=" + sid + " bytes=" + jpeg.length);
+                    }
+                } catch (Throwable t) {
+                    log("capture bitmap error: " + t);
                 }
+                return res;
             });
         }
     }
@@ -251,14 +275,14 @@ public final class VoiceAssistHook {
             if (ctx == null || activeSessionId != sid || sessionBillMatched || sessionDispatched) return;
             long now = System.currentTimeMillis();
             if (now - lastFallbackDispatchMs < FALLBACK_DISPATCH_COOLDOWN_MS) {
-                XposedBridge.log(TAG + ": skip duplicate fallback dispatch within cooldown for sid=" + sid);
+                log("skip duplicate fallback dispatch within cooldown for sid=" + sid);
                 sessionDispatched = true;
                 pendingScreenshotBytes = null;
                 return;
             }
             bytes = pendingScreenshotBytes;
             if (bytes == null || bytes.length == 0) {
-                XposedBridge.log(TAG + ": no screenshot bytes captured for sid=" + sid + ", skip fallback");
+                log("no screenshot bytes captured for sid=" + sid + ", skip fallback");
                 return;
             }
             sessionDispatched = true;
@@ -289,7 +313,7 @@ public final class VoiceAssistHook {
                 );
                 String path = saved != null ? saved.getString(XiaoAiHookConfig.EXTRA_SCREENSHOT_PATH, "") : "";
                 if (TextUtils.isEmpty(path)) {
-                    XposedBridge.log(TAG + ": saveScreenshot via provider failed");
+                    log("saveScreenshot via provider failed");
                     return;
                 }
                 Intent intent = new Intent(XiaoAiHookConfig.ACTION_XIAOAI_SCREENSHOT_FALLBACK);
@@ -301,80 +325,79 @@ public final class VoiceAssistHook {
                 XiaoAiHookConfig.attachBroadcastToken(intent, cfg);
                 intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                 appCtx.sendBroadcast(intent);
-                XposedBridge.log(TAG + ": dispatched fallback screenshot to BudgetApp path=" + path);
+                log("dispatched fallback screenshot to BudgetApp path=" + path);
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": dispatchFallbackIfReady error: " + t);
+                log("dispatchFallbackIfReady error: " + t);
             }
         });
     }
 
-    private static void hookBillPayload(ClassLoader classLoader) {
+    private static void hookBillPayload(XposedModule module, ClassLoader classLoader) {
         try {
-            Class<?> targetCls = XposedHelpers.findClassIfExists(TARGET_JS_MODULE_CLASS, classLoader);
+            Class<?> targetCls = findClassIfExists(TARGET_JS_MODULE_CLASS, classLoader);
             if (targetCls == null) {
-                XposedBridge.log(TAG + ": target class not found: " + TARGET_JS_MODULE_CLASS);
+                log("target class not found: " + TARGET_JS_MODULE_CLASS);
                 return;
             }
 
-            XposedBridge.hookAllMethods(targetCls, "getPayload", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+            int count = 0;
+            for (Method m : targetCls.getDeclaredMethods()) {
+                if (!"getPayload".equals(m.getName())) continue;
+                module.hook(m).intercept(chain -> {
+                    Object res = chain.proceed();
                     try {
-                        Object res = param.getResult();
-                        if (!(res instanceof String)) return;
+                        if (!(res instanceof String)) return res;
                         String payload = (String) res;
                         if (!payload.contains("\"BILL\"") || !payload.contains("\"bill_data\"")) {
-                            // 小爱在吐出 BILL 卡片前可能先下发带 param_type 的中间状态/文本 payload，
-                            // 不再此处抢跑触发 AI 兜底，统一交由 FALLBACK_TIMEOUT_MS 超时任务决策。
-                            return;
+                            return res;
                         }
 
                         // 命中原生小爱 BILL 卡片，立即取消兜底转发
                         cancelFallbackSession();
 
-                        Context ctx = AndroidAppHelper.currentApplication();
+                        Context ctx = currentApplication();
                         if (ctx == null) {
-                            XposedBridge.log(TAG + ": currentApplication is null");
-                            return;
+                            log("currentApplication is null");
+                            return res;
                         }
 
                         // 若用户在设置页关闭了总开关，不修改 deepLink 也不转发
                         Bundle cfg = queryLiveConfig(ctx);
                         if (cfg != null && !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)) {
-                            return;
+                            return res;
                         }
 
                         JSONObject root = new JSONObject(payload);
                         if (!"BILL".equals(root.optString("param_type"))) {
-                            return;
+                            return res;
                         }
                         JSONObject paramObj = root.optJSONObject("param");
-                        if (paramObj == null) return;
+                        if (paramObj == null) return res;
                         JSONObject billData = paramObj.optJSONObject("bill_data");
-                        if (billData == null) return;
+                        if (billData == null) return res;
 
                         String billId = billData.optString("bill_id", "");
                         String title = billData.optString("title", "");
                         String subTitle = billData.optString("sub_title", "");
                         String appName = billData.optString("app_name", "");
 
-                        if (TextUtils.isEmpty(billId) && TextUtils.isEmpty(title)) return;
+                        if (TextUtils.isEmpty(billId) && TextUtils.isEmpty(title)) return res;
 
                         // 将原生卡片的点击跳转改成 BudgetApp（交互方式 A）
                         String deepLink = "budgetapp://xiaoai/open?bill_id=" + billId;
                         billData.put("deepLink", deepLink);
-                        param.setResult(root.toString());
+                        Object modifiedResult = root.toString();
 
                         // 防止同一张卡片多次 getPayload 重复分发
                         String dedupKey = !TextUtils.isEmpty(billId) ? billId : (title + "|" + subTitle);
                         long now = System.currentTimeMillis();
                         Long last = RECENT_BILLS.get(dedupKey);
                         if (last != null && (now - last) < 15_000L) {
-                            return;
+                            return modifiedResult;
                         }
                         RECENT_BILLS.put(dedupKey, now);
 
-                        XposedBridge.log(TAG + ": intercepted BILL billId=" + billId + " title=" + title);
+                        log("intercepted BILL billId=" + billId + " title=" + title);
 
                         // 1. 立即发送基础账单给 BudgetApp（毫秒级兜底）
                         Intent basicIntent = new Intent(XiaoAiHookConfig.ACTION_XIAOAI_BILL_BASIC);
@@ -387,13 +410,12 @@ public final class VoiceAssistHook {
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_SUB_TITLE, subTitle);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_APP_NAME, appName);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_RAW_PAYLOAD, payload);
-                        // 附上跨进程校验令牌；此前若未取到配置则补查一次，令牌缺失时接收端会拒绝该广播
                         Bundle tokenCfg = cfg != null ? cfg : queryLiveConfig(ctx);
                         XiaoAiHookConfig.attachBroadcastToken(basicIntent, tokenCfg);
                         basicIntent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                         ctx.sendBroadcast(basicIntent);
 
-                        // 2. 立即并行拉起/通知小米钱包进程拉取完整备注与二级分类（携带 sub_title 解析出的消费时间锚点）
+                        // 2. 立即并行拉起/通知小米钱包进程拉取完整备注与二级分类
                         if (!TextUtils.isEmpty(billId)) {
                             long billTimeMs = parseSubTitleTime(subTitle);
                             Intent fetchIntent = new Intent(XiaoAiHookConfig.ACTION_WALLET_FETCH_BILL);
@@ -405,15 +427,18 @@ public final class VoiceAssistHook {
 
                             wakeWalletServiceDirectly(ctx, billId, billTimeMs);
                         }
+                        return modifiedResult;
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": error in getPayload hook: " + t);
+                        log("error in getPayload hook: " + t);
+                        return res;
                     }
-                }
-            });
+                });
+                count++;
+            }
 
-            XposedBridge.log(TAG + ": hooked InstructionAcceptJsModule.getPayload successfully");
+            log("hooked InstructionAcceptJsModule.getPayload (" + count + " overload(s))");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": init failed: " + t);
+            log("init failed: " + t);
         }
     }
 
@@ -426,7 +451,7 @@ public final class VoiceAssistHook {
                     null
             );
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": queryLiveConfig failed: " + t.getMessage());
+            log("queryLiveConfig failed: " + t.getMessage());
             return null;
         }
     }
@@ -474,7 +499,7 @@ public final class VoiceAssistHook {
                     }, 5000L);
                 }
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": wakeWalletServiceDirectly failed: " + t);
+                log("wakeWalletServiceDirectly failed: " + t);
             }
         });
     }

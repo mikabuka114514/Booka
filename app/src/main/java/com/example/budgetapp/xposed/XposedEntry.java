@@ -1,51 +1,55 @@
 package com.example.budgetapp.xposed;
 
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig;
 
-import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import java.lang.reflect.Method;
+
+import io.github.libxposed.api.XposedModule;
+import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam;
 
 /**
- * LSPosed / Xposed 模块统一入口
+ * LSPosed / libxposed API 102 模块统一入口
  */
-public class XposedEntry implements IXposedHookLoadPackage {
+public class XposedEntry extends XposedModule {
     private static final String TAG = "BudgetAppXposed";
 
+    public XposedEntry() {
+        super();
+    }
+
     @Override
-    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (lpparam == null || lpparam.packageName == null) return;
+    public void onPackageReady(@NonNull PackageReadyParam param) {
+        String packageName = param.getPackageName();
+        ClassLoader classLoader = param.getClassLoader();
+        if (packageName == null || classLoader == null) return;
 
-        if (XiaoAiHookConfig.TARGET_BUDGET_PKG.equals(lpparam.packageName)) {
-            hookSelfActivationCheck(lpparam);
+        if (XiaoAiHookConfig.TARGET_BUDGET_PKG.equals(packageName)) {
+            hookSelfActivationCheck(classLoader);
             return;
         }
 
-        if (XiaoAiHookConfig.TARGET_VOICEASSIST_PKG.equals(lpparam.packageName)
-                && XiaoAiHookConfig.TARGET_VOICEASSIST_PKG.equals(lpparam.processName)) {
-            VoiceAssistHook.init(lpparam);
+        if (XiaoAiHookConfig.TARGET_VOICEASSIST_PKG.equals(packageName)) {
+            VoiceAssistHook.init(this, classLoader);
             return;
         }
 
-        if (XiaoAiHookConfig.TARGET_WALLET_PKG.equals(lpparam.packageName)
-                && XiaoAiHookConfig.TARGET_WALLET_PKG.equals(lpparam.processName)) {
-            WalletHook.init(lpparam);
+        if (XiaoAiHookConfig.TARGET_WALLET_PKG.equals(packageName)) {
+            WalletHook.init(this, classLoader);
         }
     }
 
-    private void hookSelfActivationCheck(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookSelfActivationCheck(ClassLoader classLoader) {
         try {
-            XposedHelpers.findAndHookMethod(
-                    "com.example.budgetapp.xiaoai.XiaoAiHookConfig",
-                    lpparam.classLoader,
-                    "isModuleActive",
-                    XC_MethodReplacement.returnConstant(Boolean.TRUE)
-            );
-            XposedBridge.log(TAG + ": self activation probe hooked");
+            Class<?> configCls = Class.forName("com.example.budgetapp.xiaoai.XiaoAiHookConfig", false, classLoader);
+            Method method = configCls.getDeclaredMethod("isModuleActive");
+            hook(method).intercept(chain -> Boolean.TRUE);
+            log(Log.INFO, TAG, "self activation probe hooked");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": failed to hook self activation probe: " + t);
+            log(Log.ERROR, TAG, "failed to hook self activation probe", t);
         }
     }
 }
