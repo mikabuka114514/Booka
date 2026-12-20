@@ -31,6 +31,8 @@
 - **体验不将就**：统一的 Miuix OS4 液态玻璃界面、三态手势日历、实时资产快照，记账工具也可以有原生质感。
 
 > 当前版本 **4.0.0**（versionCode 120） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
+>
+> 本项目基于 [cypressincloud/Tally](https://github.com/cypressincloud/Tally) 进行个人二次开发，在此感谢原作者的开源贡献。
 
 ---
 
@@ -501,6 +503,7 @@ Booka/
 
 ## 致谢
 
+- [cypressincloud/Tally](https://github.com/cypressincloud/Tally) — 上游基础项目，本项目基于此进行个人二次开发
 - [Miuix](https://github.com/compose-miuix-ui/miuix) · [Jetpack Compose](https://developer.android.com/jetpack) — Apache 2.0
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) · [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) — MIT
 - [OkHttp](https://square.github.io/okhttp/) · [ZXing](https://github.com/zxing/zxing) · [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) · [Apache POI](https://poi.apache.org/) · [AndroidSVG](https://github.com/BigBadaboom/androidsvg) · [Shizuku API](https://github.com/RikkaApps/Shizuku-API) — Apache 2.0
