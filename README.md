@@ -6,7 +6,7 @@
 
 **本地优先的 Android 记账应用：自动记账、AI 助手、AA 分账，账本始终在你自己手里。**
 
-[![Version](https://img.shields.io/badge/version-3.9.8-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
+[![Version](https://img.shields.io/badge/version-4.0.0-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![ABI](https://img.shields.io/badge/ABI-arm64--v8a-FF6B6B?style=flat-square)](https://developer.android.com/ndk/guides/abis)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Miuix%20OS4-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
@@ -30,7 +30,7 @@
 - **自动化必须可解释**：每条自动账单都带来源与置信度，高风险场景一律弹确认，而不是悄悄写库。
 - **体验不将就**：统一的 Miuix OS4 液态玻璃界面、三态手势日历、实时资产快照，记账工具也可以有原生质感。
 
-> 当前版本 **3.9.8**（versionCode 119） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
+> 当前版本 **4.0.0**（versionCode 120） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
 
 ---
 
@@ -40,13 +40,13 @@
 |---|---|
 | **记账** | 收入 / 支出 / 转账 / 分期 / 报销，三态日历，多账本，模板，周期记账，批量编辑与撤销 |
 | **自动记账** | 无障碍 + 本地向量、银行短信、截图 OCR、澎湃小爱 / 小米钱包 Hook 四条通道 |
-| **AI 助手** | 文本 / 图片 / 语音记账与查账问答，兼容任意 OpenAI 风格接口，可离线 OCR 兜底 |
+| **AI 助手** | 文本 / 图片 / 语音记账与查账问答，AI 功能中心（周期支出、报销候选、语义去重、规则优化），兼容任意 OpenAI 风格接口 |
 | **资产** | 现金、银行卡、信用、理财、负债、借出、分期；每日真实快照与净资产趋势；信用卡免息期 |
 | **预算** | 月度总预算、分类预算、预算对比、年度视图、今日预算组件 |
 | **存钱与目标** | 储蓄目标，365 天递增、52 周递增 / 递减、12 / 36 存单等结构化存钱计划 |
 | **统计** | 收支趋势、分类占比、标签、大件摊销、年度热力图、离线财务体检报告 |
 | **多人分账** | AA 账本、三种分摊、最少转账清账、端到端加密同步与免安装 H5 查账 |
-| **数据** | ZIP / CSV / Excel 导入，ZIP / CSV 导出；WebDAV 自动备份、照片本地备份、生物识别应用锁 |
+| **数据** | ZIP / CSV / Excel / 银行账单 PDF 导入，ZIP / CSV 导出；WebDAV 自动备份、照片本地备份、生物识别应用锁 |
 
 ---
 
@@ -84,6 +84,7 @@
 
 ### 导入来源
 - 微信、支付宝官方账单（含加密压缩包）
+- 银行账单 PDF（`BankStatementPdfParser`，支持多银行流水解析与预演）
 - 一木记账（xls / xlsx）、蜜蜂记账（CSV）、小米钱包（xlsx）
 - 飞鸭、咔皮、小青账、小星、Verifin 等第三方 CSV / Excel / JSON 账单
 - 随手记、鲨鱼记账等通用 CSV / Excel / JSON，通过表头自动匹配
@@ -148,6 +149,7 @@ AI 是可选能力，需要自备兼容 OpenAI 的接口（`/v1/chat/completions
 - 语音 → 文本 → 账单草稿；
 - 根据最近三个完整自然月的预算口径支出生成下月预算建议草案；只提供分类汇总，不包含逐笔商户备注，也不会自动修改预算设置；
 - 自定义提示词、模型档案、分类规则与学习记忆；
+- AI 功能中心：周期支出检测、报销候选发现、语义去重与规则优化，按需开关；
 - 财务体检报告的「AI 点评」：只发送脱敏后的统计摘要，且结果本地缓存。
 
 **隐私处理**
@@ -423,6 +425,7 @@ Booka/
 ├── dist/packs/              # 离线模型与 OCR 组件包
 ├── docs/                    # 需求、设计、规则与实现说明
 ├── tools/native_stub/       # 打包用原生库占位
+├── tools/pdf-corpus/        # 银行 PDF 导入语料与回归脚本
 ├── gradle/libs.versions.toml
 ├── AGENTS.md                # 工程约定（改代码前先读）
 └── README.md
