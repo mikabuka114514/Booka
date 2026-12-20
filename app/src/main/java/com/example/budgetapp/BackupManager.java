@@ -25,6 +25,7 @@ import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.AutoAssetManager;
 import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.util.TransactionImportDedup;
 import com.example.budgetapp.importbatch.ImportBatchFingerprint;
 import com.example.budgetapp.importbatch.ImportBatchManager;
 import com.google.gson.Gson;
@@ -3118,6 +3119,9 @@ public class BackupManager {
 
             List<Transaction> existingTxs = deduplicate ? db.transactionDao().getAllTransactionsSync() : new ArrayList<>();
             if (existingTxs == null) existingTxs = new ArrayList<>();
+            // 预建查重索引（按 date|type 分桶 + 单号表），避免 O(M×N) 全表扫描与重复正则剥离。
+            TransactionImportDedup.Index dedupIndex = deduplicate
+                    ? new TransactionImportDedup.Index(existingTxs) : null;
             Map<Integer, Integer> restoredTxIds = new HashMap<>();
 
             if (data.records != null && !data.records.isEmpty()) {
@@ -3125,7 +3129,7 @@ public class BackupManager {
                     if (t.assetId > 0 && assetIdMap.containsKey(t.assetId)) {
                         t.assetId = assetIdMap.get(t.assetId);
                     }
-                    if (!deduplicate || !isDuplicateTransaction(t, existingTxs)) {
+                    if (!deduplicate || !dedupIndex.isDuplicate(t)) {
                         int oldTxId = t.id;
                         t.id = 0;
                         long insertedId = db.transactionDao().insertAndReturnId(t);
@@ -3136,7 +3140,7 @@ public class BackupManager {
                         if (insertedTransactions != null && t.id > 0) {
                             insertedTransactions.add(t);
                         }
-                        if (deduplicate) existingTxs.add(t);
+                        if (deduplicate) dedupIndex.add(t);
                         counts[0]++;
                     }
                 }
@@ -3460,21 +3464,4 @@ public class BackupManager {
         return null;
     }
 
-    private static boolean isDuplicateTransaction(Transaction newTx, List<Transaction> existingList) {
-        if (existingList == null || existingList.isEmpty()) return false;
-        // 早期导入会把「交易单号」写进 remark，新版本不再写入，比较前统一剥掉，保证新旧数据等价。
-        String newRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(newTx.remark);
-        for (Transaction ext : existingList) {
-            if (ext.date == newTx.date &&
-                    ext.type == newTx.type &&
-                    Math.abs(ext.amount - newTx.amount) < 0.01 &&
-                    Objects.equals(ext.category, newTx.category) &&
-                    Objects.equals(ext.subCategory, newTx.subCategory) &&
-                    Objects.equals(ext.note, newTx.note) &&
-                    Objects.equals(com.example.budgetapp.util.RemarkText.stripOrderNo(ext.remark), newRemark)) {
-                return true;
-            }
-        }
-        return false;
     }
-}

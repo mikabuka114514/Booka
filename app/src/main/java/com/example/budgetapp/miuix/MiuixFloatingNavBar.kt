@@ -229,10 +229,6 @@ fun MiuixOs4FloatingNavBar(
 private fun handleNavTabLongPress(hostView: View, destinationId: Int) {
     val ctx = hostView.context
     when (destinationId) {
-        R.id.nav_record -> {
-            HapticUtils.longPress(hostView)
-            MiuixSettingsEntry.launch(ctx, MiuixSettingsEntry.ROUTE_RECORD_MANAGEMENT)
-        }
         R.id.nav_stats -> {
             val prefs = ctx.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE)
             val isMinimalist = try {

@@ -83,9 +83,14 @@ public final class PaymentVisitTracker {
         return v;
     }
 
+    /** 清理运行期访问状态（服务重连/销毁时调用，避免跨会话残留）。 */
+    public static synchronized void reset() {
+        VISITS.clear();
+    }
+
     /** 单测用：清空全部访问状态。 */
     public static synchronized void resetForTest() {
-        VISITS.clear();
+        reset();
         seq = 0L;
     }
 }

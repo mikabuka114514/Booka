@@ -53,10 +53,12 @@ import com.example.budgetapp.miuix.MiuixAssetEditorActivity
 import com.example.budgetapp.miuix.MiuixAssetTransferActivity
 import com.example.budgetapp.miuix.MiuixDebtLentActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
+import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
+import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.InstallmentDetailActivity
 import com.example.budgetapp.util.AssetCategoryManager
 import com.example.budgetapp.util.AssetIconHelper
@@ -72,8 +74,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -357,10 +364,17 @@ fun MiuixAssetsPage(
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
 
+    val addAnchor = rememberGlassPopupAnchor()
+    var showAddMenu by remember { mutableStateOf(false) }
+    val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
+    val transferIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
+    val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
+
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
         LocalMiuixInRootScaffold provides true
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = bgColor,
             topBar = {
@@ -404,8 +418,10 @@ fun MiuixAssetsPage(
                                 contentDescription = "新增资产",
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    MiuixAssetEditorActivity.startForNew(context, state.currentType)
-                                }
+                                    showAddMenu = true
+                                },
+                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp),
+                                iconModifier = Modifier.glassPopupAnchorContent(addAnchor)
                             )
                         }
                     }
@@ -501,7 +517,7 @@ fun MiuixAssetsPage(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "暂无账户记录，点击右上角 + 添加",
+                                        text = "暂无账户，点右上角 + 添加",
                                         fontSize = 14.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
@@ -545,6 +561,53 @@ fun MiuixAssetsPage(
                     }
                 }
             }
+        }
+        GlassTransformPopup(
+            show = showAddMenu,
+            onDismissRequest = { showAddMenu = false },
+            anchor = addAnchor,
+            backdrop = tabBackdrop,
+            anchorContent = {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MiuixTheme.colorScheme.onSurface
+                )
+            }
+        ) {
+            GlassPopupItem(
+                text = "新增资产",
+                icon = addIcon,
+                onClick = {
+                    showAddMenu = false
+                    MiuixAssetEditorActivity.startForNew(context, state.currentType)
+                }
+            )
+            GlassPopupItem(
+                text = "资产转移",
+                icon = transferIcon,
+                onClick = {
+                    showAddMenu = false
+                    if (safeAccounts.size < 2) {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
+                    } else {
+                        MiuixAssetTransferActivity.start(context)
+                    }
+                }
+            )
+            GlassPopupItem(
+                text = "资产设置",
+                icon = settingsIcon,
+                onClick = {
+                    showAddMenu = false
+                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                        context,
+                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
+                    )
+                }
+            )
+        }
         }
     }
 }

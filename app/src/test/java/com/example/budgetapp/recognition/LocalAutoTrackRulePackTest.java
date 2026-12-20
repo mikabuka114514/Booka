@@ -53,13 +53,12 @@ public class LocalAutoTrackRulePackTest {
 
     @Test
     public void keywordInventoryIsComplete() {
-        // 2725：层 2 裸词「退款」已移除（避免「申请退款」「退款详情」页面误入退款流转），
-        // 其他退款词（退款成功/退款到账/部分退款等）保留。
-        // 2724：层 1 屏蔽词「确认收货」已移除（避免支付宝/淘宝/闲鱼账单详情页「等待确认收货」被误杀为 IGNORED）。
-        assertEquals(2723, groupKeywordCount());
-        assertEquals(142, keywordCountAtLayer(1));
+        // 只做区间/下限守卫，不再锁定精确词数，避免正常增删词条就导致单测崩溃；
+        // 真正的质量约束由下方的冲突/屏蔽/消歧回归用例承担。
+        assertTrue("全库唯一关键词应不少于 2500", groupKeywordCount() >= 2500);
+        assertTrue("层 1 屏蔽词应不少于 100", keywordCountAtLayer(1) >= 100);
         assertTrue("层 6 词条数应超过 2000", keywordCountAtLayer(6) > 2000);
-        assertEquals(103, keywordCountAtLayer(7));
+        assertTrue("层 7 收入词条数应不少于 80", keywordCountAtLayer(7) >= 80);
     }
 
     private static int groupKeywordCount() {
@@ -272,5 +271,139 @@ public class LocalAutoTrackRulePackTest {
         assertTrue(LocalAutoTrackRulePack.isSilentEligible(7, "工资薪金", "基本工资", 300.0));
         assertFalse(LocalAutoTrackRulePack.isSilentEligible(6, "服饰美妆", "护肤美妆", 300.0));
         assertFalse(LocalAutoTrackRulePack.isSilentEligible(4, "差旅出行", "机票贵宾厅", 900.0));
+        assertFalse(LocalAutoTrackRulePack.isSilentEligible(4, "兜底待确认", "外卖本地兜底", 20.0));
+    }
+
+    // ===================== 审计回归：屏蔽词与真实支付页互斥 =====================
+
+    @Test
+    public void paymentSuccessPageWithSoftNoiseIsNotBlocked() {
+        String page = "支付成功\n实付款 ¥48.00\n美团外卖\n满减 -5.00\n取餐码 A12\n骑手已接单\n免密开通";
+        assertNull(LocalAutoTrackRulePack.matchBlockWord(page));
+        LocalAutoTrackRulePack.Result r = LocalAutoTrackRulePack.evaluate(page, 0, 48.0, timeOfDay(12, 0));
+        assertNotNull(r);
+        assertFalse("真实支付成功页不得被营销/物流软屏蔽词误杀", r.isBlocked());
+
+        String shipped = "交易成功\n等待确认收货\n卖家已发货\n实付 ¥129.00\n淘宝商户";
+        assertNull(LocalAutoTrackRulePack.matchBlockWord(shipped));
+        LocalAutoTrackRulePack.Result r2 = LocalAutoTrackRulePack.evaluate(shipped, 0, 129.0, timeOfDay(12, 0));
+        assertNotNull(r2);
+        assertFalse(r2.isBlocked());
+
+        String invoice = "支付成功\n¥35.00\n电子发票已开具\n信用免押";
+        assertFalse(LocalAutoTrackRulePack.evaluate(invoice, 0, 35.0, 0).isBlocked());
+
+        // 但硬阻断仍然生效：验证码/失败/待付款不因出现“实付”而放行
+        assertNotNull(LocalAutoTrackRulePack.matchBlockWord("支付成功\n实付 ¥20.00\n验证码 123456"));
+        assertNotNull(LocalAutoTrackRulePack.matchBlockWord("实付 ¥20.00\n扣款失败"));
+        assertEquals("待付款", LocalAutoTrackRulePack.matchBlockWord("交易金额 ¥20.00\n待付款"));
+    }
+
+    @Test
+    public void layer2TightenedBareWordsAndShopDeposit() {
+        assertNull("说明/帮助文案中的裸词原路退回不得判退款", LocalAutoTrackRulePack.matchFlow("购买商品后可原路退回"));
+        assertNull("裸词提现不得判转账（仅保留明确提现到卡/零钱）", LocalAutoTrackRulePack.matchFlow("提现说明与限额"));
+        assertNull("买衣服提现说明不得误判", LocalAutoTrackRulePack.matchFlow("买衣服提现说明"));
+
+        // 店铺保证金应让位给层 6「店铺保证金」，不得被层 2 押金往来截胡
+        LocalAutoTrackRulePack.Result deposit = LocalAutoTrackRulePack.matchFlow("店铺保证金 缴纳");
+        assertNull(deposit);
+        LocalAutoTrackRulePack.Match shopDeposit =
+                LocalAutoTrackRulePack.matchLayer6OrFallback("店铺保证金 缴纳", 0, null, null);
+        assertNotNull(shopDeposit);
+        assertEquals("金融政务/办公垫付经营", shopDeposit.target());
+
+        // 正常退款/提现关键词仍生效
+        assertNotNull(LocalAutoTrackRulePack.matchFlow("退款成功 原路退回"));
+        assertNotNull(LocalAutoTrackRulePack.matchFlow("零钱提现到银行卡"));
+    }
+
+    @Test
+    public void walletTransferDirectionDistinguishesSource() {
+        assertTrue(LocalAutoTrackRulePack.isWalletTransferOutbound("余额宝转出到银行卡"));
+        assertTrue(LocalAutoTrackRulePack.isWalletTransferOutbound("零钱提现到银行卡"));
+        assertFalse("银行卡转出到余额宝是转入余额宝，不得判成余额宝转出",
+                LocalAutoTrackRulePack.isWalletTransferOutbound("银行卡转出到余额宝"));
+        assertFalse(LocalAutoTrackRulePack.isWalletTransferOutbound("转入余额宝"));
+    }
+
+    @Test
+    public void nearNeighborCategoriesDoNotCross() {
+        // 小绿人/驴充充等两轮充电品牌不能因层 5 裸词「充电站」落入汽车充电
+        LocalAutoTrackRulePack.Match twoWheel = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "小绿人 充电站 扫码充电", 0, null, null);
+        assertNotNull(twoWheel);
+        assertEquals("城市交通/电动车充换电", twoWheel.target());
+
+        // 网购充电宝（绿联/安克）不得被层 5 裸词「充电宝」抢成共享充电宝
+        LocalAutoTrackRulePack.Match boughtPowerBank = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "绿联充电宝 20000mAh 移动电源", 0, null, null);
+        assertNotNull(boughtPowerBank);
+        assertEquals("数码家居/影音外设", boughtPowerBank.target());
+
+        // 哈啰助力车应落共享电单车；哈啰单车仍落共享单车
+        LocalAutoTrackRulePack.Match helloBike = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "哈啰出行 哈啰助力车", 0, null, null);
+        assertNotNull(helloBike);
+        assertEquals("城市交通/共享电单车", helloBike.target());
+        LocalAutoTrackRulePack.Match helloCycle = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "哈啰单车 骑行", 0, null, null);
+        assertNotNull(helloCycle);
+        assertEquals("城市交通/共享单车", helloCycle.target());
+
+        // 自有公路车与共享单车边界：捷安特/骑行不应落共享单车
+        LocalAutoTrackRulePack.Match roadBike = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "捷安特 公路车 保养", 0, null, null);
+        assertNotNull(roadBike);
+        assertEquals("文娱运动/球类户外场馆", roadBike.target());
+        LocalAutoTrackRulePack.Match ownBike = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "周末骑行 装备", 0, null, null);
+        assertNotNull(ownBike);
+        assertEquals("文娱运动/球类户外场馆", ownBike.target());
+    }
+
+    @Test
+    public void platformFallbackVehiclesForceConfirmation() {
+        // 抖音团购已下沉到层 8 兜底，且目标是兜底待确认，必须弹窗确认
+        LocalAutoTrackRulePack.Result douyin = LocalAutoTrackRulePack.evaluate(
+                "抖音团购 双人餐", 0, 88.0, timeOfDay(12, 0));
+        assertNotNull(douyin);
+        assertEquals(LocalAutoTrackRulePack.Kind.PLATFORM_FALLBACK, douyin.kind);
+        assertEquals("兜底待确认/外卖本地兜底", douyin.target());
+        assertTrue(douyin.needsConfirm);
+        assertFalse(douyin.suggestSilent);
+        assertNull("抖音团购不得再作为层 4 超级平台命中",
+                LocalAutoTrackRulePack.matchPriority4("抖音团购 双人餐", 0, null));
+
+        // 但具体门店仍应被层 6 精准识别
+        LocalAutoTrackRulePack.Match coffee = LocalAutoTrackRulePack.matchLayer6OrFallback(
+                "抖音团购 瑞幸咖啡", 0, null, null);
+        assertNotNull(coffee);
+        assertEquals("餐饮/现制咖啡", coffee.target());
+    }
+
+    @Test
+    public void duplicateLowerLayerRulesWereRemoved() {
+        // 层 5 已接管的词不应再在层 6 重复出现
+        assertTrue(noKeywordAtLayer(6, "博士眼镜"));
+        assertTrue(noKeywordAtLayer(6, "易捷"));
+        assertTrue(noKeywordAtLayer(6, "宠物医院"));
+        assertTrue(noKeywordAtLayer(6, "茶叶"));
+        assertTrue(noKeywordAtLayer(6, "iCloud"));
+        assertTrue(noKeywordAtLayer(6, "App Store"));
+        assertTrue(noKeywordAtLayer(6, "美团打车"));
+        assertTrue(noKeywordAtLayer(6, "高德打车"));
+        assertTrue(noKeywordAtLayer(6, "京东养车"));
+        assertTrue(noKeywordAtLayer(6, "面包车"));
+    }
+
+    private static boolean noKeywordAtLayer(int layer, String keyword) {
+        for (LocalAutoTrackRuleData.Group g : LocalAutoTrackRuleData.GROUPS) {
+            if (g.layer != layer) continue;
+            for (String k : LocalAutoTrackRuleData.split(g.keywordsCsv)) {
+                if (k.equals(keyword)) return false;
+            }
+        }
+        return true;
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -50,11 +51,13 @@ import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
 import com.example.budgetapp.miuix.MiuixDialogHelper
 import com.example.budgetapp.miuix.MiuixModuleDialogsHelper
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
+import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
+import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.BudgetHistoryActivity
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
@@ -71,8 +74,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -263,10 +271,17 @@ fun MiuixBudgetPage(
         )
     }
 
+    val addAnchor = rememberGlassPopupAnchor()
+    var showAddMenu by remember { mutableStateOf(false) }
+    val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
+    val timerIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Timer)
+    val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
+
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
         LocalMiuixInRootScaffold provides true
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = bgColor,
             topBar = {
@@ -307,8 +322,10 @@ fun MiuixBudgetPage(
                                     contentDescription = "添加目标",
                                     onClick = {
                                         HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        openAddGoal()
-                                    }
+                                        showAddMenu = true
+                                    },
+                                    modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp),
+                                    iconModifier = Modifier.glassPopupAnchorContent(addAnchor)
                                 )
                             }
                         }
@@ -361,7 +378,7 @@ fun MiuixBudgetPage(
                                     ) {
                                         if (categoryBudgets.isEmpty()) {
                                             item {
-                                                BudgetEmptyHint("暂无已设置的分类预算，请在右上角「预算管理设置」中配置")
+                                                BudgetEmptyHint("暂无分类预算，在右上角「预算管理设置」中配置")
                                             }
                                         } else {
                                             items(categoryBudgets, key = { it.name }) { item ->
@@ -399,7 +416,7 @@ fun MiuixBudgetPage(
                                     ) {
                                         if (activeGoals.isEmpty()) {
                                             item {
-                                                BudgetEmptyHint("暂无存储目标，点击右上角 + 添加")
+                                                BudgetEmptyHint("暂无存储目标，点右上角 + 添加")
                                             }
                                         } else {
                                             items(activeGoals, key = { it.id }) { goal ->
@@ -439,7 +456,7 @@ fun MiuixBudgetPage(
                             }
                             if (activeGoals.isEmpty()) {
                                 item {
-                                    BudgetEmptyHint("暂无存储目标，点击右上角 + 添加")
+                                    BudgetEmptyHint("暂无存储目标，点右上角 + 添加")
                                 }
                             } else {
                                 items(activeGoals, key = { it.id }) { goal ->
@@ -454,6 +471,49 @@ fun MiuixBudgetPage(
                     }
                 }
             }
+        }
+        GlassTransformPopup(
+            show = showAddMenu,
+            onDismissRequest = { showAddMenu = false },
+            anchor = addAnchor,
+            backdrop = tabBackdrop,
+            anchorContent = {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MiuixTheme.colorScheme.onSurface
+                )
+            }
+        ) {
+            GlassPopupItem(
+                text = "添加目标",
+                icon = addIcon,
+                onClick = {
+                    showAddMenu = false
+                    openAddGoal()
+                }
+            )
+            GlassPopupItem(
+                text = "预算历史",
+                icon = timerIcon,
+                onClick = {
+                    showAddMenu = false
+                    context.startActivity(Intent(context, BudgetHistoryActivity::class.java))
+                }
+            )
+            GlassPopupItem(
+                text = "预算管理设置",
+                icon = settingsIcon,
+                onClick = {
+                    showAddMenu = false
+                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                        context,
+                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT
+                    )
+                }
+            )
+        }
         }
     }
 }

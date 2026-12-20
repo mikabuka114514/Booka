@@ -49,41 +49,47 @@ public final class RecognitionRulePack {
     /**
      * 仅收录足够强的支付/收款结果短语，避免“付款方式”“确认付款”等确认页按钮误触发。
      * 平台专属页面优先由 SelectToSpeakService 的处理器消费，这里只作为通用兜底。
+     *
+     * <p>退款口径统一：退款成功/退款到账/已退款不是收入，业务契约为
+     * {@code type=0 + refundInflow=true + excludeFromStats=true}（由层 2 L2-4 归类为往来冲正/退款冲正），
+     * 因此全部放在支出方向触发器集合中，收入集合不再包含退款短语。</p>
      */
     static {
         addPair(PKG_WECHAT,
-                set("支付成功", "付款成功", "支付完成"),
+                set("支付成功", "付款成功", "支付完成", "退款到账", "退款成功"),
                 set("收款成功", "已收款", "已收钱", "收款到账", "转账-来自", "经营收款-来自",
-                        "微信红包-来自", "二维码收款-", "已存入零钱", "已转入零钱", "已转入零钱通",
-                        "退款到账", "退款成功"));
+                        "微信红包-来自", "二维码收款-", "已存入零钱", "已转入零钱", "已转入零钱通"));
 
         addPair(PKG_ALIPAY,
                 set("支付成功", "付款成功", "交易成功", "支付完成", "付款完成",
-                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货"),
-                set("收款成功", "已收款", "收款到账", "到账提醒", "退款成功", "退款到账"));
+                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货",
+                        "退款成功", "退款到账"),
+                set("收款成功", "已收款", "收款到账", "到账提醒"));
 
         addPair(PKG_UNIONPAY,
-                set("支付成功", "付款成功", "交易成功", "消费成功"),
-                set("收款成功", "到账提醒", "退款成功"));
+                set("支付成功", "付款成功", "交易成功", "消费成功", "退款成功"),
+                set("收款成功", "到账提醒"));
 
         Set<String> shopExpense = set("支付成功", "付款成功", "支付完成", "订单支付成功",
-                "等待确认收货", "等待卖家发货", "卖家已发货", "已发货");
-        Set<String> shopIncome = set("退款成功", "退款到账", "已退款");
+                "等待确认收货", "等待卖家发货", "卖家已发货", "已发货",
+                "退款成功", "退款到账", "已退款");
+        Set<String> shopIncome = set();
         addPair(PKG_JD, shopExpense, shopIncome);
         addPair(PKG_PINDUODUO, shopExpense, shopIncome);
         addPair(PKG_DOUYIN, shopExpense, shopIncome);
         addPair(PKG_TAOBAO, shopExpense, shopIncome);
         addPair(PKG_IDLEFISH,
                 set("支付成功", "付款成功", "交易成功", "支付完成", "订单支付成功",
-                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货"),
-                set("已到账", "钱已到账", "收款成功", "已收款", "退款成功", "退款到账", "已退款"));
+                        "等待确认收货", "等待卖家发货", "卖家已发货", "已发货",
+                        "退款成功", "退款到账", "已退款"),
+                set("已到账", "钱已到账", "收款成功", "已收款"));
         addPair(PKG_MEITUAN, shopExpense, shopIncome);
         addPair(PKG_MEITUAN_WAIMAI, shopExpense, shopIncome);
         addPair(PKG_DOUSHENGSHENG, shopExpense, shopIncome);
         addPair(PKG_ELEME, shopExpense, shopIncome);
         addPair(PKG_DIGITAL_RMB,
-                set("支付成功", "付款成功", "交易完成"),
-                set("收款成功", "到账提醒", "退款成功"));
+                set("支付成功", "付款成功", "交易完成", "退款成功"),
+                set("收款成功", "到账提醒"));
     }
 
     private static void addPair(String pkg, Set<String> expense, Set<String> income) {
@@ -124,7 +130,7 @@ public final class RecognitionRulePack {
             "取消订单", "申请售后", "申请电子回单", "申请电子凭证", "开发票", "进入小程序", "前往小程序", "去看看",
             "去查看", "查看详情", "去领取", "立即领取", "去设置", "去申请", "去分期", "知道了", "我知道了", "屏蔽",
             "确定", "取消", "拒绝", "领取", "立即同步", "邀请好友拼单", "直接免拼", "再次拼单", "追加评价", "写评价",
-            "致电商家", "送朋友", "加购物车", "展开更多", "查看收益明细", "查看提现到账进度", "更多功能按钮",
+            "致电商家", "送朋友", "加购物车", "查看收益明细", "查看提现到账进度", "更多功能按钮",
             "为您推荐", "为你推荐", "猜你喜欢", "推荐服务", "更多服务", "广告", "领券", "优惠活动", "凑单", "会员",
             "开通会员", "商品推荐", "视频号", "服务号", "订阅号消息", "活动规则", "立即抽奖", "谢谢参与", "查看全部",
             "快速解决问题", "商品降价怎么办", "什么时候发货", "取消订单多久完成", "订单详情", "店铺客服",
@@ -147,15 +153,18 @@ public final class RecognitionRulePack {
             Pattern.compile("^(?:已)?抢光\\s*\\d+次?$")
     ));
 
+    private static final Pattern INVISIBLE_CHARS = Pattern.compile("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]");
+    private static final Pattern LINE_LEADING_TRIM = Pattern.compile("^[·•\\-—>＞›»\\s]+");
+    private static final Pattern LINE_TRAILING_TRIM = Pattern.compile("[\\s>＞›»。．.!！]+$");
+    private static final Pattern BALANCE_FIELD_LINE = Pattern.compile("^余额\\s*[:：].*");
+
     /** 是否为整行 UI 噪声或促销券文案；只用于过滤候选商户名，不用于金额行。 */
     public static boolean isOcrUiNoise(String rawLine) {
         if (rawLine == null) return true;
-        String line = rawLine.trim()
-                .replace('：', ':')
-                .replace("：", ":")
-                .replaceFirst("^[·•\\-—>＞›»\\s]+", "")
-                .replaceFirst("[\\s>＞›»。．.!！]+$", "")
-                .trim();
+        String line = LINE_TRAILING_TRIM.matcher(
+                LINE_LEADING_TRIM.matcher(
+                        INVISIBLE_CHARS.matcher(rawLine.trim().replace('：', ':')).replaceAll("")
+                ).replaceFirst("")).replaceFirst("").trim();
         if (line.isEmpty()) return true;
         if (line.length() > 1 && line.endsWith(":")) line = line.substring(0, line.length() - 1).trim();
         if (OCR_UI_NOISE_LINES.contains(line)) return true;
@@ -191,7 +200,7 @@ public final class RecognitionRulePack {
 
     /** 「余额」只作为独立字段标签时剔除；不能前缀匹配，否则「余额宝」等真实交易对方会被整行删掉。 */
     private static boolean isBalanceFieldLine(String line) {
-        return "余额".equals(line) || line.matches("^余额\\s*[:：].*");
+        return "余额".equals(line) || BALANCE_FIELD_LINE.matcher(line).matches();
     }
 
     /** 备注类字段前缀：只保留字段值参与分类，避免「转账备注」这个标签本身把备注里的红包误判成人情红包。 */
@@ -201,10 +210,29 @@ public final class RecognitionRulePack {
 
     public static String buildCategorySignalText(String rawText) {
         if (rawText == null) return "";
+        String[] rawLines = rawText.replace('\r', '\n').split("\n");
+        int startIndex = 0;
+        int endIndex = rawLines.length;
+        // 微信小程序交易详情页顶部包含「小程序 | 点外卖领国补」等导流横幅与「服务/会员」Tab，
+        // 若不截断会直接混入分类信号把普通订单误判为外卖。仅在正文仍有内容时从详情标题行开始截取。
+        for (int i = 0; i < rawLines.length; i++) {
+            String trimmed = INVISIBLE_CHARS.matcher(rawLines[i].replace('\u00A0', ' ')).replaceAll("").trim();
+            if ("交易详情".equals(trimmed) || "账单详情".equals(trimmed)) {
+                if (rawLines.length - i > 2) startIndex = i + 1;
+                break;
+            }
+        }
+        for (int i = startIndex; i < rawLines.length; i++) {
+            String trimmed = INVISIBLE_CHARS.matcher(rawLines[i].replace('\u00A0', ' ')).replaceAll("").trim();
+            if ("交易服务".equals(trimmed)) {
+                endIndex = i;
+                break;
+            }
+        }
         StringBuilder sb = new StringBuilder();
-        for (String rawLine : rawText.replace('\r', '\n').split("\n")) {
-            String line = rawLine.replace('\u00A0', ' ')
-                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "").trim();
+        for (int i = startIndex; i < endIndex; i++) {
+            String rawLine = rawLines[i];
+            String line = INVISIBLE_CHARS.matcher(rawLine.replace('\u00A0', ' ')).replaceAll("").trim();
             if (line.isEmpty()) continue;
             boolean drop = isBalanceFieldLine(line);
             for (String prefix : NON_SUBJECT_LINE_PREFIXES) {
@@ -340,14 +368,12 @@ public final class RecognitionRulePack {
         String text = raw.trim();
         if (text.isEmpty()) return "";
         // 先保护已经完整的银行全称，防止“农业银行”被再次替换成“中国中国农业银行”。
-        List<String> placeholders = new ArrayList<>();
         String working = text;
         for (int i = 0; i < BANK_CANONICALS.size(); i++) {
             String canonical = BANK_CANONICALS.get(i);
             if (working.contains(canonical)) {
                 String token = "\u0001B" + i + "\u0001";
                 working = working.replace(canonical, token);
-                placeholders.add(token);
             }
         }
 
@@ -371,8 +397,8 @@ public final class RecognitionRulePack {
             });
             for (Map.Entry<String, String> e : aliases) {
                 String alias = e.getKey();
-                if (alias.equals(e.getValue()) || working.contains(alias.toLowerCase(Locale.ROOT))) {
-                    // 中文别名大小写无关；working 保留原字符，转小写替换仅对英文别名有意义，本表均为中文。
+                if (alias.equals(e.getValue()) || working.contains(alias)) {
+                    // 本表别名均为中文，统一按原样 contains / replace，避免大小写判断与替换口径不一致。
                     int canonicalIndex = BANK_CANONICALS.indexOf(e.getValue());
                     // 新替换出的全称同样先占位，避免“邮政储蓄银行”被后续短别名再次替换。
                     working = working.replace(alias, "\u0002B" + canonicalIndex + "\u0002");

@@ -252,7 +252,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             WindowDialog(
                 show = true,
                 title = "归档报销单",
-                summary = "归档后「${archiving.title ?: ""}」将从报销单列表隐藏；已关联的账单、到账记录和分摊明细都会保留。",
+                summary = "归档后「${archiving.title ?: ""}」将从列表隐藏，关联记录会保留。",
                 onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
             ) {
                 Row(
@@ -298,7 +298,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             WindowDialog(
                 show = true,
                 title = "撤销此到账",
-                summary = "将回滚本次到账 ${formatClaimMoneyFromCents(revoke.payout.amountCents, revoke.summary.currencySymbol)} 的账单分摊与资产余额；只撤销这一次整单到账，不影响其他到账记录。",
+                summary = "回滚本次到账 ${formatClaimMoneyFromCents(revoke.payout.amountCents, revoke.summary.currencySymbol)} 的分摊与余额，不影响其他记录。",
                 onDismissRequest = { if (!revoking) revokeRequest = null }
             ) {
                 Row(
@@ -652,7 +652,7 @@ private fun ClaimDetailSection(
                             ReimbursementClaimCalculator.normalizeCurrency(tx.currencySymbol) == symbol
                     }
                     if (candidates.isEmpty()) {
-                        ClaimHintText("暂无可加入的账单：仅列出同币种、已结算且仍有可报销余额、尚未归入其他报销单的支出。")
+                        ClaimHintText("暂无可加入的支出：仅显示同币种、已结算、未归入其他报销单且仍有余量的账单。")
                     } else {
                         for (tx in candidates) {
                             ClaimCandidateBillRow(
@@ -735,7 +735,7 @@ private fun ClaimDetailSection(
                     .let { index -> if (index >= 0) index + 1 else 0 }
                 MiuixDropdownPreference(
                     title = "入账资产",
-                    summary = "仅列出资产、负债/信用与借出账户；也可只记核销不关联资产",
+                    summary = "仅列出资产、信用与借出账户；也可不关联资产",
                     items = assetDropdownItems,
                     selectedIndex = selectedAssetIndex.coerceIn(0, assetDropdownItems.lastIndex),
                     onSelectedIndexChange = { index ->

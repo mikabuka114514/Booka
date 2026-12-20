@@ -75,6 +75,12 @@ public final class AutoTrackAiRefiner {
         if (text.length() > MAX_SOURCE_TEXT_LENGTH) {
             text = text.substring(0, MAX_SOURCE_TEXT_LENGTH);
         }
+        // A-12：云端 AI 发送前再做一次敏感页面硬拦截（防止跨页文本污染/敏感短语外发）。
+        String sensitiveHit = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                .detectSensitiveText(java.util.Arrays.asList(text.split("\\r?\\n")));
+        if (sensitiveHit != null) {
+            throw new IOException("页面含密码/验证码等敏感信息，已中止云端 AI 识别");
+        }
         // 发送到云端模型前强制经 AiPrivacySanitizer 脱敏（手机号/身份证/卡号/邮箱/脱敏人名）
         text = AiPrivacySanitizer.sanitizeForCloudAi(text);
         String sanitizedCategory = AiPrivacySanitizer.sanitizeForCloudAi(

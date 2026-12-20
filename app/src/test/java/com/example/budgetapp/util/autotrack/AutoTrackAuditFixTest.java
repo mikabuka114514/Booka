@@ -257,12 +257,13 @@ public class AutoTrackAuditFixTest {
         assertEquals("私家车", carCharge.category);
         assertEquals("新能源充换电", carCharge.subCategory);
 
-        LocalAutoTrackRulePack.Match sharedBike = LocalAutoTrackRulePack.matchPriority4("哈啰出行 助力车 骑行", 0, null);
+        LocalAutoTrackRulePack.Match sharedBike = LocalAutoTrackRulePack.matchLayer6OrFallback("哈啰出行 助力车 骑行", 0, null, null);
         assertNotNull(sharedBike);
         assertEquals("城市交通", sharedBike.category);
         assertEquals("共享电单车", sharedBike.subCategory);
 
-        LocalAutoTrackRulePack.Match bikeSwap = LocalAutoTrackRulePack.matchPriority4("哈啰出行 电动车 换电 套餐", 0, null);
+        // B-09：哈啰出行已从层 4 下沉到层 6，由上下文词细分共享电单车 / 电动车充换电。
+        LocalAutoTrackRulePack.Match bikeSwap = LocalAutoTrackRulePack.matchLayer6OrFallback("哈啰出行 电动车 换电 套餐", 0, null, null);
         assertNotNull(bikeSwap);
         assertEquals("城市交通", bikeSwap.category);
         assertEquals("电动车充换电", bikeSwap.subCategory);

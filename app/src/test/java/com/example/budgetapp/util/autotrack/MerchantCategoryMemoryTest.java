@@ -12,7 +12,7 @@ public class MerchantCategoryMemoryTest {
     public void memoryKey_stripsTimePrefixAndAmount() {
         assertEquals("0|星巴克咖啡",
                 MerchantCategoryMemory.memoryKey(0, "12-15 11:53 星巴克咖啡 付款成功 35.00元"));
-        assertEquals("0|杭州闲鱼信息技术有限公司",
+        assertEquals("0|杭州闲鱼信息技术",
                 MerchantCategoryMemory.memoryKey(0, "12-15 11:53 杭州闲鱼信息技术有限公司"));
         assertEquals("1|闲鱼惊喜红包",
                 MerchantCategoryMemory.memoryKey(1, "闲鱼惊喜红包"));

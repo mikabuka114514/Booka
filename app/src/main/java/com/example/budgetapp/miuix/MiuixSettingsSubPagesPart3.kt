@@ -188,11 +188,56 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         )
                         SwitchPreference(
                             title = "显示预设问题",
-                            summary = "进入 AI 记账助手时显示快捷提问胶囊，关闭后界面更简洁",
+                            summary = "在 AI 记账助手显示快捷提问胶囊，关闭后更简洁",
                             checked = showPresetQuestions,
                             onCheckedChange = {
                                 showPresetQuestions = it
                                 AiConfig.setShowPresetQuestionsEnabled(context, it)
+                            }
+                        )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "常见服务商预设")
+                    val presets = listOf(
+                        Triple("选择预设（点击自动填入地址与模型）", "", ""),
+                        Triple("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+                        Triple("阿里百炼 (通义千问)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
+                        Triple("DeepSeek", "https://api.deepseek.com", "deepseek-chat"),
+                        Triple("Kimi (月之暗面)", "https://api.moonshot.cn/v1", "moonshot-v1-8k"),
+                        Triple("MiMo (小米)", "https://api.xiaomimimo.com/v1", "mimo-v2-flash"),
+                        Triple("MiniMax", "https://api.minimaxi.com/v1", "MiniMax-Text-01"),
+                        Triple("硅基流动 (SiliconFlow)", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3"),
+                        Triple("阶跃星辰 (StepFun)", "https://api.stepfun.com/v1", "step-2-mini"),
+                        Triple("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
+                        Triple("火山引擎 (豆包)", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k-250115"),
+                        Triple("腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbo"),
+                        Triple("百度千帆", "https://qianfan.baidubce.com/v2", "ernie-4.5-turbo-32k"),
+                        Triple("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+                        Triple("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+                        Triple("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+                        Triple("xAI (Grok)", "https://api.x.ai/v1", "grok-2-latest"),
+                        Triple("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest"),
+                        Triple("Ollama (本地)", "http://localhost:11434/v1", "qwen2.5:7b"),
+                        Triple("LM Studio (本地)", "http://localhost:1234/v1", "local-model")
+                    )
+                    var presetIndex by remember { mutableIntStateOf(0) }
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassDropdownPreference(
+                            backdrop = LocalMiuixBackdrop.current,
+                            title = "快速填充预设",
+                            summary = if (presetIndex == 0) "不覆盖已填写的 API Key" else presets[presetIndex].second,
+                            items = presets.map { it.first },
+                            selectedIndex = presetIndex,
+                            onSelectedIndexChange = { idx ->
+                                presetIndex = idx
+                                val (name, url, model) = presets[idx]
+                                if (url.isNotEmpty()) {
+                                    baseUrl = url
+                                    textModel = model
+                                    MiuixToastHelper.showShort(context, "已填入 $name 预设")
+                                }
                             }
                         )
                     }
@@ -707,7 +752,7 @@ private fun MiuixAssistantManagerScreen(
                         if (xiaoAiEnabled) {
                             SwitchPreference(
                                 title = "接管小爱自动记账",
-                                summary = "同步微信/支付宝/短信/美团等自动记账；开启后将自动停用本应用无障碍自动记账，避免重复",
+                                summary = "同步微信/支付宝/短信/美团等自动记账；开启后停用无障碍自动记账以防重复",
                                 checked = xiaoAiAutoBk,
                                 onCheckedChange = {
                                     xiaoAiAutoBk = it
@@ -721,7 +766,7 @@ private fun MiuixAssistantManagerScreen(
                             )
                             SwitchPreference(
                                 title = "未触发小爱记账时转内置 AI",
-                                summary = "三指上滑未命中原生记账时，自动把截图交给项目内 AI 识别",
+                                summary = "三指上滑未命中原生记账时，改用 AI 识别截图",
                                 checked = xiaoAiFallbackAi,
                                 onCheckedChange = {
                                     xiaoAiFallbackAi = it
@@ -731,7 +776,7 @@ private fun MiuixAssistantManagerScreen(
                             if (xiaoAiFallbackAi) {
                                 SwitchPreference(
                                     title = "重定向 AI 静默入库",
-                                    summary = "关闭时即时弹出记账确认悬浮窗；开启后直接后台静默入账",
+                                    summary = "关闭时弹出确认窗，开启后静默入账",
                                     checked = xiaoAiFallbackSilent,
                                     onCheckedChange = {
                                         xiaoAiFallbackSilent = it
@@ -787,7 +832,7 @@ private fun MiuixAssistantManagerScreen(
                         )
                         ArrowPreference(
                             title = "支付通知监听授权",
-                            summary = "开启后可在收到支付宝/微信/闲鱼到账通知时立即弹出记账确认",
+                            summary = "收到支付宝/微信/闲鱼到账通知时弹出记账确认",
                             onClick = {
                                 try {
                                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -866,7 +911,7 @@ internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "暂无续费提醒，点击 + 按钮添加",
+                                    text = "暂无续费提醒，点 + 添加",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
@@ -1096,7 +1141,7 @@ internal fun MiuixRecurringTransactionScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "暂无周期记账规则，点击 + 按钮添加",
+                                    text = "暂无周期记账规则，点 + 添加",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )

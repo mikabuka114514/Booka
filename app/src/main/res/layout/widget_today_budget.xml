@@ -7,9 +7,7 @@
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="6dp"
+        android:layout_height="match_parent"
         android:background="@drawable/bg_widget_card"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"

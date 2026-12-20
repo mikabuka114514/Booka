@@ -214,7 +214,7 @@ private fun BudgetOverviewScreen(
                                     MiuixDialogHelper.showConfirmDialog(
                                         activity = activity,
                                         title = "沿用上月预算？",
-                                        summary = "将把 ${selectedMonth.minusMonths(1).let { "${it.year}年${it.monthValue}月" }} 的预算 ${money(previousBudget)} 写入 ${selectedMonth.year}年${selectedMonth.monthValue}月的独立预算；不会改动其他月份。",
+                                        summary = "将 ${selectedMonth.minusMonths(1).let { "${it.year}年${it.monthValue}月" }} 预算 ${money(previousBudget)} 写入本月独立预算，不影响其他月份。",
                                         confirmText = "确认沿用",
                                         cancelText = "取消",
                                         isDestructive = false,
@@ -239,7 +239,7 @@ private fun BudgetOverviewScreen(
                                     MiuixDialogHelper.showConfirmDialog(
                                         activity = activity,
                                         title = "设为默认月预算？",
-                                        summary = "将把 ${selectedMonth.year}年${selectedMonth.monthValue}月 的预算 ${money(current.budget)} 设为默认月预算。未单独设置预算的月份会跟随该默认值（包括历史月份），已单独设置预算的月份不受影响。",
+                                        summary = "将本月预算 ${money(current.budget)} 设为默认月预算，未单独设置的月份将跟随此值。",
                                         confirmText = "设为默认",
                                         cancelText = "取消",
                                         isDestructive = false,

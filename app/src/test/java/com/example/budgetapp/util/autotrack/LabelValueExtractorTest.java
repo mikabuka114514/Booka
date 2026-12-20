@@ -225,4 +225,50 @@ public class LabelValueExtractorTest {
         assertEquals("盒马鲜生", bill.merchant);
         assertFalse(LabelValueExtractor.extractMerchant(lines).contains("客服"));
     }
+
+    @Test
+    public void parsedBill_wechatRealLogExtractsTaobaoMerchant() {
+        ChannelRule wechat = ChannelRouter.route("com.tencent.mm", null);
+        List<String> lines = Arrays.asList(
+                "淘宝平台商户", "-12.00",
+                "当前状态", "支付成功",
+                "支付时间", "2026年12月20日 13:08:14",
+                "商户简称", "淘宝平台商户",
+                "收单机构", "财付通支付科技有限公司",
+                "支付方式", "建设银行储蓄卡(4085)",
+                "账单服务", "对订单有疑惑", "发起群收款", "在此商户的交易", "申请电子凭证",
+                "本服务由财付通提供", "加载中", "全部账单");
+        assertEquals("淘宝平台商户", LabelValueExtractor.extractMerchant(lines));
+        ParsedBill bill = ParsedBill.Parser.parse(wechat, String.join("\n", lines), lines);
+        assertTrue(bill.isValid());
+        assertEquals(12.00d, bill.amount, 0.001d);
+        assertEquals("淘宝平台商户", bill.merchant);
+    }
+
+    @Test
+    public void merchantNameFilter_rejectsCumulativeSavingsNoise() {
+        assertTrue(MerchantNameFilter.isNoise("累计节省"));
+        assertTrue(MerchantNameFilter.isNoise("微信支付立减金"));
+    }
+
+    @Test
+    public void extractMerchant_prefersShortNameOverFullCompanyName() {
+        List<String> lines = Arrays.asList(
+                "商户全称", "四川茶姬企业管理有限公司",
+                "商户简称", "霸王茶姬");
+        assertEquals("霸王茶姬", LabelValueExtractor.extractMerchant(lines));
+    }
+
+    @Test
+    public void merchantRules_extractFromLines_fallsBackToLineBelowAmount() {
+        List<String> lines = Arrays.asList(
+                "交易详情",
+                "-12.70",
+                "拼多多",
+                "原价",
+                "￥14.70",
+                "支付方式",
+                "农业银行储蓄卡(4407)");
+        assertEquals("拼多多", MerchantRules.extractFromLines(lines));
+    }
 }

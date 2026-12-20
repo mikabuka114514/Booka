@@ -1,7 +1,9 @@
 package com.example.budgetapp.miuix
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -178,41 +180,38 @@ fun MiuixTopBarCircleButton(
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null
 ) {
-    val backdrop = LocalMiuixBackdrop.current
-    val stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
-    GlassIconButton(
-        onClick = onClick,
-        modifier = modifier,
-        inheritTopBarMaterial = true,
-        backdrop = backdrop,
-        size = MiuixTopBarActionSize,
-        stroke = stroke
-    ) {
-        val iconContent: @Composable () -> Unit = {
-            Icon(
-                imageVector = imageVector,
-                contentDescription = contentDescription,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(MiuixTopBarActionIconSize)
-            )
-        }
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(MiuixTopBarActionSize)
-                    .combinedClickable(
+    val iconContent: @Composable () -> Unit = {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.size(MiuixTopBarActionIconSize)
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(MiuixTopBarActionSize)
+            .clip(CircleShape)
+            .then(
+                if (onLongClick == null) {
+                    Modifier.clickable(
                         role = Role.Button,
+                        onClickLabel = contentDescription,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier.combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = contentDescription,
                         onClick = onClick,
                         onLongClickLabel = onLongClickLabel,
                         onLongClick = onLongClick
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+                    )
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        iconContent()
     }
 }
 
@@ -226,41 +225,38 @@ fun MiuixTopBarCircleButton(
     onLongClick: (() -> Unit)? = null,
     iconModifier: Modifier = Modifier
 ) {
-    val backdrop = LocalMiuixBackdrop.current
-    val stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
-    GlassIconButton(
-        onClick = onClick,
-        modifier = modifier,
-        inheritTopBarMaterial = true,
-        backdrop = backdrop,
-        size = MiuixTopBarActionSize,
-        stroke = stroke
-    ) {
-        val iconContent: @Composable () -> Unit = {
-            Symbol(
-                symbol = symbol,
-                contentDescription = contentDescription,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
-            )
-        }
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(MiuixTopBarActionSize)
-                    .combinedClickable(
+    val iconContent: @Composable () -> Unit = {
+        Symbol(
+            symbol = symbol,
+            contentDescription = contentDescription,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(MiuixTopBarActionSize)
+            .clip(CircleShape)
+            .then(
+                if (onLongClick == null) {
+                    Modifier.clickable(
                         role = Role.Button,
+                        onClickLabel = contentDescription,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier.combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = contentDescription,
                         onClick = onClick,
                         onLongClickLabel = onLongClickLabel,
                         onLongClick = onLongClick
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+                    )
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        iconContent()
     }
 }
 

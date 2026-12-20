@@ -154,15 +154,15 @@ public final class VectorLearningQueue {
                                 CategoryVector.SOURCE_MANUAL_FIX, VectorCodec.encode(vec),
                                 System.currentTimeMillis());
                     } else if (labelChanged) {
-                        // 只改标签：不重算 embedding（FR-6.2b）
-                        db.categoryVectorDao().relabelSubOnly(v.id, sub,
-                                VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
-                                CategoryVector.SOURCE_MANUAL_FIX, System.currentTimeMillis());
-                        // 一级也可能变了，单独处理
+                        // 只改标签：不重算 embedding（FR-6.2b）；一级变更走 relabel，否则只更新二级
                         if (!eq(v.category, category)) {
                             db.categoryVectorDao().relabel(v.id, category, sub,
                                     VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
                                     CategoryVector.SOURCE_MANUAL_FIX, v.vector, System.currentTimeMillis());
+                        } else {
+                            db.categoryVectorDao().relabelSubOnly(v.id, sub,
+                                    VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
+                                    CategoryVector.SOURCE_MANUAL_FIX, System.currentTimeMillis());
                         }
                     }
                     // 其余情况（标签没变）不处理
@@ -227,7 +227,13 @@ public final class VectorLearningQueue {
             SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             JSONArray arr = new JSONArray(sp.getString(KEY_PENDING, "[]"));
             if (arr.length() >= MAX_PENDING) {
-                return;
+                // 队列满时淘汰最旧样本，保留新样本
+                JSONArray trimmed = new JSONArray();
+                int start = arr.length() - MAX_PENDING + 1;
+                for (int i = start; i < arr.length(); i++) {
+                    trimmed.put(arr.opt(i));
+                }
+                arr = trimmed;
             }
             arr.put(s.toJson());
             sp.edit().putString(KEY_PENDING, arr.toString()).apply();

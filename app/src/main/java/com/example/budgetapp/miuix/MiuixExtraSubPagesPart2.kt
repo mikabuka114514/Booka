@@ -397,7 +397,7 @@ fun MiuixVectorLearningScreen(
     WindowDialog(
         show = showClearDialog,
         title = "清空向量库",
-        summary = "将删除全部已学习的样本与锚点，此操作不可撤销。清空后悬浮窗不再自动选择分类，需要重新学习才能恢复。",
+        summary = "删除全部已学样本与锚点，不可撤销；清空后需重新学习。",
         onDismissRequest = { showClearDialog = false }
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -697,7 +697,7 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     WindowDialog(
         show = deletingGoal != null,
         title = "删除目标记录",
-        summary = "确定要删除历史记录中的“${deletingGoal?.name.orEmpty()}”吗？删除后将无法恢复。",
+        summary = "删除历史记录“${deletingGoal?.name.orEmpty()}”？删除后无法恢复。",
         onDismissRequest = { deletingGoal = null }
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -46,22 +46,44 @@ public final class NodeTextCollector {
             visible = true;
         }
         if (visible) {
-            CharSequence text = node.getText();
-            if (text != null) {
-                addLine(out, text.toString());
+            try {
+                CharSequence text = node.getText();
+                if (text != null) {
+                    addLine(out, text.toString());
+                }
+            } catch (Throwable ignored) {
+                // 窗口切换瞬间节点可能失效，跳过该字段继续采集
             }
-            CharSequence desc = node.getContentDescription();
-            if (desc != null) {
-                addLine(out, desc.toString());
+            try {
+                CharSequence desc = node.getContentDescription();
+                if (desc != null) {
+                    addLine(out, desc.toString());
+                }
+            } catch (Throwable ignored) {
+                // 同上
             }
         }
 
-        int count = node.getChildCount();
+        int count;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
+            if (out.size() >= MAX_NODES) return;
+            AccessibilityNodeInfo child;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+                // 单个子节点失效不应中断整次采集
+                continue;
+            }
             if (child == null) continue;
             try {
                 collectInto(child, out, depth + 1);
+            } catch (Throwable ignored) {
+                // 子节点遍历异常局部跳过
             } finally {
                 // 回收子节点，避免泄漏（API 33 起 recycle 已废弃，这里做兼容处理）
                 if (android.os.Build.VERSION.SDK_INT < 33) {
@@ -72,7 +94,6 @@ public final class NodeTextCollector {
                     }
                 }
             }
-            if (out.size() >= MAX_NODES) return;
         }
     }
 

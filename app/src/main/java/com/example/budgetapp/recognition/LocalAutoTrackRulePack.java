@@ -256,7 +256,13 @@ public final class LocalAutoTrackRulePack {
 
     /** 两轮电动车语境词：充电桩/换电品牌与之同现时归 城市交通/电动车充换电 而非 私家车/新能源充换电。 */
     private static final String[] TWO_WHEEL_WORDS = {
-            "电动车", "电瓶车", "电动自行车", "两轮", "小电驴", "助力车", "电单车"
+            "电动车", "电瓶车", "电动自行车", "两轮", "小电驴", "助力车", "电单车",
+            "小绿人", "驴充充", "猛犸充电", "铁塔换电", "哈啰换电"
+    };
+
+    /** 网购充电宝的常见品牌/渠道词：出现时「充电宝」应归数码配件而非共享充电宝。 */
+    private static final String[] PURCHASED_POWER_BANK_HINTS = {
+            "绿联", "安克", "anker", "倍思", "品胜", "酷态科", "罗马仕", "小米", "华为", "移动电源"
     };
 
     /** 充换电类层 5/6 关键词：受两轮电动车语境二次分流。 */
@@ -290,15 +296,22 @@ public final class LocalAutoTrackRulePack {
     private static final String WALLET_SEP = "[\\s\\-–—_:：·]*";
     private static final String WALLET_TERM = "(?:余额宝|零钱通|余利宝|朝朝宝|活期\\+|活期富|天天宝|薪金宝|现金宝|龙钱宝|招财宝|理财通|小荷包|零钱|小金库)";
 
-    /** 转入/充值：余额宝-单次转入、余额宝自动转入、笔笔攒、转入余额宝、零钱充值 … */
+    /** 转入/充值到钱包：余额宝-单次转入、余额宝自动转入、笔笔攒、转入余额宝、零钱充值、银行卡转出到余额宝 … */
     private static final Pattern WALLET_IN_PATTERN = Pattern.compile(
             WALLET_TERM + WALLET_SEP + "(?:单次转入|自动转入|定时转入|工资转入|心愿转入|笔笔攒|转入|买入|充值|存入)"
-                    + "|(?:转入|充值到?|充入|存入)" + WALLET_SEP + WALLET_TERM);
+                    + "|(?:转入|充值到?|充入|存入|转出到|提现到)" + WALLET_SEP + WALLET_TERM);
 
-    /** 转出/提现：余额宝-快速转出、余额宝提现、零钱提现、银行卡提现到零钱 … */
+    /** 从钱包转出/提现：余额宝-快速转出、余额宝提现、零钱提现、余额宝转出到银行卡、转出余额宝 … */
     private static final Pattern WALLET_OUT_PATTERN = Pattern.compile(
             WALLET_TERM + WALLET_SEP + "(?:快速转出|普通转出|转出|提现|赎回|取出)"
-                    + "|(?:转出|提现到?)" + WALLET_SEP + WALLET_TERM);
+                    + "|(?<![卡行户])(?<!账户)(?:快速转出|普通转出|转出|提现)到?" + WALLET_SEP + WALLET_TERM);
+
+    /** 钱包是否为转出方（如「余额宝转出到银行卡」「零钱提现」）；「银行卡转出到余额宝」不算转出。 */
+    public static boolean isWalletTransferOutbound(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        String normalized = normalize(text);
+        return WALLET_OUT_PATTERN.matcher(normalized).find();
+    }
 
     /** 信用账户还款：信用卡-还款、花呗自动还款、白条还款、抖音月付还款 … */
     private static final Pattern CREDIT_REPAY_PATTERN = Pattern.compile(
@@ -389,6 +402,14 @@ public final class LocalAutoTrackRulePack {
             }
         }
         return s;
+    }
+
+    /** 剥离收单壳子后的规范化商户名（用于跨入口共享记忆键与主体文本）。 */
+    public static String canonicalMerchant(String rawMerchant) {
+        if (rawMerchant == null || rawMerchant.trim().isEmpty()) return "";
+        String normalized = normalize(rawMerchant.trim());
+        String stripped = stripMerchantShells(normalized);
+        return stripped.isEmpty() ? normalized : stripped;
     }
 
     /** 剥离壳子后是否已无可读主体（仅显示「收钱吧」「拉卡拉」「扫呗」等壳子）。 */
@@ -574,6 +595,10 @@ public final class LocalAutoTrackRulePack {
             }
             return new String[]{"城市交通", "共享电单车"};
         }
+        // 充电宝：网购品牌/移动电源语境归数码配件，否则归共享充电宝。
+        if ("充电宝".equals(keyword) && containsAny(normalizedText, PURCHASED_POWER_BANK_HINTS)) {
+            return new String[]{"数码家居", "影音外设"};
+        }
         if ("贴膜".equals(keyword)) {
             if (containsAny(normalizedText, CAR_CONTEXT_WORDS)) {
                 return new String[]{"私家车", "洗车美容"};
@@ -626,6 +651,25 @@ public final class LocalAutoTrackRulePack {
 
     // ===================== 公共查询 API =====================
 
+    /** 已成交事实词：出现这些词时，营销/物流/状态类软屏蔽词不得否决真实账单。 */
+    private static final String[] STRONG_PAYMENT_FACT_WORDS = {
+            "支付成功", "付款成功", "交易成功", "订单支付成功", "消费成功", "付款完成", "支付完成",
+            "实付", "实付款", "实付金额", "已支付", "已付款", "已付金额", "付款金额",
+            "扣款成功", "扣费成功", "已扣款", "代扣成功",
+            "收款成功", "已收款", "已收钱", "收款到账", "到账金额", "已到账", "入账成功",
+            "退款成功", "退款到账", "退款金额", "已退款"
+    };
+
+    /** 强屏蔽词中的「硬阻断」：验证码、失败、风控、冻结、未成交/待付款等，任何情况下都必须拦截。 */
+    private static final Set<String> HARD_BLOCK_WORDS = new HashSet<>(java.util.Arrays.asList(
+            "验证码", "校验码", "动态密码", "随机码", "扣款失败", "交易失败", "支付失败", "付款失败",
+            "密码错误", "超过限额", "交易受限", "交易取消", "撤单", "冲正失败", "账单已出", "出账通知",
+            "逾期提醒", "余额不足", "预授权", "资金冻结", "额度冻结", "冻结合计", "取消预授权",
+            "预授权解冻", "押金冻结", "订单取消", "订单关闭", "交易关闭", "待付款", "提醒付款",
+            "退款申请中", "租借成功", "开始计费", "请你代付", "代付请求", "向你发起收款",
+            "好友转账待收款", "待确认收款", "邀请你参与AA", "亲属卡额度修改", "亲属卡解绑"
+    ));
+
     /** 层 1 强屏蔽词：即使出现在较长正文行中也必须整笔拦截（验证码、失败交易、冻结、未成交等）。 */
     private static final Set<String> STRONG_BLOCK_WORDS = new HashSet<>(java.util.Arrays.asList(
             "验证码", "校验码", "动态密码", "随机码", "扣款失败", "交易失败", "支付失败", "付款失败",
@@ -641,6 +685,14 @@ public final class LocalAutoTrackRulePack {
     /** 层 1 判定：短行（≤20 紧凑字符，即标题/独立状态行）按全部屏蔽词判定；长行（商品说明/聊天正文）仅按强屏蔽词判定。 */
     private static final int BLOCK_LINE_MAX_COMPACT = 20;
 
+    private static boolean hasStrongPaymentFact(String rawText) {
+        if (rawText == null || rawText.isEmpty()) return false;
+        for (String fact : STRONG_PAYMENT_FACT_WORDS) {
+            if (rawText.contains(fact)) return true;
+        }
+        return false;
+    }
+
     private static String cleanBlockLine(String rawLine) {
         if (rawLine == null) return "";
         String s = rawLine.replace('\u00A0', ' ')
@@ -651,9 +703,9 @@ public final class LocalAutoTrackRulePack {
         return s.trim();
     }
 
-    /** 层 1：返回命中的绝对屏蔽词（最长优先），未命中返回 null。 */
-    public static String matchBlockWord(String text) {
+    private static Hit findBlockHit(String text) {
         if (text == null || text.trim().isEmpty()) return null;
+        boolean paidFact = hasStrongPaymentFact(text);
         String trimmed = text.trim();
         String[] lines = trimmed.split("\\r?\\n");
         for (String rawLine : lines) {
@@ -664,10 +716,26 @@ public final class LocalAutoTrackRulePack {
             List<Hit> hits = findHits(1, variants(cleaned));
             for (Hit h : hits) {
                 if (h.keyword.length() < 2) continue;
-                if (shortLine || STRONG_BLOCK_WORDS.contains(h.keyword)) return h.keyword;
+                if (!(shortLine || STRONG_BLOCK_WORDS.contains(h.keyword))) continue;
+                // 真实成交页上的营销/物流/签约状态词不再误杀；验证码/失败/冻结等硬阻断仍然生效。
+                if (paidFact && !HARD_BLOCK_WORDS.contains(h.keyword)) continue;
+                return h;
             }
         }
         return null;
+    }
+
+    /** 层 1：返回命中的绝对屏蔽词（最长优先），未命中返回 null。 */
+    public static String matchBlockWord(String text) {
+        Hit hit = findBlockHit(text);
+        return hit == null ? null : hit.keyword;
+    }
+
+    /** 层 1：返回命中的屏蔽规则（含 groupId / 关键词），未命中返回 null。 */
+    public static Match matchBlock(String text) {
+        Hit hit = findBlockHit(text);
+        if (hit == null) return null;
+        return new Match(1, 0, "", "", hit.keyword, hit.group.group.id, hit.group.group.label);
     }
 
     /** 层 2 前置：活期收益先截胡（先于内部转账，防止「余额宝收益」被当成转入转出）。 */
@@ -757,6 +825,9 @@ public final class LocalAutoTrackRulePack {
             // 「提现手续费」是费用不是转账；「充值到账」不是充值到零钱。
             if ("提现".equals(keyword) && joined.contains("提现手续费")) continue;
             if ("充值到".equals(keyword) && joined.contains("充值到账")) continue;
+            // 店铺/平台/商家保证金是经营成本，不是个人押金往来；放行给层 6 的「办公垫付经营」。
+            if ("保证金".equals(keyword) && (joined.contains("店铺保证金") || joined.contains("平台保证金")
+                    || joined.contains("商家保证金"))) continue;
             // 钱包名 + 收益词应归层 7 的收益分类，不当作内部转账。
             if (WALLET_YIELD_NAMES.contains(keyword) && containsAny(joined, new String[]{"收益", "分红", "派息", "结息", "利息"})) {
                 continue;
@@ -851,6 +922,18 @@ public final class LocalAutoTrackRulePack {
     public static Match matchLayer6OrFallback(String text, int type,
                                               Map<String, List<String>> expenseTree,
                                               Map<String, List<String>> incomeTree) {
+        Match main = matchMainCategory(text, type, expenseTree, incomeTree);
+        if (main != null) return main;
+        return matchPlatformFallback(text, type, expenseTree, incomeTree);
+    }
+
+    /**
+     * 主场景分类：支出走层 6（31 大生活场景），收入走层 7（收入与正向资金）。
+     * 不含层 8 综合平台兜底，便于调用方在层 6 与层 8 之间插入旧版内置品牌规则作为补充。
+     */
+    public static Match matchMainCategory(String text, int type,
+                                          Map<String, List<String>> expenseTree,
+                                          Map<String, List<String>> incomeTree) {
         if (text == null || text.trim().isEmpty()) return null;
         String[] variants = variants(text);
         String normalized = combinedText(variants);
@@ -865,8 +948,16 @@ public final class LocalAutoTrackRulePack {
             return new Match(6, 0, target[0], target[1],
                     h.keyword, h.group.group.id, h.group.group.label);
         }
+        return null;
+    }
 
-        // 层 8.1：综合平台兜底（仅当 1-7 均未命中）
+    /** 层 8.1：综合平台兜底（仅当 1-7 均未命中时）。 */
+    public static Match matchPlatformFallback(String text, int type,
+                                              Map<String, List<String>> expenseTree,
+                                              Map<String, List<String>> incomeTree) {
+        if (text == null || text.trim().isEmpty() || type != 0) return null;
+        String[] variants = variants(text);
+        String normalized = combinedText(variants);
         for (Hit h : findHits(8, variants)) {
             String[] target = resolveTarget(h.group, h.keyword, normalized);
             if (!validStandardTarget(STANDARD_EXPENSE_TREE, target[0], target[1])) continue;
@@ -912,13 +1003,12 @@ public final class LocalAutoTrackRulePack {
         String[] variants = variants(rawText);
         String joined = combinedText(variants);
 
-        // 层 1：绝对屏蔽
-        List<Hit> blocks = findHits(1, variants);
-        if (!blocks.isEmpty()) {
-            Hit h = blocks.get(0);
-            return new Result(Kind.BLOCK, 1, typeHint, "", "", h.keyword,
-                    h.group.group.id, h.group.group.label, "", false, false, false, false,
-                    "命中绝对屏蔽词：" + h.keyword);
+        // 层 1：绝对屏蔽（与 matchBlockWord 共用成交事实词门控，避免真实支付页被营销/物流词误杀）
+        Hit blockHit = findBlockHit(rawText);
+        if (blockHit != null) {
+            return new Result(Kind.BLOCK, 1, typeHint, "", "", blockHit.keyword,
+                    blockHit.group.group.id, blockHit.group.group.label, "", false, false, false, false,
+                    "命中绝对屏蔽词：" + blockHit.keyword);
         }
 
         // 优先级 1：活期收益先截胡（先于内部转账，且不受金额正负号影响）
@@ -977,6 +1067,11 @@ public final class LocalAutoTrackRulePack {
     }
 
     private static Result toCategoryResult(int layer, String category, String sub, Hit h, double amount) {
+        if (PENDING_CATEGORY.equals(category)) {
+            return new Result(Kind.UNCONFIRMED, layer, 0, category, sub, h.keyword,
+                    h.group.group.id, h.group.group.label, "", false, false, true, false,
+                    "兜底待确认分类，必须弹窗确认：" + h.keyword);
+        }
         boolean silent = isSilentEligible(layer, category, sub, amount);
         return new Result(Kind.CATEGORY, layer, 0, category, sub, h.keyword,
                 h.group.group.id, h.group.group.label, "", false, false, !silent, silent,
@@ -995,8 +1090,8 @@ public final class LocalAutoTrackRulePack {
      */
     public static boolean isSilentEligible(int layer, String category, String subCategory, double amount) {
         if (amount >= LARGE_AMOUNT) return false;
+        if (category == null || PENDING_CATEGORY.equals(category)) return false;
         if (layer == 4) return true;
-        if (category == null) return false;
         if ("城市交通".equals(category)) {
             return "地铁轨交".equals(subCategory) || "公交轮渡".equals(subCategory)
                     || "共享单车".equals(subCategory) || "共享电单车".equals(subCategory)

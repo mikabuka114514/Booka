@@ -25,7 +25,9 @@ object HapticUtils {
         TAB_FILTER("haptic_scope_tab_filter", "分段标签与筛选", "切换年/月/周、收支类型及分类筛选"),
         BUTTON_ACTION("haptic_scope_button_action", "按钮与保存操作", "点击记一笔、保存账单、确认与错误提示"),
         SWITCH_TOGGLE("haptic_scope_switch_toggle", "开关切换", "切换各项设置开关"),
-        LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单")
+        LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单"),
+        KEYBOARD("haptic_scope_keyboard", "数字键盘输入", "记账金额输入、退格与清空"),
+        CHART_GESTURE("haptic_scope_chart_gesture", "图表与手势", "统计图表点击高亮、滑动与删除反馈")
     }
 
     @Volatile

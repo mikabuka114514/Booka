@@ -433,6 +433,12 @@ private fun MiuixAutoTrackConfirmScreen(
             MiuixToastHelper.showShort(context, "未捕获到当前页面文本，无法使用 AI 精确识别")
             return
         }
+        // A-12：发起云端 AI 前先在 UI 侧硬拦截敏感页面文本（防跨页污染把密码/验证码文本外发）。
+        if (com.example.budgetapp.util.autotrack.SensitivePageGuard
+                .detectSensitiveText(sourceText.split("\n")) != null) {
+            MiuixToastHelper.showShort(context, "页面含密码/验证码等敏感信息，已中止云端 AI 识别")
+            return
+        }
         val curAmount = amountText.trim().toDoubleOrNull() ?: 0.0
         val curType = currentType
         val curCategory = selectedCategory
@@ -536,10 +542,11 @@ private fun MiuixAutoTrackConfirmScreen(
     var isMinimizing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        val enterMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_ENTER_MS)
         launch {
             cardOffsetY.animateTo(
                 0f,
-                animationSpec = tween(if (fromPeek) 340 else 320, easing = HyperOsEase)
+                animationSpec = tween(enterMs, easing = HyperOsEase)
             )
             // 从 Peek 条展开时，旧悬浮条之前只靠视觉叠层过渡、从未关闭，
             // 会一直悬浮在确认窗底部挡住「取消/保存」按钮；展开动画结束后关闭它。
@@ -550,7 +557,7 @@ private fun MiuixAutoTrackConfirmScreen(
         launch {
             scrimAlpha.animateTo(
                 0.45f,
-                animationSpec = tween(if (fromPeek) 340 else 320, easing = HyperOsEase)
+                animationSpec = tween(enterMs, easing = HyperOsEase)
             )
         }
     }
@@ -560,9 +567,10 @@ private fun MiuixAutoTrackConfirmScreen(
         isMinimizing = true
         saveDraftToState()
         scope.launch {
+            val exitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_EXIT_MS)
             val targetY = (cardHeightPx - peekPx).coerceAtLeast(0f)
-            launch { cardOffsetY.animateTo(targetY, tween(280, easing = HyperOsEase)) }
-            launch { scrimAlpha.animateTo(0f, tween(280, easing = HyperOsEase)) }
+            launch { cardOffsetY.animateTo(targetY, tween(exitMs, easing = HyperOsEase)) }
+            launch { scrimAlpha.animateTo(0f, tween(exitMs, easing = HyperOsEase)) }
         }.invokeOnCompletion {
             onMinimized()
         }
@@ -896,7 +904,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                     // 弹窗停留期间，另一通道（如短信/通知）可能已记录同一笔：保存前再查一次持久化指纹。
                                     try {
                                         val fp = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                            state.fingerprintExact, state.fingerprintShort
+                                            state.fingerprintExact, state.fingerprintShort,
+                                            state.fingerprintOrderId, state.fingerprintCounterparty
                                         )
                                         // 排除本通道弹窗时写入的自占位，其余命中（另一通道已记录同一笔）才跳过保存
                                         if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore.isDuplicateExcludingReservation(
@@ -946,7 +955,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                                     context.applicationContext,
                                                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
                                                         state.fingerprintExact,
-                                                        state.fingerprintShort
+                                                        state.fingerprintShort,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintCounterparty
                                                     ),
                                                     System.currentTimeMillis()
                                                 )
@@ -1008,7 +1019,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                                     context.applicationContext,
                                                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
                                                         state.fingerprintExact,
-                                                        state.fingerprintShort
+                                                        state.fingerprintShort,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintCounterparty
                                                     ),
                                                     System.currentTimeMillis()
                                                 )
@@ -1098,7 +1111,7 @@ private fun MiuixAutoTrackConfirmScreen(
             WindowDialog(
                 show = learnChoicePending,
                 title = "记住这次分类修改？",
-                summary = "本次已改为「$learnChoiceTarget」。下次自动记账遇到相同商户时，要如何应用？",
+                summary = "已改为「$learnChoiceTarget」。下次自动记账时，按什么范围应用？",
                 onDismissRequest = {
                     learnChoicePending = false
                     learnChoiceSave = null
@@ -1116,6 +1129,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                 com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
                                     context.applicationContext, currentType, noteText,
                                     learnChoiceFinalCat, learnChoiceFinalSub
+                                )
+                                com.example.budgetapp.util.autotrack.CorrectionStatsStore.recordCorrection(
+                                    context.applicationContext, "category", noteText
                                 )
                                 com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
                                     context.applicationContext,

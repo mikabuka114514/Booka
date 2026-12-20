@@ -427,13 +427,20 @@ public class AiChatActivity extends AppCompatActivity {
             }
         }
         
-        // 处理图片分享
+        // 处理图片或纯文本分享
         String action = intent.getAction();
         String type = intent.getType();
-        if (Intent.ACTION_SEND.equals(action) && type != null && type.startsWith("image/")) {
-            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (uri != null) {
-                handleImageUri(uri);
+        if (Intent.ACTION_SEND.equals(action) && type != null) {
+            if (type.startsWith("image/")) {
+                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (uri != null) {
+                    handleImageUri(uri);
+                }
+            } else if (type.startsWith("text/plain")) {
+                CharSequence sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (sharedText != null && sharedText.toString().trim().length() > 0) {
+                    processTextAccounting(sharedText.toString().trim());
+                }
             }
         }
     }
@@ -487,9 +494,9 @@ public class AiChatActivity extends AppCompatActivity {
                 return;
             }
 
-            Bitmap scaledBitmap = scaleBitmap(bitmap, 1200);
+            Bitmap scaledBitmap = scaleBitmap(bitmap, 1080);
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream);
+            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream);
 
             // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
             // 收图后直接展示识别状态和结果卡片。
@@ -554,6 +561,20 @@ public class AiChatActivity extends AppCompatActivity {
                     addDraftCardsReply(drafts, assets, "我先帮你整理成卡片了。确认没问题就直接保存，要改也可以在卡片里改。");
                 });
             } catch (Exception e) {
+                List<TransactionDraft> fallbackDrafts = com.example.budgetapp.ai.LocalReceiptParser.parse(this, text);
+                if (fallbackDrafts != null && !fallbackDrafts.isEmpty()) {
+                    List<AssetAccount> assets = loadAccountingAssets();
+                    runOnUiThread(() -> {
+                        isRefreshing = false;
+                        notifyRefreshStateChanged();
+                        removeMessage(statusIndex);
+                        if (showUserMessage) {
+                            addMessage(ChatMessage.mine(text, null));
+                        }
+                        addDraftCardsReply(fallbackDrafts, assets, "在线 AI 暂时不可用，已用本地规则提取草稿，请确认分类后保存。");
+                    });
+                    return;
+                }
                 runOnUiThread(() -> {
                     isRefreshing = false;
                     notifyRefreshStateChanged();
@@ -660,7 +681,7 @@ public class AiChatActivity extends AppCompatActivity {
                 }
                 // 重新处理图片数据
                 ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-                scaleBitmap(bitmap, 1200).compress(Bitmap.CompressFormat.JPEG, 85, outputStream);
+                scaleBitmap(bitmap, 1080).compress(Bitmap.CompressFormat.JPEG, 80, outputStream);
                 byte[] imageBytes = outputStream.toByteArray();
 
                 // 趁视觉/OCR网络请求耗时期间并行预热本地向量模型，确保返回后即可零延迟推理

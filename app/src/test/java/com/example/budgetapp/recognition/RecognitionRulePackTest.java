@@ -15,9 +15,9 @@ public class RecognitionRulePackTest {
         assertTrue(packages.contains(RecognitionRulePack.PKG_DIGITAL_RMB));
         assertTrue(packages.contains(RecognitionRulePack.PKG_ELEME));
         assertTrue(packages.contains(RecognitionRulePack.PKG_MEITUAN_WAIMAI));
+        // B-05：退款类触发词统一迁到支出方向 + refundInflow，部分平台（如京东）收入侧不再有默认触发词。
         for (String pkg : packages) {
             assertFalse(pkg, RecognitionRulePack.getDefaultTriggers(pkg, 0).isEmpty());
-            assertFalse(pkg, RecognitionRulePack.getDefaultTriggers(pkg, 1).isEmpty());
         }
     }
 

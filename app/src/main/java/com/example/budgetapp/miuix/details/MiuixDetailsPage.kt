@@ -69,6 +69,7 @@ import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
+import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.ui.ImageViewerActivity
 import com.example.budgetapp.util.AssetIconHelper
@@ -88,6 +89,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -268,10 +274,61 @@ fun MiuixDetailsPage(
         }
     }
 
+    val filterAnchor = rememberGlassPopupAnchor()
+    var showFilterMenu by remember { mutableStateOf(false) }
+    val filterIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
+    val openAdvancedFilter = {
+        val f = state.filter
+        MiuixModuleDialogsHelper.showDetailsFilterSheet(
+            context,
+            f.type,
+            f.minAmount,
+            f.maxAmount,
+            f.category,
+            f.assetName,
+            f.startTime,
+            f.endTime,
+            f.reimburseFilter,
+            f.tagFilter,
+            object : MiuixModuleDialogsHelper.DetailsFilterCallback {
+                override fun onApply(
+                    type: Int?,
+                    minAmount: Float?,
+                    maxAmount: Float?,
+                    category: String,
+                    assetName: String,
+                    startTime: Long?,
+                    endTime: Long?,
+                    reimburseFilter: Int?,
+                    tagFilter: String?
+                ) {
+                    state.filter = DetailsFilterState(
+                        type = type,
+                        minAmount = minAmount,
+                        maxAmount = maxAmount,
+                        category = category.trim().ifEmpty { null },
+                        assetName = assetName.trim().ifEmpty { null },
+                        startTime = startTime,
+                        endTime = endTime,
+                        reimburseFilter = reimburseFilter,
+                        tagFilter = tagFilter
+                    )
+                    state.pagerGeneration++
+                }
+
+                override fun onReset() {
+                    state.filter = DetailsFilterState()
+                    state.pagerGeneration++
+                }
+            }
+        )
+    }
+
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
         LocalMiuixInRootScaffold provides true
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = bgColor,
             topBar = {
@@ -292,51 +349,10 @@ fun MiuixDetailsPage(
                                 contentDescription = "筛选",
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    val f = state.filter
-                                    MiuixModuleDialogsHelper.showDetailsFilterSheet(
-                                        context,
-                                        f.type,
-                                        f.minAmount,
-                                        f.maxAmount,
-                                        f.category,
-                                        f.assetName,
-                                        f.startTime,
-                                        f.endTime,
-                                        f.reimburseFilter,
-                                        f.tagFilter,
-                                        object : MiuixModuleDialogsHelper.DetailsFilterCallback {
-                                            override fun onApply(
-                                                type: Int?,
-                                                minAmount: Float?,
-                                                maxAmount: Float?,
-                                                category: String,
-                                                assetName: String,
-                                                startTime: Long?,
-                                                endTime: Long?,
-                                                reimburseFilter: Int?,
-                                                tagFilter: String?
-                                            ) {
-                                                state.filter = DetailsFilterState(
-                                                    type = type,
-                                                    minAmount = minAmount,
-                                                    maxAmount = maxAmount,
-                                                    category = category.trim().ifEmpty { null },
-                                                    assetName = assetName.trim().ifEmpty { null },
-                                                    startTime = startTime,
-                                                    endTime = endTime,
-                                                    reimburseFilter = reimburseFilter,
-                                                    tagFilter = tagFilter
-                                                )
-                                                state.pagerGeneration++
-                                            }
-
-                                            override fun onReset() {
-                                                state.filter = DetailsFilterState()
-                                                state.pagerGeneration++
-                                            }
-                                        }
-                                    )
-                                }
+                                    showFilterMenu = true
+                                },
+                                modifier = Modifier.glassPopupAnchor(filterAnchor, cornerRadius = 21.dp),
+                                iconModifier = Modifier.glassPopupAnchorContent(filterAnchor)
                             )
                             if (showQuickButton) {
                                 MiuixTopBarCircleButton(
@@ -560,6 +576,65 @@ fun MiuixDetailsPage(
                     }
                 }
             }
+        }
+        GlassTransformPopup(
+            show = showFilterMenu,
+            onDismissRequest = { showFilterMenu = false },
+            anchor = filterAnchor,
+            backdrop = tabBackdrop,
+            anchorContent = {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Filter,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MiuixTheme.colorScheme.onSurface
+                )
+            }
+        ) {
+            GlassPopupItem(
+                text = "全部",
+                selected = state.filter.type == null,
+                onClick = {
+                    state.filter = state.filter.copy(type = null)
+                    state.pagerGeneration++
+                    showFilterMenu = false
+                }
+            )
+            GlassPopupItem(
+                text = "仅支出",
+                selected = state.filter.type == 0,
+                onClick = {
+                    state.filter = state.filter.copy(type = 0)
+                    state.pagerGeneration++
+                    showFilterMenu = false
+                }
+            )
+            GlassPopupItem(
+                text = "仅收入",
+                selected = state.filter.type == 1,
+                onClick = {
+                    state.filter = state.filter.copy(type = 1)
+                    state.pagerGeneration++
+                    showFilterMenu = false
+                }
+            )
+            GlassPopupItem(
+                text = "高级筛选…",
+                icon = filterIcon,
+                onClick = {
+                    showFilterMenu = false
+                    openAdvancedFilter()
+                }
+            )
+            GlassPopupItem(
+                text = "重置筛选",
+                onClick = {
+                    state.filter = DetailsFilterState()
+                    state.pagerGeneration++
+                    showFilterMenu = false
+                }
+            )
+        }
         }
     }
 }

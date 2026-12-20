@@ -19,8 +19,8 @@ import java.util.Locale;
 public final class SensitivePageGuard {
 
     /** 单次检测的最大节点数与深度，避免在大页面上做无界遍历。 */
-    private static final int MAX_NODES = 300;
-    private static final int MAX_DEPTH = 24;
+    private static final int MAX_NODES = 800;
+    private static final int MAX_DEPTH = 32;
 
     /** 命中任一短语即视为敏感页（支付密码 / 验证码 / 生物验证 / 绑卡输入）。 */
     private static final String[] SENSITIVE_PHRASES = new String[]{
@@ -97,12 +97,24 @@ public final class SensitivePageGuard {
     public static String detectSensitiveNode(android.view.accessibility.AccessibilityNodeInfo root) {
         if (root == null) return null;
         int[] counter = new int[]{0};
-        return detectRecursive(root, 0, counter);
+        boolean[] truncated = new boolean[]{false};
+        String hit = detectRecursive(root, 0, counter, truncated);
+        if (hit != null) return hit;
+        // 节点数/深度触顶说明扫描不完整：按规范「窗口无法完整读取」保守中止（fail-closed），
+        // 不得当成干净页面放行给解析器。
+        if (truncated[0]) {
+            return "页面节点超出安全扫描上限(" + MAX_NODES + "节点/" + MAX_DEPTH + "层)";
+        }
+        return null;
     }
 
     private static String detectRecursive(
-            android.view.accessibility.AccessibilityNodeInfo node, int depth, int[] counter) {
-        if (node == null || depth > MAX_DEPTH || counter[0] >= MAX_NODES) return null;
+            android.view.accessibility.AccessibilityNodeInfo node, int depth, int[] counter, boolean[] truncated) {
+        if (node == null) return null;
+        if (depth > MAX_DEPTH || counter[0] >= MAX_NODES) {
+            truncated[0] = true;
+            return null;
+        }
         counter[0]++;
 
         String className = "";
@@ -110,7 +122,9 @@ public final class SensitivePageGuard {
             CharSequence cls = node.getClassName();
             if (cls != null) className = cls.toString();
         } catch (Throwable ignored) {
+            return "节点属性读取异常";
         }
+        // 密码框、安全键盘与验证码控件一律中止；普通可编辑输入框（如账单搜索框/备注框）不单独视为敏感页。
         if (isPasswordOrKeyboardClass(className)) {
             return "密码/安全键盘控件(" + className + ")";
         }
@@ -140,18 +154,22 @@ public final class SensitivePageGuard {
         try {
             count = node.getChildCount();
         } catch (Throwable ignored) {
-            return null;
+            return "节点读取异常(" + className + ")";
         }
         for (int i = 0; i < count; i++) {
+            if (counter[0] >= MAX_NODES) {
+                truncated[0] = true;
+                return null;
+            }
             android.view.accessibility.AccessibilityNodeInfo child;
             try {
                 child = node.getChild(i);
             } catch (Throwable ignored) {
-                continue;
+                return "子节点读取异常(" + className + ")";
             }
             if (child == null) continue;
             try {
-                String childHit = detectRecursive(child, depth + 1, counter);
+                String childHit = detectRecursive(child, depth + 1, counter, truncated);
                 if (childHit != null) return childHit;
             } finally {
                 if (android.os.Build.VERSION.SDK_INT < 33) {
@@ -161,7 +179,6 @@ public final class SensitivePageGuard {
                     }
                 }
             }
-            if (counter[0] >= MAX_NODES) return null;
         }
         return null;
     }

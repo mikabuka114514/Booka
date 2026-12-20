@@ -135,16 +135,11 @@ public final class AutoAccountingPolicy {
             reason = "实时页面属于历史账单，需弹窗确认";
         }
 
-        double threshold = in.amount >= LARGE_AMOUNT ? LARGE_AUTO_POST_THRESHOLD : AUTO_POST_THRESHOLD;
-        boolean hardFlow = type == 2 || in.specialFlow;
-        if (c >= threshold && !hardFlow && !in.realtimeStale) {
-            return new Result(Action.AUTO_POST, c, "", reason);
-        }
-        if (in.amount >= LARGE_AMOUNT && c >= AUTO_POST_THRESHOLD && c < LARGE_AUTO_POST_THRESHOLD) {
-            reason = "大额账单未达到更高置信度门槛";
-        } else if (c >= LOW_CONFIDENCE_THRESHOLD && c < threshold && !in.specialFlow && !in.realtimeStale
-                && !in.fallbackCategory && in.categoryValid && in.amount < LARGE_AMOUNT) {
-            reason = "置信度未达到自动入账门槛";
+        // 无论置信度多高（含历史账单），一律弹窗由用户确认，不自动入账。
+        if (in.amount >= LARGE_AMOUNT) {
+            reason = "大额账单需弹窗确认";
+        } else if (!in.specialFlow && !in.realtimeStale && !in.fallbackCategory && in.categoryValid) {
+            reason = "需弹窗确认记账";
         }
         return pending(c, reason);
     }

@@ -624,7 +624,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "后台保活",
-                        summary = "使用前台服务常驻显示今日支出与收入，保持截图识别、自动记账与周期提醒可用；关闭后立即停止保活服务",
+                        summary = "常驻显示今日收支以保持后台识别与提醒可用；关闭后停止保活",
                         checked = keepAlive,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
@@ -732,7 +732,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     )
                     MiuixArrowPreference(
                         title = "系统应用设置",
-                        summary = "打开应用详情，手动配置自启动、省电策略等厂商选项",
+                        summary = "打开应用详情，手动设置自启动与省电策略",
                         onClick = {
                             HapticUtils.tap(hostView)
                             try {

@@ -65,11 +65,41 @@ public final class OcrLineCleaner {
     }
 
     /**
+     * 仅针对「纯金额 / 疑似金额」文本做形近字归一（避免误伤中文正常用字）。
+     * 例如：{@code ¥1O.50} → {@code ¥10.50}，{@code l2.00} → {@code 12.00}。
+     */
+    public static String normalizeAmountConfusables(String line) {
+        if (line == null || line.isEmpty()) return "";
+        String s = cleanLine(line);
+        if (s.isEmpty()) return "";
+        String body = s;
+        String prefix = "";
+        if (s.startsWith("¥") || s.startsWith("￥") || s.startsWith("-") || s.startsWith("+")) {
+            prefix = s.substring(0, 1);
+            body = s.substring(1).trim();
+        }
+        // 只在整段字符都属于「数字/小数点/逗号/常见形近字」时才替换，确保不破坏普通文字
+        if (!body.matches("^[0-9OoDlI|Ss.,\\s]+$")) {
+            return s;
+        }
+        String normalized = body
+                .replace('O', '0')
+                .replace('o', '0')
+                .replace('D', '0')
+                .replace('l', '1')
+                .replace('I', '1')
+                .replace('|', '1')
+                .replace('S', '5')
+                .replace('s', '5');
+        return prefix + normalized;
+    }
+
+    /**
      * 判断一行是否「纯金额行」，用于按行定位主金额。
      * 出处：附件4 R3.1。
      */
     public static boolean isPureAmountLine(String line) {
-        return line != null && PURE_AMOUNT_LINE.matcher(line.trim()).matches();
+        return line != null && PURE_AMOUNT_LINE.matcher(normalizeAmountConfusables(line)).matches();
     }
 
     /**

@@ -218,11 +218,17 @@ public class SelectToSpeakService extends AccessibilityService {
             try {
                 if (config != null && !config.isEnabled()) return;
 
-                AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+                AccessibilityNodeInfo rootNode = com.example.budgetapp.util.autotrack.AccessibilityRootSelector
+                        .pickBestRoot(SelectToSpeakService.this, getPackageName(), TARGET_PACKAGES);
                 if (rootNode == null) return;
 
                 String packageName = rootNode.getPackageName() != null ? rootNode.getPackageName().toString() : "";
 
+                // A-01：只处理白名单应用且排除本应用；否则不进入日志抓取/敏感检查/任何 Parser。
+                if (packageName.isEmpty() || getPackageName().equals(packageName)
+                        || !isWhitelistedPackage(packageName)) {
+                    return;
+                }
 
                 // ======= 全局节点树日志捕获 =======
                 // 只有在日志页面的“开启抓取”被打开时才会进行记录；只抓白名单应用、排除本应用，
@@ -258,6 +264,16 @@ public class SelectToSpeakService extends AccessibilityService {
                                     "敏感页面，已中止识别（" + sensitiveReason + "）");
                         }
                         return;
+                    }
+                }
+
+                // A-06：微信付款方式缓存移到敏感守卫之后、节流扫描内部执行（每 180ms 最多一次），
+                // 不再在每个无障碍事件里同步遍历整棵树。
+                if ("com.tencent.mm".equals(packageName) && !isWindowShowing) {
+                    try {
+                        cacheWeChatPaymentMethodFromConfirmPage(rootNode);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "cacheWeChatPaymentMethodFromConfirmPage failed", t);
                     }
                 }
 
@@ -402,6 +418,8 @@ public class SelectToSpeakService extends AccessibilityService {
     @Override
     public void onServiceConnected() {
         super.onServiceConnected();
+        // A-16：服务重连时清理上一次会话残留的运行态，避免旧弹窗锁/旧签名/旧页面类名跨会话生效。
+        resetRuntimeState();
         config = new AssistantConfig(this);
         KeywordManager.initDefaults(this);
 
@@ -437,14 +455,6 @@ public class SelectToSpeakService extends AccessibilityService {
         if (config == null) config = new AssistantConfig(this);
         if (!config.isEnabled()) return;
 
-        if ("com.tencent.mm".equals(packageName) && !isWindowShowing) {
-            AccessibilityNodeInfo activeRoot = getRootInActiveWindow();
-            if (activeRoot != null) {
-                cacheWeChatPaymentMethodFromConfirmPage(activeRoot);
-            }
-            detectWeChatVerifyTransitionFromEvent(event);
-        }
-
         if (isWindowShowing) {
             boolean actuallyActive = isConfirmActivityVisible
                     || com.example.budgetapp.ui.MinimizedAutoTrackHandle.isShowing()
@@ -461,14 +471,26 @@ public class SelectToSpeakService extends AccessibilityService {
         // 只有 TYPE_WINDOW_STATE_CHANGED 的 className 才是 Activity；
         // 内容变化事件（如抖音视频流的 RecyclerView/FrameLayout/SeekBar）会把类名写成 View，
         // 若一并采纳会导致页面 key 抖动、冷却失效和「Activity 已切换」误判。
+        // A-11：包名变化时丢弃上一次的 Activity 类名，避免跨应用复用陈旧 className 造成路由错误。
+        if (!packageName.equals(lastEventPackageName)) {
+            lastEventPackageName = packageName;
+            lastScanClassName = "";
+        }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             try {
                 CharSequence cls = event.getClassName();
-                if (cls != null) {
-                    lastScanClassName = cls.toString();
-                }
+                lastScanClassName = cls != null ? cls.toString() : "";
             } catch (Exception ignored) {
-                // 取不到类名时保留上一次的值
+                // 取不到类名时清空旧值，避免复用上一个页面的类名
+                lastScanClassName = "";
+            }
+            // A-06：微信验证弹窗过渡检测只在窗口切换事件上执行，且内部遍历有深度/节点上限。
+            if ("com.tencent.mm".equals(packageName) && !isWindowShowing) {
+                try {
+                    detectWeChatVerifyTransitionFromEvent(event);
+                } catch (Throwable t) {
+                    Log.w(TAG, "detectWeChatVerifyTransitionFromEvent failed", t);
+                }
             }
         }
 
@@ -517,6 +539,7 @@ public class SelectToSpeakService extends AccessibilityService {
      * <p>验证依据：改动清单 V8。</p>
      */
     private String lastScanClassName = "";
+    private String lastEventPackageName = "";
 
     /** 统一管道的重复账单判定窗口（毫秒）。出处：附件2 base2_report.md B2-13「1 分钟以内」。 */
     private static final long AUTO_TRACK_DUPLICATE_WINDOW_MS =
@@ -535,18 +558,36 @@ public class SelectToSpeakService extends AccessibilityService {
     private static final double SILENT_AUTO_POST_MAX_AMOUNT = 500d;
     private static final String PREF_PROMPT_SIG = "autotrack_prompt_sig";
     private static final String PREF_PROMPT_TIME = "autotrack_prompt_time";
-    private String lastPromptSignature = "";
-    private long lastPromptTime = 0L;
-    private long lastPromptElapsed = 0L;
+    private static volatile String lastPromptSignature = "";
+    private static volatile long lastPromptTime = 0L;
+    private static volatile long lastPromptElapsed = 0L;
+
+    /** 同页防重签名：包名 + 当前支付访问标识 + 金额/方向 + 页面文本摘要。 */
+    private static String buildPromptSignature(String packageName, double amount, int type, String sourceText) {
+        String pkg = packageName == null ? "" : packageName;
+        String visitTag;
+        try {
+            visitTag = com.example.budgetapp.util.autotrack.PaymentVisitTracker
+                    .visitTag(pkg, System.currentTimeMillis());
+        } catch (Throwable t) {
+            visitTag = pkg;
+        }
+        int textHash = sourceText == null ? 0 : sourceText.trim().hashCode();
+        return pkg + "|" + visitTag + "|" + amount + "|" + type + "|" + textHash;
+    }
 
     /** 进程重启后仍保留「同页 10 分钟不重复弹窗」抑制：内存单调时钟 + SharedPreferences 墙钟双保险。 */
-    private boolean isSamePagePromptSuppressed(String sig, long nowElapsed) {
-        if (sig.equals(lastPromptSignature) && lastPromptElapsed > 0L) {
-            long dt = nowElapsed - lastPromptElapsed;
+    private static boolean isSamePagePromptSuppressed(Context ctx, String sig, long nowElapsed) {
+        if (ctx == null || sig == null || sig.isEmpty()) return false;
+        String last = lastPromptSignature;
+        long lastElapsed = lastPromptElapsed;
+        if (sig.equals(last) && lastElapsed > 0L) {
+            long dt = nowElapsed - lastElapsed;
             if (dt >= 0 && dt < SAME_PAGE_PROMPT_SUPPRESS_MS) return true;
         }
         try {
-            SharedPreferences p = getSharedPreferences("app_prefs", MODE_PRIVATE);
+            SharedPreferences p = ctx.getApplicationContext()
+                    .getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
             if (sig.equals(p.getString(PREF_PROMPT_SIG, ""))) {
                 long dt = System.currentTimeMillis() - p.getLong(PREF_PROMPT_TIME, 0L);
                 if (dt >= 0 && dt < SAME_PAGE_PROMPT_SUPPRESS_MS) return true;
@@ -556,12 +597,14 @@ public class SelectToSpeakService extends AccessibilityService {
         return false;
     }
 
-    private void rememberPromptSignature(String sig, long nowElapsed) {
+    private static void rememberPromptSignature(Context ctx, String sig, long nowElapsed) {
+        if (sig == null || sig.isEmpty()) return;
         lastPromptSignature = sig;
         lastPromptElapsed = nowElapsed;
         lastPromptTime = System.currentTimeMillis();
+        if (ctx == null) return;
         try {
-            getSharedPreferences("app_prefs", MODE_PRIVATE).edit()
+            ctx.getApplicationContext().getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit()
                     .putString(PREF_PROMPT_SIG, sig)
                     .putLong(PREF_PROMPT_TIME, lastPromptTime).apply();
         } catch (Throwable ignored) {
@@ -580,6 +623,37 @@ public class SelectToSpeakService extends AccessibilityService {
      * <p>规则依据：apk_analysis/自动记账规则汇总报告.md 第三节；
      * 渠道规则见 util/autotrack/ChannelRegistry（逐字取自四份反编译报告的「已确认」项）。</p>
      */
+    /**
+     * 判断是否为「微信支付」公众号历史消息列表流页面（非单笔账单详情页）。
+     * 底部固定菜单包含「我的账单」「支付服务」，并伴随「切换到发消息」或「优惠」。
+     */
+    private static boolean isWeChatPayMessageStream(String packageName, java.util.List<String> rawLines) {
+        if (!"com.tencent.mm".equals(packageName) || rawLines == null || rawLines.isEmpty()) {
+            return false;
+        }
+        boolean hasMyBills = false;
+        boolean hasPayService = false;
+        boolean hasSwitchToMsg = false;
+        boolean hasOffers = false;
+        for (String line : rawLines) {
+            if (line == null) continue;
+            String t = line.trim();
+            if ("我的账单".equals(t)) {
+                hasMyBills = true;
+            } else if ("支付服务".equals(t)) {
+                hasPayService = true;
+            } else if ("切换到发消息".equals(t)) {
+                hasSwitchToMsg = true;
+            } else if ("优惠".equals(t)) {
+                hasOffers = true;
+            }
+            if (hasMyBills && hasPayService && (hasSwitchToMsg || hasOffers)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean tryUnifiedPipeline(AccessibilityNodeInfo rootNode, String packageName) {
         if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
 
@@ -593,6 +667,11 @@ public class SelectToSpeakService extends AccessibilityService {
         //    只遍历一次节点树，再用同一批行生成清洗文本，避免大页面重复遍历。
         java.util.List<String> rawLines = com.example.budgetapp.util.autotrack.NodeTextCollector
                 .collect(rootNode);
+        // 微信支付公众号消息流（底部菜单含「我的账单 / 支付服务 / 优惠 / 切换到发消息」）只用于浏览历史消息，
+        // 直接吞掉本次扫描，避免滚到提现/支付等历史卡片时误弹确认窗或继续走 OCR / scanAndAnalyze。
+        if (isWeChatPayMessageStream(packageName, rawLines)) {
+            return true;
+        }
         String text = com.example.budgetapp.util.autotrack.NodeTextCollector
                 .joinCleaned(rawLines);
 
@@ -602,7 +681,8 @@ public class SelectToSpeakService extends AccessibilityService {
             com.example.budgetapp.util.autotrack.ParsedBill bill =
                     com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(this, channel, text, rawLines);
             if (bill.isValid() && bill.hasBillEvidence()) {
-                return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", text);
+                String multilineText = String.join("\n", rawLines);
+                return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText);
             }
             // 页面有可读文本却没有任何渠道状态词/字段标签：不是账单页（如抖音视频流），
             // 不进入截屏 OCR，避免把视频画面里的数字误当成账单。
@@ -636,8 +716,18 @@ public class SelectToSpeakService extends AccessibilityService {
                             String currentPackage = "";
                             try {
                                 AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
-                                if (currentRoot != null && currentRoot.getPackageName() != null) {
-                                    currentPackage = currentRoot.getPackageName().toString();
+                                if (currentRoot != null) {
+                                    // A-08：OCR 异步结果到达时页面可能已切到密码/验证码页，必须重新做敏感页校验。
+                                    String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                            .detectSensitiveNode(currentRoot);
+                                    if (sensitiveReason != null) {
+                                        logOcrFallback(packageName, "OCR 兜底结果到达时当前页已变敏感页（"
+                                                + sensitiveReason + "），丢弃结果");
+                                        return;
+                                    }
+                                    if (currentRoot.getPackageName() != null) {
+                                        currentPackage = currentRoot.getPackageName().toString();
+                                    }
                                 }
                             } catch (Throwable ignored) {
                             }
@@ -742,6 +832,17 @@ public class SelectToSpeakService extends AccessibilityService {
             return true;
         }
 
+        // A-03：同一页面 10 分钟内已弹过确认窗时，不再重复走引擎/弹窗；签名带支付访问标识，
+        // 真实验证/密码入口迁移后会生成新访问，连续两笔同额消费不会被误抑制。
+        String effectiveSourceText = sourceText != null && !sourceText.trim().isEmpty()
+                ? sourceText : bill.rawText;
+        long nowElapsed = SystemClock.elapsedRealtime();
+        String promptSig = buildPromptSignature(packageName, bill.amount, bill.type, effectiveSourceText);
+        if (isSamePagePromptSuppressed(this, promptSig, nowElapsed)) {
+            Log.d(TAG, sourceLabel + "：同一页面已在 10 分钟抑制窗口内处理过，跳过重复记账");
+            return true;
+        }
+
         com.example.budgetapp.automation.AutoAccountingEngine.Request req =
                 new com.example.budgetapp.automation.AutoAccountingEngine.Request();
         req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_ACCESSIBILITY;
@@ -788,11 +889,12 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     private static com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint buildConfirmFingerprint(
-            String exactKey, String shortKey, double amount, int type, String note,
+            String exactKey, String shortKey, String orderId, String counterparty,
+            double amount, int type, String note,
             int assetId, long transactionTime, String sourceText) {
         if ((exactKey != null && !exactKey.isEmpty()) || (shortKey != null && !shortKey.isEmpty())) {
             return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                    exactKey, shortKey);
+                    exactKey, shortKey, orderId, counterparty);
         }
         return com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
                 amount, type, note, "", "", assetId, transactionTime, sourceText);
@@ -816,8 +918,28 @@ public class SelectToSpeakService extends AccessibilityService {
         return false;
     }
 
-    private void scanAndAnalyze(AccessibilityNodeInfo node, String currentPackageName) {
+    /** A-09：无障碍树遍历统一上限，防止异常/超大树导致主线程卡死或栈溢出。 */
+    private static final int MAX_TRAVERSE_DEPTH = 30;
+    private static final int MAX_TRAVERSE_NODES = 600;
+
+    private static void recycleQuietly(AccessibilityNodeInfo node) {
         if (node == null) return;
+        if (Build.VERSION.SDK_INT < 33) {
+            try {
+                node.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void scanAndAnalyze(AccessibilityNodeInfo node, String currentPackageName) {
+        scanAndAnalyzeBounded(node, currentPackageName, 0, new int[]{0});
+    }
+
+    private void scanAndAnalyzeBounded(AccessibilityNodeInfo node, String currentPackageName,
+                                       int depth, int[] counter) {
+        if (node == null || depth > MAX_TRAVERSE_DEPTH || counter[0] >= MAX_TRAVERSE_NODES) return;
+        counter[0]++;
         // 已注册渠道统一走 ChannelRegistry 的规则管道（有状态行/字段标签/金额格式校验）。
         // 不再对注册渠道执行旧的泛关键词兜底：旧逻辑只要页面任意文本包含关键词（例如直播间评论
         // 里的「退款成功」）+ 页面任意数字就会弹确认窗，是反复误识别的主要来源之一。
@@ -830,25 +952,49 @@ public class SelectToSpeakService extends AccessibilityService {
             Set<String> expenseKeywords = KeywordManager.getKeywords(this, currentPackageName, KeywordManager.TYPE_EXPENSE);
             Set<String> incomeKeywords = KeywordManager.getKeywords(this, currentPackageName, KeywordManager.TYPE_INCOME);
             int autoAssetId = AutoAssetManager.matchAsset(this, currentPackageName, text);
-            AccessibilityNodeInfo root = getRootInActiveWindow();
+            AccessibilityNodeInfo root = null;
+            try {
+                root = getRootInActiveWindow();
+            } catch (Throwable ignored) {
+            }
             if (root != null) {
-                for (String kw : expenseKeywords) {
-                    if (isKeywordStandaloneLine(text, kw)) {
-                        findAmountRecursive(root, 0, getAppNameReadable(currentPackageName), autoAssetId);
-                        return;
+                try {
+                    for (String kw : expenseKeywords) {
+                        if (isKeywordStandaloneLine(text, kw)) {
+                            findAmountRecursive(root, 0, getAppNameReadable(currentPackageName), autoAssetId);
+                            return;
+                        }
                     }
-                }
-                for (String kw : incomeKeywords) {
-                    if (isKeywordStandaloneLine(text, kw)) {
-                        findAmountRecursive(root, 1, getAppNameReadable(currentPackageName), autoAssetId);
-                        return;
+                    for (String kw : incomeKeywords) {
+                        if (isKeywordStandaloneLine(text, kw)) {
+                            findAmountRecursive(root, 1, getAppNameReadable(currentPackageName), autoAssetId);
+                            return;
+                        }
                     }
+                } finally {
+                    recycleQuietly(root);
                 }
             }
         }
-        int count = node.getChildCount();
+        int count = 0;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
-            scanAndAnalyze(node.getChild(i), currentPackageName);
+            if (counter[0] >= MAX_TRAVERSE_NODES) return;
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            if (child == null) continue;
+            try {
+                scanAndAnalyzeBounded(child, currentPackageName, depth + 1, counter);
+            } finally {
+                recycleQuietly(child);
+            }
         }
     }
 
@@ -907,26 +1053,54 @@ public class SelectToSpeakService extends AccessibilityService {
         SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
         final String timeNote = sdf.format(new Date(now));
 
-        handler.post(() -> showConfirmWindow(finalAmount, finalType, finalCategory, timeNote, finalAssetId, finalCurrency));
+        postConfirmWindow(finalAmount, finalType, finalCategory, timeNote, finalAssetId, finalCurrency, root);
     }
 
-    // 新增：递归遍历节点树，并将所有文本无缝拼接成一整句话
+    // 新增：递归遍历节点树，并将所有文本无缝拼接成一整句话（有界 + 异常兜底）
     private String getAllTextFromNode(AccessibilityNodeInfo node) {
-        if (node == null) return "";
         StringBuilder sb = new StringBuilder();
+        getAllTextFromNodeBounded(node, 0, new int[]{0}, sb);
+        return sb.toString();
+    }
+
+    private void getAllTextFromNodeBounded(AccessibilityNodeInfo node, int depth, int[] counter, StringBuilder sb) {
+        if (node == null || depth > MAX_TRAVERSE_DEPTH || counter[0] >= MAX_TRAVERSE_NODES) return;
+        counter[0]++;
         String text = getTextOrDescription(node);
         if (text != null && !text.isEmpty()) {
             // 去除头尾空格后拼接，确保 "12" 和 ".34" 拼装成 "12.34"
             sb.append(text.trim());
         }
-        int count = node.getChildCount();
-        for (int i = 0; i < count; i++) {
-            sb.append(getAllTextFromNode(node.getChild(i)));
+        int count = 0;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
         }
-        return sb.toString();
+        for (int i = 0; i < count; i++) {
+            if (counter[0] >= MAX_TRAVERSE_NODES) return;
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            if (child == null) continue;
+            try {
+                getAllTextFromNodeBounded(child, depth + 1, counter, sb);
+            } finally {
+                recycleQuietly(child);
+            }
+        }
     }
+
     private void collectAllNumbers(AccessibilityNodeInfo node, List<AmountResult> list) {
-        if (node == null) return;
+        collectAllNumbersBounded(node, list, 0, new int[]{0});
+    }
+
+    private void collectAllNumbersBounded(AccessibilityNodeInfo node, List<AmountResult> list,
+                                          int depth, int[] counter) {
+        if (node == null || depth > MAX_TRAVERSE_DEPTH || counter[0] >= MAX_TRAVERSE_NODES) return;
+        counter[0]++;
         String text = getTextOrDescription(node);
         if (text != null && !text.isEmpty()) {
             if (!text.contains(":")) {
@@ -955,15 +1129,35 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             }
         }
-        int count = node.getChildCount();
+        int count = 0;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
-            collectAllNumbers(node.getChild(i), list);
+            if (counter[0] >= MAX_TRAVERSE_NODES) return;
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            if (child == null) continue;
+            try {
+                collectAllNumbersBounded(child, list, depth + 1, counter);
+            } finally {
+                recycleQuietly(child);
+            }
         }
     }
 
     private String getTextOrDescription(AccessibilityNodeInfo node) {
-        if (node.getText() != null) return node.getText().toString();
-        if (node.getContentDescription() != null) return node.getContentDescription().toString();
+        if (node == null) return null;
+        try {
+            if (node.getText() != null) return node.getText().toString();
+            if (node.getContentDescription() != null) return node.getContentDescription().toString();
+        } catch (Throwable ignored) {
+        }
         return null;
     }
 
@@ -978,47 +1172,88 @@ public class SelectToSpeakService extends AccessibilityService {
         SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         final String defaultSymbol = prefs.getString("default_currency_symbol", "¥");
 
-        handler.post(() -> showConfirmWindow(amount, type, category, timeNote, assetId, defaultSymbol));
+        postConfirmWindow(amount, type, category, timeNote, assetId, defaultSymbol, null);
     }
 
     // ===== 所有旧 Parser 的确认窗入口统一收口到自动记账引擎：不再直接弹窗，不再直接落库 =====
+    // A-04：Parser 在主线程解析时同步采集 packageName / sourceText 快照，确认流程禁止异步回读当前窗口，
+    // 避免 handler.post 排队期间用户切到别的页面导致跨页文本拼接污染（甚至把新页面文本发给云端 AI）。
+    private void postConfirmWindow(double amount, int type, String category, String note,
+                                   int matchedAssetId, String initialSymbol,
+                                   AccessibilityNodeInfo sourceRoot) {
+        captureConfirmWindowSnapshot(amount, type, category, "", note, matchedAssetId, initialSymbol,
+                System.currentTimeMillis(), "a11y_confirm", sourceRoot);
+    }
+
+    private void postConfirmWindow(double amount, int type, String category, String note,
+                                   int matchedAssetId, String initialSymbol, long transactionTime,
+                                   AccessibilityNodeInfo sourceRoot) {
+        captureConfirmWindowSnapshot(amount, type, category, "", note, matchedAssetId, initialSymbol,
+                transactionTime, "a11y_confirm", sourceRoot);
+    }
+
+    private void captureConfirmWindowSnapshot(double amount, int type, String category,
+                                              String suggestedSubCategory, String note,
+                                              int matchedAssetId, String initialSymbol,
+                                              long transactionTime, String accuracySource,
+                                              AccessibilityNodeInfo sourceRoot) {
+        String pkg = "";
+        String src = "";
+        try {
+            if (sourceRoot != null) {
+                CharSequence p = sourceRoot.getPackageName();
+                if (p != null) pkg = p.toString();
+                if (getPackageName().equals(pkg)) pkg = "";
+                if (!pkg.isEmpty()) {
+                    src = com.example.budgetapp.util.autotrack.NodeTextCollector
+                            .collectCleaned(this, sourceRoot);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "采集确认窗快照失败，使用空来源", t);
+        }
+        // 同步采集时顺带做敏感文本兜底：含密码/验证码文案的页面不得进入确认流程。
+        if (!src.isEmpty()
+                && com.example.budgetapp.util.autotrack.SensitivePageGuard
+                .detectSensitiveText(java.util.Arrays.asList(src.split("\\r?\\n"))) != null) {
+            Log.i(TAG, "确认窗快照命中敏感页，已中止");
+            return;
+        }
+        final String capturedPackage = pkg;
+        final String capturedSource = src;
+        handler.post(() -> showConfirmWindow(amount, type, category, suggestedSubCategory, note,
+                matchedAssetId, initialSymbol, transactionTime, accuracySource,
+                capturedSource, capturedPackage));
+    }
+
     private void showConfirmWindow(double amount, int type, String category, String note, int matchedAssetId, String initialSymbol) {
-        showConfirmWindow(amount, type, category, "", note, matchedAssetId, initialSymbol, System.currentTimeMillis(), "a11y_confirm", null);
+        showConfirmWindow(amount, type, category, "", note, matchedAssetId, initialSymbol, System.currentTimeMillis(), "a11y_confirm", null, "");
     }
 
     private void showConfirmWindow(double amount, int type, String category, String note, int matchedAssetId, String initialSymbol, long transactionTime) {
-        showConfirmWindow(amount, type, category, "", note, matchedAssetId, initialSymbol, transactionTime, "a11y_confirm", null);
+        showConfirmWindow(amount, type, category, "", note, matchedAssetId, initialSymbol, transactionTime, "a11y_confirm", null, "");
     }
 
     private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime) {
-        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId, initialSymbol, transactionTime, "a11y_confirm", null);
+        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId, initialSymbol, transactionTime, "a11y_confirm", null, "");
     }
 
     private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime, String accuracySource) {
-        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId, initialSymbol, transactionTime, accuracySource, null);
+        showConfirmWindow(amount, type, category, suggestedSubCategory, note, matchedAssetId, initialSymbol, transactionTime, accuracySource, null, "");
     }
 
     /**
      * 旧渠道 Parser 已提取出金额/方向/摘要时，把页面文本与初判字段交给统一自动引擎；
      * 本地识别完成后再展示确认弹窗，AI 精确识别仅由用户在弹窗中手动触发。
+     *
+     * <p>packageName / sourceText 必须由 Parser 同步传入，本方法不再调用 getRootInActiveWindow()。</p>
      */
-    private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime, String accuracySource, String sourceText) {
+    private void showConfirmWindow(double amount, int type, String category, String suggestedSubCategory, String note, int matchedAssetId, String initialSymbol, long transactionTime, String accuracySource, String sourceText, String packageName) {
         final Context app = getApplicationContext();
         String cleanNote = note == null ? "" : com.example.budgetapp.util.ThemeConfig.INSTANCE.stripLeadingNoteTime(note);
         String captured = sourceText == null ? "" : sourceText.trim();
-        String packageName = "";
-        try {
-            AccessibilityNodeInfo sourceRoot = getRootInActiveWindow();
-            if (sourceRoot != null && sourceRoot.getPackageName() != null) {
-                packageName = sourceRoot.getPackageName().toString();
-                if (getPackageName().equals(packageName)) packageName = "";
-                if (captured.isEmpty() && !packageName.isEmpty()) {
-                    captured = com.example.budgetapp.util.autotrack.NodeTextCollector.collectCleaned(this, sourceRoot);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        if (captured == null) captured = "";
+        if (packageName == null) packageName = "";
+        if (getPackageName().equals(packageName)) packageName = "";
         if (captured.trim().isEmpty()) {
             captured = cleanNote + (category == null || category.isEmpty() ? "" : "\n" + category);
         }
@@ -1120,9 +1355,17 @@ public class SelectToSpeakService extends AccessibilityService {
             Context context, com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item) {
         if (context == null || item == null) return;
         Context appContext = context.getApplicationContext();
+        int type = item.type >= 0 ? item.type : 0;
+        // A-03：同页 10 分钟内只弹一次，签名带支付访问标识，用于区分连续两笔同额真实消费。
+        long nowElapsed = SystemClock.elapsedRealtime();
+        String promptSig = buildPromptSignature(item.packageName, item.amount, type, item.sourceText);
+        if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)) {
+            Log.i(TAG, "openConfirmPopup: 同一页面已在抑制窗口内弹过，跳过");
+            return;
+        }
+        rememberPromptSignature(appContext, promptSig, nowElapsed);
         com.example.budgetapp.ui.AutoTrackConfirmState confirmState =
                 com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-        int type = item.type >= 0 ? item.type : 0;
         String cat = item.category != null ? item.category : "";
         String sub = (item.subCategory == null || item.subCategory.trim().isEmpty())
                 ? null : item.subCategory.trim();
@@ -1146,19 +1389,28 @@ public class SelectToSpeakService extends AccessibilityService {
         try {
             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fp =
                     buildConfirmFingerprint(item.fingerprintExact, item.fingerprintShort,
+                            item.fingerprintOrderId, item.fingerprintCounterparty,
                             item.amount, type, item.note != null ? item.note : "",
                             item.assetId, item.transactionTime,
                             item.sourceText != null ? item.sourceText : "");
-            confirmState.fingerprintExact = fp.exactKey;
+            confirmState.fingerprintExact = fp.exactKeySpec();
             confirmState.fingerprintShort = fp.shortKey;
+            confirmState.fingerprintOrderId = fp.orderId;
+            confirmState.fingerprintCounterparty = fp.counterparty;
             confirmState.fingerprintReservedAt = System.currentTimeMillis();
         } catch (Throwable ignored) {
         }
+        // A-02：在 startActivity 之前先置位窗口展示状态与单调时钟，避免 startActivity 到 Activity.onCreate
+        // 之间到达的扫描再次判定 isWindowShowing=false 而重复弹窗/重复记账。
+        isWindowShowing = true;
+        lastWindowLaunchTime = nowElapsed;
         try {
             Intent intent = new Intent(appContext, com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
         } catch (Exception e) {
+            isWindowShowing = false;
+            lastWindowLaunchTime = 0L;
             Log.e("AutoTrackService", "openConfirmPopup failed", e);
         }
     }
@@ -1531,6 +1783,11 @@ public class SelectToSpeakService extends AccessibilityService {
 
         List<String> pageLines = new ArrayList<>();
         boolean isBillDetail = false;
+        boolean hasBillDetailTitle = false;
+        boolean hasOrderNoField = false;
+        boolean hasPaymentMethodField = false;
+        boolean hasTimeField = false;
+        boolean hasMerchantField = false;
         String merchantInfo = "";
         String fallbackTitle = "";
         String timeString = "";
@@ -1551,14 +1808,20 @@ public class SelectToSpeakService extends AccessibilityService {
                 pageLines.add(content);
             }
 
-            // 1. 识别页面特征
-            if ("账单详情".equals(content) || "商家订单号".equals(content) || "订单号".equals(content) || "交易详情".equals(content) || "交易订单号".equals(content)) {
+            // 1. 识别页面特征（A-07：单独的「订单号/交易详情」不足以证明是账单详情页）
+            if ("账单详情".equals(content)) {
+                isBillDetail = true;
+                hasBillDetailTitle = true;
+            } else if ("商家订单号".equals(content) || "订单号".equals(content) || "交易订单号".equals(content)) {
+                isBillDetail = true;
+                hasOrderNoField = true;
+            } else if ("交易详情".equals(content)) {
                 isBillDetail = true;
             }
 
-            // 2. 提取金额和收支类型
+            // 2. 提取金额和收支类型（只取第一个金额，避免多金额页面后值覆盖前值）
             boolean amountFoundThisTurn = false;
-            if (content.startsWith("支出") && content.endsWith("元")) {
+            if (amount == -1 && content.startsWith("支出") && content.endsWith("元")) {
                 try {
                     String cleanAmount = content.replace("支出", "").replace("元", "").replace(",", "").trim();
                     amount = Double.parseDouble(cleanAmount);
@@ -1566,7 +1829,7 @@ public class SelectToSpeakService extends AccessibilityService {
                     typeExplicit = true;
                     amountFoundThisTurn = true;
                 } catch (Exception e) {}
-            } else if (content.startsWith("收入") && content.endsWith("元")) {
+            } else if (amount == -1 && content.startsWith("收入") && content.endsWith("元")) {
                 try {
                     String cleanAmount = content.replace("收入", "").replace("元", "").replace(",", "").trim();
                     amount = Double.parseDouble(cleanAmount);
@@ -1611,10 +1874,12 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 3. 提取支付方式 (用于模糊匹配资产)
             if ("付款方式".equals(content) || "支付方式".equals(content)) {
+                hasPaymentMethodField = true;
                 String val = findNextNonEmptyValue(allNodes, i);
                 if (!val.isEmpty()) paymentMethod = val;
             } else if (content.startsWith("付款方式：") || content.startsWith("付款方式:")
                     || content.startsWith("支付方式：") || content.startsWith("支付方式:")) {
+                hasPaymentMethodField = true;
                 int colonIdx = Math.max(content.indexOf('：'), content.indexOf(':'));
                 if (colonIdx >= 0 && colonIdx + 1 < content.length()) {
                     paymentMethod = content.substring(colonIdx + 1).trim();
@@ -1625,6 +1890,7 @@ public class SelectToSpeakService extends AccessibilityService {
             // 【核心补丁 2】：过滤淘宝图片乱码；「交易详情」只是可展开的元信息分区标题，
             // 其值通常是订单号/UUID 等编号，不再作为商户名来源，避免把编号顶到确认窗标题。
             if ("商品说明".equals(content) || "收款方全称".equals(content) || "管理自动扣款".equals(content) || "交易说明".equals(content)) {
+                hasMerchantField = true;
                 for (int j = i + 1; j < Math.min(allNodes.size(), i + 5); j++) {
                     AccessibilityNodeInfo nextNode = allNodes.get(j);
                     String nextText = nextNode.getText() != null ? nextNode.getText().toString().trim() : "";
@@ -1650,6 +1916,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 5. 提取支付时间
             if ("支付时间".equals(content) || "创建时间".equals(content) || "收款时间".equals(content)) {
+                hasTimeField = true;
                 for (int j = i + 1; j < allNodes.size(); j++) {
                     AccessibilityNodeInfo nextNode = allNodes.get(j);
                     String nextText = nextNode.getText() != null ? nextNode.getText().toString().trim() : "";
@@ -1668,8 +1935,12 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 判定：确认是账单详情页且金额提取成功
-        if (isBillDetail && amount >= 0) {
+        // 判定：确认是账单详情页且金额提取成功（A-07：要求模板强特征，排除物流/订单/营销弹窗）
+        // 有「账单详情」标题时至少还需一个真实字段；没有标题时必须同时具备单号 + 时间 + 付款方式。
+        boolean strongBillTemplate = hasBillDetailTitle
+                ? (hasOrderNoField || hasPaymentMethodField || hasTimeField || hasMerchantField)
+                : (hasOrderNoField && hasTimeField && hasPaymentMethodField);
+        if (isBillDetail && amount > 0 && strongBillTemplate) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
@@ -1799,11 +2070,29 @@ public class SelectToSpeakService extends AccessibilityService {
 
     // 展平节点树，方便我们通过前后节点关系寻找数据（例如找 "元" 前面的数字）
     private void flattenNodes(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> list) {
-        if (node == null) return;
+        flattenNodesBounded(node, list, 0, new int[]{0});
+    }
+
+    private void flattenNodesBounded(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> list,
+                                     int depth, int[] counter) {
+        if (node == null || depth > MAX_TRAVERSE_DEPTH || counter[0] >= MAX_TRAVERSE_NODES) return;
+        counter[0]++;
         list.add(node);
-        int count = node.getChildCount();
+        int count = 0;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
-            flattenNodes(node.getChild(i), list);
+            if (counter[0] >= MAX_TRAVERSE_NODES) return;
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            if (child == null) continue;
+            flattenNodesBounded(child, list, depth + 1, counter);
         }
     }
 
@@ -1873,7 +2162,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 【核心修改点】：将分类参数从 "微信" 改为 "红包"
             // type=1 代表收入
-            handler.post(() -> showConfirmWindow(finalAmount, 1, "红包", timeNote, autoAssetId, "¥"));
+            postConfirmWindow(finalAmount, 1, "红包", timeNote, autoAssetId, "¥", root);
 
             return true;
         }
@@ -1966,7 +2255,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = resolveWeChatPaySuccessAssetId(allNodes, amount);
 
             // 触发记账弹窗（type=0 为支出，默认分类这里设为“购物”或“餐饮”）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥"));
+            postConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥", root);
 
             return true;
         }
@@ -2032,24 +2321,46 @@ public class SelectToSpeakService extends AccessibilityService {
         // 在数字键盘快速点击时，event.getSource() 是按键本身，直接轻量扫描当前窗口的密码框/指纹节点
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null) {
-            if (containsVerifyTransitionNode(root)) {
-                redPacketVerifyStarted = true;
-                redPacketVerifyTime = now;
+            try {
+                if (containsVerifyTransitionNode(root, 0, new int[]{0})) {
+                    redPacketVerifyStarted = true;
+                    redPacketVerifyTime = now;
+                }
+            } finally {
+                recycleQuietly(root);
             }
         }
     }
 
-    private static boolean containsVerifyTransitionNode(AccessibilityNodeInfo node) {
-        if (node == null) return false;
-        String desc = node.getContentDescription() != null ? node.getContentDescription().toString() : "";
-        String text = node.getText() != null ? node.getText().toString() : "";
-        if (matchesVerifyTransitionText(desc) || matchesVerifyTransitionText(text)) {
-            return true;
-        }
-        int count = node.getChildCount();
-        for (int i = 0; i < count; i++) {
-            if (containsVerifyTransitionNode(node.getChild(i))) {
+    private static boolean containsVerifyTransitionNode(AccessibilityNodeInfo node, int depth, int[] counter) {
+        if (node == null || depth > MAX_TRAVERSE_DEPTH || counter[0] >= MAX_TRAVERSE_NODES) return false;
+        counter[0]++;
+        try {
+            String desc = node.getContentDescription() != null ? node.getContentDescription().toString() : "";
+            String text = node.getText() != null ? node.getText().toString() : "";
+            if (matchesVerifyTransitionText(desc) || matchesVerifyTransitionText(text)) {
                 return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        int count = 0;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        for (int i = 0; i < count; i++) {
+            if (counter[0] >= MAX_TRAVERSE_NODES) return false;
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            if (child == null) continue;
+            try {
+                if (containsVerifyTransitionNode(child, depth + 1, counter)) return true;
+            } finally {
+                recycleQuietly(child);
             }
         }
         return false;
@@ -2342,7 +2653,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.tencent.mm", "微信");
 
             // 触发记账（支出类型 0）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥"));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", root);
 
             return true;
         }
@@ -2418,7 +2729,9 @@ public class SelectToSpeakService extends AccessibilityService {
 
                         // 找到第一个有内容的节点，只要不是"原价"、"优惠"等干扰项，就当做商户名
                         if (!nextContent.isEmpty()) {
-                            if (!nextContent.contains("原价") && !nextContent.contains("优惠") && !nextContent.contains("￥") && !nextContent.contains("¥")) {
+                            if (!nextContent.contains("原价") && !nextContent.contains("优惠")
+                                    && !nextContent.contains("￥") && !nextContent.contains("¥")
+                                    && !com.example.budgetapp.util.autotrack.MerchantNameFilter.isNoise(nextContent)) {
                                 directBelowNote = nextContent;
                             }
                             break; // 只看第一个实质节点，看完就撤
@@ -2442,8 +2755,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             }
 
-            // 4. 定向提取 [商户全称]
-            if ("商户全称".equals(content) || "收款方".equals(content)) {
+            // 4. 定向提取 [商户全称 / 商户简称 / 收款方]
+            if ("商户全称".equals(content) || "商户简称".equals(content) || "收款方".equals(content)) {
                 for (int j = i + 1; j < allNodes.size(); j++) {
                     AccessibilityNodeInfo nextNode = allNodes.get(j);
                     String nextText = nextNode.getText() != null ? nextNode.getText().toString().trim() : "";
@@ -2491,18 +2804,41 @@ public class SelectToSpeakService extends AccessibilityService {
             if (now - lastWindowDismissTime < 2500) return true;
 
             // 【核心决策树】：层层递进，防忽悠拦截
-            // 如果商品备注存在，且不是微信敷衍塞进来的单号，则首选它 (如美团外卖的菜品)
-            if (!productNote.isEmpty() && !productNote.startsWith("商户单号") && !productNote.startsWith("交易单号")) {
+            boolean validProductNote = !productNote.isEmpty()
+                    && !productNote.contains("商户单号")
+                    && !productNote.contains("交易单号")
+                    && !productNote.contains("订单号")
+                    && !productNote.contains("订单编号")
+                    && !com.example.budgetapp.util.autotrack.MerchantNameFilter.isNoise(productNote)
+                    && !productNote.matches("^[0-9.,]+\\s*元\\s*[-—–_ ]*(?:购买|付款|支付|消费|订单)?$");
+            boolean validDirectBelow = !directBelowNote.isEmpty()
+                    && !directBelowNote.contains("交易详情")
+                    && !directBelowNote.contains("账单详情")
+                    && !com.example.budgetapp.util.autotrack.MerchantNameFilter.isNoise(directBelowNote);
+            boolean validFallback = !fallbackNote.isEmpty()
+                    && !fallbackNote.contains("交易详情")
+                    && !fallbackNote.contains("账单详情")
+                    && !com.example.budgetapp.util.autotrack.MerchantNameFilter.isNoise(fallbackNote)
+                    && !com.example.budgetapp.util.autotrack.MerchantNameFilter.isUiLabel(fallbackNote);
+            boolean corporateMerchant = com.example.budgetapp.util.autotrack.ParsedBill.Parser
+                    .isCorporateEntityName(merchantNote);
+
+            // 如果商品备注存在且有语义（排除单号与「10.01元--购买」这类占位文案），则首选它
+            if (validProductNote) {
                 note = productNote;
             }
-            // 否则，优先选用金额正下方的名称 (如：拼多多平台商户)
-            else if (!directBelowNote.isEmpty() && !directBelowNote.contains("交易详情") && !directBelowNote.contains("账单详情")) {
+            // 否则，优先选用金额正下方的名称 (如：拼多多)
+            else if (validDirectBelow) {
                 note = directBelowNote;
+            }
+            // 当「商户全称」只是营业执照公司主体（如「杭州网兰科技有限公司」）且页面上方有展示商户名（如「车点点」）时，优先展示商户名
+            else if (validFallback && (merchantNote.isEmpty() || corporateMerchant)) {
+                note = fallbackNote;
             }
             // 兜底方案
             else if (!merchantNote.isEmpty()) {
                 note = merchantNote;
-            } else if (!fallbackNote.isEmpty() && !fallbackNote.contains("交易详情") && !fallbackNote.contains("账单详情")) {
+            } else if (validFallback) {
                 note = fallbackNote;
             }
 
@@ -2553,7 +2889,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.tencent.mm", assetKeyword);
 
             final String finalCategory = defaultCategory;
-            handler.post(() -> showConfirmWindow(finalAmount, finalType, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, finalType, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -2646,7 +2982,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.tencent.mm", assetKeyword);
 
             // 弹出记账确认窗口（type=0 为支出，默认分类这里设为“购物”）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥"));
+            postConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥", root);
 
             return true;
         }
@@ -2752,7 +3088,7 @@ public class SelectToSpeakService extends AccessibilityService {
             final int finalAssetId = autoAssetId;
 
             Log.i("AutoTrackService", "WeChat red packet triggered after verify: amount=" + finalAmount + ", asset=" + primaryAsset + ", assetId=" + finalAssetId);
-            handler.post(() -> showConfirmWindow(finalAmount, 0, "红包", timeNote, finalAssetId, "¥"));
+            postConfirmWindow(finalAmount, 0, "红包", timeNote, finalAssetId, "¥", root);
             return true;
         }
 
@@ -2912,11 +3248,17 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         // 判定：既是账单页，又存在“对方账户”，且抓到了金额
-        if (isBillDetail && isTransferPage && amount >= 0) {
+        if (isBillDetail && isTransferPage && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
             if (targetAccount.isEmpty()) targetAccount = "支付宝转账";
+
+            // A-03：补充 5 分钟同页防抖，避免停留在转账详情页时反复进入统一管道。
+            String signature = "alipay_transfer-" + amount + "-" + type + "-" + targetAccount + "-" + timeString;
+            if (now - lastRecordTime < 300000 && signature.equals(lastContentSignature)) return true;
+            lastRecordTime = now;
+            lastContentSignature = signature;
 
             // 解析真实时间戳
             long parsedTimestamp = now;
@@ -2978,6 +3320,7 @@ public class SelectToSpeakService extends AccessibilityService {
         String payeeName = "";
         String paymentMethod = "";
         double amount = -1;
+        int moneyNodeCount = 0;
 
         for (int i = 0; i < allNodes.size(); i++) {
             AccessibilityNodeInfo node = allNodes.get(i);
@@ -2985,20 +3328,33 @@ public class SelectToSpeakService extends AccessibilityService {
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
 
             String content = !text.isEmpty() ? text : desc;
+            String normalizedStatus = content.replaceAll("[!！。\\s]+$", "");
+
+            // 统计页面里的独立金额节点数量，用于排除多金额营销/消息汇总页。
+            if (content.matches("^[¥￥]?\\d{1,3}(,\\d{3})*(\\.\\d{1,2})?元?$")
+                    && (content.contains("¥") || content.contains("￥") || content.contains("元")
+                    || content.contains("."))) {
+                moneyNodeCount++;
+            }
 
             // 1. 识别“支付成功 / 转账成功 / 付款成功”页面特征
-            if ("支付成功".equals(content) || content.startsWith("支付成功")
-                    || "付款成功".equals(content) || content.startsWith("付款成功")) {
+            // A-07：只接受整行精确匹配（可带尾部感叹号/句号），不再接受 startsWith，
+            // 防止消息列表「支付成功通知」预览气泡或聊天文本误命中。
+            if ("支付成功".equals(normalizedStatus) || "付款成功".equals(normalizedStatus)) {
                 isPaySuccess = true;
-            } else if ("转账成功".equals(content) || content.startsWith("转账成功")) {
+            } else if ("转账成功".equals(normalizedStatus)) {
                 isPaySuccess = true;
                 isTransferSuccess = true;
             }
 
             // 2. 提取金额（兼容 "4.83" / "¥4.83" / "1,200.00元"）
-            if (isPaySuccess && amount == -1) {
+            // A-07：必须是明确金额格式（带货币符号/元，或带小数点的纯金额），且排除优惠/抵扣项。
+            if (isPaySuccess && amount == -1 && !content.startsWith("-")
+                    && !content.contains("优惠") && !content.contains("立减") && !content.contains("抵扣")) {
+                boolean explicitMoney = content.contains("¥") || content.contains("￥")
+                        || content.contains("元") || content.matches("^\\d+\\.\\d{1,2}$");
                 String normalizedAmt = content.replace("¥", "").replace("￥", "").replace("元", "").replace(",", "").trim();
-                if (normalizedAmt.matches("^\\d+(\\.\\d{1,2})?$")) {
+                if (explicitMoney && normalizedAmt.matches("^\\d+(\\.\\d{1,2})?$")) {
                     try {
                         amount = Double.parseDouble(normalizedAmt);
 
@@ -3013,7 +3369,10 @@ public class SelectToSpeakService extends AccessibilityService {
                             if (!nextContent.isEmpty() && !nextContent.contains("￥") && !nextContent.contains("¥")
                                     && !nextContent.startsWith("-") && !"元".equals(nextContent)
                                     && !"收款方".equals(nextContent) && !"付款方式".equals(nextContent)
-                                    && !"支付方式".equals(nextContent) && !"完成".equals(nextContent)) {
+                                    && !"支付方式".equals(nextContent) && !"完成".equals(nextContent)
+                                    && !"查看账单".equals(nextContent) && !"查看详情".equals(nextContent)
+                                    && !"账单详情".equals(nextContent) && !"返回".equals(nextContent)
+                                    && !"关闭".equals(nextContent) && !"分享".equals(nextContent)) {
                                 payeeName = nextContent;
                                 break; // 抓到商户名立刻跳出
                             }
@@ -3053,8 +3412,8 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 判定：识别到支付成功且金额合法
-        if (isPaySuccess && amount > 0) {
+        // 判定：识别到支付成功且金额合法（A-07：整行状态词 + 明确金额 + 排除多金额汇总页）
+        if (isPaySuccess && amount > 0 && moneyNodeCount <= 4) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
@@ -3086,7 +3445,7 @@ public class SelectToSpeakService extends AccessibilityService {
             // 触发记账弹窗 (type: 0 代表支出)
             final String finalCategory = defaultCategory;
             long finalTimestamp = now;
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3181,7 +3540,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.xunmeng.pinduoduo", assetKeyword);
 
             // 触发记账确认窗口（type: 0 为支出，分类默认给“购物”）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3322,7 +3681,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.tencent.mm", assetKeyword);
 
             // 触发弹窗
-            handler.post(() -> showConfirmWindow(finalAmount, finalType, defaultCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, finalType, defaultCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3481,7 +3840,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 【核心修复】：增加 final 关键字进行定格，满足 Lambda 表达式的语法要求
             final String finalCategory = defaultCategory;
-            handler.post(() -> showConfirmWindow(finalAmount, finalType, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, finalType, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
             return true;
         }
 
@@ -3621,7 +3980,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.unionpay", assetKeyword);
 
             // 触发弹窗
-            handler.post(() -> showConfirmWindow(finalAmount, finalType, defaultCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, finalType, defaultCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3755,7 +4114,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = resolveWeChatPaySuccessAssetId(allNodes, amount);
 
             final String finalCategory = defaultCategory;
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3828,7 +4187,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.jingdong.app.mall", assetKeyword);
 
             // 触发记账弹窗（type: 0 为支出）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3908,7 +4267,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.ss.android.ugc.aweme", assetKeyword);
 
             // 触发记账确认窗口（type: 0 为支出）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -3994,7 +4353,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.sankuai.meituan", assetKeyword);
 
             // 触发记账确认窗口（type: 0 为支出）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4083,7 +4442,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.xunmeng.pinduoduo", "拼多多");
 
             // 触发弹窗
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4200,7 +4559,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.tencent.mm", "零钱");
 
             // 注意：type = 1 代表这是“收入”
-            handler.post(() -> showConfirmWindow(finalAmount, 1, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 1, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4310,7 +4669,7 @@ public class SelectToSpeakService extends AccessibilityService {
             final String finalCategory = defaultCategory;
 
             // 触发记账弹窗（type = 0 为支出）
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4390,7 +4749,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.ss.android.ugc.lifeservices", assetKeyword);
 
             // 弹出确认窗口
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4477,7 +4836,7 @@ public class SelectToSpeakService extends AccessibilityService {
             int autoAssetId = AutoAssetManager.matchAsset(this, "com.aliyun.tongyi", "通义千问");
 
             // 触发记账确认窗口
-            handler.post(() -> showConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp));
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
 
             return true;
         }
@@ -4485,5 +4844,70 @@ public class SelectToSpeakService extends AccessibilityService {
         return false;
     }
 
-    @Override public void onInterrupt() {}
+    @Override public void onInterrupt() {
+        handler.removeCallbacks(scanRunnable);
+        scanPending = false;
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        resetRuntimeState();
+        return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        resetRuntimeState();
+        super.onDestroy();
+    }
+
+    /**
+     * 清理无障碍识别相关的全部运行态（A-16）：
+     * 弹窗锁、页面类名、防重签名、重试计数、微信缓存、红包过渡状态与支付访问标识。
+     */
+    private void resetRuntimeState() {
+        try {
+            if (handler != null) handler.removeCallbacks(scanRunnable);
+        } catch (Throwable ignored) {
+        }
+        scanPending = false;
+        lastScanStartTime = 0L;
+        lastScanClassName = "";
+        lastEventPackageName = "";
+        lastRecordTime = 0L;
+        lastContentSignature = "";
+        lastWindowDismissTime = 0L;
+        lastWindowLaunchTime = 0L;
+        isWindowShowing = false;
+        isConfirmActivityVisible = false;
+        lastPromptSignature = "";
+        lastPromptTime = 0L;
+        lastPromptElapsed = 0L;
+        lastAutoAmount = -1d;
+        lastAutoElapsed = 0L;
+        lastAutoType = -1;
+        lastAutoAssetId = -1;
+        lastNodeRetryPageKey = "";
+        nodeRetryCount = 0;
+        lastNodeRetryAt = 0L;
+        lastWeChatPaymentMethod = "";
+        lastWeChatPaymentDetail = "";
+        lastWeChatPaymentAmount = -1d;
+        lastWeChatPaymentTime = 0L;
+        pendingRedPacketAmount = -1d;
+        pendingRedPacketAssetPrimary = "";
+        pendingRedPacketAssetDetail = "";
+        pendingRedPacketTime = 0L;
+        redPacketVerifyStarted = false;
+        redPacketVerifyTime = 0L;
+        lastLoggedTreePkg = "";
+        lastLoggedTreeHash = 0;
+        lastLoggedTreeAtMs = 0L;
+        try {
+            com.example.budgetapp.util.autotrack.PaymentVisitTracker.reset();
+        } catch (Throwable ignored) {
+        }
+        try {
+            com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
+        } catch (Throwable ignored) {
+        }
+    }
 }

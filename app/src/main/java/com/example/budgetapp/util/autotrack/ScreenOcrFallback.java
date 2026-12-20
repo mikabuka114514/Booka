@@ -64,13 +64,26 @@ public final class ScreenOcrFallback {
     private static final long IN_FLIGHT_TIMEOUT_MS = 15_000L;
 
     private static final Object LOCK = new Object();
+    private static final int MAX_TRACKED_PAGES = 16;
     private static boolean sInFlight = false;
     private static long sInFlightSince = 0L;
     private static long sLastRequestTime = 0L;
-    private static String sLastPageKey = "";
-    private static long sLastPageTime = 0L;
-    private static String sLastFailureKey = "";
-    private static long sLastFailureTime = 0L;
+    /** 按 pageKey 记录最近一次请求时间（有界），避免在两个非账单页之间来回切换时互相覆盖冷却槽位。 */
+    private static final java.util.LinkedHashMap<String, Long> sPageTimes =
+            new java.util.LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, false) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Long> eldest) {
+                    return size() > MAX_TRACKED_PAGES;
+                }
+            };
+    /** 按 pageKey 记录最近一次失败时间（有界）。 */
+    private static final java.util.LinkedHashMap<String, Long> sFailureTimes =
+            new java.util.LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, false) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Long> eldest) {
+                    return size() > MAX_TRACKED_PAGES;
+                }
+            };
     /** 最近一次请求携带的 Application Context，用于持久化失败退避（进程被杀重启后仍生效）。 */
     private static Context sAppCtx;
     private static final String PREF_OCR_FAIL = "autotrack_ocr_fallback";
@@ -166,17 +179,21 @@ public final class ScreenOcrFallback {
                 Log.d(TAG, "OCR 兜底节流中（间隔不足 " + MIN_REQUEST_INTERVAL_MS + "ms）");
                 return true;
             }
-            if (!key.isEmpty() && key.equals(sLastPageKey) && now - sLastPageTime < SAME_PAGE_COOLDOWN_MS) {
-                Log.d(TAG, "OCR 兜底同页冷却中：" + key);
-                return true;
-            }
-            if (!key.isEmpty() && key.equals(sLastFailureKey)
-                    && now - sLastFailureTime < SAME_PAGE_FAILURE_BACKOFF_MS) {
-                Log.d(TAG, "OCR 兜底失败退避中：" + key);
-                return true;
+            if (!key.isEmpty()) {
+                Long pageTime = sPageTimes.get(key);
+                if (pageTime != null && now >= pageTime && now - pageTime < SAME_PAGE_COOLDOWN_MS) {
+                    Log.d(TAG, "OCR 兜底同页冷却中：" + key);
+                    return true;
+                }
+                Long failureTime = sFailureTimes.get(key);
+                if (failureTime != null && now >= failureTime
+                        && now - failureTime < SAME_PAGE_FAILURE_BACKOFF_MS) {
+                    Log.d(TAG, "OCR 兜底失败退避中：" + key);
+                    return true;
+                }
             }
             // P2-5：进程被杀重启后内存退避清空，用墙钟持久化记录兜底（防时钟回拨：仅接受未来 30s 内的记录）
-            if (!key.isEmpty() && sLastFailureTime == 0L && sAppCtx != null
+            if (!key.isEmpty() && sFailureTimes.isEmpty() && sAppCtx != null
                     && persistedFailureActive(sAppCtx, key)) {
                 Log.d(TAG, "OCR 兜底重启后失败退避中：" + key);
                 return true;
@@ -184,8 +201,7 @@ public final class ScreenOcrFallback {
             sInFlight = true;
             sInFlightSince = now;
             sLastRequestTime = now;
-            sLastPageKey = key;
-            sLastPageTime = now;
+            if (!key.isEmpty()) sPageTimes.put(key, now);
         }
 
         try {
@@ -219,6 +235,7 @@ public final class ScreenOcrFallback {
                                 buffer = screenshot.getHardwareBuffer();
                                 if (buffer == null) {
                                     Log.w(TAG, "截屏结果没有 HardwareBuffer");
+                                    markFailure(pageKey);
                                     return;
                                 }
                                 Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
@@ -235,6 +252,7 @@ public final class ScreenOcrFallback {
                             }
                             if (bitmap == null) {
                                 Log.w(TAG, "截屏结果无法转换为 Bitmap");
+                                markFailure(pageKey);
                                 return;
                             }
 
@@ -279,6 +297,7 @@ public final class ScreenOcrFallback {
                             callback.onResult(bill, textOutcome.engineLabel, elapsed);
                         } catch (Throwable t) {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);
+                            markFailure(pageKey);
                         } finally {
                             if (bitmap != null) {
                                 try {
@@ -293,6 +312,8 @@ public final class ScreenOcrFallback {
                     @Override
                     public void onFailure(int errorCode) {
                         Log.w(TAG, "无障碍截屏失败 errorCode=" + errorCode);
+                        // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
+                        markFailure(pageKey);
                         logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
                         releaseInFlight();
                     }
@@ -301,9 +322,9 @@ public final class ScreenOcrFallback {
 
     private static void markFailure(String pageKey) {
         String k = pageKey == null ? "" : pageKey;
+        long now = SystemClock.elapsedRealtime();
         synchronized (LOCK) {
-            sLastFailureKey = k;
-            sLastFailureTime = SystemClock.elapsedRealtime();
+            if (!k.isEmpty()) sFailureTimes.put(k, now);
         }
         Context app = sAppCtx;
         if (app != null) {

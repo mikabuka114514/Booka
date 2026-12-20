@@ -27,7 +27,8 @@ public class AutoAccountingPolicyTest {
 
     @Test public void highConfidenceValidBillPosts() {
         AutoAccountingPolicy.Result r = AutoAccountingPolicy.evaluate(base());
-        assertEquals(AutoAccountingPolicy.Action.AUTO_POST, r.action);
+        // 当前产品契约：实时自动记账一律弹窗由用户确认，不再静默 AUTO_POST。
+        assertEquals(AutoAccountingPolicy.Action.PENDING, r.action);
         assertEquals(0.93d, r.confidence, 0.0001d);
     }
 
@@ -35,7 +36,8 @@ public class AutoAccountingPolicyTest {
         AutoAccountingPolicy.Input below = base(); below.aiConfidence = 0.849d;
         assertEquals(AutoAccountingPolicy.Action.PENDING, AutoAccountingPolicy.evaluate(below).action);
         AutoAccountingPolicy.Input at = base(); at.aiConfidence = 0.85d;
-        assertEquals(AutoAccountingPolicy.Action.AUTO_POST, AutoAccountingPolicy.evaluate(at).action);
+        assertEquals(AutoAccountingPolicy.Action.PENDING, AutoAccountingPolicy.evaluate(at).action);
+        assertEquals(0.85d, AutoAccountingPolicy.evaluate(at).confidence, 0.0001d);
     }
 
     @Test public void lowConfidenceNeverPostsAndIsLowTier() {
@@ -79,7 +81,7 @@ public class AutoAccountingPolicyTest {
         AutoAccountingPolicy.Input in = base(); in.aiConfidence = 0.90d;
         in.localConfidence = 0.95d; in.localCategory = "餐饮"; in.localSource = "用户分类规则";
         AutoAccountingPolicy.Result r = AutoAccountingPolicy.evaluate(in);
-        assertEquals(AutoAccountingPolicy.Action.AUTO_POST, r.action);
+        assertEquals(AutoAccountingPolicy.Action.PENDING, r.action);
         assertEquals(0.93d, r.confidence, 0.0001d);
     }
 
@@ -95,7 +97,7 @@ public class AutoAccountingPolicyTest {
         AutoAccountingPolicy.Input in = base(); in.amount = 800d; in.aiConfidence = 0.91d;
         assertEquals(AutoAccountingPolicy.Action.PENDING, AutoAccountingPolicy.evaluate(in).action);
         in.aiConfidence = 0.92d;
-        assertEquals(AutoAccountingPolicy.Action.AUTO_POST, AutoAccountingPolicy.evaluate(in).action);
+        assertEquals(AutoAccountingPolicy.Action.PENDING, AutoAccountingPolicy.evaluate(in).action);
     }
 
     @Test public void invalidCategoryAndUnknownTypeQueue() {
@@ -116,7 +118,7 @@ public class AutoAccountingPolicyTest {
     @Test public void offlineTrustedUserRuleCanPostButBuiltinCannot() {
         AutoAccountingPolicy.Input in = base(); in.aiUsed = false; in.localConfidence = 0.95d;
         in.localSource = "用户分类规则";
-        assertEquals(AutoAccountingPolicy.Action.AUTO_POST, AutoAccountingPolicy.evaluate(in).action);
+        assertEquals(AutoAccountingPolicy.Action.PENDING, AutoAccountingPolicy.evaluate(in).action);
         in.localConfidence = 0.88d; in.localSource = "内置分类规则";
         AutoAccountingPolicy.Result r = AutoAccountingPolicy.evaluate(in);
         assertEquals(AutoAccountingPolicy.Action.PENDING, r.action);

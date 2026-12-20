@@ -194,6 +194,12 @@
             android:theme="@style/Theme.BudgetApp" />
 
         <activity
+            android:name=".miuix.MiuixWidgetPickerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.BudgetApp" />
+
+        <activity
             android:name=".miuix.MiuixImportBatchActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -276,6 +282,11 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -513,69 +524,76 @@
         <receiver
             android:name=".widget.TodaySummaryWidget"
             android:exported="true"
-            android:label="@string/widget_name_today"> <intent-filter>
-            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-        </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/today_summary_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.EntryTemplateWidget"
-            android:exported="true"
-            android:label="快捷记账模板">
+            android:label="@string/widget_name_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="${applicationId}.action.REFRESH_ENTRY_TEMPLATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/entry_template_widget_info" />
+                android:resource="@xml/today_summary_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
         <receiver
             android:name=".widget.MonthSummaryWidget"
             android:exported="true"
-            android:label="@string/widget_name_month"> <intent-filter>
-            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-        </intent-filter>
+            android:label="@string/widget_name_month">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/month_summary_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
         <receiver
             android:name=".widget.CombinedSummaryWidget"
             android:exported="true"
-            android:label="@string/widget_name_combined"> <intent-filter>
-            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-        </intent-filter>
+            android:label="@string/widget_name_combined">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/combined_summary_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
         <receiver
             android:name=".widget.OvertimeSummaryWidget"
             android:exported="true"
-            android:label="@string/widget_name_overtime"> <intent-filter>
-            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-        </intent-filter>
+            android:label="@string/widget_name_overtime">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/overtime_summary_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
         <receiver
             android:name=".widget.TodayBudgetWidget"
             android:exported="true"
-            android:label="@string/widget_name_budget"> <intent-filter>
-            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-        </intent-filter>
+            android:label="@string/widget_name_budget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_budget_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
 

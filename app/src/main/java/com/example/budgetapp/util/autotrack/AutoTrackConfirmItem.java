@@ -36,6 +36,9 @@ public final class AutoTrackConfirmItem {
     public String sourceText = "";
     public String fingerprintExact = "";
     public String fingerprintShort = "";
+    /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
+    public String fingerprintOrderId = "";
+    public String fingerprintCounterparty = "";
     public String visitId = "";
     public boolean excludeFromStats = false;
     public boolean excludeFromBudget = false;

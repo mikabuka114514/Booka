@@ -194,6 +194,16 @@ fun MiuixSettingsScreen(
                                         title = "应用默认页面设置",
                                         onClick = { navState.push(MiuixSettingsRoute.DefaultPage) }
                                     )
+                                    ArrowPreference(
+                                        title = "桌面小部件",
+                                        summary = "一键将今日收支、预算等小部件添加到桌面",
+                                        onClick = { MiuixWidgetPickerActivity.start(context) }
+                                    )
+                                    ArrowPreference(
+                                        title = "效率工具箱",
+                                        summary = "记账模板、批量编辑、报销单、财务体检报告等",
+                                        onClick = { MiuixFeatureCenterActivity.start(context) }
+                                    )
                                     GlassDropdownPreference(
                                         backdrop = LocalMiuixBackdrop.current,
                                         title = "快捷按钮设置",
@@ -217,7 +227,7 @@ fun MiuixSettingsScreen(
                                     )
                                     SwitchPreference(
                                         title = "账单备注单行显示",
-                                        summary = "开启后账单列表中的长备注仅显示一行，超出以“...”省略",
+                                        summary = "账单列表长备注单行显示，超出省略",
                                         checked = singleLineRemark,
                                         onCheckedChange = { checked ->
                                             singleLineRemark = checked
@@ -294,7 +304,7 @@ fun MiuixSettingsScreen(
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     SwitchPreference(
                                         title = "极简模式",
-                                        summary = "开启后隐藏记账页设置按钮，改为长按底部「统计」进入设置",
+                                        summary = "隐藏记账页设置按钮，改为长按「统计」进入",
                                         checked = minimalist,
                                         onCheckedChange = { checked ->
                                             minimalist = checked
@@ -322,7 +332,7 @@ fun MiuixSettingsScreen(
                                     }
                                     ArrowPreference(
                                         title = "AI 记账质量",
-                                        summary = "本机统计分类建议采纳、静默入账数量与学习选择；不会上传",
+                                        summary = "本机统计分类采纳与自动入账数据，不上传",
                                         onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
                                     )
                                     ArrowPreference(

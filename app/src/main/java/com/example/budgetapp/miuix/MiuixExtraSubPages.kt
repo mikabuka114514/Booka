@@ -469,7 +469,7 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
     WindowDialog(
         show = deletingItem != null,
         title = "删除关键字",
-        summary = "确定要删除关键字 “${deletingItem?.keyword.orEmpty()}” 吗？",
+        summary = "确定删除关键字“${deletingItem?.keyword.orEmpty()}”？",
         onDismissRequest = { deletingItem = null }
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1296,7 +1296,7 @@ fun MiuixAiPromptEditorScreen(
     WindowDialog(
         show = showRestoreDialog,
         title = "恢复默认提示词",
-        summary = "将清除您的自定义提示词并恢复为系统默认模板，确定继续吗？",
+        summary = "清除自定义提示词并恢复默认模板？",
         onDismissRequest = { showRestoreDialog = false }
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

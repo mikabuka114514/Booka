@@ -129,12 +129,24 @@ public class CustomMarkerView extends MarkerView {
         double out = expenseMap.getOrDefault(index, 0.0);
         double net = in - out;
 
-        // 3. 设置数值显示 (【修改点】改为保留两位小数)
-        tvIncome.setText(String.format("收入: +%.2f", in));
-        tvExpense.setText(String.format("支出: -%.2f", out));
+        // 3. 设置数值显示 (保留两位小数，避免 -0.00)
+        if (Math.abs(in) < 0.005) {
+            tvIncome.setText("收入: 0.00");
+        } else {
+            tvIncome.setText(String.format("收入: +%.2f", in));
+        }
+        if (Math.abs(out) < 0.005) {
+            tvExpense.setText("支出: 0.00");
+        } else {
+            tvExpense.setText(String.format("支出: -%.2f", out));
+        }
 
-        String netSign = net >= 0 ? "+" : "";
-        tvNet.setText(String.format("净收支: %s%.2f", netSign, net));
+        if (Math.abs(net) < 0.005) {
+            tvNet.setText("净收支: 0.00");
+        } else {
+            String netSign = net > 0 ? "+" : "";
+            tvNet.setText(String.format("净收支: %s%.2f", netSign, net));
+        }
 
         super.refreshContent(e, highlight);
     }

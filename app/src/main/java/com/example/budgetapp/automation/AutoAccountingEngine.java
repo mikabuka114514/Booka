@@ -15,6 +15,9 @@ import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.BookkeepingToastHelper;
 import com.example.budgetapp.util.autotrack.AmountRules;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
+import com.example.budgetapp.util.autotrack.LabelValueExtractor;
+import com.example.budgetapp.util.autotrack.MerchantNameFilter;
+import com.example.budgetapp.util.autotrack.MerchantRules;
 import com.example.budgetapp.util.autotrack.ParsedBill;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
 import com.example.budgetapp.util.autotrack.TimeRules;
@@ -380,9 +383,9 @@ public final class AutoAccountingEngine {
                 : (p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE);
         TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
                 p.draft.amount, p.draft.type, p.merchant, p.summary, "", p.assetId,
-                p.time, precision, raw);
+                p.time, precision, raw, req.currencySymbol);
         if (req.skipShortFingerprint) {
-            fp = new TransactionFingerprintStore.Fingerprint(fp.exactKey, "");
+            fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
         }
         long fpNow = System.currentTimeMillis();
         boolean reserved = false;
@@ -473,13 +476,24 @@ public final class AutoAccountingEngine {
         if (!aiUsed) {
             out = d;
         }
-        // 用本地字段补齐 AI 遗漏的商户/摘要，但不覆盖 AI 已明确给出的值。
+        // 过滤 UI 标签（如「支付时间」）和订单号/单号噪声，避免污染确认窗标题和备注。
+        out.merchant = sanitizeTitle(out.merchant);
+        out.note = sanitizeTitle(out.note);
+        out.summary = sanitizeTitle(out.summary);
+        // 用本地字段补齐 AI 遗漏或被过滤掉的商户/摘要，但不覆盖 AI 已明确给出的有效值。
         if (local != null && local.decision != null) {
-            if (TextUtils.isEmpty(out.merchant) && !TextUtils.isEmpty(local.decision.merchant)) out.merchant = local.decision.merchant;
+            if (isBlank(out.merchant)) {
+                out.merchant = sanitizeTitle(local.decision.merchant);
+            }
         }
-        if (TextUtils.isEmpty(out.merchant) && !TextUtils.isEmpty(out.note)) out.merchant = out.note;
-        if (TextUtils.isEmpty(out.note)) out.note = !TextUtils.isEmpty(out.merchant) ? out.merchant : out.summary;
-        if (TextUtils.isEmpty(out.summary)) out.summary = local != null && local.draft != null ? trim(local.draft.summary) : "";
+        if (isBlank(out.merchant) && req.parsedBill != null) {
+            out.merchant = sanitizeTitle(req.parsedBill.merchant);
+        }
+        if (isBlank(out.merchant) && !isBlank(out.note)) out.merchant = out.note;
+        if (isBlank(out.note)) out.note = !isBlank(out.merchant) ? out.merchant : out.summary;
+        if (isBlank(out.summary) && local != null && local.draft != null) {
+            out.summary = sanitizeTitle(local.draft.summary);
+        }
 
         boolean localExplicit = local != null && local.dateExplicit;
         boolean aiExplicit = aiUsed && out.dateExplicit && out.date > 0L;
@@ -520,7 +534,7 @@ public final class AutoAccountingEngine {
                 && (localExplicit ? local.timePrecision >= TimeRules.PRECISION_MINUTE : true)
                 && DecisionEngine.isStaleBill(p.time, now, true);
 
-        boolean isCloudAiSource = req.sourceName != null && req.sourceName.contains("cloud_ai");
+        boolean isCloudAiSource = "cloud_ai".equals(req.sourceKind);
         AutoAccountingPolicy.Input in = new AutoAccountingPolicy.Input();
         in.blocked = !isCloudAiSource && local != null && local.decision != null && local.decision.blocked;
         in.aiUsed = aiUsed;
@@ -561,10 +575,28 @@ public final class AutoAccountingEngine {
         }
         p.draft = out;
         p.policy = pr;
-        p.merchant = trim(out.merchant);
-        p.summary = trim(out.summary);
-        p.note = !TextUtils.isEmpty(p.merchant) ? p.merchant : (!TextUtils.isEmpty(out.note) ? out.note.trim() : p.summary);
-        if (TextUtils.isEmpty(p.note)) p.note = !TextUtils.isEmpty(req.appName) ? req.appName : req.sourceName;
+        p.merchant = sanitizeTitle(out.merchant);
+        if (isBlank(p.merchant) || MerchantNameFilter.isChannelName(p.merchant)) {
+            String rawForMerchant = (!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
+                    ? req.rawText
+                    : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
+            if (!isBlank(rawForMerchant)) {
+                List<String> rawLines = Arrays.asList(rawForMerchant.split("\\r?\\n"));
+                String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchant(rawLines));
+                if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
+                String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawLines));
+                if (MerchantNameFilter.isChannelName(titleMerchant)) titleMerchant = "";
+                if (!isBlank(labelMerchant)
+                        && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
+                    p.merchant = labelMerchant;
+                } else if (!isBlank(titleMerchant)) {
+                    p.merchant = titleMerchant;
+                }
+            }
+        }
+        p.summary = sanitizeTitle(out.summary);
+        p.note = !isBlank(p.merchant) ? p.merchant : (!isBlank(out.note) ? sanitizeTitle(out.note) : p.summary);
+        if (isBlank(p.note)) p.note = !isBlank(req.appName) ? req.appName : req.sourceName;
         p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
         p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
                 : (local != null && local.decision != null && !TextUtils.isEmpty(local.decision.decisionSource)
@@ -607,9 +639,11 @@ public final class AutoAccountingEngine {
             TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
                     item.amount, item.type, item.merchant, item.summary, "", item.assetId,
                     item.transactionTime, p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
-                    raw == null ? "" : raw);
-            item.fingerprintExact = fp.exactKey;
+                    raw == null ? "" : raw, item.currencySymbol);
+            item.fingerprintExact = fp.exactKeySpec();
             item.fingerprintShort = fp.shortKey;
+            item.fingerprintOrderId = fp.orderId;
+            item.fingerprintCounterparty = fp.counterparty;
         } catch (Throwable ignored) {}
         return item;
     }
@@ -803,6 +837,15 @@ public final class AutoAccountingEngine {
             }
         } catch (Throwable ignored) {}
         Log.i(TAG, msg);
+    }
+
+    /** 清洗商户名/标题/摘要，拦截「支付时间」等 UI 标签与订单号/商户单号等噪声。 */
+    static String sanitizeTitle(String raw) {
+        return MerchantNameFilter.sanitize(raw);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 
     private static String trim(String s) { return s == null ? "" : s.trim(); }

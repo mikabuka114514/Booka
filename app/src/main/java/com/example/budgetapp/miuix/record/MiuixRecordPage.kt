@@ -519,7 +519,7 @@ class MiuixRecordPage(
         }
         val colors = MiuixTheme.colorScheme
         val monet = ThemeConfig.getMiuixColorSource(activity) != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
-        val calendarBackground = if (monet) colors.surface else if (dark) Color.Black else Color.White
+        val calendarBackground = if (dark) Color.Black else if (monet) colors.surface else Color.White
         val summaryBackground = if (monet || dark) colors.surfaceContainer else Color.White
         val drawerBackground = when {
             wallpaper -> Color.Transparent
@@ -826,7 +826,7 @@ fun MiuixRecordTabScreen(
     val dark = isMiuixDarkTheme(ThemeConfig.getMiuixColorMode(context))
     val colors = MiuixTheme.colorScheme
     val monet = ThemeConfig.getMiuixColorSource(context) != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
-    val calendarBackground = if (monet) colors.surface else if (dark) Color.Black else Color.White
+    val calendarBackground = if (dark) Color.Black else if (monet) colors.surface else Color.White
     val summaryBackground = if (monet || dark) colors.surfaceContainer else Color.White
     val drawerBackground = if (dark) Color.Black else colors.surface
 

@@ -226,7 +226,8 @@ public class RecognitionAccuracyRegressionTest {
         assertExpense("鲜花饼", "餐饮", "零食水果");
         assertExpense("演出服", "服饰", "上衣外套");
         assertExpense("演出门票", "娱乐", "电影演出");
-        assertExpense("面包车", "交通", "");
+        // B-10：「面包车」已从裸词品牌规则降级，不得被「面包/包车」子串误分到餐饮/旅游。
+        assertNull(DefaultCategoryRules.match("面包车", 0, expenseTree()));
         assertExpense("咖啡豆", "餐饮", "咖啡饮品");
         assertExpense("手机壳", "数码", "配件外设");
         assertExpense("手机维修", "数码", "维修贴膜");

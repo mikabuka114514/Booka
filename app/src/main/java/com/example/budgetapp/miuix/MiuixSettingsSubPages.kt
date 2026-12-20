@@ -1053,7 +1053,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     )
                     SwitchPreference(
                         title = "日历预算底色",
-                        summary = "未超支显示绿色，超支显示红色；开启日历热力背景时不显示",
+                        summary = "未超支绿，超支红；开启日历热力背景时隐藏",
                         checked = showBudgetDates,
                         onCheckedChange = {
                             showBudgetDates = it
@@ -1334,7 +1334,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
         WindowDialog(
             show = showSyncConfirm,
             title = "同步数据确认",
-            summary = "从 WebDAV 同步数据将会覆盖本地现有的所有账单、资产和分类设置，是否继续？",
+            summary = "将用 WebDAV 数据覆盖本地全部账单、资产和分类设置，继续吗？",
             onDismissRequest = { showSyncConfirm = false }
         ) {
             Row(

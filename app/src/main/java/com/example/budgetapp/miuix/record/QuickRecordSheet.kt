@@ -91,6 +91,10 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.layout.BoxScope
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -110,17 +114,84 @@ import java.util.Locale
  * 仅用于新建账单，编辑账单仍走全屏 MiuixRecordEditorActivity。
  */
 @Composable
-internal fun QuickRecordSheet(
+internal fun BoxScope.QuickRecordSheet(
     show: Boolean,
     viewModel: FinanceViewModel,
     sessionKey: Int,
     initialDate: LocalDate = LocalDate.now(),
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    anchor: GlassPopupAnchor? = null,
+    backdrop: Backdrop? = null,
+    anchorContent: (@Composable () -> Unit)? = null
 ) {
     val hostView = LocalView.current
     val colors = MiuixTheme.colorScheme
     var searchActive by remember(sessionKey) { mutableStateOf(false) }
     var searchQuery by remember(sessionKey) { mutableStateOf("") }
+
+    if (anchor != null && anchorContent != null) {
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = onDismiss,
+            anchor = anchor,
+            backdrop = backdrop,
+            anchorContent = anchorContent
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    QuickSheetHeaderButton(
+                        symbol = MiuixIcons.Symbol.Close1,
+                        label = "关闭",
+                        tint = colors.onSurface
+                    ) {
+                        HapticUtils.tap(hostView)
+                        onDismiss()
+                    }
+                    Text(
+                        text = "记一笔",
+                        style = MiuixTheme.textStyles.title4,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
+                    )
+                    QuickSheetHeaderButton(
+                        symbol = MiuixIcons.Symbol.Search,
+                        label = if (searchActive) "关闭分类搜索" else "搜索分类",
+                        tint = if (searchActive) colors.primary else colors.onSurface
+                    ) {
+                        HapticUtils.tap(hostView)
+                        if (searchActive) {
+                            searchActive = false
+                            searchQuery = ""
+                        } else {
+                            searchActive = true
+                        }
+                    }
+                }
+                key(sessionKey) {
+                    QuickRecordSheetBody(
+                        viewModel = viewModel,
+                        initialDate = initialDate,
+                        searchActive = searchActive,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+        }
+        return
+    }
+
     WindowBottomSheet(
         show = show,
         title = "记一笔",
@@ -176,7 +247,8 @@ private fun QuickSheetHeaderButton(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(colors.surfaceContainer)
+            .background(colors.surfaceContainerHigh)
+            .border(0.5.dp, colors.outline, CircleShape)
             .clickable { onClick() }
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center
@@ -819,23 +891,23 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
         // 5) 计算器键盘（1 2 3 ⌫ / 4 5 6 +− / 7 8 9 ×÷ / . 0 再记 保存）
         QuickNumberPad(
             onDigit = { d ->
-                HapticUtils.tap(hostView)
+                HapticUtils.tick(hostView, HapticUtils.Scope.KEYBOARD)
                 appendDigit(d)
             },
             onDot = {
-                HapticUtils.tap(hostView)
+                HapticUtils.tick(hostView, HapticUtils.Scope.KEYBOARD)
                 appendDot()
             },
             onOperator = { op ->
-                HapticUtils.tap(hostView)
+                HapticUtils.tick(hostView, HapticUtils.Scope.KEYBOARD)
                 appendOperator(op)
             },
             onBackspace = {
-                HapticUtils.tap(hostView)
+                HapticUtils.tap(hostView, HapticUtils.Scope.KEYBOARD)
                 amountText = QuickAmountExpression.backspace(amountText)
             },
             onClear = {
-                HapticUtils.tap(hostView)
+                HapticUtils.tap(hostView, HapticUtils.Scope.KEYBOARD)
                 amountText = ""
             },
             onAgain = { performSave(keepOpen = true) },
@@ -1238,6 +1310,7 @@ private fun QuickTypeTabs(
         modifier = modifier
             .clip(shape)
             .background(colors.surfaceContainer)
+            .border(0.5.dp, colors.outline, shape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1400,10 +1473,16 @@ private fun QuickChip(
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (active) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainer)
+            .clip(shape)
+            .background(if (active) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHigh)
+            .border(
+                width = 0.5.dp,
+                color = if (active) colors.primary.copy(alpha = 0.45f) else colors.outline,
+                shape = shape
+            )
             .clickable { onClick() }
             .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1468,7 +1547,8 @@ private fun QuickNumberPad(
     onDone: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
-    val keyBg = colors.surfaceContainer
+    val keyBg = colors.surfaceContainerHigh
+    val keyBorder = colors.outline
     val gap = 8.dp
     val rowHeight = 54.dp
     Column(
@@ -1479,23 +1559,24 @@ private fun QuickNumberPad(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            QuickPadKey("1", Modifier.weight(1f), keyBg) { onDigit("1") }
-            QuickPadKey("2", Modifier.weight(1f), keyBg) { onDigit("2") }
-            QuickPadKey("3", Modifier.weight(1f), keyBg) { onDigit("3") }
-            QuickPadBackspaceKey(Modifier.weight(1f), keyBg, onBackspace, onClear)
+            QuickPadKey("1", Modifier.weight(1f), keyBg, keyBorder) { onDigit("1") }
+            QuickPadKey("2", Modifier.weight(1f), keyBg, keyBorder) { onDigit("2") }
+            QuickPadKey("3", Modifier.weight(1f), keyBg, keyBorder) { onDigit("3") }
+            QuickPadBackspaceKey(Modifier.weight(1f), keyBg, keyBorder, onBackspace, onClear)
         }
         Row(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            QuickPadKey("4", Modifier.weight(1f), keyBg) { onDigit("4") }
-            QuickPadKey("5", Modifier.weight(1f), keyBg) { onDigit("5") }
-            QuickPadKey("6", Modifier.weight(1f), keyBg) { onDigit("6") }
+            QuickPadKey("4", Modifier.weight(1f), keyBg, keyBorder) { onDigit("4") }
+            QuickPadKey("5", Modifier.weight(1f), keyBg, keyBorder) { onDigit("5") }
+            QuickPadKey("6", Modifier.weight(1f), keyBg, keyBorder) { onDigit("6") }
             QuickPadOperatorKey(
                 topLeft = QuickAmountExpression.PLUS,
                 bottomRight = QuickAmountExpression.MINUS,
                 modifier = Modifier.weight(1f),
                 keyBg = keyBg,
+                keyBorder = keyBorder,
                 description = "加号、减号",
                 onOperator = onOperator
             )
@@ -1504,14 +1585,15 @@ private fun QuickNumberPad(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            QuickPadKey("7", Modifier.weight(1f), keyBg) { onDigit("7") }
-            QuickPadKey("8", Modifier.weight(1f), keyBg) { onDigit("8") }
-            QuickPadKey("9", Modifier.weight(1f), keyBg) { onDigit("9") }
+            QuickPadKey("7", Modifier.weight(1f), keyBg, keyBorder) { onDigit("7") }
+            QuickPadKey("8", Modifier.weight(1f), keyBg, keyBorder) { onDigit("8") }
+            QuickPadKey("9", Modifier.weight(1f), keyBg, keyBorder) { onDigit("9") }
             QuickPadOperatorKey(
                 topLeft = QuickAmountExpression.TIMES,
                 bottomRight = QuickAmountExpression.DIVIDE,
                 modifier = Modifier.weight(1f),
                 keyBg = keyBg,
+                keyBorder = keyBorder,
                 description = "乘号、除号",
                 onOperator = onOperator
             )
@@ -1520,9 +1602,9 @@ private fun QuickNumberPad(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            QuickPadKey(".", Modifier.weight(0.8f), keyBg) { onDot() }
-            QuickPadKey("0", Modifier.weight(1f), keyBg) { onDigit("0") }
-            QuickPadKey("再记", Modifier.weight(1f), keyBg, small = true) { onAgain() }
+            QuickPadKey(".", Modifier.weight(0.8f), keyBg, keyBorder) { onDot() }
+            QuickPadKey("0", Modifier.weight(1f), keyBg, keyBorder) { onDigit("0") }
+            QuickPadKey("再记", Modifier.weight(1f), keyBg, keyBorder, small = true) { onAgain() }
             QuickPadSaveKey("保存", Modifier.weight(1.55f), colors.primary) { onDone() }
         }
     }
@@ -1533,15 +1615,18 @@ private fun QuickPadKey(
     text: String,
     modifier: Modifier = Modifier,
     keyBg: Color,
+    keyBorder: Color,
     small: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(keyBg)
+            .border(0.5.dp, keyBorder, shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -1559,15 +1644,18 @@ private fun QuickPadKey(
 private fun QuickPadBackspaceKey(
     modifier: Modifier = Modifier,
     keyBg: Color,
+    keyBorder: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(keyBg)
+            .border(0.5.dp, keyBorder, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = "退格，长按清空" },
         contentAlignment = Alignment.Center
@@ -1587,16 +1675,19 @@ private fun QuickPadOperatorKey(
     bottomRight: Char,
     modifier: Modifier = Modifier,
     keyBg: Color,
+    keyBorder: Color,
     description: String,
     onOperator: (Char) -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
     val slashColor = colors.dividerLine
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(keyBg)
+            .border(0.5.dp, keyBorder, shape)
             .drawBehind {
                 drawLine(
                     color = slashColor,

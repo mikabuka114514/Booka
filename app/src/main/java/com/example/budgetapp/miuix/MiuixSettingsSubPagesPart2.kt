@@ -172,7 +172,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                         )
                         SwitchPreference(
                             title = "每日活期计息",
-                            summary = "每日凌晨按活期理财账户的利率自动计息，并生成一条「理财收益」记录",
+                            summary = "每日凌晨按活期利率计息并生成收益记录",
                             checked = dailyInterestEnabled,
                             onCheckedChange = { checked ->
                                 dailyInterestEnabled = checked
@@ -201,7 +201,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "暂无关联规则，点击 + 按钮添加",
+                                    text = "暂无关联规则，点 + 添加",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
@@ -330,7 +330,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
             WindowDialog(
                 show = showDefaultAssetDialog,
                 title = "默认资产账户",
-                summary = "自动记账、快捷磁贴与 AI 导入个人账本时默认关联的支付账户；也可在资产页长按卡片设置。",
+                summary = "自动记账、磁贴与 AI 导入默认账户，也可长按资产卡片设置",
                 onDismissRequest = { showDefaultAssetDialog = false }
             ) {
                 Column(
@@ -382,7 +382,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                     }
                     if (allAssets.isEmpty()) {
                         Text(
-                            text = "暂无资产账户，请先在资产页添加账户。",
+                            text = "暂无资产账户，先在资产页添加",
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -750,7 +750,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         )
                         MiuixSwitchPreference(
                             title = "关闭「自定义」分类",
-                            summary = "隐藏记账时的「自定义」入口，仅使用预设或已添加的分类",
+                            summary = "隐藏「自定义」入口，仅保留预设与自建分类",
                             checked = hideCustomCat,
                             onCheckedChange = {
                                 hideCustomCat = it

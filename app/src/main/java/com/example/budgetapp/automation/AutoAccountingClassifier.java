@@ -197,6 +197,9 @@ public final class AutoAccountingClassifier {
     public static Map<String, TransactionDraft> classifyBatch(Context context, List<BatchRequest> requests) {
         Map<String, TransactionDraft> out = new LinkedHashMap<>();
         if (context == null || requests == null || requests.isEmpty() || !isTextAiReady(context)) return out;
+        AiAccountingClient client = new AiAccountingClient();
+        client.setConfig(AiConfig.load(context));
+        String systemPrompt = client.buildSystemPrompt(context);
         for (int start = 0; start < requests.size(); start += BATCH_SIZE) {
             List<BatchRequest> chunk = requests.subList(start, Math.min(requests.size(), start + BATCH_SIZE));
             try {
@@ -220,9 +223,7 @@ public final class AutoAccountingClassifier {
                 prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
                 appendHistory(prompt, context, historySeed.toString(), "", -1);
                 prompt.append("\n待分类记录：\n").append(input.toString());
-                AiAccountingClient client = new AiAccountingClient();
-                client.setConfig(AiConfig.load(context));
-                String reply = client.completeTextFast(client.buildSystemPrompt(context), prompt.toString(), 0);
+                String reply = client.completeTextFast(systemPrompt, prompt.toString(), 0);
                 List<TransactionDraft> drafts = client.parseDrafts(context, reply);
                 boolean sameCount = drafts.size() == chunk.size();
                 for (int i = 0; i < drafts.size(); i++) {
@@ -233,8 +234,11 @@ public final class AutoAccountingClassifier {
                     if (TextUtils.isEmpty(id) && sameCount && i < chunk.size()) id = chunk.get(i).id;
                     if (!TextUtils.isEmpty(id)) out.put(id, d);
                 }
-            } catch (Throwable ignored) {
-                // 单批失败不阻塞其他批次；缺失项由调用方进入待确认队列。
+            } catch (Throwable t) {
+                // 单批失败不阻塞其他批次；记录日志便于排查网络/鉴权/解析问题，缺失项由调用方进入待确认队列。
+                android.util.Log.w("AutoAccountingClassifier",
+                        "classifyBatch chunk failed (start=" + start + ", size=" + chunk.size() + "): "
+                                + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
             }
         }
         return out;
@@ -273,21 +277,24 @@ public final class AutoAccountingClassifier {
             Map<String, List<String>> tree = DefaultCategoryRules.buildActiveTree(context, d.type);
             String cat = d.category == null ? "" : d.category.trim();
             String sub = d.subCategory == null ? "" : d.subCategory.trim();
-            if (!isCategoryInTree(tree, cat)) {
+            boolean inTree = isCategoryInTree(tree, cat);
+            if (!inTree) {
                 String[] mapped = CategoryTreeMapper.map(d.type, cat, sub, tree);
                 if (mapped != null && mapped.length >= 2 && isCategoryInTree(tree, mapped[0])) {
                     cat = mapped[0];
                     sub = mapped[1] == null ? "" : mapped[1].trim();
                     d.categoryFallback = false;
+                    inTree = true;
                 } else {
                     String[] fallback = DecisionEngine.chooseFallbackCategory(d.type, tree);
                     cat = fallback == null ? "" : fallback[0];
                     sub = fallback == null || fallback.length < 2 ? "" : fallback[1];
                     d.categoryFallback = true;
                     d.confidence = Math.min(d.confidence, 0.49d);
+                    inTree = isCategoryInTree(tree, cat);
                 }
             }
-            if (isCategoryInTree(tree, cat)) {
+            if (inTree) {
                 List<String> subs = tree.get(cat);
                 boolean subEnabled = CategoryManager.isSubCategoryEnabled(context);
                 if (!subEnabled) sub = "";

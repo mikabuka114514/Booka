@@ -310,11 +310,20 @@ class KeepAliveService : Service() {
         } catch (_: Throwable) {
             0
         }
-        // 原生通知：标题显示今日支出，副标题显示今日收入；折叠态与普通两行通知等高。
+        // 自定义左右分栏布局，配合 DecoratedCustomViewStyle 保留系统图标、时间与毛玻璃圆角。
+        val expenseText = formatAmount(symbol, todayExpense)
+        val incomeText = formatAmount(symbol, todayIncome)
+        val customViews = android.widget.RemoteViews(packageName, R.layout.notification_keep_alive).apply {
+            setTextViewText(R.id.tv_keep_alive_expense_value, expenseText)
+            setTextViewText(R.id.tv_keep_alive_income_value, incomeText)
+        }
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_booka)
-            .setContentTitle("今日支出 ${formatAmount(symbol, todayExpense)}")
-            .setContentText("今日收入 ${formatAmount(symbol, todayIncome)}")
+            .setContentTitle("今日支出 $expenseText")
+            .setContentText("今日收入 $incomeText")
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(customViews)
+            .setCustomBigContentView(customViews)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(if (quiet) NotificationCompat.PRIORITY_MIN else NotificationCompat.PRIORITY_LOW)

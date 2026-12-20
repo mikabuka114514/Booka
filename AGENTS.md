@@ -102,7 +102,7 @@ app/app/src/main/java/com/example/budgetapp/
 - 无障碍自动记账置信度门控（`util/autotrack/DecisionEngine.java`）：`Decision` 必须带 `confidence / decisionSource / candidates`；金额缺失或方向未知（type=-1）时硬条件否决、置信度清零，任何层级命中都不得自动入账。`confidence >= 0.85`（且非转账/退款/不计收支/大额 >= 500 元）才静默入账 + 轻提示；`0.60–0.85`、`< 0.60`、特殊流转、大额一律直接弹确认窗由用户确认/修改/取消，不进入「待确认账单」，不自动落库。
 - 敏感页硬中止（`util/autotrack/SensitivePageGuard.java`）：含密码 / 验证码 / 安全键盘 / 可编辑输入框的页面在 `SelectToSpeakService` 分发任何 Parser 前直接中止；监听白名单必须精确匹配 `TARGET_PACKAGES` 或 `ChannelRegistry` 已注册包（禁止 `contains` 模糊匹配）；无障碍日志抓取也遵守白名单，节点文本与 `AutoTrackLogManager.addLog` 统一经 `LogRedactor` 脱敏（长编号 / 手机号 / 卡号）。
 - 渠道 Parser 注册表（`util/autotrack/ParserRegistry.java`、`SelectToSpeakService.buildParserRegistry`）：渠道专属 Parser 统一在 `buildParserRegistry()` 声明式注册，顺序即优先级（支付宝 → 微信 → 拼多多 → 抖音 → 美团 → 京东 → 通义千问 → 云闪付 → 抖省省），不得随意调整；任一 Parser 返回 true 即结束本次扫描；统一规则管道 `tryUnifiedPipeline` 与 `scanAndAnalyze` 仍在注册表之后执行；新增渠道只追加注册项，不在 `scanRunnable` 里堆 if。
-- 支付访问标识（`util/autotrack/PaymentVisitTracker.java`）：同一支付流程用进程内 `visitId` 串联（TTL 10 分钟）；命中敏感页/入口页时 `markEntryPageSeen`（3 秒去抖）；`visitTag(pkg, now)` 并入同页抑制签名 `promptSig`，`PendingAutoTrackStore.Item.visitId` 记录来源访问，跨页面/跨参数识别同一笔不重复提示。
+- 支付访问标识（`util/autotrack/PaymentVisitTracker.java`）：同一支付流程用进程内 `visitId` 串联（TTL 10 分钟）；命中敏感页/入口页时 `markEntryPageSeen`（3 秒去抖）；`visitTag(pkg, now)` 并入同页抑制签名 `promptSig`，`deliverUnifiedBill` / `openConfirmPopup` 在弹确认窗前调用 `isSamePagePromptSuppressed` / `rememberPromptSignature`，跨页面/跨参数识别同一笔不重复提示（原 `PendingAutoTrackStore` 待确认队列已于 2026-12-18 下线）。
 - 用户分类规则治理（`util/CategoryRule.java`、`AiCategoryRuleManager`）：`CategoryRule` 带 `scope`（`SKU > MERCHANT > BRAND > KEYWORD`）、`priority`（默认 0）、`enabled`（默认 true），JSON 缺省向后兼容；`compareForMatch` 按 priority 大 → scope 窄排序；`applyRules` / `findMatchingRule` 必须跳过停用规则；保存规则以 `upsertRule(ctx, keyword, category, sub, type)` 为准（同 type + keyword 忽略大小写更新，新规则默认 `SCOPE_BRAND`）。
 - 三选一增量学习（`MiuixAutoTrackConfirmScreen.kt`）：用户手动改分类后保存时，若 `memoryKey(type, note)` 非空且非「自定义」，弹「记住这次分类修改？」：仅当前商户 → `MerchantCategoryMemory.remember`；该品牌所有商户 → `AiCategoryRuleManager.upsertRule(brandOf(note), ...)`（`brandOf` 为空不显示该选项）；不记住 → 直接保存。
 - 微信 8.0.81+ 对页面节点有保护，读取不到文本时不猜测入账；引导文案在 `MiuixAboutSubPages.kt`「无障碍原理」卡片维护（系统分享识账 → AI 记账助手、确认窗手动补齐、敏感页保护）。
@@ -209,3 +209,11 @@ gradlew installDebug
 # 清理构建
 gradlew clean
 ```
+
+### 本机构建与正式签名约定
+- 本机默认 `PATH` JDK 不是 JDK 21，直接运行 `.\gradlew` 会报 `无效的源发行版：21`。**统一使用 `.\build.cmd`**（内部已设置 `JAVA_HOME=D:\AndroidToolchain\jdk21` 与 `ANDROID_HOME=D:\Android\sdk`）：
+  - Debug 构建：`.\build.cmd`（等价 `:app:assembleDebug`）
+  - 正式签名 Release 构建：`.\build.cmd :app:assembleRelease`（产物在 `app/build/outputs/apk/release/`）
+  - 单元测试：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`
+- 在受限沙箱环境下访问 `D:\DevCache\gradle` 可能报拒绝访问；需要时使用 `BypassSandbox: true` 运行 Gradle。
+- 正式签名配置文件 `keystore.properties` 与 `booka-release.jks`（alias: `booka`）已在 `.gitignore` 中忽略：**禁止提交到 git，禁止在日志或回复中打印/保存密码**。

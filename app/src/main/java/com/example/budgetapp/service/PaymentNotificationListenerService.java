@@ -46,8 +46,15 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
             ))
     );
 
-    private static final Pattern AMOUNT_PATTERN = Pattern.compile(
-            "(?:[¥￥]|RMB|人民币)?\\s*([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?\\s*元?"
+    // 1. 明确带货币符号或“元”单位的金额
+    private static final Pattern EXPLICIT_AMOUNT_PATTERN = Pattern.compile(
+            "(?:[¥￥]|RMB|人民币)\\s*([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?"
+                    + "|([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?\\s*元"
+    );
+
+    // 2. 兜底：无符号/单位时仅接受带小数的数字，避免把“1笔钱”“2条消息”等计数词误当成金额
+    private static final Pattern DECIMAL_AMOUNT_PATTERN = Pattern.compile(
+            "(?<![0-9])([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)\\.([0-9]{1,2})(?![0-9])"
     );
 
     private final Map<String, Long> recentMap = Collections.synchronizedMap(
@@ -157,16 +164,29 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
     }
 
     private static double extractAmount(String text) {
-        Matcher m = AMOUNT_PATTERN.matcher(text);
-        while (m.find()) {
-            String intPart = m.group(1).replace(",", "").replace("，", "");
-            String decPart = m.group(2);
-            String num = decPart == null ? intPart : (intPart + "." + decPart);
-            try {
-                double val = Double.parseDouble(num);
-                if (val > 0d && val < 1_000_000d) return val;
-            } catch (NumberFormatException ignored) {
-            }
+        Matcher explicit = EXPLICIT_AMOUNT_PATTERN.matcher(text);
+        while (explicit.find()) {
+            String intPart = explicit.group(1) != null ? explicit.group(1) : explicit.group(3);
+            String decPart = explicit.group(1) != null ? explicit.group(2) : explicit.group(4);
+            double val = parseAmountParts(intPart, decPart);
+            if (val > 0d) return val;
+        }
+        Matcher decimal = DECIMAL_AMOUNT_PATTERN.matcher(text);
+        while (decimal.find()) {
+            double val = parseAmountParts(decimal.group(1), decimal.group(2));
+            if (val > 0d) return val;
+        }
+        return 0d;
+    }
+
+    private static double parseAmountParts(String intPart, String decPart) {
+        if (intPart == null) return 0d;
+        String cleanInt = intPart.replace(",", "").replace("，", "");
+        String num = decPart == null ? cleanInt : (cleanInt + "." + decPart);
+        try {
+            double val = Double.parseDouble(num);
+            if (val > 0d && val < 1_000_000d) return val;
+        } catch (NumberFormatException ignored) {
         }
         return 0d;
     }

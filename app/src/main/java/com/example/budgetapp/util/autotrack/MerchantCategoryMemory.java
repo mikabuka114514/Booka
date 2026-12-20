@@ -56,11 +56,17 @@ public final class MerchantCategoryMemory {
         public final String category;
         public final String subCategory;
         public final long updatedAt;
+        public final int hitCount;
 
         Entry(String category, String subCategory, long updatedAt) {
+            this(category, subCategory, updatedAt, 1);
+        }
+
+        Entry(String category, String subCategory, long updatedAt, int hitCount) {
             this.category = category == null ? "" : category;
             this.subCategory = subCategory == null ? "" : subCategory;
             this.updatedAt = updatedAt;
+            this.hitCount = Math.max(1, hitCount);
         }
     }
 
@@ -76,6 +82,16 @@ public final class MerchantCategoryMemory {
      * 与确认窗摘要「闲鱼惊喜红包」能命中同一个键。
      */
     public static String memoryKey(int type, String note) {
+        String core = coreOf(note);
+        if (core.isEmpty() || !isMemorizableCore(core)) return "";
+        // 统一剥离聚合收单壳子（如「美团-瑞幸咖啡」→「瑞幸咖啡」），让同一商户跨壳子共享记忆。
+        String canonical = com.example.budgetapp.recognition.LocalAutoTrackRulePack.canonicalMerchant(core);
+        if (!canonical.isEmpty() && isMemorizableCore(canonical)) core = canonical;
+        return type + "|" + core.toLowerCase(Locale.ROOT);
+    }
+
+    /** 旧版本未剥离壳子的记忆键，用于兼容读取历史记录。 */
+    private static String legacyMemoryKey(int type, String note) {
         String core = coreOf(note);
         if (core.isEmpty() || !isMemorizableCore(core)) return "";
         return type + "|" + core.toLowerCase(Locale.ROOT);
@@ -139,7 +155,20 @@ public final class MerchantCategoryMemory {
         String key = memoryKey(type, note);
         if (key.isEmpty()) return null;
         synchronized (LOCK) {
-            return loadLocked(context).get(key);
+            Map<String, Entry> map = loadLocked(context);
+            Entry e = map.get(key);
+            String hitKey = key;
+            if (e == null) {
+                String legacy = legacyMemoryKey(type, note);
+                if (!legacy.isEmpty() && !legacy.equals(key)) {
+                    e = map.get(legacy);
+                    if (e != null) hitKey = legacy;
+                }
+            }
+            if (e != null) {
+                map.put(hitKey, new Entry(e.category, e.subCategory, e.updatedAt, e.hitCount + 1));
+            }
+            return e;
         }
     }
 
@@ -155,9 +184,30 @@ public final class MerchantCategoryMemory {
         Context app = context.getApplicationContext();
         synchronized (LOCK) {
             Map<String, Entry> map = loadLocked(app);
-            map.put(key, new Entry(cat, sub, System.currentTimeMillis()));
+            Entry prev = map.get(key);
+            int nextHits = prev != null ? prev.hitCount + 1 : 1;
+            map.put(key, new Entry(cat, sub, System.currentTimeMillis(), nextHits));
             trimLocked(map);
             persistLocked(app, map);
+        }
+    }
+
+    /** 移除某摘要的记忆（如对应分类已被用户删除）。 */
+    public static void remove(Context context, int type, String note) {
+        if (context == null || (type != 0 && type != 1)) return;
+        String key = memoryKey(type, note);
+        if (key.isEmpty()) return;
+        Context app = context.getApplicationContext();
+        synchronized (LOCK) {
+            Map<String, Entry> map = loadLocked(app);
+            boolean changed = map.remove(key) != null;
+            String legacy = legacyMemoryKey(type, note);
+            if (!legacy.isEmpty() && !legacy.equals(key)) {
+                changed |= map.remove(legacy) != null;
+            }
+            if (changed) {
+                persistLocked(app, map);
+            }
         }
     }
 
@@ -188,7 +238,7 @@ public final class MerchantCategoryMemory {
                 String k = o.optString("k", "");
                 String c = o.optString("c", "");
                 if (k.isEmpty() || c.isEmpty()) continue;
-                map.put(k, new Entry(c, o.optString("s", ""), o.optLong("t", 0L)));
+                map.put(k, new Entry(c, o.optString("s", ""), o.optLong("t", 0L), o.optInt("h", 1)));
             }
             trimLocked(map);
         } catch (Throwable ignored) {
@@ -208,6 +258,7 @@ public final class MerchantCategoryMemory {
                 o.put("c", v.category);
                 o.put("s", v.subCategory);
                 o.put("t", v.updatedAt);
+                o.put("h", v.hitCount);
                 arr.put(o);
             }
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -217,17 +268,20 @@ public final class MerchantCategoryMemory {
     }
 
     private static void trimLocked(Map<String, Entry> map) {
-        if (map.size() <= MAX_ENTRIES) return;
-        String oldestKey = null;
-        long oldest = Long.MAX_VALUE;
-        for (Map.Entry<String, Entry> e : map.entrySet()) {
-            long t = e.getValue().updatedAt;
-            if (t < oldest) {
-                oldest = t;
-                oldestKey = e.getKey();
+        while (map.size() > MAX_ENTRIES) {
+            String coldestKey = null;
+            int minHits = Integer.MAX_VALUE;
+            long oldest = Long.MAX_VALUE;
+            for (Map.Entry<String, Entry> e : map.entrySet()) {
+                Entry v = e.getValue();
+                if (v.hitCount < minHits || (v.hitCount == minHits && v.updatedAt < oldest)) {
+                    minHits = v.hitCount;
+                    oldest = v.updatedAt;
+                    coldestKey = e.getKey();
+                }
             }
+            if (coldestKey == null) break;
+            map.remove(coldestKey);
         }
-        if (oldestKey != null) map.remove(oldestKey);
-        if (map.size() > MAX_ENTRIES) trimLocked(map);
     }
 }

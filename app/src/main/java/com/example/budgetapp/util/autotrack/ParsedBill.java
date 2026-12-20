@@ -463,7 +463,7 @@ public final class ParsedBill {
         /**
          * 判断一个商户值是否是营业执照主体（公司/集团等），用于决定是否让页面展示标题优先。
          */
-        private static boolean isCorporateEntityName(String name) {
+        public static boolean isCorporateEntityName(String name) {
             if (name == null) return false;
             String s = name.trim();
             if (s.isEmpty()) return false;
@@ -513,11 +513,18 @@ public final class ParsedBill {
             return hasTransferWord && hasAccountLabel;
         }
 
+        private static final String[] WITHDRAWAL_INFO_WORDS = {
+                    "手续费", "规则", "说明", "公告", "帮助", "通知", "限额", "额度", "免手",
+                    "常见问题", "客服", "指引", "介绍", "广告", "活动", "领取", "优惠", "攻略", "教程", "百科"
+            };
+
         /** 单行是否明确描述「钱包提现到银行卡」（本人账户互转）。 */
         private static boolean isWalletWithdrawalLine(String compact) {
             if (compact == null || compact.isEmpty()) return false;
             if (!compact.contains("提现")) return false;
-            if (compact.contains("提现手续费") || compact.contains("手续费")) return false;
+            for (String info : WITHDRAWAL_INFO_WORDS) {
+                if (compact.contains(info)) return false;
+            }
             // 明确到的银行卡/储蓄卡/信用卡，或页面标题「零钱提现-到建设银行…」
             boolean toBankCard = compact.contains("储蓄卡") || compact.contains("银行卡")
                     || compact.contains("借记卡") || compact.contains("信用卡")

@@ -868,6 +868,72 @@ public class AiAccountingClient {
         }
     }
 
+    /**
+     * 拉取 OpenAI 兼容接口的可用模型列表（GET {baseUrl}/models）。
+     * 兼容传入根地址（如 https://api.deepseek.com/v1）或完整 chat/completions 地址。
+     */
+    public List<String> fetchModels(String baseUrl, String apiKey) throws Exception {
+        String endpoint = buildModelsEndpoint(baseUrl);
+        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setRequestProperty("Accept", "application/json");
+        if (apiKey != null && !apiKey.trim().isEmpty()) {
+            connection.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
+        }
+        try {
+            int code = connection.getResponseCode();
+            String body = readResponse(connection, code);
+            if (code < 200 || code >= 300) {
+                throw new IOException(buildHttpError(code, body));
+            }
+            return parseModelIds(body);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    static String buildModelsEndpoint(String rawBaseUrl) {
+        if (rawBaseUrl == null || rawBaseUrl.trim().isEmpty()) {
+            throw new IllegalArgumentException("Base URL 不能为空");
+        }
+        String url = rawBaseUrl.trim();
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        if (url.endsWith("/chat/completions")) {
+            url = url.substring(0, url.length() - "/chat/completions".length());
+        } else if (url.endsWith("/completions")) {
+            url = url.substring(0, url.length() - "/completions".length());
+        }
+        if (url.endsWith("/models")) {
+            return url;
+        }
+        return url + "/models";
+    }
+
+    static List<String> parseModelIds(String jsonBody) throws Exception {
+        List<String> models = new ArrayList<>();
+        if (jsonBody == null || jsonBody.trim().isEmpty()) {
+            return models;
+        }
+        JSONObject root = new JSONObject(jsonBody);
+        JSONArray data = root.optJSONArray("data");
+        if (data != null) {
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject item = data.optJSONObject(i);
+                if (item != null) {
+                    String id = item.optString("id", "").trim();
+                    if (!id.isEmpty() && !models.contains(id)) {
+                        models.add(id);
+                    }
+                }
+            }
+        }
+        return models;
+    }
+
     private static String firstNonEmpty(String... values) {
         for (String value : values) {
             if (value != null && !value.trim().isEmpty()) {

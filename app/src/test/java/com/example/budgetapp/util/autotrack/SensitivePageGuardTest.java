@@ -40,6 +40,17 @@ public class SensitivePageGuardTest {
     }
 
     @Test
+    public void passwordOrKeyboardClassExcludesPlainEditText() {
+        assertFalse(SensitivePageGuard.isPasswordOrKeyboardClass("android.widget.EditText"));
+        assertFalse(SensitivePageGuard.isPasswordOrKeyboardClass("android.widget.AutoCompleteTextView"));
+        assertFalse(SensitivePageGuard.isPasswordOrKeyboardClass("android.widget.TextView"));
+        assertFalse(SensitivePageGuard.isPasswordOrKeyboardClass(null));
+        assertTrue(SensitivePageGuard.isPasswordOrKeyboardClass("com.example.PasswordEditText"));
+        assertTrue(SensitivePageGuard.isPasswordOrKeyboardClass("android.inputmethodservice.SafeKeyboard"));
+        assertTrue(SensitivePageGuard.isPasswordOrKeyboardClass("com.tenpay.SecurityKeyboard"));
+    }
+
+    @Test
     public void logRedactorMasksLongOrderNumbersAndPhones() {
         String redacted = LogRedactor.redact("交易单号 4200001234567890123456 手机号 13812345678");
         assertFalse(redacted.contains("4200001234567890123456"));

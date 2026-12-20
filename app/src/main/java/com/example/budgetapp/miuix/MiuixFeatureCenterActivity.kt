@@ -88,22 +88,22 @@ private fun FeatureCenterScreen(onBack: () -> Unit) {
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         MiuixArrowPreference(
                             title = "记账模板",
-                            summary = "保存分类、账户、标签预设，从顶栏或桌面组件快速带出确认页",
+                            summary = "预设分类、账户与标签，快速带出确认页",
                             onClick = { MiuixEntryTemplateManagerActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "批量编辑账单",
-                            summary = "多选修改分类、标签、备注或不计预算；简单账单可安全删除",
+                            summary = "多选改分类、标签、备注或预算；简单账单可删除",
                             onClick = { MiuixBatchEditActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "报销单",
-                            summary = "把多张垫付账单归到一个报销项目，一次到账自动分摊，支持撤销整单到账",
+                            summary = "多张垫付归集报销，一次到账自动分摊并支持撤销",
                             onClick = { MiuixReimbursementClaimsActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "财务体检报告",
-                            summary = "按月度或年度汇总收支结构、储蓄率与消费习惯，生成可翻阅的财务体检报告",
+                            summary = "按月/年汇总收支结构、储蓄率与消费习惯",
                             onClick = { MiuixFinancialReportActivity.start(context) }
                         )
                     }
@@ -122,22 +122,22 @@ private fun FeatureCenterScreen(onBack: () -> Unit) {
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         MiuixArrowPreference(
                             title = "净资产趋势",
-                            summary = "按自然日记录真实资产快照，查看资产、负债与净资产变化",
+                            summary = "按日记录真实快照，查看资产、负债与净资产走势",
                             onClick = { MiuixAssetTrendActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "存钱计划",
-                            summary = "365 天、52 周、存单法或灵活目标；存入可选生成真实转账",
+                            summary = "支持 365 天、52 周、存单法与灵活目标",
                             onClick = { MiuixSavingPlanActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "预算对比与年度视图",
-                            summary = "预算 vs 实际 vs 上月，年度 12 个月汇总，并可沿用上月预算或设为默认",
+                            summary = "对比本月预算、实际与上月，支持年度汇总与沿用",
                             onClick = { MiuixBudgetOverviewActivity.start(context) }
                         )
                         MiuixArrowPreference(
                             title = "信用卡免息期速查",
-                            summary = "按各信用账户的账单日与还款日，查看今天消费的免息天数与最长免息卡",
+                            summary = "按账单日与还款日计算今日消费免息天数",
                             onClick = { MiuixInterestFreeActivity.start(context) }
                         )
                     }

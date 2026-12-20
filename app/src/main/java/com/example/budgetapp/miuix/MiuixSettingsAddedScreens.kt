@@ -187,7 +187,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "记录 AI 记账质量指标",
-                        summary = "滚动保留最近 500 条已确认的分类建议样本；另累计未确认自动入账笔数和学习范围选择次数。仅本机保存，不记录金额、商户或账单文本，也不会上传",
+                        summary = "仅本机保留最近 500 条分类采纳样本与汇总计数，不记录金额/商户，不上传",
                         checked = enabled,
                         onCheckedChange = { checked ->
                             enabled = checked
@@ -271,7 +271,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
     WindowDialog(
         show = showClearConfirm,
         title = "清空本地度量",
-        summary = "将删除本机保存的 $storedCount 条分类采纳样本及自动入账、学习选择汇总计数，不影响任何账单记录。",
+        summary = "删除本机 $storedCount 条采纳样本与汇总计数，不影响账单。",
         onDismissRequest = { showClearConfirm = false }
     ) {
         Row(
@@ -426,7 +426,7 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
     WindowDialog(
         show = deleteTarget != null,
         title = "移除标签 #${deleteTarget.orEmpty()}",
-        summary = "将从本机所有关联账单中移除该标签，不会删除任何账单记录。",
+        summary = "从所有关联账单移除该标签，不删除账单。",
         onDismissRequest = { pendingDelete = null }
     ) {
         Row(

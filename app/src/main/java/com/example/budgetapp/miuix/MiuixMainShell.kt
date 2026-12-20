@@ -4,11 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalContext
+import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -203,17 +207,17 @@ private fun MiuixMainShell(
                         .layerBackdrop(rootBackdrop)
                         .background(bgColor)
                 ) {
+                    val tabContext = LocalContext.current
+                    val tabFadeMs = MotionPolicy.durationOrZero(tabContext, MotionPolicy.TOP_LEVEL_TAB_FADE_MS)
                     AnimatedContent(
                         targetState = controller.currentTabId,
                         transitionSpec = {
-                            val forward = tabOrderIndex(targetState) >= tabOrderIndex(initialState)
-                            slideInHorizontally(
-                                animationSpec = tween(260, easing = TabSlideEasing),
-                                initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth }
-                            ) togetherWith slideOutHorizontally(
-                                animationSpec = tween(260, easing = TabSlideEasing),
-                                targetOffsetX = { fullWidth -> if (forward) -fullWidth else fullWidth }
-                            )
+                            if (tabFadeMs == 0) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                fadeIn(animationSpec = tween(tabFadeMs)) togetherWith
+                                    fadeOut(animationSpec = tween(tabFadeMs))
+                            }
                         },
                         label = "main_tab_transition"
                     ) { tabId ->

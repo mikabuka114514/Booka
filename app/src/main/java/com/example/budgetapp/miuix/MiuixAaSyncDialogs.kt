@@ -75,7 +75,7 @@ fun AaServerConfigDialog(
     WindowDialog(
         show = show,
         title = "AA 同步服务器设置",
-        summary = "填写部署的 Cloudflare Worker 自定义域名（密钥与域名仅保存在本机）。",
+        summary = "填写 Cloudflare Worker 自定义域名（仅存本机）。",
         onDismissRequest = onDismiss
     ) {
         Column(
@@ -226,7 +226,7 @@ fun AaJoinRoomDialog(
     WindowDialog(
         show = show,
         title = "加入多人 AA 账本",
-        summary = "粘贴好友发来的邀请链接或从相册识码，可认领已有成员视角或新建昵称加入。",
+        summary = "粘贴邀请链接或相册识码，认领已有成员或新建昵称加入。",
         onDismissRequest = { if (!joining) onDismiss() }
     ) {
         Column(

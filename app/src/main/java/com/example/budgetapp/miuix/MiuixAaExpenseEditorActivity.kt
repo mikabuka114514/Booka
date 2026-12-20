@@ -1207,7 +1207,7 @@ private fun MiuixAaExpenseEditorScreen(
             WindowDialog(
                 show = showDeleteConfirm && existingExpense != null,
                 title = "删除 AA 账单",
-                summary = "确定要删除这笔 AA 账单吗？删除后将从行程结算中移除。",
+                summary = "删除这笔 AA 账单并从行程结算中移除？",
                 onDismissRequest = { showDeleteConfirm = false }
             ) {
                 Row(

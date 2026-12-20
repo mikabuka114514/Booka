@@ -105,6 +105,38 @@ public final class DefaultCategoryRules {
         return BUILTIN_EXPENSE_RULES;
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.regex.Pattern> ASCII_PATTERNS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean isPureAscii(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) > 0x7F) return false;
+        }
+        return true;
+    }
+
+    /** ASCII 关键词按词边界匹配，避免 ems/etc/aia/apple 之类的子串误伤普通英文单词。 */
+    private static boolean keywordMatches(String normalizedText, String keywordLower) {
+        if (keywordLower == null || keywordLower.isEmpty()) return false;
+        if (!isPureAscii(keywordLower)) {
+            // 「面包车」是车辆词：不能被「包车」「面包」等子串误分到旅游/餐饮。
+            if (normalizedText.contains("面包车")) {
+                String remainder = normalizedText.replace("面包车", "");
+                if ("包车".equals(keywordLower) || "面包".equals(keywordLower)) {
+                    return remainder.contains(keywordLower);
+                }
+            }
+            return normalizedText.contains(keywordLower);
+        }
+        java.util.regex.Pattern pattern = ASCII_PATTERNS.get(keywordLower);
+        if (pattern == null) {
+            pattern = java.util.regex.Pattern.compile(
+                    "(?<![a-z0-9])" + java.util.regex.Pattern.quote(keywordLower) + "(?![a-z0-9])");
+            ASCII_PATTERNS.putIfAbsent(keywordLower, pattern);
+        }
+        return pattern.matcher(normalizedText).find();
+    }
+
     /**
      * 纯逻辑入口：tree 为用户当前启用的一级分类及二级分类（未启用二级分类时 value 可为空列表）。
      * 只返回 tree 中确实存在的分类，避免规则把账单写到被用户关闭的预设分类。
@@ -116,7 +148,8 @@ public final class DefaultCategoryRules {
         for (RankedRule ranked : rules) {
             CategoryRule rule = ranked.rule;
             String keyword = rule.getKeyword();
-            if (keyword == null || keyword.isEmpty() || !normalized.contains(keyword.toLowerCase(Locale.ROOT))) {
+            if (keyword == null || keyword.isEmpty()
+                    || !keywordMatches(normalized, keyword.toLowerCase(Locale.ROOT))) {
                 continue;
             }
             String category = rule.getCategory();
@@ -239,7 +272,6 @@ public final class DefaultCategoryRules {
         brand(rules, "交通", "加油充电", "中国石化", "中石化", "中石油", "中国石油加油站",
                 "中国石油销售", "壳牌", "道达尔", "特来电", "星星充电", "小桔充电");
         brand(rules, "交通", "火车高铁", "12306", "铁路12306");
-        brand(rules, "交通", "", "面包车");
         brand(rules, "交通", "机票船票", "中国国航", "国航", "南方航空", "南航", "东方航空",
                 "东航", "海南航空", "海航", "春秋航空", "吉祥航空", "厦门航空");
         brand(rules, "购物", "快递运费", "顺丰", "顺丰速运", "中通快递", "圆通速递", "申通快递",
@@ -277,7 +309,7 @@ public final class DefaultCategoryRules {
         brand(rules, "交通", "车辆保养", "途虎养车", "途虎养车工场店", "天猫养车", "京东养车", "驰加", "车享家", "小拇指", "华胜", "博世车联");
         brand(rules, "交通", "违章罚款", "交管12123");
         brand(rules, "购物", "日用百货", "沃尔玛", "家乐福", "永辉超市", "大润发", "华润万家", "盒马鲜生", "山姆会员店", "开市客", "Costco", "麦德龙", "联华超市", "世纪联华", "步步高超市", "家家悦", "红旗连锁", "罗森", "7-Eleven", "7-11", "便利蜂", "美宜佳", "十足便利店", "天福便利店", "见福便利店");
-        brand(rules, "购物", "美妆护肤", "丝芙兰", "Sephora", "调色师", "THE COLORIST", "完美日记", "花西子", "薇诺娜", "珀莱雅", "欧莱雅", "兰蔻", "雅诗兰黛", "资生堂", "SK-II", "海蓝之谜", "迪奥", "香奈儿", "YSL", "圣罗兰", "阿玛尼", "纪梵希", "倩碧", "科颜氏", "娇韵诗", "雪花秀", "肌肤之钥", "CPB", "黛珂", "IPSA", "欧舒丹", "理肤泉", "雅漾", "修丽可", "玉泽", "润百颜", "夸迪", "韩束", "自然堂", "百雀羚", "相宜本草", "欧诗漫", "丸美", "林清轩", "毛戈平", "橘朵", "卡姿兰", "美宝莲", "安热沙", "蜜丝婷", "3CE", "悦诗风吟", "芳珂", "芙丽芳丝");
+        brand(rules, "购物", "美妆护肤", "丝芙兰", "Sephora", "调色师", "THE COLORIST", "完美日记", "花西子", "薇诺娜", "珀莱雅", "欧莱雅", "兰蔻", "雅诗兰黛", "资生堂", "SK-II", "海蓝之谜", "迪奥美妆", "香奈儿美妆", "YSL", "圣罗兰", "阿玛尼", "纪梵希", "倩碧", "科颜氏", "娇韵诗", "雪花秀", "肌肤之钥", "CPB", "黛珂", "IPSA", "欧舒丹", "理肤泉", "雅漾", "修丽可", "玉泽", "润百颜", "夸迪", "韩束", "自然堂", "百雀羚", "相宜本草", "欧诗漫", "丸美", "林清轩", "毛戈平", "橘朵", "卡姿兰", "美宝莲", "安热沙", "蜜丝婷", "3CE", "悦诗风吟", "芳珂", "芙丽芳丝");
         brand(rules, "购物", "家居用品", "宜家", "IKEA", "无印良品", "MUJI", "名创优品", "MINISO", "红星美凯龙", "居然之家", "富森美家居", "曲美家居", "林氏家居", "全友家居", "顾家家居", "喜临门", "梦百合", "慕思", "芝华仕", "源氏木语");
         brand(rules, "购物", "个护清洁", "蓝月亮", "立白", "雕牌", "碧浪", "汰渍", "威露士", "滴露", "舒肤佳", "多芬", "力士", "海飞丝", "飘柔", "潘婷", "沙宣", "清扬", "施华蔻", "阿道夫", "蜂花", "拉芳", "滋源", "云南白药", "佳洁士", "高露洁", "舒适达", "狮王", "参半", "usmile", "素士");
         brand(rules, "购物", "箱包配饰", "新秀丽", "Samsonite", "途明", "TUMI", "美旅", "外交官", "蔻驰", "COACH", "Michael Kors", "MCM", "北极狐", "Fjallraven", "90分", "地平线8号", "卡拉羊", "路易威登", "古驰", "普拉达");
@@ -351,7 +383,7 @@ public final class DefaultCategoryRules {
         brand(rules, "办公", "办公用品", "京东办公");
         brand(rules, "办公", "打印复印", "柯尼卡美能达", "富士胶片商业创新", "理光", "奔图", "爱普生", "Epson");
         brand(rules, "办公", "行业工具", "阿里1688", "义乌购", "京东工业", "震坤行", "工品汇", "怡合达", "米思米", "MISUMI");
-        brand(rules, "金融", "商业保险", "中国人寿", "中国平安", "太平洋保险", "太平洋人寿", "太平人寿", "泰康人寿", "泰康保险", "新华保险", "中国人保", "人民保险", "人保财险", "阳光保险", "阳光人寿", "大地保险", "天安财险", "中华联合", "华泰保险", "众安保险", "众安", "蚂蚁保", "微保", "水滴保", "轻松保", "慧择", "小雨伞", "明亚保险经纪", "大童保险", "友邦保险", "AIA", "保诚", "宏利", "安盛", "AXA", "安联", "Allianz", "美亚保险", "史带", "苏黎世", "利宝", "安达保险", "东京海上");
+        brand(rules, "金融", "商业保险", "中国人寿", "中国平安", "太平洋保险", "太平洋人寿", "太平人寿", "泰康人寿", "泰康保险", "新华保险", "中国人保", "人民保险", "人保财险", "阳光保险", "阳光人寿", "大地保险", "天安财险", "中华联合", "华泰保险", "众安保险", "蚂蚁保", "微保", "水滴保", "轻松保", "慧择", "小雨伞", "明亚保险经纪", "大童保险", "友邦保险", "AIA", "保诚", "宏利", "安盛", "AXA", "安联", "Allianz", "美亚保险", "史带", "苏黎世", "利宝", "安达保险", "东京海上");
         brand(rules, "金融", "", "东方财富", "同花顺", "雪球", "招商证券", "中信证券", "华泰证券", "国泰君安", "海通证券", "广发证券", "银河证券", "中金财富", "平安证券", "中信建投", "兴业证券", "国信证券", "申万宏源", "长江证券", "财通证券", "东吴证券", "方正证券", "光大证券", "中泰证券", "国金证券", "浙商证券", "华西证券", "国元证券", "南京证券", "东北证券", "西部证券", "富途", "老虎证券", "盈透证券", "长桥证券");
         brand(rules, "金融", "分期息费", "分期乐", "安逸花", "招联金融", "马上消费金融", "中邮消费金融", "兴业消费金融", "捷信");
         brand(rules, "公益", "慈善捐款", "腾讯公益", "支付宝公益", "蚂蚁公益", "水滴筹", "轻松筹", "爱心筹", "联合国儿童基金会", "壹基金", "中国扶贫基金会", "中国乡村发展基金会", "红十字会", "中国红十字会", "中华慈善总会", "嫣然天使基金", "韩红爱心慈善基金会", "阿拉善SEE", "大自然保护协会", "世界自然基金会", "WWF", "无国界医生", "救助儿童会", "腾讯基金会");

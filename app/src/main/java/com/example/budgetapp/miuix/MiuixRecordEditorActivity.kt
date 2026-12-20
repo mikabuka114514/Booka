@@ -561,7 +561,11 @@ private fun MiuixRecordEditorScreen(
         title = if (isEditMode) "编辑账单" else "记一笔",
         onBack = onFinish
     ) { paddingValues, listState ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (isDark) Color.Black else MiuixTheme.colorScheme.background)
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -594,52 +598,59 @@ private fun MiuixRecordEditorScreen(
             // 2. Hero Card: Amount + Inline Remark
             item {
                 val dividerColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
+                val typeAccentColor = when (typeTabIndex) {
+                    0 -> Color(0xFF4CAF50) // 支出（与全局 expense_green 一致）
+                    1 -> Color(0xFFFF5252) // 收入（与全局 income_red 一致）
+                    else -> MiuixTheme.colorScheme.primary // 负债 / 借出
+                }
+                val displaySymbol = currencySymbol.ifBlank { "¥" }
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Amount hero input
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (isCurrencyEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f))
-                                        .clickable { showCurrencyDialog = true }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = currencySymbol,
-                                        fontSize = 26.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MiuixTheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(typeAccentColor.copy(alpha = if (isDark) 0.16f else 0.10f))
+                                    .then(
+                                        if (isCurrencyEnabled) Modifier.clickable { showCurrencyDialog = true }
+                                        else Modifier
                                     )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = displaySymbol,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = typeAccentColor
+                                )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
                             BasicTextField(
                                 value = amountText,
                                 onValueChange = { amountText = sanitizeDecimalAmount(it) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 textStyle = TextStyle(
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MiuixTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                                cursorBrush = SolidColor(typeAccentColor),
                                 modifier = Modifier.weight(1f),
                                 decorationBox = { innerTextField ->
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (amountText.isEmpty()) {
                                             Text(
                                                 text = "0.00",
-                                                fontSize = 32.sp,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 34.sp,
+                                                fontWeight = FontWeight.Bold,
                                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
                                             )
                                         }
@@ -777,17 +788,25 @@ private fun MiuixRecordEditorScreen(
                 }
             }
 
-            // 3. Category Grid (Expense / Income) OR Counterparty (Liability / Lend)
+            // 3. Collapsible Category Picker (Expense / Income) OR Counterparty (Liability / Lend)
             if (typeTabIndex == 0 || typeTabIndex == 1) {
                 item {
                     val chipUnselectedBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
                     val dividerColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
+                    var categoryExpanded by remember { mutableStateOf(true) }
                     val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
                         if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
                             CategoryManager.getSubCategories(context, selectedCategory)
                         } else {
                             emptyList()
                         }
+                    }
+                    val categorySummary = if (selectedSubCategory.isNotEmpty()) {
+                        "$selectedCategory · $selectedSubCategory"
+                    } else if (selectedCategory == "自定义" && customCategoryText.isNotBlank()) {
+                        customCategoryText
+                    } else {
+                        selectedCategory
                     }
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -799,189 +818,235 @@ private fun MiuixRecordEditorScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 2.dp),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        com.example.budgetapp.util.HapticUtils.tap(
+                                            hostView,
+                                            com.example.budgetapp.util.HapticUtils.Scope.TAB_FILTER
+                                        )
+                                        categoryExpanded = !categoryExpanded
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "分类",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Text(
+                                        text = categorySummary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                                 Text(
-                                    text = "分类",
-                                    fontSize = 13.sp,
+                                    text = if (categoryExpanded) "收起 ▴" else "更换 ▾",
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
-                                if (selectedSubCategory.isNotEmpty()) {
-                                    Text(
-                                        text = "$selectedCategory · $selectedSubCategory",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MiuixTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                            .clickable {
-                                                com.example.budgetapp.util.HapticUtils.tap(hostView)
-                                                selectedSubCategory = ""
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
                             }
 
-                            val rows = currentCategories.chunked(4)
-                            rows.forEach { rowCats ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowCats.forEach { cat ->
-                                        val isSelected = selectedCategory == cat
-                                        val bgColor = if (isSelected) {
-                                            MiuixTheme.colorScheme.primary
-                                        } else {
-                                            chipUnselectedBg
-                                        }
-                                        val fgColor = if (isSelected) {
-                                            MiuixTheme.colorScheme.onPrimary
-                                        } else {
-                                            MiuixTheme.colorScheme.onSurface
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(36.dp)
-                                                .clip(RoundedCornerShape(11.dp))
-                                                .background(bgColor)
-                                                .clickable {
-                                                    com.example.budgetapp.util.HapticUtils.tap(hostView)
-                                                    if (!isSelected) {
-                                                        selectedCategory = cat
-                                                        selectedSubCategory = ""
-                                                    }
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = cat,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                                color = fgColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(horizontal = 4.dp)
-                                            )
-                                        }
-                                    }
-                                    repeat(4 - rowCats.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-
-                            // 内联完整展示当前选中一级分类的全部二级分类（多行自然换行，无需弹窗或横滑）
-                            AnimatedVisibility(visible = inlineSubCategories.isNotEmpty()) {
+                            AnimatedVisibility(visible = categoryExpanded) {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     HorizontalDivider(
-                                        modifier = Modifier.padding(top = 2.dp),
                                         thickness = 0.5.dp,
                                         color = dividerColor
                                     )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "$selectedCategory · 二级分类",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                        )
-                                        if (selectedSubCategory.isNotEmpty()) {
-                                            Text(
-                                                text = "取消二级",
-                                                fontSize = 12.sp,
-                                                color = MiuixTheme.colorScheme.primary,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable {
-                                                        com.example.budgetapp.util.HapticUtils.tap(hostView)
-                                                        selectedSubCategory = ""
-                                                    }
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        inlineSubCategories.forEach { sub ->
-                                            val isSubSelected = sub == selectedSubCategory
-                                            val subShape = RoundedCornerShape(999.dp)
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(subShape)
-                                                    .background(
-                                                        if (isSubSelected) {
-                                                            MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
-                                                        } else {
-                                                            chipUnselectedBg
-                                                        }
-                                                    )
-                                                    .then(
-                                                        if (isSubSelected) {
-                                                            Modifier.border(
-                                                                width = 1.dp,
-                                                                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.72f),
-                                                                shape = subShape
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                        }
-                                                    )
-                                                    .clickable {
-                                                        com.example.budgetapp.util.HapticUtils.tap(
-                                                            hostView,
-                                                            com.example.budgetapp.util.HapticUtils.Scope.TAB_FILTER
-                                                        )
-                                                        selectedSubCategory = if (isSubSelected) "" else sub
-                                                    }
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = sub,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = if (isSubSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (isSubSelected) {
-                                                        MiuixTheme.colorScheme.primary
-                                                    } else {
-                                                        MiuixTheme.colorScheme.onSurface
-                                                    },
-                                                    maxLines = 1,
-                                                    softWrap = false
+                                    val rows = currentCategories.chunked(4)
+                                    rows.forEachIndexed { rowIdx, rowCats ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowCats.forEachIndexed { colIdx, cat ->
+                                                val isSelected = selectedCategory == cat
+                                                val visual = com.example.budgetapp.miuix.record.QuickRecordVisuals.visualFor(
+                                                    cat,
+                                                    rowIdx * 4 + colIdx
                                                 )
+                                                val bgColor = if (isSelected) {
+                                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                } else {
+                                                    Color.Transparent
+                                                }
+                                                val fgColor = if (isSelected) {
+                                                    MiuixTheme.colorScheme.primary
+                                                } else {
+                                                    MiuixTheme.colorScheme.onSurface
+                                                }
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(bgColor)
+                                                        .clickable {
+                                                            com.example.budgetapp.util.HapticUtils.tap(hostView)
+                                                            if (!isSelected) {
+                                                                selectedCategory = cat
+                                                                selectedSubCategory = ""
+                                                            }
+                                                        }
+                                                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(38.dp)
+                                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                                            .background(visual.background),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        top.yukonga.miuix.kmp.basic.Icon(
+                                                            painter = androidx.compose.ui.res.painterResource(id = visual.iconRes),
+                                                            contentDescription = cat,
+                                                            tint = com.example.budgetapp.miuix.record.QuickRecordVisuals.Ink,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = cat,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = fgColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                }
+                                            }
+                                            repeat(4 - rowCats.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
                                     }
-                                }
-                            }
 
-                            if (selectedCategory == "自定义") {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                TextField(
-                                    value = customCategoryText,
-                                    onValueChange = { customCategoryText = it },
-                                    label = "输入自定义分类名称",
-                                    singleLine = true
-                                )
+                                    // 内联完整展示当前选中一级分类的全部二级分类（多行自然换行，无需弹窗或横滑）
+                                    AnimatedVisibility(visible = inlineSubCategories.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(top = 2.dp),
+                                                thickness = 0.5.dp,
+                                                color = dividerColor
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = "$selectedCategory · 二级分类",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
+                                                if (selectedSubCategory.isNotEmpty()) {
+                                                    Text(
+                                                        text = "取消二级",
+                                                        fontSize = 12.sp,
+                                                        color = MiuixTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clickable {
+                                                                com.example.budgetapp.util.HapticUtils.tap(hostView)
+                                                                selectedSubCategory = ""
+                                                            }
+                                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                inlineSubCategories.forEach { sub ->
+                                                    val isSubSelected = sub == selectedSubCategory
+                                                    val subShape = RoundedCornerShape(999.dp)
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(subShape)
+                                                            .background(
+                                                                if (isSubSelected) {
+                                                                    MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
+                                                                } else {
+                                                                    chipUnselectedBg
+                                                                }
+                                                            )
+                                                            .then(
+                                                                if (isSubSelected) {
+                                                                    Modifier.border(
+                                                                        width = 1.dp,
+                                                                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                                                        shape = subShape
+                                                                    )
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                            .clickable {
+                                                                com.example.budgetapp.util.HapticUtils.tap(
+                                                                    hostView,
+                                                                    com.example.budgetapp.util.HapticUtils.Scope.TAB_FILTER
+                                                                )
+                                                                selectedSubCategory = if (isSubSelected) "" else sub
+                                                            }
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = sub,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = if (isSubSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (isSubSelected) {
+                                                                MiuixTheme.colorScheme.primary
+                                                            } else {
+                                                                MiuixTheme.colorScheme.onSurface
+                                                            },
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (selectedCategory == "自定义") {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        TextField(
+                                            value = customCategoryText,
+                                            onValueChange = { customCategoryText = it },
+                                            label = "输入自定义分类名称",
+                                            singleLine = true
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

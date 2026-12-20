@@ -167,23 +167,6 @@ public class SettingsActivity extends AppCompatActivity {
             }
     );
 
-    private boolean isDuplicateTransaction(Transaction newTx, List<Transaction> existingList) {
-        if (existingList == null || existingList.isEmpty()) return false;
-        // 时间、类型、金额、分类、备注一致视为重复；备注先剥掉历史数据里的「单号」后缀再比。
-        String newRemark = com.example.budgetapp.util.RemarkText.stripOrderNo(newTx.remark);
-        for (Transaction ext : existingList) {
-            if (ext.date == newTx.date &&
-                    ext.type == newTx.type &&
-                    Math.abs(ext.amount - newTx.amount) < 0.01 &&
-                    Objects.equals(ext.category, newTx.category) &&
-                    Objects.equals(ext.subCategory, newTx.subCategory) &&
-                    Objects.equals(ext.note, newTx.note) &&
-                    Objects.equals(com.example.budgetapp.util.RemarkText.stripOrderNo(ext.remark), newRemark)) {
-                return true;
-            }
-        }
-        return false;
-    }
     // --- 查重辅助方法 结束 ---
 
     private final ActivityResultLauncher<String> exportLauncher = registerForActivityResult(
@@ -291,12 +274,15 @@ public class SettingsActivity extends AppCompatActivity {
                         }
 
                         List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
+                        com.example.budgetapp.util.TransactionImportDedup.Index dedupIndex =
+                                new com.example.budgetapp.util.TransactionImportDedup.Index(currentTransactions);
                         if (data.records != null && !data.records.isEmpty()) {
                             for (Transaction t : data.records) {
-                                if (!isDuplicateTransaction(t, currentTransactions)) {
+                                if (!dedupIndex.isDuplicate(t)) {
                                     t.id = 0;
                                     financeViewModel.addTransaction(t);
                                     currentTransactions.add(t);
+                                    dedupIndex.add(t);
                                     recordCount++;
                                 }
                             }

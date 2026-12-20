@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,7 +72,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -280,13 +286,18 @@ private fun MiuixAiChatScreen(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .then(
-                                    if (dialogMode) Modifier
-                                    else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    if (dialogMode) {
+                                        Modifier
+                                            .padding(top = innerPadding.calculateTopPadding())
+                                            .clipToBounds()
+                                    } else {
+                                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    }
                                 ),
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
-                                top = innerPadding.calculateTopPadding() + 8.dp,
+                                top = if (dialogMode) 8.dp else innerPadding.calculateTopPadding() + 8.dp,
                                 bottom = 12.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -669,6 +680,11 @@ private fun MineChatBubble(
 
 @Composable
 private fun AiTextBubble(content: String) {
+    val primaryColor = MiuixTheme.colorScheme.onSurface
+    val codeBg = primaryColor.copy(alpha = 0.08f)
+    val annotated = remember(content, primaryColor, codeBg) {
+        parseSimpleMarkdown(content, codeBg)
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Start
@@ -678,14 +694,54 @@ private fun AiTextBubble(content: String) {
             cornerRadius = 20.dp
         ) {
             Text(
-                text = content,
+                text = annotated,
                 fontSize = 14.5.sp,
                 lineHeight = 21.sp,
-                color = MiuixTheme.colorScheme.onSurface,
+                color = primaryColor,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
             )
         }
     }
+}
+
+private val MD_INLINE_PATTERN = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`""")
+private val MD_HEADING_PATTERN = Regex("""^\s*#{1,6}\s+(.+)$""")
+private val MD_BULLET_PATTERN = Regex("""^(\s*)[-*]\s+(.+)$""")
+
+private fun parseSimpleMarkdown(raw: String, codeBg: Color): AnnotatedString = buildAnnotatedString {
+    val lines = raw.split('\n')
+    lines.forEachIndexed { index, line ->
+        if (index > 0) append('\n')
+        val heading = MD_HEADING_PATTERN.matchEntire(line)
+        if (heading != null) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)) {
+                appendInlineMarkdown(heading.groupValues[1], codeBg)
+            }
+            return@forEachIndexed
+        }
+        val bullet = MD_BULLET_PATTERN.matchEntire(line)
+        if (bullet != null) {
+            append(bullet.groupValues[1])
+            append("• ")
+            appendInlineMarkdown(bullet.groupValues[2], codeBg)
+            return@forEachIndexed
+        }
+        appendInlineMarkdown(line, codeBg)
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(text: String, codeBg: Color) {
+    var cursor = 0
+    for (m in MD_INLINE_PATTERN.findAll(text)) {
+        if (m.range.first > cursor) append(text.substring(cursor, m.range.first))
+        when {
+            m.groups[1] != null -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(m.groupValues[1]) }
+            m.groups[2] != null -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(m.groupValues[2]) }
+            m.groups[3] != null -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(m.groupValues[3]) }
+        }
+        cursor = m.range.last + 1
+    }
+    if (cursor < text.length) append(text.substring(cursor))
 }
 
 @OptIn(ExperimentalLayoutApi::class)

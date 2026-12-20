@@ -1,7 +1,9 @@
 package com.example.budgetapp.util.autotrack;
 
 import android.content.Context;
+import android.util.Log;
 
+import com.example.budgetapp.util.CategoryPresetDefinitions;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.util.AutoAssetManager;
 import com.example.budgetapp.util.CategoryManager;
@@ -62,6 +64,8 @@ public final class DecisionEngine {
         public String specialTag = "";
         /** 本地规则命中的关键词（便于回溯与日志）。 */
         public String matchedRuleKeyword = "";
+        /** 本地规则命中的规则组 ID（层 1 屏蔽/层 2 流转/层 4-8 分类，便于回溯与日志）。 */
+        public String matchedGroupId = "";
         /** 层 2 命中的规则组 ID（供双向账户路由判断）。 */
         public String flowGroupId = "";
         /** 按层 8.3 策略建议静默入账（仅策略标记，不绕过用户确认流程）。 */
@@ -139,91 +143,128 @@ public final class DecisionEngine {
 
         String subject = buildSubject(bill);
         String rawForGate = (bill.rawText != null && !bill.rawText.isEmpty()) ? bill.rawText : subject;
+        // 层 1 保留完整原始文本（避免漏掉验证码/失败通知），层 2 与分类使用剥离非主体行后的主体文本。
+        String flowGate = subject.isEmpty() ? rawForGate : subject;
+
+        CategoryChoice chosen = null;
+        com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match yieldHit = null;
+        com.example.budgetapp.recognition.LocalAutoTrackRulePack.Result flow = null;
+        boolean handledByRule = false;
 
         // 0. 本地规则总库层 1：绝对屏蔽词（营销/物流/验证码/预授权/未成交/政务通知）直接丢弃
-        String blockWord = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchBlockWord(rawForGate);
-        if (blockWord != null) {
-            d.blocked = true;
-            d.matchedRuleKeyword = blockWord;
-            d.remark = "屏蔽词:" + blockWord;
-            d.confidence = 0d;
-            d.decisionSource = "层1屏蔽词";
-            return d;
+        com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match block =
+                com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchBlock(rawForGate);
+        if (block != null) {
+            // 用户显式规则优先：命中用户 AutoTag / 分类关键词规则时允许纠偏层 1/层 2 误判。
+            chosen = matchUserRuleChoice(ctx, bill, d.type, subject);
+            if (chosen == null) {
+                d.blocked = true;
+                d.matchedRuleKeyword = block.keyword;
+                d.matchedGroupId = block.groupId;
+                d.remark = "屏蔽词:" + block.keyword;
+                d.confidence = 0d;
+                d.decisionSource = "层1屏蔽词";
+                return d;
+            }
         }
 
         // 0.4 优先级 1：活期收益先截胡（先于内部转账，防止「余额宝收益」被当成转入转出）
-        com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match yield =
-                com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchYield(rawForGate);
-        com.example.budgetapp.recognition.LocalAutoTrackRulePack.Result flow = null;
-        if (yield != null) {
-            d.type = 1;
-            d.category = yield.category;
-            d.subCategory = yield.subCategory;
-            d.matchedRuleKeyword = yield.keyword;
-            d.confidence = 0.95d;
-            d.decisionSource = "本地规则·活期收益";
-        } else {
-            // 0.5 本地规则总库层 2：非消费资金流转（内部转账/投资申赎/还款/退款冲正/特殊往来）
-            flow = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchFlow(rawForGate);
-            if (flow != null) {
-                d.excludeFromStats = flow.excludeFromStats;
-                d.excludeFromBudget = flow.excludeFromBudget;
-                d.specialTag = flow.specialTag;
-                d.matchedRuleKeyword = flow.keyword;
-                switch (flow.kind) {
-                    case TRANSFER:
-                    case REPAYMENT:
-                        d.type = 2;
-                        d.category = flow.category;
-                        d.subCategory = flow.subCategory;
-                        break;
-                    case REFUND:
-                        d.refundInflow = true;
-                        d.type = 0;
-                        applyFlowCategory(ctx, d, flow.category, flow.subCategory);
-                        break;
-                    case SPECIAL:
-                    default:
-                        d.type = 0;
-                        applyFlowCategory(ctx, d, flow.category, flow.subCategory);
-                        break;
+        if (chosen == null) {
+            yieldHit = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchYield(flowGate);
+            if (yieldHit != null) {
+                chosen = matchUserRuleChoice(ctx, bill, d.type, subject);
+                if (chosen == null) {
+                    d.type = 1;
+                    d.category = yieldHit.category;
+                    d.subCategory = yieldHit.subCategory;
+                    d.matchedRuleKeyword = yieldHit.keyword;
+                    d.matchedGroupId = yieldHit.groupId;
+                    d.confidence = 0.95d;
+                    d.decisionSource = "本地规则·活期收益";
+                    handledByRule = true;
                 }
-                d.flowGroupId = flow.groupId;
-                d.confidence = 0.94d;
-                d.decisionSource = "本地规则·资金流转";
+            }
+        }
+
+        if (chosen == null && !handledByRule) {
+            // 0.5 本地规则总库层 2：非消费资金流转（内部转账/投资申赎/还款/退款冲正/特殊往来）
+            flow = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchFlow(flowGate);
+            if (flow != null) {
+                chosen = matchUserRuleChoice(ctx, bill, d.type, subject);
+                if (chosen != null) {
+                    flow = null;
+                } else {
+                    d.excludeFromStats = flow.excludeFromStats;
+                    d.excludeFromBudget = flow.excludeFromBudget;
+                    d.specialTag = flow.specialTag;
+                    d.matchedRuleKeyword = flow.keyword;
+                    d.matchedGroupId = flow.groupId;
+                    switch (flow.kind) {
+                        case TRANSFER:
+                        case REPAYMENT:
+                            d.type = 2;
+                            d.category = flow.category;
+                            d.subCategory = flow.subCategory;
+                            break;
+                        case REFUND:
+                            d.refundInflow = true;
+                            d.type = 0;
+                            applyFlowCategory(ctx, d, flow.category, flow.subCategory);
+                            break;
+                        case SPECIAL:
+                        default:
+                            d.type = 0;
+                            applyFlowCategory(ctx, d, flow.category, flow.subCategory);
+                            break;
+                    }
+                    d.flowGroupId = flow.groupId;
+                    d.confidence = 0.94d;
+                    d.decisionSource = "本地规则·资金流转";
+                    handledByRule = true;
+                }
             } else if (d.type == 2) {
                 // 1. 分类：转账不参与消费分类；使用标准资金流转树
                 d.category = "内部转账";
                 d.subCategory = "";
                 d.confidence = 0.90d;
                 d.decisionSource = "转账状态";
+                handledByRule = true;
             } else {
-                CategoryChoice choice = resolveCategory(ctx, bill, d.type, subject);
-                // P0-1：单参构造的 type = -1 表示“不修改方向”，不得覆盖解析阶段得到的方向。
-                // P1-1：已命中明确状态词（如「支付成功」）时，只允许分类层保持原方向；方向翻转仅对无状态词账单生效。
-                boolean stateLocked = bill.matchedState != null && !bill.matchedState.isEmpty();
-                if (stateLocked && choice.type >= 0 && choice.type != d.type) {
-                    CategoryChoice lockedFallback = fallbackChoice(ctx, d.type);
-                    if (lockedFallback != null) {
-                        d.category = lockedFallback.category;
-                        d.subCategory = lockedFallback.subCategory;
-                    } else {
-                        d.category = "";
-                        d.subCategory = "";
-                    }
-                    d.confidence = Math.min(choice.confidence, 0.55d);
-                    d.decisionSource = choice.source + "(方向锁定兜底)";
+                chosen = resolveCategory(ctx, bill, d.type, subject);
+            }
+        }
+
+        if (chosen != null) {
+            // P0-1：单参构造的 type = -1 表示“不修改方向”，不得覆盖解析阶段得到的方向。
+            // P1-1：已命中明确状态词（如「支付成功」）时，只允许分类层保持原方向；方向翻转仅对无状态词账单生效。
+            boolean stateLocked = bill.matchedState != null && !bill.matchedState.isEmpty();
+            if (stateLocked && chosen.type >= 0 && chosen.type != d.type) {
+                CategoryChoice lockedFallback = fallbackChoice(ctx, d.type);
+                if (lockedFallback != null) {
+                    d.category = lockedFallback.category;
+                    d.subCategory = lockedFallback.subCategory;
                 } else {
-                    if (choice.type >= 0) {
-                        d.type = choice.type;
-                    }
-                    d.category = choice.category;
-                    d.subCategory = choice.subCategory;
-                    d.confidence = choice.confidence;
-                    d.decisionSource = choice.source;
-                    if (choice.suggestSilent) {
-                        d.suggestSilent = true;
-                    }
+                    d.category = "";
+                    d.subCategory = "";
+                }
+                d.confidence = Math.min(chosen.confidence, 0.55d);
+                d.decisionSource = chosen.source + "(方向锁定兜底)";
+            } else {
+                if (chosen.type >= 0) {
+                    d.type = chosen.type;
+                }
+                d.category = chosen.category;
+                d.subCategory = chosen.subCategory;
+                d.confidence = chosen.confidence;
+                d.decisionSource = chosen.source;
+                if (chosen.suggestSilent) {
+                    d.suggestSilent = true;
+                }
+                if (chosen.keyword != null && !chosen.keyword.isEmpty()) {
+                    d.matchedRuleKeyword = chosen.keyword;
+                }
+                if (chosen.groupId != null && !chosen.groupId.isEmpty()) {
+                    d.matchedGroupId = chosen.groupId;
                 }
             }
         }
@@ -248,7 +289,7 @@ public final class DecisionEngine {
 
         // 4.5 双向账户路由：内部转账/信用还款同时确定转出账户（assetId）与转入账户（transferToAssetId）
         if (flow != null && d.type == 2) {
-            resolveFlowAccounts(ctx, bill, subject, d);
+            resolveFlowAccounts(ctx, bill, flowGate, d);
         }
 
         // 5. 候选分类（首选在前）+ 硬条件否决
@@ -258,7 +299,8 @@ public final class DecisionEngine {
                 String[] fb = chooseFallbackCategory(d.type == 1 ? 1 : 0,
                         DefaultCategoryRules.buildActiveTree(ctx, d.type == 1 ? 1 : 0));
                 if (fb != null) appendCandidate(d, fb[0], fb[1]);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                debugLog("append fallback candidate failed", t);
             }
         }
         // 硬条件否决：金额缺失 / 方向未知时置信度清零，任何层级命中都不得自动入账。
@@ -270,6 +312,38 @@ public final class DecisionEngine {
         }
 
         return d;
+    }
+
+    /** 用户显式规则（AutoTag + 用户分类关键词）：可覆盖层 1/层 2 的自定义纠偏，仅在有 Context 时可用。 */
+    private static CategoryChoice matchUserRuleChoice(Context ctx, ParsedBill bill, int type, String subject) {
+        if (ctx == null || bill == null || (type != 0 && type != 1)) return null;
+        java.util.Map<String, java.util.List<String>> tree = null;
+        try {
+            tree = DefaultCategoryRules.buildActiveTree(ctx, type);
+        } catch (Throwable t) {
+            debugLog("buildActiveTree for user rule failed", t);
+        }
+        try {
+            String tagCategory = AutoTagStore.matchCategory(ctx, subject, bill.amount);
+            if (tagCategory != null && !tagCategory.trim().isEmpty()
+                    && tree != null && tree.containsKey(tagCategory.trim())) {
+                return new CategoryChoice(-1, tagCategory.trim(), "", false, 0.95d,
+                        "用户规则(AutoTag)", "AutoTag", "USER-AUTOTAG");
+            }
+        } catch (Throwable t) {
+            debugLog("AutoTag match failed", t);
+        }
+        try {
+            com.example.budgetapp.util.CategoryRule rule =
+                    com.example.budgetapp.util.AiCategoryRuleManager.findMatchingRule(ctx, type, subject);
+            if (rule != null) {
+                return new CategoryChoice(-1, rule.getCategory(), rule.getSubCategory(), false,
+                        0.93d, "用户分类规则", rule.getKeyword(), "USER-KEYWORD");
+            }
+        } catch (Throwable t) {
+            debugLog("AiCategoryRule match failed", t);
+        }
+        return null;
     }
 
     /**
@@ -294,14 +368,17 @@ public final class DecisionEngine {
         if (yield != null) {
             d.type = 1;
             d.matchedRuleKeyword = yield.keyword;
+            d.matchedGroupId = yield.groupId;
             d.specialTag = yield.groupLabel != null ? yield.groupLabel : "";
             String[] mapped = null;
             try {
                 java.util.Map<String, java.util.List<String>> incomeTree =
-                        ctx != null ? DefaultCategoryRules.buildActiveTree(ctx, 1) : null;
+                        ctx != null ? DefaultCategoryRules.buildActiveTree(ctx, 1)
+                                : CategoryPresetDefinitions.getPresetIncomeTree();
                 mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
                         1, yield.category, yield.subCategory, incomeTree);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                debugLog("matchHardFlow yield map failed", t);
             }
             if (mapped != null) {
                 d.category = mapped[0];
@@ -324,6 +401,7 @@ public final class DecisionEngine {
         d.excludeFromBudget = flow.excludeFromBudget;
         d.specialTag = flow.specialTag;
         d.matchedRuleKeyword = flow.keyword;
+        d.matchedGroupId = flow.groupId;
         d.flowGroupId = flow.groupId;
         switch (flow.kind) {
             case TRANSFER:
@@ -368,6 +446,8 @@ public final class DecisionEngine {
             d.subCategory = choice.subCategory == null ? "" : choice.subCategory;
             d.confidence = choice.confidence;
             d.decisionSource = choice.source;
+            d.matchedRuleKeyword = choice.keyword;
+            d.matchedGroupId = choice.groupId;
         }
         appendCandidate(d, d.category, d.subCategory);
         return d;
@@ -377,29 +457,49 @@ public final class DecisionEngine {
     private static void applyFlowCategory(Context ctx, Decision d, String category, String subCategory) {
         try {
             java.util.Map<String, java.util.List<String>> tree =
-                    ctx != null ? DefaultCategoryRules.buildActiveTree(ctx, 0) : null;
+                    ctx != null ? DefaultCategoryRules.buildActiveTree(ctx, 0)
+                            : CategoryPresetDefinitions.getPresetExpenseTree();
             String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.mapFlow(category, subCategory, tree);
             if (mapped != null) {
                 d.category = mapped[0];
                 d.subCategory = mapped[1];
                 return;
             }
-        } catch (Throwable ignored) {
-            // 映射失败退回规则原文
+        } catch (Throwable t) {
+            debugLog("applyFlowCategory map failed", t);
         }
         d.category = category;
         d.subCategory = subCategory;
     }
 
-    /** 与分类解析一致的主体文本：商户 + 过滤掉非主体行后的页面信号文本。 */
+    /** 与分类解析一致的主体文本：剥离收单壳子的商户 + 过滤掉非主体行后的页面信号文本。 */
     private static String buildSubject(ParsedBill bill) {
         String rawText = bill.rawText != null ? bill.rawText : "";
         String merchant = bill.merchant != null ? bill.merchant : "";
+        String canonicalMerchant = com.example.budgetapp.recognition.LocalAutoTrackRulePack.canonicalMerchant(merchant);
+        String merchantText = canonicalMerchant.isEmpty() ? merchant : canonicalMerchant;
         String signal = com.example.budgetapp.recognition.RecognitionRulePack.buildCategorySignalText(rawText);
-        return (merchant + " " + signal).trim();
+        return (merchantText + " " + signal).trim();
     }
 
-    /** 分类解析结果（一级 + 可选二级 + 置信度 + 来源）。 */
+    private static boolean isPendingCategory(String category) {
+        return com.example.budgetapp.recognition.LocalAutoTrackRulePack.PENDING_CATEGORY.equals(category);
+    }
+
+    /** 兜底待确认目标强制封顶在低置信度区间（< 0.60），任何层级都不得自动入账。 */
+    private static double cappedConfidence(double base, String standardCategory) {
+        return isPendingCategory(standardCategory) ? Math.min(base, 0.55d) : base;
+    }
+
+    private static void debugLog(String message, Throwable t) {
+        try {
+            Log.d("DecisionEngine", message, t);
+        } catch (Throwable ignored) {
+            // 本地单测（无 Android 运行时）下忽略日志失败，不能影响记账主流程
+        }
+    }
+
+    /** 分类解析结果（一级 + 可选二级 + 置信度 + 来源 + 命中规则元信息）。 */
     private static final class CategoryChoice {
         final int type;
         final String category;
@@ -409,23 +509,34 @@ public final class DecisionEngine {
         final double confidence;
         /** 分类来源文案，用于确认窗/日志回溯。 */
         final String source;
+        /** 命中的规则关键词（回溯用）。 */
+        final String keyword;
+        /** 命中的规则组 ID（回溯用）。 */
+        final String groupId;
 
         CategoryChoice(String category, String subCategory) {
-            this(-1, category, subCategory, false, 0.80d, "内置分类规则");
+            this(-1, category, subCategory, false, 0.80d, "内置分类规则", "", "");
         }
 
         CategoryChoice(int type, String category, String subCategory, boolean suggestSilent) {
-            this(type, category, subCategory, suggestSilent, 0.80d, "内置分类规则");
+            this(type, category, subCategory, suggestSilent, 0.80d, "内置分类规则", "", "");
         }
 
         CategoryChoice(int type, String category, String subCategory, boolean suggestSilent,
                        double confidence, String source) {
+            this(type, category, subCategory, suggestSilent, confidence, source, "", "");
+        }
+
+        CategoryChoice(int type, String category, String subCategory, boolean suggestSilent,
+                       double confidence, String source, String keyword, String groupId) {
             this.type = type;
             this.category = category == null ? "" : category;
             this.subCategory = subCategory == null ? "" : subCategory;
             this.suggestSilent = suggestSilent;
             this.confidence = confidence;
             this.source = source == null ? "" : source;
+            this.keyword = keyword == null ? "" : keyword;
+            this.groupId = groupId == null ? "" : groupId;
         }
     }
 
@@ -447,17 +558,37 @@ public final class DecisionEngine {
     private static CategoryChoice resolveCategory(Context ctx, ParsedBill bill, int type, String subject) {
         String rawText = bill.rawText != null ? bill.rawText : "";
         String merchant = bill.merchant != null ? bill.merchant : "";
+        String canonicalMerchant = com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                .canonicalMerchant(merchant);
+        String memoryLookup = !canonicalMerchant.isEmpty() ? canonicalMerchant : merchant.trim();
 
-        // 1. 用户 AutoTag 规则：关键词 + 金额区间 → 分类
+        // 统一分类树：有 Context 用用户当前启用树；纯逻辑/单测使用预设树，两条路径执行完全相同的层级顺序。
+        java.util.Map<String, java.util.List<String>> tree;
         if (ctx != null) {
             try {
-                String tagCategory = AutoTagStore.matchCategory(ctx, rawText, bill.amount);
+                tree = DefaultCategoryRules.buildActiveTree(ctx, type);
+            } catch (Throwable t) {
+                debugLog("buildActiveTree failed", t);
+                tree = new java.util.LinkedHashMap<>();
+            }
+        } else {
+            tree = type == 1
+                    ? CategoryPresetDefinitions.getPresetIncomeTree()
+                    : CategoryPresetDefinitions.getPresetExpenseTree();
+        }
+        java.util.Map<String, java.util.List<String>> incomeTree = type == 1 ? tree : null;
+
+        // 1. 用户 AutoTag 规则：关键词 + 金额区间 → 分类（使用剥离壳子的主体文本）
+        if (ctx != null) {
+            try {
+                String tagCategory = AutoTagStore.matchCategory(ctx, subject, bill.amount);
                 if (tagCategory != null && !tagCategory.trim().isEmpty()
-                        && DefaultCategoryRules.buildActiveTree(ctx, type).containsKey(tagCategory.trim())) {
-                    return new CategoryChoice(-1, tagCategory.trim(), "", false, 0.95d, "用户规则(AutoTag)");
+                        && tree.containsKey(tagCategory.trim())) {
+                    return new CategoryChoice(-1, tagCategory.trim(), "", false, 0.95d,
+                            "用户规则(AutoTag)", "AutoTag", "USER-AUTOTAG");
                 }
-            } catch (Throwable ignored) {
-                // 读取用户配置失败不阻断记账
+            } catch (Throwable t) {
+                debugLog("AutoTag match failed", t);
             }
         }
 
@@ -468,37 +599,41 @@ public final class DecisionEngine {
                         com.example.budgetapp.util.AiCategoryRuleManager.findMatchingRule(ctx, type, subject);
                 if (rule != null) {
                     return new CategoryChoice(-1, rule.getCategory(), rule.getSubCategory(), false,
-                            0.93d, "用户分类规则");
+                            0.93d, "用户分类规则", rule.getKeyword(), "USER-KEYWORD");
                 }
-            } catch (Throwable ignored) {
-                // ignore
+            } catch (Throwable t) {
+                debugLog("AiCategoryRule match failed", t);
             }
         }
 
-        if (ctx != null) {
-            java.util.Map<String, java.util.List<String>> tree =
-                    DefaultCategoryRules.buildActiveTree(ctx, type);
-            java.util.Map<String, java.util.List<String>> incomeTree = type == 1
-                    ? tree : DefaultCategoryRules.buildActiveTree(ctx, 1);
-
-            // 2.5 用户确认过的商户/摘要历史记忆：优先于平台与内置规则，仍须落在启用分类树内。
-            if ((type == 0 || type == 1) && (merchant != null && !merchant.trim().isEmpty())) {
-                try {
-                    MerchantCategoryMemory.Entry memory =
-                            MerchantCategoryMemory.lookup(ctx, type, merchant.trim());
-                    if (memory != null && memory.category != null
-                            && tree.containsKey(memory.category)) {
+        // 2.5 用户确认过的商户/摘要历史记忆：优先于平台与内置规则，仍须落在启用分类树内。
+        if (ctx != null && (type == 0 || type == 1) && !merchant.trim().isEmpty()) {
+            try {
+                MerchantCategoryMemory.Entry memory =
+                        MerchantCategoryMemory.lookup(ctx, type, memoryLookup);
+                if (memory == null && !memoryLookup.equalsIgnoreCase(merchant.trim())) {
+                    memory = MerchantCategoryMemory.lookup(ctx, type, merchant.trim());
+                }
+                if (memory != null && memory.category != null) {
+                    if (tree.containsKey(memory.category)) {
                         String sub = memory.subCategory == null ? "" : memory.subCategory.trim();
                         java.util.List<String> subs = tree.get(memory.category);
                         if (!sub.isEmpty() && (subs == null || !subs.contains(sub))) sub = "";
                         if (!com.example.budgetapp.util.CategoryManager.isSubCategoryEnabled(ctx)) sub = "";
-                        return new CategoryChoice(-1, memory.category, sub, false, 0.96d, "用户历史记忆");
+                        return new CategoryChoice(-1, memory.category, sub, false, 0.93d,
+                                "用户历史记忆", memoryLookup, "MERCHANT-MEMORY");
+                    } else {
+                        // 分类已被用户删除，清理失效记忆避免占用配额
+                        MerchantCategoryMemory.remove(ctx, type, memoryLookup);
                     }
-                } catch (Throwable ignored) {
                 }
+            } catch (Throwable t) {
+                debugLog("MerchantCategoryMemory lookup failed", t);
             }
+        }
 
-            // 3. 平台已经给出的显式分类字段
+        // 3. 平台已经给出的显式分类字段
+        if (ctx != null) {
             try {
                 DefaultCategoryRules.Match explicit =
                         com.example.budgetapp.recognition.ExplicitCategoryRules.match(rawText, type, tree);
@@ -507,135 +642,165 @@ public final class DecisionEngine {
                             com.example.budgetapp.recognition.ExplicitCategoryRules.refineWithText(
                                     subject, type, tree, explicit);
                     return new CategoryChoice(-1, refined.category, refined.subCategory, false,
-                            0.92d, "平台显式分类");
+                            0.92d, "平台显式分类", refined.keyword, "EXPLICIT");
                 }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-
-            // 4. 本地规则总库层 4：超级平台精准拆解（必须早于普通商户规则）
-            try {
-                com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match priority4 =
-                        com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchPriority4(subject, type, tree);
-                if (priority4 != null) {
-                    String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
-                            priority4.type, priority4.category, priority4.subCategory,
-                            priority4.type == 1 ? incomeTree : tree);
-                    if (mapped != null) {
-                        boolean silent = com.example.budgetapp.recognition.LocalAutoTrackRulePack
-                                .isSilentEligible(priority4.layer, mapped[0], mapped[1], bill.amount);
-                        return new CategoryChoice(priority4.type, mapped[0], mapped[1], silent,
-                                0.88d, "本地规则·超级平台");
-                    }
-                }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-
-            // 5. 本地规则总库层 5：高频撞车与跨类目消歧铁律（含个税退税→收入）
-            try {
-                com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match layer5 =
-                        com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchLayer5(
-                                subject, type, tree, incomeTree);
-                if (layer5 != null) {
-                    String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
-                            layer5.type, layer5.category, layer5.subCategory,
-                            layer5.type == 1 ? incomeTree : tree);
-                    if (mapped != null) {
-                        boolean silent = com.example.budgetapp.recognition.LocalAutoTrackRulePack
-                                .isSilentEligible(layer5.layer, mapped[0], mapped[1], bill.amount);
-                        return new CategoryChoice(layer5.type, mapped[0], mapped[1], silent,
-                                0.86d, "本地规则·消歧");
-                    }
-                }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-
-            // 6. 内置识别数据（旧版品牌/同义词）：先看「商户 + 过滤后的页面主体文本」
-            try {
-                DefaultCategoryRules.Match builtIn = DefaultCategoryRules.match(ctx, subject, type);
-                if (builtIn == null && !merchant.isEmpty()) {
-                    builtIn = DefaultCategoryRules.match(ctx, merchant, type);
-                }
-                if (builtIn != null) {
-                    return new CategoryChoice(-1, builtIn.category, builtIn.subCategory, false,
-                            0.80d, "内置分类规则");
-                }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-
-            // 7. 本地规则总库层 6（31 大生活场景）→ 层 8.1（综合平台兜底）
-            try {
-                com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match lower =
-                        com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchLayer6OrFallback(
-                                subject, type, tree, incomeTree);
-                if (lower != null) {
-                    String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
-                            lower.type, lower.category, lower.subCategory,
-                            lower.type == 1 ? incomeTree : tree);
-                    if (mapped != null) {
-                        boolean silent = com.example.budgetapp.recognition.LocalAutoTrackRulePack
-                                .isSilentEligible(lower.layer, mapped[0], mapped[1], bill.amount);
-                        return new CategoryChoice(lower.type, mapped[0], mapped[1], silent,
-                                0.68d, "生活场景规则");
-                    }
-                }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-
-            // 8. 渠道默认分类（仅当用户仍启用该分类）
-            if (bill.channel != null && bill.channel.defaultCategory != null
-                    && tree.containsKey(bill.channel.defaultCategory)) {
-                return new CategoryChoice(-1, bill.channel.defaultCategory, "", false,
-                        0.62d, "渠道默认分类");
-            }
-        } else {
-            // 无 Context 的纯逻辑调用（单测）也执行本地规则总库（不校验分类树）
-            try {
-                com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match m =
-                        com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchPriority4(subject, type, null);
-                if (m == null) {
-                    m = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchLower(subject, type, null, null);
-                }
-                if (m != null) {
-                    String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
-                            m.type, m.category, m.subCategory, null);
-                    if (mapped != null) {
-                        double c = m.layer == 4 ? 0.88d : 0.68d;
-                        String src = m.layer == 4 ? "本地规则·超级平台" : "生活场景规则";
-                        return new CategoryChoice(m.type, mapped[0], mapped[1], false, c, src);
-                    }
-                }
-            } catch (Throwable ignored) {
-                // ignore
-            }
-            if (bill.channel != null && bill.channel.defaultCategory != null
-                    && !bill.channel.defaultCategory.isEmpty()) {
-                return new CategoryChoice(-1, bill.channel.defaultCategory, "", false,
-                        0.62d, "渠道默认分类");
+            } catch (Throwable t) {
+                debugLog("ExplicitCategoryRules match failed", t);
             }
         }
 
-        // 6. 泛化兜底：必须落在用户当前启用的分类树里（预设树为「杂项 > 其他支出」，没有一级「其他」）
+        // 4. 本地规则总库层 4：超级平台精准拆解（必须早于普通商户规则）
+        try {
+            com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match priority4 =
+                    com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchPriority4(subject, type, tree);
+            if (priority4 != null) {
+                String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
+                        priority4.type, priority4.category, priority4.subCategory,
+                        priority4.type == 1 ? incomeTree : tree);
+                if (mapped != null) {
+                    boolean pending = isPendingCategory(priority4.category);
+                    boolean silent = !pending && com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                            .isSilentEligible(priority4.layer, priority4.category, priority4.subCategory, bill.amount);
+                    return new CategoryChoice(priority4.type, mapped[0], mapped[1], silent,
+                            cappedConfidence(0.88d, priority4.category), "本地规则·超级平台",
+                            priority4.keyword, priority4.groupId);
+                }
+            }
+        } catch (Throwable t) {
+            debugLog("layer4 match failed", t);
+        }
+
+        // 5. 本地规则总库层 5：高频撞车与跨类目消歧铁律（含个税退税→收入）
+        try {
+            com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match layer5 =
+                    com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchLayer5(
+                            subject, type, tree, incomeTree);
+            if (layer5 != null) {
+                if (layer5.type == 1 && incomeTree == null) {
+                    incomeTree = buildIncomeTree(ctx);
+                }
+                String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
+                        layer5.type, layer5.category, layer5.subCategory,
+                        layer5.type == 1 ? incomeTree : tree);
+                if (mapped != null) {
+                    boolean pending = isPendingCategory(layer5.category);
+                    boolean silent = !pending && com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                            .isSilentEligible(layer5.layer, layer5.category, layer5.subCategory, bill.amount);
+                    return new CategoryChoice(layer5.type, mapped[0], mapped[1], silent,
+                            cappedConfidence(0.86d, layer5.category), "本地规则·消歧",
+                            layer5.keyword, layer5.groupId);
+                }
+            }
+        } catch (Throwable t) {
+            debugLog("layer5 match failed", t);
+        }
+
+        // 6. 本地规则总库层 6（31 大生活场景）/ 层 7（收入）：唯一权威分类树，优先于旧版内置规则
+        try {
+            com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match main =
+                    com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchMainCategory(
+                            subject, type, tree, incomeTree);
+            if (main != null) {
+                if (main.type == 1 && incomeTree == null) {
+                    incomeTree = buildIncomeTree(ctx);
+                }
+                String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
+                        main.type, main.category, main.subCategory,
+                        main.type == 1 ? incomeTree : tree);
+                if (mapped != null) {
+                    boolean pending = isPendingCategory(main.category);
+                    boolean silent = !pending && com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                            .isSilentEligible(main.layer, main.category, main.subCategory, bill.amount);
+                    return new CategoryChoice(main.type, mapped[0], mapped[1], silent,
+                            cappedConfidence(0.68d, main.category), "生活场景规则",
+                            main.keyword, main.groupId);
+                }
+            }
+        } catch (Throwable t) {
+            debugLog("layer6/7 match failed", t);
+        }
+
+        // 7. 内置识别数据（旧版品牌/同义词）：仅作为本地规则总库未命中时的补充，不再截胡层 6
+        try {
+            DefaultCategoryRules.Match builtIn = DefaultCategoryRules.match(subject, type, tree);
+            if (builtIn == null && !merchant.isEmpty()) {
+                builtIn = DefaultCategoryRules.match(merchant, type, tree);
+            }
+            if (builtIn == null && !canonicalMerchant.isEmpty()
+                    && !canonicalMerchant.equalsIgnoreCase(merchant.trim())) {
+                builtIn = DefaultCategoryRules.match(canonicalMerchant, type, tree);
+            }
+            if (builtIn != null) {
+                return new CategoryChoice(-1, builtIn.category, builtIn.subCategory, false,
+                        0.80d, "内置分类规则", builtIn.keyword, "BUILTIN");
+            }
+        } catch (Throwable t) {
+            debugLog("DefaultCategoryRules match failed", t);
+        }
+
+        // 8. 本地规则总库层 8.1：综合平台兜底（仅当 1-7 均未命中）
+        try {
+            com.example.budgetapp.recognition.LocalAutoTrackRulePack.Match platform =
+                    com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchPlatformFallback(
+                            subject, type, tree, incomeTree);
+            if (platform != null) {
+                String[] mapped = com.example.budgetapp.recognition.CategoryTreeMapper.map(
+                        platform.type, platform.category, platform.subCategory, tree);
+                if (mapped != null) {
+                    boolean pending = isPendingCategory(platform.category);
+                    boolean silent = !pending && com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                            .isSilentEligible(platform.layer, platform.category, platform.subCategory, bill.amount);
+                    return new CategoryChoice(platform.type, mapped[0], mapped[1], silent,
+                            cappedConfidence(0.68d, platform.category), "综合平台兜底",
+                            platform.keyword, platform.groupId);
+                }
+            }
+        } catch (Throwable t) {
+            debugLog("layer8 fallback match failed", t);
+        }
+
+        // 9. 渠道默认分类（仅当用户仍启用该分类）
+        if (bill.channel != null && bill.channel.defaultCategory != null
+                && tree.containsKey(bill.channel.defaultCategory)) {
+            return new CategoryChoice(-1, bill.channel.defaultCategory, "", false,
+                    0.62d, "渠道默认分类", "", "CHANNEL-DEFAULT");
+        }
+
+        // 10. 泛化兜底：必须落在当前启用的分类树里（预设树为「杂项 > 其他支出」，没有一级「其他」）
         CategoryChoice fallback = fallbackChoice(ctx, type);
         if (fallback != null) return fallback;
-        return new CategoryChoice(-1, type == 1 ? "其他收入" : "其他", "", false, 0.20d, "兜底分类");
+        return new CategoryChoice(-1, type == 1 ? "其他收入" : "其他", "", false, 0.20d,
+                "兜底分类", "", "FALLBACK");
     }
 
-    /** 兜底分类：优先项目内置兜底桶，否则取用户启用树中的第一个分类，绝不再返回树外分类。 */
+    private static java.util.Map<String, java.util.List<String>> buildIncomeTree(Context ctx) {
+        if (ctx != null) {
+            try {
+                return DefaultCategoryRules.buildActiveTree(ctx, 1);
+            } catch (Throwable t) {
+                debugLog("build income tree failed", t);
+            }
+        }
+        return CategoryPresetDefinitions.getPresetIncomeTree();
+    }
+
+    /** 兜底分类：优先项目内置兜底桶，否则取启用树（无 Context 时取预设树）中的第一个分类，绝不再返回树外分类。 */
     private static CategoryChoice fallbackChoice(Context ctx, int type) {
-        if (ctx == null) return null;
         try {
-            java.util.Map<String, java.util.List<String>> tree = DefaultCategoryRules.buildActiveTree(ctx, type);
+            java.util.Map<String, java.util.List<String>> tree;
+            if (ctx != null) {
+                tree = DefaultCategoryRules.buildActiveTree(ctx, type);
+            } else {
+                tree = type == 1
+                        ? CategoryPresetDefinitions.getPresetIncomeTree()
+                        : CategoryPresetDefinitions.getPresetExpenseTree();
+            }
             String[] chosen = chooseFallbackCategory(type, tree);
             if (chosen != null) {
-                return new CategoryChoice(-1, chosen[0], chosen[1], false, 0.35d, "兜底分类");
+                return new CategoryChoice(-1, chosen[0], chosen[1], false, 0.35d, "兜底分类", "", "FALLBACK");
             }
-        } catch (Throwable ignored) {
-            // ignore
+        } catch (Throwable t) {
+            debugLog("fallbackChoice failed", t);
         }
         return null;
     }
@@ -685,8 +850,8 @@ public final class DecisionEngine {
                 int id = AutoAssetManager.matchAsset(ctx, pkg, bill.rawText);
                 if (id > 0) return id;
             }
-        } catch (Exception ignored) {
-            // 资产匹配失败不阻断记账，退回默认账户
+        } catch (Exception e) {
+            debugLog("matchAsset by rawText failed", e);
         }
 
         // 1.5 本地规则总库层 3：信用卡/储蓄卡特征词、银行/第三方钱包/专项卡券账户画像
@@ -702,8 +867,8 @@ public final class DecisionEngine {
                     if (id > 0) return id;
                 }
             }
-        } catch (Exception ignored) {
-            // 层 3 匹配失败不阻断记账
+        } catch (Exception e) {
+            debugLog("layer3 account profile match failed", e);
         }
 
         // 2. 默认账户
@@ -712,8 +877,8 @@ public final class DecisionEngine {
                     new com.example.budgetapp.util.AssistantConfig(ctx);
             int def = cfg.getDefaultAssetId();
             if (def > 0) return def;
-        } catch (Exception ignored) {
-            // 忽略
+        } catch (Exception e) {
+            debugLog("read default asset failed", e);
         }
         return -1;
     }
@@ -746,7 +911,8 @@ public final class DecisionEngine {
         if (!accountText.isEmpty()) {
             try {
                 payAssetId = AutoAssetManager.matchAsset(ctx, pkg, accountText);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                debugLog("match pay account failed", t);
             }
         }
         if (payAssetId <= 0 && d.assetId > 0) payAssetId = d.assetId;
@@ -757,18 +923,47 @@ public final class DecisionEngine {
             if (!wallet.isEmpty()) {
                 try {
                     walletAssetId = AutoAssetManager.matchAsset(ctx, pkg, wallet);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    debugLog("match wallet account failed", t);
                 }
             }
-            boolean outbound = normalizedSubject.contains("转出") || normalizedSubject.contains("提现")
-                    || normalizedSubject.contains("赎回") || normalizedSubject.contains("取出");
-            if (outbound) {
-                if (walletAssetId > 0) d.assetId = walletAssetId;
-                if (payAssetId > 0 && payAssetId != d.assetId) d.transferToAssetId = payAssetId;
+            // 方向按「钱包是否为转出方」判断：「余额宝转出到银行卡」=转出；「银行卡转出到余额宝」=转入钱包。
+            boolean outbound = com.example.budgetapp.recognition.LocalAutoTrackRulePack
+                    .isWalletTransferOutbound(normalizedSubject);
+            int[] route = routeWalletAccounts(outbound, payAssetId, walletAssetId);
+            if (route[0] > 0) d.assetId = route[0];
+            if (route[1] > 0) d.transferToAssetId = route[1];
+            return;
+        }
+        if (gid.startsWith("L2-2")) {
+            // 投资理财申赎：申购=银行卡→投资账户；赎回/支取/出金=投资账户→银行卡。
+            String[] hints;
+            if (gid.startsWith("L2-2-1")) {
+                hints = new String[]{"定期存款", "大额存单", "定期"};
+            } else if (gid.startsWith("L2-2-2")) {
+                hints = new String[]{"黄金积存", "积存金", "黄金"};
             } else {
-                if (payAssetId > 0) d.assetId = payAssetId;
-                if (walletAssetId > 0 && walletAssetId != d.assetId) d.transferToAssetId = walletAssetId;
+                hints = new String[]{"基金", "理财", "证券"};
             }
+            int investAssetId = -1;
+            for (String hint : hints) {
+                try {
+                    int id = AutoAssetManager.matchAsset(ctx, pkg, hint);
+                    if (id > 0) {
+                        investAssetId = id;
+                        break;
+                    }
+                } catch (Throwable t) {
+                    debugLog("match invest account failed", t);
+                }
+            }
+            boolean redeem = normalizedSubject.contains("赎回") || normalizedSubject.contains("转出")
+                    || normalizedSubject.contains("卖出") || normalizedSubject.contains("到期")
+                    || normalizedSubject.contains("出金") || normalizedSubject.contains("支取")
+                    || normalizedSubject.contains("取出");
+            int[] route = routeWalletAccounts(redeem, payAssetId, investAssetId);
+            if (route[0] > 0) d.assetId = route[0];
+            if (route[1] > 0) d.transferToAssetId = route[1];
             return;
         }
         if (gid.startsWith("L2-3")) {
@@ -780,10 +975,30 @@ public final class DecisionEngine {
                     if (creditAssetId > 0 && creditAssetId != d.assetId) {
                         d.transferToAssetId = creditAssetId;
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    debugLog("match credit account failed", t);
                 }
             }
         }
+    }
+
+    /**
+     * 钱包/投资双向路由纯逻辑：outbound=true 表示从钱包（或投资账户）转出，source=钱包、target=银行卡；
+     * 否则为转入钱包，source=银行卡、target=钱包。
+     *
+     * @return {assetId（转出账户）, transferToAssetId（转入账户）}，未知为 -1
+     */
+    static int[] routeWalletAccounts(boolean outbound, int payAssetId, int walletAssetId) {
+        int assetId = -1;
+        int transferToAssetId = -1;
+        if (outbound) {
+            if (walletAssetId > 0) assetId = walletAssetId;
+            if (payAssetId > 0 && payAssetId != assetId) transferToAssetId = payAssetId;
+        } else {
+            if (payAssetId > 0) assetId = payAssetId;
+            if (walletAssetId > 0 && walletAssetId != assetId) transferToAssetId = walletAssetId;
+        }
+        return new int[]{assetId, transferToAssetId};
     }
 
     /**

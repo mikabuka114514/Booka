@@ -16,10 +16,9 @@
 
 # Gson TypeToken：匿名 TypeToken 子类若被 R8 合并/裁剪会丢失泛型签名，
 # 运行时抛 IllegalStateException: TypeToken must be created with a type argument。
-# 涉及 PendingAutoTrackStore、AaSplitCalculator、ExternalImportHelper 等。
+# 涉及 AaSplitCalculator、ExternalImportHelper 等。
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken { *; }
--keepclassmembers class com.example.budgetapp.util.autotrack.PendingAutoTrackStore$Item { <fields>; }
 
 -keep class com.example.budgetapp.BackupData { *; }
 -keep class com.example.budgetapp.BackupData$* { *; }

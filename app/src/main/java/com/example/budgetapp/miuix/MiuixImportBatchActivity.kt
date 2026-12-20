@@ -128,7 +128,7 @@ private fun ImportBatchScreen(
                         MiuixDialogHelper.showConfirmDialog(
                             activity = activity,
                             title = "撤销这次导入？",
-                            summary = "将删除「${batch.sourceName}」批次中仍未修改的 ${batch.insertedCount - batch.undoneCount} 条账单。已修改或受关联保护的账单会保留，删除后无法恢复。",
+                            summary = "删除「${batch.sourceName}」批次中未修改的 ${batch.insertedCount - batch.undoneCount} 条账单（已修改或关联保护的保留），不可恢复。",
                             confirmText = "撤销导入",
                             cancelText = "取消",
                             isDestructive = true,

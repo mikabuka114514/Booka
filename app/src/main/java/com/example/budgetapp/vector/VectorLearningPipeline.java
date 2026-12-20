@@ -160,18 +160,29 @@ public final class VectorLearningPipeline {
                     return;
                 }
 
-                // 阶段 2：清洗
+                // 阶段 2：清洗 + 按 (type, core) 预去重，避免重复调用 embedSync()
                 stage(listener, STAGE_CLEAN, "清洗去重");
                 List<String> cores = new ArrayList<>(items.size());
                 List<Item> valid = new ArrayList<>(items.size());
+                Map<String, Integer> dedupIndex = new HashMap<>();
                 for (int i = 0; i < items.size(); i++) {
                     if (cancelled) break;
                     Item it = items.get(i);
                     StringBuilder sb = new StringBuilder();
                     SampleFilter.Reason r = SampleFilter.check(app, it.note, it.category, it.type, sb);
                     if (r == SampleFilter.Reason.OK) {
-                        valid.add(it);
-                        cores.add(sb.toString());
+                        String core = sb.toString();
+                        String dedupKey = it.type + "|" + core;
+                        Integer existingIdx = dedupIndex.get(dedupKey);
+                        if (existingIdx != null) {
+                            // 保留最新一条有效记录的标签与交易ID，减少重复推理
+                            valid.set(existingIdx, it);
+                            result.deduped++;
+                        } else {
+                            dedupIndex.put(dedupKey, valid.size());
+                            valid.add(it);
+                            cores.add(core);
+                        }
                     } else {
                         result.addSkip(r);
                     }
@@ -206,11 +217,12 @@ public final class VectorLearningPipeline {
                         continue;
                     }
                     String sub = SampleFilter.normalizeSub(app, it.category, it.sub);
+                    int source = fromLocal ? CategoryVector.SOURCE_LOCAL_TX : CategoryVector.SOURCE_CSV;
                     CategoryVector v = new CategoryVector(
                             CategoryVectorStore.sha1(core), it.note, core, it.type,
                             it.category, sub, VectorCodec.encode(vec),
-                            VectorConfig.weightForSource(CategoryVector.SOURCE_LOCAL_TX),
-                            fromLocal ? CategoryVector.SOURCE_LOCAL_TX : CategoryVector.SOURCE_CSV,
+                            VectorConfig.weightForSource(source),
+                            source,
                             ver, System.currentTimeMillis());
                     v.transactionId = it.transactionId;
 

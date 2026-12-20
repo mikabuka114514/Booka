@@ -67,7 +67,7 @@ public final class MerchantRules {
             "金额", "说明", "方式", "时间", "状态", "详情", "账单", "付款", "收款",
             "支付", "退款", "余额", "优惠", "分类", "标签", "编号", "卡号", "尾号",
             "原价", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减", "服务费", "手续费",
-            "订单", "备注", "全部", "返回", "管理", "首页", "消息", "我的", "服务",
+            "订单", "备注", "全部", "返回", "管理", "首页", "消息", "我的", "服务", "会员", "交易服务",
             "成功", "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
             "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐"
     };
@@ -127,9 +127,22 @@ public final class MerchantRules {
         // 只向上回溯 3 行找紧邻金额的标题；不再全页打分，避免把顶部导航「下拉刷新」、
         // 视频标签「测评」等页面任意位置的文字当成商户名。
         int from = amountLineIndex - 1;
+        // 微信小程序交易详情页（如拼多多/京东）常见结构为「交易详情」→「-12.70」→「拼多多」，
+        // 紧邻上方是「交易详情」时优先取金额正下方一行，避免被更上方的 Tab 词干扰。
+        int next = amountLineIndex + 1;
+        if (from >= 0 && "交易详情".equals(lines.get(from).trim()) && next < lines.size()) {
+            String cleaned = titleCandidate(lines.get(next));
+            if (!cleaned.isEmpty()) return cleaned;
+        }
         int to = Math.max(0, amountLineIndex - 3);
         for (int i = from; i >= to; i--) {
             String cleaned = titleCandidate(lines.get(i));
+            if (!cleaned.isEmpty()) return cleaned;
+        }
+        // 微信小程序交易详情页（如拼多多）常把商户名放在金额正下方一行：
+        // 「交易详情」→「-12.70」→「拼多多」→「原价」，上方被噪声过滤时补看紧邻下一行。
+        if (next < lines.size()) {
+            String cleaned = titleCandidate(lines.get(next));
             if (!cleaned.isEmpty()) return cleaned;
         }
         return "";

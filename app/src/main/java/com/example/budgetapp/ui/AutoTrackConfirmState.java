@@ -42,6 +42,9 @@ public class AutoTrackConfirmState {
     /** 持久化去重指纹：用户在确认窗保存后写入指纹库，跨通道防止通知/读屏双记。 */
     public String fingerprintExact = "";
     public String fingerprintShort = "";
+    /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
+    public String fingerprintOrderId = "";
+    public String fingerprintCounterparty = "";
     /** 统一管道 reserve 占位时写入短窗口表的时间戳；确认窗复核重复时据此排除自占位。 */
     public long fingerprintReservedAt = 0L;
 
@@ -114,6 +117,8 @@ public class AutoTrackConfirmState {
         this.sourceApp = "";
         this.fingerprintExact = "";
         this.fingerprintShort = "";
+        this.fingerprintOrderId = "";
+        this.fingerprintCounterparty = "";
         this.fingerprintReservedAt = 0L;
     }
 
@@ -155,6 +160,8 @@ public class AutoTrackConfirmState {
         this.sourceApp = "";
         this.fingerprintExact = "";
         this.fingerprintShort = "";
+        this.fingerprintOrderId = "";
+        this.fingerprintCounterparty = "";
         this.fingerprintReservedAt = 0L;
     }
 }

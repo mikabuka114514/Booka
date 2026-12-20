@@ -1,6 +1,13 @@
 package com.example.budgetapp.util.autotrack;
 
+import android.content.SharedPreferences;
+
 import org.junit.Test;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -137,5 +144,178 @@ public class TransactionFingerprintStoreTest {
                 TimeRules.PRECISION_SECOND, "");
         assertTrue(a.hasExact());
         assertEquals(a.exactKey, b.exactKey);
+    }
+
+    @Test
+    public void remarkEmptyKeepsMerchantInExactKey() {
+        long t = 1_797_000_000_000L;
+        TransactionFingerprintStore.Fingerprint luckin = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND, "");
+        TransactionFingerprintStore.Fingerprint starbucks = TransactionFingerprintStore.build(
+                28.50, 0, "星巴克", "", "零钱", 0, t, TimeRules.PRECISION_SECOND, "");
+        assertTrue(luckin.hasExact());
+        assertTrue(starbucks.hasExact());
+        assertNotEquals("remark 为空时不能丢失商户维度", luckin.exactKey, starbucks.exactKey);
+    }
+
+    @Test
+    public void extractOrderIdSkipsInvalidFirstMatch() {
+        assertEquals("202612141601350001", TransactionFingerprintStore.extractOrderId(
+                "订单号 20261218\n交易订单号 202612141601350001"));
+        assertEquals("", TransactionFingerprintStore.extractOrderId("订单号 20261218"));
+    }
+
+    @Test
+    public void orderIdAndTimeKeysAreBothKept() {
+        long t = 1_797_000_000_000L;
+        TransactionFingerprintStore.Fingerprint timeOnly = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND, "");
+        TransactionFingerprintStore.Fingerprint withOrder = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND,
+                "交易订单号 ORDER123456");
+        assertEquals(2, withOrder.exactKeys.size());
+        assertTrue("带单号交易的精确键集合应包含秒级时间键",
+                withOrder.exactKeys.contains(timeOnly.exactKey));
+        assertEquals(withOrder.exactKey, withOrder.exactKeySpec().split(",")[0]);
+    }
+
+    @Test
+    public void negativeClockDifferenceDoesNotCountAsAlive() {
+        long t = 1_700_000_000_000L;
+        assertFalse(TransactionFingerprintStore.isShortWindowHit(t, t - 1L));
+        assertFalse(TransactionFingerprintStore.isExactAlive(t, t - 1L));
+        assertFalse(TransactionFingerprintStore.isExactAlive(t, 0L));
+    }
+
+    @Test
+    public void shortEntryConflictsOnDifferentOrderOrCounterparty() {
+        TransactionFingerprintStore.Fingerprint orderA = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        TransactionFingerprintStore.Fingerprint orderB = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_B");
+        assertTrue(TransactionFingerprintStore.shortEntryConflicts("ORDER_A", "瑞幸咖啡", orderB));
+        assertFalse(TransactionFingerprintStore.shortEntryConflicts("ORDER_A", "瑞幸咖啡", orderA));
+        TransactionFingerprintStore.Fingerprint otherShop = TransactionFingerprintStore.build(
+                18.00, 0, "便利店", "", "", 3, 0L, "");
+        assertTrue(TransactionFingerprintStore.shortEntryConflicts("", "瑞幸咖啡", otherShop));
+        // 包含关系（瑞幸咖啡 vs 瑞幸咖啡万达店）视为同一交易对方
+        TransactionFingerprintStore.Fingerprint sameBrand = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡万达店", "", "", 3, 0L, "");
+        assertFalse(TransactionFingerprintStore.shortEntryConflicts("", "瑞幸咖啡", sameBrand));
+    }
+
+    @Test
+    public void recordWithDifferentOrderIdIsNotDuplicateWithinWindow() {
+        SharedPreferences sp = new FakePrefs();
+        long t = 1_797_000_000_000L;
+        long e = 50_000L;
+        TransactionFingerprintStore.Fingerprint orderA = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        TransactionFingerprintStore.Fingerprint orderB = TransactionFingerprintStore.build(
+                18.00, 0, "便利店", "", "", 3, 0L, "交易订单号 ORDER_B");
+        TransactionFingerprintStore.record(sp, orderA, t, e);
+        assertTrue("同一笔再次到达应视为重复",
+                TransactionFingerprintStore.isDuplicate(sp, orderA, t + 5_000L, e + 5_000L));
+        assertFalse("同额但单号/商户不同的连刷不得被短窗口合并",
+                TransactionFingerprintStore.isDuplicate(sp, orderB, t + 5_000L, e + 5_000L));
+    }
+
+    @Test
+    public void timeOnlyThenOrderIdWithSecondTimeIsDuplicate() {
+        SharedPreferences sp = new FakePrefs();
+        long t = 1_797_000_000_000L;
+        long e = 80_000L;
+        TransactionFingerprintStore.Fingerprint timeOnly = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND, "");
+        TransactionFingerprintStore.Fingerprint withOrder = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND,
+                "交易订单号 ORDER123456");
+        TransactionFingerprintStore.record(sp, timeOnly, t, e);
+        assertTrue("先无单号后有单号（超 15 秒）仍应识别为同一笔",
+                TransactionFingerprintStore.isDuplicate(sp, withOrder, t + 60_000L, e + 60_000L));
+    }
+
+    @Test
+    public void reservationExcludesSelfAndSeesOtherChannel() {
+        SharedPreferences sp = new FakePrefs();
+        long t = 1_797_000_000_000L;
+        long e = 20_000L;
+        TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        assertTrue(TransactionFingerprintStore.reserve(sp, fp, t, e));
+        assertFalse("已占位的同一笔再次 reserve 应判重",
+                TransactionFingerprintStore.reserve(sp, fp, t + 1L, e + 1L));
+        assertFalse("确认窗复核应排除本次自占位",
+                TransactionFingerprintStore.isDuplicateExcludingReservation(sp, fp, t, t + 2_000L, e + 2_000L));
+        TransactionFingerprintStore.release(sp, fp, t);
+        assertFalse("释放后同笔可再次占位",
+                TransactionFingerprintStore.isDuplicate(sp, fp, t + 3_000L, e + 3_000L));
+    }
+
+    @Test
+    public void joinedExactKeySpecRestoresMultipleKeys() {
+        TransactionFingerprintStore.Fingerprint fp =
+                new TransactionFingerprintStore.Fingerprint("keyA,keyB", "short");
+        assertEquals(2, fp.exactKeys.size());
+        assertEquals("keyA", fp.exactKey);
+        assertEquals("keyA,keyB", fp.exactKeySpec());
+    }
+
+    /** 测试用内存 SharedPreferences 实现。 */
+    private static final class FakePrefs implements SharedPreferences {
+        private final Map<String, Object> data = new HashMap<>();
+
+        @Override public Map<String, ?> getAll() { return new HashMap<>(data); }
+        @Override public String getString(String key, String defValue) {
+            Object v = data.get(key);
+            return v instanceof String ? (String) v : defValue;
+        }
+        @Override public Set<String> getStringSet(String key, Set<String> defValues) {
+            Object v = data.get(key);
+            if (v instanceof Set) return new HashSet<>((Set<String>) v);
+            return defValues;
+        }
+        @Override public int getInt(String key, int defValue) {
+            Object v = data.get(key);
+            return v instanceof Integer ? (Integer) v : defValue;
+        }
+        @Override public long getLong(String key, long defValue) {
+            Object v = data.get(key);
+            return v instanceof Long ? (Long) v : defValue;
+        }
+        @Override public float getFloat(String key, float defValue) {
+            Object v = data.get(key);
+            return v instanceof Float ? (Float) v : defValue;
+        }
+        @Override public boolean getBoolean(String key, boolean defValue) {
+            Object v = data.get(key);
+            return v instanceof Boolean ? (Boolean) v : defValue;
+        }
+        @Override public boolean contains(String key) { return data.containsKey(key); }
+        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
+        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
+
+        @Override public Editor edit() {
+            return new Editor() {
+                private final Map<String, Object> pending = new HashMap<>();
+                private boolean cleared = false;
+                @Override public Editor putString(String key, String value) { pending.put(key, value); return this; }
+                @Override public Editor putStringSet(String key, Set<String> values) { pending.put(key, values); return this; }
+                @Override public Editor putInt(String key, int value) { pending.put(key, value); return this; }
+                @Override public Editor putLong(String key, long value) { pending.put(key, value); return this; }
+                @Override public Editor putFloat(String key, float value) { pending.put(key, value); return this; }
+                @Override public Editor putBoolean(String key, boolean value) { pending.put(key, value); return this; }
+                @Override public Editor remove(String key) { pending.put(key, null); return this; }
+                @Override public Editor clear() { cleared = true; return this; }
+                @Override public boolean commit() { apply(); return true; }
+                @Override public void apply() {
+                    if (cleared) data.clear();
+                    for (Map.Entry<String, Object> e : pending.entrySet()) {
+                        if (e.getValue() == null) data.remove(e.getKey());
+                        else data.put(e.getKey(), e.getValue());
+                    }
+                }
+            };
+        }
     }
 }

@@ -74,6 +74,12 @@ import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
+import com.example.budgetapp.miuix.rememberSymbolImageVector
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.CustomMarkerView
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
@@ -196,10 +202,15 @@ fun MiuixStatsPage(
     val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
     val topBarTitle = if (collapsed) statsCompactPeriodTitle(state.currentMode, visibleDate) else "统计"
 
+    val sectionAnchor = rememberGlassPopupAnchor()
+    var showSectionMenu by remember { mutableStateOf(false) }
+    val gridIcon = rememberSymbolImageVector(MiuixIcons.Symbol.GridView)
+
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
         LocalMiuixInRootScaffold provides true
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = bgColor,
             topBar = {
@@ -228,8 +239,9 @@ fun MiuixStatsPage(
                                 contentDescription = "统计板块管理",
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
-                                }
+                                    showSectionMenu = true
+                                },
+                                modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp)
                             )
                         }
                     }
@@ -398,6 +410,38 @@ fun MiuixStatsPage(
                     }
                 }
             }
+        }
+        GlassTransformPopup(
+            show = showSectionMenu,
+            onDismissRequest = { showSectionMenu = false },
+            anchor = sectionAnchor,
+            backdrop = tabBackdrop,
+            anchorContent = {
+                top.yukonga.miuix.kmp.basic.Icon(
+                    imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        ) {
+            GlassPopupItem(
+                text = "管理统计板块",
+                icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                onClick = {
+                    showSectionMenu = false
+                    MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
+                }
+            )
+            GlassPopupItem(
+                text = "效率工具箱",
+                icon = gridIcon,
+                onClick = {
+                    showSectionMenu = false
+                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
+                }
+            )
+        }
         }
     }
 }
@@ -709,6 +753,8 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
     val dividerArgb = MiuixTheme.colorScheme.dividerLine.toArgb()
     val cardSurfaceArgb = MiuixTheme.colorScheme.surfaceContainer.toArgb()
     val isDark = ThemeConfig.isMiuixEffectiveDark(LocalContext.current)
+    var selectedX by remember(snapshot) { mutableStateOf<Int?>(null) }
+    val neutralHighlightArgb = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f).toArgb()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -722,6 +768,56 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurface
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val idx = selectedX
+                if (idx == null) {
+                    Text(
+                        text = "点击或滑动查看明细",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                } else {
+                    val label = snapshot.customXLabels?.let { labels ->
+                        if (idx in 1 until labels.size) labels[idx] else "$idx${snapshot.xSuffix}"
+                    } ?: "$idx${snapshot.xSuffix}"
+                    val inc = snapshot.incomeSeries[idx] ?: 0.0
+                    val exp = snapshot.expenseSeries[idx] ?: 0.0
+                    val net = inc - exp
+                    val incText = if (Math.abs(inc) < 0.005) "0.00" else String.format(Locale.CHINA, "+%.2f", inc)
+                    val expText = if (Math.abs(exp) < 0.005) "0.00" else String.format(Locale.CHINA, "-%.2f", exp)
+                    val netText = if (Math.abs(net) < 0.005) "0.00" else String.format(
+                        Locale.CHINA,
+                        "%s%.2f",
+                        if (net > 0) "+" else "",
+                        net
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "收 $incText",
+                        fontSize = 12.sp,
+                        color = FinanceColors.incomeRed
+                    )
+                    Text(
+                        text = "支 $expText",
+                        fontSize = 12.sp,
+                        color = FinanceColors.expenseGreen
+                    )
+                    Text(
+                        text = "净 $netText",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.primary
+                    )
+                }
+            }
             AndroidView(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -742,10 +838,8 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                         extraBottomOffset = 10f
                         isDragEnabled = false
                         setScaleEnabled(false)
-                        isHighlightPerDragEnabled = false
-                        val mv = CustomMarkerView(ctx, R.layout.view_chart_marker)
-                        mv.setChartView(this)
-                        marker = mv
+                        isHighlightPerDragEnabled = true
+                        marker = null
                     }
                 },
                 update = { chart ->
@@ -769,8 +863,10 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
 
                     fun buildSet(entries: List<Entry>, label: String, color: Int, dashed: Boolean): LineDataSet {
                         return LineDataSet(entries, label).apply {
-                            highLightColor = primaryArgb
-                            highlightLineWidth = 1.2f
+                            highLightColor = neutralHighlightArgb
+                            highlightLineWidth = 1.0f
+                            setDrawHorizontalHighlightIndicator(false)
+                            enableDashedHighlightLine(8f, 6f, 0f)
                             this.color = color
                             setCircleColor(color)
                             circleRadius = 3.2f
@@ -811,23 +907,15 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                             return "$idx${snapshot.xSuffix}"
                         }
                     }
-                    (chart.marker as? CustomMarkerView)?.apply {
-                        applyThemeColors(
-                            cardSurfaceArgb,
-                            onSurfaceArgb,
-                            incomeArgb,
-                            expenseArgb,
-                            primaryArgb,
-                            dividerArgb,
-                            isDark
-                        )
-                        setSourceData(
-                            snapshot.incomeSeries,
-                            snapshot.expenseSeries,
-                            if (snapshot.customXLabels != null) "" else snapshot.xSuffix,
-                            snapshot.customXLabels?.toTypedArray()
-                        )
-                    }
+                    chart.setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
+                        override fun onValueSelected(e: Entry?, h: Highlight?) {
+                            selectedX = e?.x?.toInt()
+                        }
+
+                        override fun onNothingSelected() {
+                            selectedX = null
+                        }
+                    })
                     chart.invalidate()
                 }
             )
@@ -1273,133 +1361,212 @@ private fun YearHeatmapCanvas(
 
 @Composable
 private fun StatsSummaryCard(snapshot: StatsSnapshot) {
-    val primary = MiuixTheme.colorScheme.primary
     val expenseColor = FinanceColors.expenseGreen
     val incomeColor = FinanceColors.incomeRed
-    val prefixes = listOf("最多是", "其次是", "然后是")
+    val trackColor = MiuixTheme.colorScheme.surfaceContainerHigh
+    val summaryTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "${snapshot.scopeStr}消费",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-            if (snapshot.totalExpense <= 0.001) {
-                Text("暂无消费记录", fontSize = 13.5.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            } else {
-                val expenseSummary = buildAnnotatedString {
-                    snapshot.topExpenseCategories.forEachIndexed { idx, (cat, amt) ->
-                        if (idx > 0) append("\n")
-                        val pct = (amt / snapshot.totalExpense) * 100.0
-                        append(prefixes[idx])
-                        withStyle(SpanStyle(color = primary)) { append(cat) }
-                        append(", 占比")
-                        withStyle(SpanStyle(color = expenseColor)) {
-                            append(String.format(Locale.CHINA, "%.1f%%", pct))
-                        }
-                        append(", 消费")
-                        withStyle(SpanStyle(color = incomeColor)) {
-                            append(String.format(Locale.CHINA, "%.2f", amt))
-                        }
-                        append("元")
-                    }
-                    append("\n共计消费")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.2f", snapshot.totalExpense))
-                    }
-                    append("元, 日均消费")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.2f", snapshot.dailyAvgExpense))
-                    }
-                    append("元")
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${snapshot.scopeStr}消费",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                if (snapshot.totalExpense > 0.001) {
+                    Text(
+                        text = String.format(Locale.CHINA, "-%.2f", snapshot.totalExpense),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = expenseColor
+                    )
                 }
-                Text(text = expenseSummary, fontSize = 13.5.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurface)
+            }
+            if (snapshot.totalExpense <= 0.001) {
+                Text("暂无消费记录", fontSize = 13.5.sp, color = summaryTextColor)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    snapshot.topExpenseCategories.forEachIndexed { idx, (cat, amt) ->
+                        val ratio = ((amt / snapshot.totalExpense).coerceIn(0.0, 1.0)).toFloat()
+                        SummaryCategoryBarRow(
+                            rank = idx + 1,
+                            category = cat,
+                            amountText = String.format(Locale.CHINA, "%.2f 元", amt),
+                            percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
+                            ratio = ratio,
+                            barColor = expenseColor,
+                            trackColor = trackColor
+                        )
+                    }
+                }
+                Text(
+                    text = String.format(Locale.CHINA, "日均消费 %.2f 元", snapshot.dailyAvgExpense),
+                    fontSize = 12.sp,
+                    color = summaryTextColor
+                )
             }
 
             if (snapshot.totalIncome > 0.001) {
                 HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f))
-                Text(
-                    text = "${snapshot.scopeStr}收入",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                val incomeSummary = buildAnnotatedString {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${snapshot.scopeStr}收入",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = String.format(Locale.CHINA, "+%.2f", snapshot.totalIncome),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = incomeColor
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     snapshot.topIncomeCategories.forEachIndexed { idx, (cat, amt) ->
-                        if (idx > 0) append("\n")
-                        val pct = (amt / snapshot.totalIncome) * 100.0
-                        append(prefixes[idx])
-                        withStyle(SpanStyle(color = primary)) { append(cat) }
-                        append(", 占比")
-                        withStyle(SpanStyle(color = expenseColor)) {
-                            append(String.format(Locale.CHINA, "%.1f%%", pct))
-                        }
-                        append(", 收入")
-                        withStyle(SpanStyle(color = incomeColor)) {
-                            append(String.format(Locale.CHINA, "%.2f", amt))
-                        }
-                        append("元")
-                    }
-                    append("\n共计收入")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.2f", snapshot.totalIncome))
-                    }
-                    append("元")
-                    if (snapshot.mode == 0 || snapshot.mode == 1) {
-                        val balance = snapshot.totalIncome - snapshot.totalExpense
-                        val label = if (snapshot.mode == 0) ", 本年结余" else ", 本月结余"
-                        append(label)
-                        withStyle(SpanStyle(color = if (balance >= 0) incomeColor else expenseColor)) {
-                            append(String.format(Locale.CHINA, "%.2f", balance))
-                        }
-                        append("元")
+                        val ratio = ((amt / snapshot.totalIncome).coerceIn(0.0, 1.0)).toFloat()
+                        SummaryCategoryBarRow(
+                            rank = idx + 1,
+                            category = cat,
+                            amountText = String.format(Locale.CHINA, "%.2f 元", amt),
+                            percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
+                            ratio = ratio,
+                            barColor = incomeColor,
+                            trackColor = trackColor
+                        )
                     }
                 }
-                Text(text = incomeSummary, fontSize = 13.5.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurface)
+                if (snapshot.mode == 0 || snapshot.mode == 1) {
+                    val balance = snapshot.totalIncome - snapshot.totalExpense
+                    val label = if (snapshot.mode == 0) "本年结余" else "本月结余"
+                    Text(
+                        text = buildAnnotatedString {
+                            append("$label ")
+                            withStyle(SpanStyle(color = if (balance >= 0) incomeColor else expenseColor, fontWeight = FontWeight.Medium)) {
+                                append(String.format(Locale.CHINA, "%s%.2f 元", if (balance > 0) "+" else "", balance))
+                            }
+                        },
+                        fontSize = 12.sp,
+                        color = summaryTextColor
+                    )
+                }
             }
 
             snapshot.overtime?.let { ot ->
                 HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f))
-                Text(
-                    text = "${snapshot.scopeStr}加班",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                val otSummary = buildAnnotatedString {
-                    append("共计")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.1f", ot.totalHours))
-                    }
-                    append("小时, 共计获得")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.2f", ot.totalIncome))
-                    }
-                    append("元\n工作日加班")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.1f", ot.weekdayHours))
-                    }
-                    append("小时, 节假日加班")
-                    withStyle(SpanStyle(color = incomeColor)) {
-                        append(String.format(Locale.CHINA, "%.1f", ot.holidayHours))
-                    }
-                    append("小时")
-                    ot.estimatedMonthlySalary?.let { salary ->
-                        append("\n本月工资")
-                        withStyle(SpanStyle(color = incomeColor)) {
-                            append(String.format(Locale.CHINA, "%.2f", salary))
-                        }
-                        append("元")
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${snapshot.scopeStr}加班",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = String.format(Locale.CHINA, "+%.2f", ot.totalIncome),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = incomeColor
+                    )
                 }
-                Text(text = otSummary, fontSize = 13.5.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurface)
+                Text(
+                    text = buildAnnotatedString {
+                        append(String.format(Locale.CHINA, "共计 %.1f 小时（工作日 %.1f / 节假日 %.1f）", ot.totalHours, ot.weekdayHours, ot.holidayHours))
+                        ot.estimatedMonthlySalary?.let { salary ->
+                            append(String.format(Locale.CHINA, "\n本月预估工资 %.2f 元", salary))
+                        }
+                    },
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = summaryTextColor
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCategoryBarRow(
+    rank: Int,
+    category: String,
+    amountText: String,
+    percentText: String,
+    ratio: Float,
+    barColor: Color,
+    trackColor: Color
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(barColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = rank.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = barColor
+                )
+            }
+            Text(
+                text = category,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = percentText,
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+            Text(
+                text = amountText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(trackColor)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(ratio)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(barColor)
+            )
         }
     }
 }

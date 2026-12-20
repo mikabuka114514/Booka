@@ -577,7 +577,7 @@ private fun MiuixAssetEditorScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             MiuixSwitchPreference(
                                 title = "启用账单日 / 还款日提醒",
-                                summary = "适用于信用卡、花呗、白条等，在日历上高亮标注还款日",
+                                summary = "信用卡、花呗、白条等，在日历高亮还款日",
                                 checked = creditBillingEnabled,
                                 onCheckedChange = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.SWITCH_TOGGLE)
@@ -627,7 +627,7 @@ private fun MiuixAssetEditorScreen(
                                             onValueChange = { input ->
                                                 offsetRepayDaysText = input.filter { it.isDigit() }.take(2)
                                             },
-                                            label = "账单日后顺延天数（如 20，范围 1~60）",
+                                            label = "账单日后顺延天数 (1~60)",
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth()
@@ -677,7 +677,7 @@ private fun MiuixAssetEditorScreen(
                                     TextField(
                                         value = repayHighlightHex,
                                         onValueChange = { repayHighlightHex = it.trim().take(9) },
-                                        label = "还款日自定义色值 HEX（如 #FF9500）",
+                                        label = "还款日色值 (HEX)",
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -725,7 +725,7 @@ private fun MiuixAssetEditorScreen(
                                     TextField(
                                         value = billHighlightHex,
                                         onValueChange = { billHighlightHex = it.trim().take(9) },
-                                        label = "账单日自定义色值 HEX（如 #3478F6）",
+                                        label = "账单日色值 (HEX)",
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -750,7 +750,7 @@ private fun MiuixAssetEditorScreen(
                             TextField(
                                 value = noteText,
                                 onValueChange = { noteText = it },
-                                label = "文字描述（如约定还款日、借条说明等）",
+                                label = "文字描述（选填）",
                                 singleLine = false,
                                 maxLines = 5,
                                 modifier = Modifier.fillMaxWidth()
@@ -1074,7 +1074,7 @@ private fun MiuixAssetEditorScreen(
         WindowDialog(
             show = showDeleteDialog.value && existing != null,
             title = "删除账户",
-            summary = "确定要删除记录「${existing?.name.orEmpty()}」吗？相关账单记录可能无法正确显示。",
+            summary = "删除「${existing?.name.orEmpty()}」？相关账单可能无法正确显示。",
             onDismissRequest = { showDeleteDialog.value = false }
         ) {
             Row(
@@ -1093,7 +1093,7 @@ private fun MiuixAssetEditorScreen(
                         HapticUtils.confirm(hostView)
                         viewModel.deleteAsset(target)
                         showDeleteDialog.value = false
-                        onFinish()
+                        hostView.post { onFinish() }
                     },
                     colors = ButtonDefaults.textButtonColors(
                         color = MiuixTheme.colorScheme.errorContainer,
