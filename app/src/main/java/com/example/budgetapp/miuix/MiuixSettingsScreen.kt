@@ -118,6 +118,7 @@ fun MiuixSettingsScreen(
 
     var colorSource by remember { mutableIntStateOf(ThemeConfig.getMiuixColorSource(context)) }
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
@@ -182,6 +183,44 @@ fun MiuixSettingsScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            item {
+                                TextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    label = "搜索设置项（如：WebDAV、分类、指纹、日志）",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            if (searchQuery.isNotBlank()) {
+                                val results = MiuixSettingsSearchIndex.search(searchQuery)
+                                item {
+                                    SmallTitle(text = "搜索结果（${results.size}）")
+                                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                        if (results.isEmpty()) {
+                                            ArrowPreference(
+                                                title = "未找到匹配的设置项",
+                                                summary = "试试搜索：分类、预算、AI、WebDAV、日志",
+                                                onClick = { searchQuery = "" }
+                                            )
+                                        } else {
+                                            results.forEach { entry ->
+                                                ArrowPreference(
+                                                    title = entry.title,
+                                                    summary = entry.path,
+                                                    onClick = {
+                                                        when (val action = entry.action) {
+                                                            is SettingsSearchAction.Route -> navState.push(action.route)
+                                                            is SettingsSearchAction.Launch -> action.launch(context)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
                             item {
                                 SmallTitle(text = "外观与交互")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -251,9 +290,50 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
                                     )
                                     ArrowPreference(
-                                        title = "自动记账",
-                                        summary = "识别方式、截图方式与自动记账通道",
-                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrack) }
+                                        title = "模型预设管理",
+                                        summary = "管理 AI 模型与 API 预设",
+                                        onClick = { navState.push(MiuixSettingsRoute.AiModelManager()) }
+                                    )
+                                    ArrowPreference(
+                                        title = "AI 分类关键字规则",
+                                        summary = "自定义商户/品牌自动分类规则",
+                                        onClick = { navState.push(MiuixSettingsRoute.AiCategoryRule) }
+                                    )
+                                    ArrowPreference(
+                                        title = "AI 能力中心",
+                                        summary = "管理 12 项 AI 功能与独立开关",
+                                        onClick = { MiuixAiFeatureCenterActivity.start(context) }
+                                    )
+                                    ArrowPreference(
+                                        title = "记账助手设置",
+                                        summary = "无障碍读屏、银行短信、截图与小爱通道",
+                                        onClick = {
+                                            context.startActivity(
+                                                Intent(
+                                                    context,
+                                                    com.example.budgetapp.ui.AssistantManagerActivity::class.java
+                                                )
+                                            )
+                                        }
+                                    )
+                                    ArrowPreference(
+                                        title = "识别方式",
+                                        summary = com.example.budgetapp.recognition.RecognitionSettings.label(
+                                            com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
+                                        ),
+                                        onClick = { navState.push(MiuixSettingsRoute.RecognitionSettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "截图方式",
+                                        summary = com.example.budgetapp.capture.CaptureSettings.modeLabel(
+                                            com.example.budgetapp.capture.CaptureSettings.getMode(context)
+                                        ),
+                                        onClick = { navState.push(MiuixSettingsRoute.ScreenshotSettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "AI 记账质量",
+                                        summary = "本机统计分类采纳与自动入账数据，不上传",
+                                        onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
                                     )
                                     SwitchPreference(
                                         title = "记账成功提醒",
@@ -273,6 +353,33 @@ fun MiuixSettingsScreen(
                                                 com.example.budgetapp.util.SuperIslandNotifier.setEnabled(context, checked)
                                             }
                                         }
+                                    )
+                                }
+                            }
+
+                            item {
+                                SmallTitle(text = "记账与分类")
+                                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                    ArrowPreference(
+                                        title = "分类预设设置",
+                                        onClick = { navState.push(MiuixSettingsRoute.CategorySettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "标签管理",
+                                        summary = "统一查看、重命名或移除全部 #场景标签",
+                                        onClick = { navState.push(MiuixSettingsRoute.TagManager) }
+                                    )
+                                    ArrowPreference(
+                                        title = "资产分类设置",
+                                        onClick = { navState.push(MiuixSettingsRoute.AssetCategorySettings) }
+                                    )
+                                    ArrowPreference(
+                                        title = "周期记账设置",
+                                        onClick = { navState.push(MiuixSettingsRoute.RecurringTransaction) }
+                                    )
+                                    ArrowPreference(
+                                        title = "自动续费设置",
+                                        onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
                                 }
                             }
@@ -331,11 +438,6 @@ fun MiuixSettingsScreen(
                                         )
                                     }
                                     ArrowPreference(
-                                        title = "AI 记账质量",
-                                        summary = "本机统计分类采纳与自动入账数据，不上传",
-                                        onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
-                                    )
-                                    ArrowPreference(
                                         title = "后台隐藏与保活",
                                         summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
                                         onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
@@ -360,6 +462,7 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.About) }
                                     )
                                 }
+                            }
                             }
                         }
                     }
