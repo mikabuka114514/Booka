@@ -59,6 +59,8 @@ jobs:
           EOF
 
       - name: Run unit tests and build signed Release APK
+        env:
+          TZ: Asia/Shanghai
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
 
       - name: Clean up signing files
