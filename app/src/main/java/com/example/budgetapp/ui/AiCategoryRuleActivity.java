@@ -101,6 +101,21 @@ public class AiCategoryRuleActivity extends AppCompatActivity {
     private void loadRules() {
         ruleList = AiCategoryRuleManager.getRules(this);
         refreshList();
+        if (com.example.budgetapp.ai.AiFeatureFlags.INSTANCE.isEnabled(
+                this,
+                com.example.budgetapp.ai.AiFeatureFlags.Feature.RULE_OPTIMIZER
+        )) {
+            java.util.List<com.example.budgetapp.ai.RuleOptimizer.Issue> issues =
+                    com.example.budgetapp.ai.RuleOptimizer.INSTANCE.analyze(ruleList);
+            if (!issues.isEmpty()) {
+                com.example.budgetapp.ai.RuleOptimizer.Issue first = issues.get(0);
+                Toast.makeText(
+                        this,
+                        "规则体检：发现 " + issues.size() + " 项提示（" + first.getDetail() + "）",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+        }
     }
 
     private void refreshList() {

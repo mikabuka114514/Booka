@@ -1,10 +1,13 @@
 package com.example.budgetapp.miuix.budget
 
+import com.example.budgetapp.ai.AiBudgetAdvisor
+import com.example.budgetapp.ai.AiConfig
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -376,6 +379,20 @@ fun MiuixBudgetPage(
                                         ),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
+                                        if (AiConfig.load(context).isEnabledAndReady &&
+                                            com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+                                                context,
+                                                com.example.budgetapp.ai.AiFeatureFlags.Feature.BUDGET_ADVISOR
+                                            ) &&
+                                            (headerSummary.hasBudget || headerSummary.actualExpense > 0.001)
+                                        ) {
+                                            item(key = "sec_ai_budget_advisor") {
+                                                BudgetAiAdvisorCard(
+                                                    summary = headerSummary,
+                                                    categoryItems = categoryBudgets
+                                                )
+                                            }
+                                        }
                                         if (categoryBudgets.isEmpty()) {
                                             item {
                                                 BudgetEmptyHint("暂无分类预算，在右上角「预算管理设置」中配置")
@@ -737,5 +754,123 @@ private fun BudgetEmptyHint(text: String) {
             fontSize = 14.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
+    }
+}
+
+@Composable
+private fun BudgetAiAdvisorCard(
+    summary: BudgetHeaderSummary,
+    categoryItems: List<CategoryBudgetItem>
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val periodKey = remember {
+        val now = java.time.LocalDate.now()
+        String.format(java.util.Locale.US, "%04d-%02d", now.year, now.monthValue)
+    }
+    var adviceText by remember(periodKey) {
+        mutableStateOf(AiBudgetAdvisor.getCachedAdvice(context, periodKey)?.text)
+    }
+    var isFresh by remember(periodKey, summary.monthlyBudget, summary.actualExpense, categoryItems.size) {
+        val cached = AiBudgetAdvisor.getCachedAdvice(context, periodKey)
+        mutableStateOf(AiBudgetAdvisor.isCacheFresh(cached, periodKey, summary, categoryItems))
+    }
+    var loading by remember(periodKey) { mutableStateOf(false) }
+    var errorMsg by remember(periodKey) { mutableStateOf<String?>(null) }
+
+    fun triggerGenerate(force: Boolean) {
+        if (loading) return
+        loading = true
+        errorMsg = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    AiBudgetAdvisor.generateAdvice(
+                        context = context,
+                        periodKey = periodKey,
+                        summary = summary,
+                        categoryItems = categoryItems,
+                        forceRefresh = force
+                    )
+                }
+            }
+            loading = false
+            result.onSuccess { text ->
+                adviceText = text
+                isFresh = true
+            }.onFailure { err ->
+                errorMsg = err.message?.takeIf { it.isNotBlank() } ?: "生成失败，请稍后重试"
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "AI 预算建议",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            val actionLabel = when {
+                loading -> "生成中…"
+                adviceText == null -> "获取建议"
+                !isFresh -> "更新建议"
+                else -> "重新生成"
+            }
+            Text(
+                text = actionLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (loading) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                else MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !loading) {
+                        triggerGenerate(force = adviceText != null)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        when {
+            !errorMsg.isNullOrBlank() -> {
+                Text(
+                    text = errorMsg!!,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.error
+                )
+            }
+            !adviceText.isNullOrBlank() -> {
+                Text(
+                    text = adviceText!!,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+            loading -> {
+                Text(
+                    text = "正在分析本月预算执行与分类占比…",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+            else -> {
+                Text(
+                    text = "仅上传本月预算总额、已支出与分类汇总（不含单笔明细），点击右上角获取调整建议。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+        }
     }
 }

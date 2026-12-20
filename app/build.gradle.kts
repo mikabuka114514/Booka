@@ -253,4 +253,9 @@ dependencies {
     // 12. AA 多人同步（HTTP / WebSocket 与二维码生成/相册解码）
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
+
+    // 13. 银行流水 PDF 解析（支持电子版文本与密码解密）
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // 仅 JVM 单测使用纯 Java PDFBox 提取测试集真实文本（零 APK 体积增量）
+    testImplementation("org.apache.pdfbox:pdfbox:2.0.27")
 }

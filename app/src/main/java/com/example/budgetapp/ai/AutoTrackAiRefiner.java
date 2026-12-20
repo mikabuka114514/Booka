@@ -27,6 +27,9 @@ public final class AutoTrackAiRefiner {
 
     public static boolean isEnabled(Context context) {
         if (context == null) return true;
+        if (!AiFeatureFlags.INSTANCE.isEnabled(context, AiFeatureFlags.Feature.AUTOTRACK_AI_REFINER)) {
+            return false;
+        }
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_ENABLED, true);
     }

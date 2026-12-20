@@ -123,12 +123,42 @@ class KeepAliveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TRIGGER_SCREENSHOT) {
+            triggerScreenshotRecognition()
+            return START_STICKY
+        }
         try {
             refreshForCurrentDay()
         } catch (t: Throwable) {
             Log.w(TAG, "observe today summary failed in onStartCommand", t)
         }
         return START_STICKY
+    }
+
+    private fun triggerScreenshotRecognition() {
+        try {
+            @Suppress("DEPRECATION")
+            sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
+        } catch (_: Throwable) {
+        }
+        val triggered = try {
+            com.google.android.accessibility.selecttospeak.SelectToSpeakService.requestManualScreenshotScan()
+        } catch (t: Throwable) {
+            Log.w(TAG, "requestManualScreenshotScan failed", t)
+            false
+        }
+        if (!triggered) {
+            mainHandler.postDelayed({
+                try {
+                    val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "open accessibility settings failed", t)
+                }
+            }, 250L)
+        }
     }
 
     private fun startInForeground() {
@@ -310,17 +340,34 @@ class KeepAliveService : Service() {
         } catch (_: Throwable) {
             0
         }
-        // 自定义左右分栏布局，配合 DecoratedCustomViewStyle 保留系统图标、时间与毛玻璃圆角。
+        // 自定义布局：左侧竖排「支出 / 收入」（可分别开关），右侧两个可自定义快捷图标按钮。
+        val showExpense = KeepAliveSettings.isNotificationShowExpense(this)
+        val showIncome = KeepAliveSettings.isNotificationShowIncome(this)
+        val leftAction = KeepAliveSettings.getNotificationLeftAction(this)
+        val rightAction = KeepAliveSettings.getNotificationRightAction(this)
         val expenseText = formatAmount(symbol, todayExpense)
         val incomeText = formatAmount(symbol, todayIncome)
         val customViews = android.widget.RemoteViews(packageName, R.layout.notification_keep_alive).apply {
+            setViewVisibility(R.id.row_keep_alive_expense, if (showExpense) android.view.View.VISIBLE else android.view.View.GONE)
+            setViewVisibility(R.id.row_keep_alive_income, if (showIncome) android.view.View.VISIBLE else android.view.View.GONE)
             setTextViewText(R.id.tv_keep_alive_expense_value, expenseText)
             setTextViewText(R.id.tv_keep_alive_income_value, incomeText)
+            bindActionButton(this, R.id.btn_keep_alive_left, leftAction, quickAddPendingIntent, REQUEST_CODE_LEFT_ACTION, flags)
+            bindActionButton(this, R.id.btn_keep_alive_right, rightAction, quickAddPendingIntent, REQUEST_CODE_RIGHT_ACTION, flags)
+        }
+        val titleText = when {
+            showExpense -> "今日支出 $expenseText"
+            showIncome -> "今日收入 $incomeText"
+            else -> "后台保活运行中"
+        }
+        val subtitleText = when {
+            showExpense && showIncome -> "今日收入 $incomeText"
+            else -> ""
         }
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_booka)
-            .setContentTitle("今日支出 $expenseText")
-            .setContentText("今日收入 $incomeText")
+            .setContentTitle(titleText)
+            .setContentText(subtitleText)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(customViews)
             .setCustomBigContentView(customViews)
@@ -331,9 +378,50 @@ class KeepAliveService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentIntent)
-            .addAction(R.drawable.ic_add, "记一笔", quickAddPendingIntent)
         if (accentColor != 0) builder.setColor(accentColor)
         return builder.build()
+    }
+
+    private fun bindActionButton(
+        views: android.widget.RemoteViews,
+        viewId: Int,
+        action: String,
+        quickAddPendingIntent: PendingIntent,
+        requestCode: Int,
+        flags: Int,
+    ) {
+        when (action) {
+            KeepAliveSettings.ACTION_SCREENSHOT -> {
+                views.setViewVisibility(viewId, android.view.View.VISIBLE)
+                views.setImageViewResource(viewId, R.drawable.ic_notif_scan)
+                val intent = Intent(this, KeepAliveService::class.java).apply {
+                    this.action = ACTION_TRIGGER_SCREENSHOT
+                }
+                val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PendingIntent.getForegroundService(this, requestCode, intent, flags)
+                } else {
+                    PendingIntent.getService(this, requestCode, intent, flags)
+                }
+                views.setOnClickPendingIntent(viewId, pi)
+            }
+            KeepAliveSettings.ACTION_QUICK_ADD -> {
+                views.setViewVisibility(viewId, android.view.View.VISIBLE)
+                views.setImageViewResource(viewId, R.drawable.ic_add)
+                views.setOnClickPendingIntent(viewId, quickAddPendingIntent)
+            }
+            KeepAliveSettings.ACTION_ACCESSIBILITY -> {
+                views.setViewVisibility(viewId, android.view.View.VISIBLE)
+                views.setImageViewResource(viewId, R.drawable.ic_notif_accessibility)
+                val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val pi = PendingIntent.getActivity(this, requestCode, intent, flags)
+                views.setOnClickPendingIntent(viewId, pi)
+            }
+            else -> {
+                views.setViewVisibility(viewId, android.view.View.GONE)
+            }
+        }
     }
 
     private fun formatAmount(symbol: String, amount: Double): String =
@@ -383,6 +471,9 @@ class KeepAliveService : Service() {
         private const val NOTIFICATION_ID = 9999
         private const val NOTIFICATION_ID_QUIET = 9998
         private const val REQUEST_CODE_QUICK_ADD = 1001
+        private const val REQUEST_CODE_LEFT_ACTION = 1002
+        private const val REQUEST_CODE_RIGHT_ACTION = 1003
+        const val ACTION_TRIGGER_SCREENSHOT = "com.example.budgetapp.action.TRIGGER_SCREENSHOT"
 
         @Volatile
         private var running = false
@@ -411,6 +502,12 @@ class KeepAliveService : Service() {
         @JvmStatic
         fun refreshNotificationMode(context: Context) {
             instance?.applyUiState()
+        }
+
+        /** 通知栏显示配置（开关/快捷按钮）变化时立即刷新通知内容。 */
+        @JvmStatic
+        fun refreshNotification(context: Context) {
+            instance?.scheduleNotificationUpdate()
         }
 
         @JvmStatic

@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-20",
+  "description": "Tally 银行流水 PDF 导入功能的公开合成样本。不要加入真实客户账单。",
+  "corpora": [
+    {
+      "id": "bean-sieve",
+      "repo": "Xm798/bean-sieve",
+      "commit": "985c4a23744b720c6126f167cc9150c61cc98485",
+      "repo_url": "https://github.com/Xm798/bean-sieve",
+      "license": "MIT（仓库 README 的 License 段声明；GitHub API 未识别到标准 LICENSE 文件）",
+      "provenance": "仓库 examples/ 的合成测试夹具：2030/2031 年日期、占位姓名、零号段卡号；上游 tests/test_examples.py 用 expected.bean 做金标准。",
+      "reference": "bean-sieve provider parser（本地临时安装，仅用于生成 expected.json；Tally 不依赖它）",
+      "files": [
+        {
+          "local": "bean-sieve/examples/beacn_debit/2030-02_BEA_statement.pdf",
+          "path": "examples/beacn_debit/2030-02_BEA_statement.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/beacn_debit/2030-02_BEA_statement.pdf",
+          "bytes": 10912,
+          "sha256": "7826c3e952c76323144aee8ec46bb91ea330a6e4f251b2c946743f60652dc0d3",
+          "provider": "beacn_debit",
+          "expected_count": 2
+        },
+        {
+          "local": "bean-sieve/examples/beacn_debit/BEA_0090_20300101-20300331.pdf",
+          "path": "examples/beacn_debit/BEA_0090_20300101-20300331.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/beacn_debit/BEA_0090_20300101-20300331.pdf",
+          "bytes": 12769,
+          "sha256": "f693f91bb04547441b3a55d72f1894a1d73b20e1918d11517207497c79174d9d",
+          "provider": "beacn_debit",
+          "expected_count": 6
+        },
+        {
+          "local": "bean-sieve/examples/bochk_debit/bochk_203003.pdf",
+          "path": "examples/bochk_debit/bochk_203003.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/bochk_debit/bochk_203003.pdf",
+          "bytes": 20086,
+          "sha256": "f4aa7fa942d936215c30cd561f5ea2e7937a0eb4e12fdd6b464f42b71d0b8769",
+          "provider": "bochk_debit",
+          "expected_count": 9
+        },
+        {
+          "local": "bean-sieve/examples/capitalone_credit/capitalone_203101.pdf",
+          "path": "examples/capitalone_credit/capitalone_203101.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/capitalone_credit/capitalone_203101.pdf",
+          "bytes": 15927,
+          "sha256": "6ccd3948aa269259140ae6d7bcf38b28d8e7e582cabdf0d51747b052f9cf0a20",
+          "provider": "capitalone_credit",
+          "expected_count": 6
+        },
+        {
+          "local": "bean-sieve/examples/ccbasia_credit/2030-03_ccbasia_credit_statement.pdf",
+          "path": "examples/ccbasia_credit/2030-03_ccbasia_credit_statement.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/ccbasia_credit/2030-03_ccbasia_credit_statement.pdf",
+          "bytes": 32462,
+          "sha256": "c0e2fcc309f176742972b0da3a50c90f8699c160ced53ada058f70190933856e",
+          "provider": "ccbasia_credit",
+          "expected_count": 3
+        },
+        {
+          "local": "bean-sieve/examples/ccbasia_debit/ccbasia_203003.pdf",
+          "path": "examples/ccbasia_debit/ccbasia_203003.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/ccbasia_debit/ccbasia_203003.pdf",
+          "bytes": 19669,
+          "sha256": "714f2ba3fc5cde65aa7097a1da492bcbb12a8d05ad64a555564612ec0cd3867e",
+          "provider": "ccbasia_debit",
+          "expected_count": 5
+        },
+        {
+          "local": "bean-sieve/examples/cgb_credit/cgb_credit-2030-02.pdf",
+          "path": "examples/cgb_credit/cgb_credit-2030-02.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cgb_credit/cgb_credit-2030-02.pdf",
+          "bytes": 7382,
+          "sha256": "a7cbe88c9ded8477f3caeb0eaab563063ba3c7a42d7a837fbaa9fc975a904955",
+          "provider": "cgb_credit",
+          "expected_count": 3
+        },
+        {
+          "local": "bean-sieve/examples/cmb_credit/reissue-2030-02.pdf",
+          "path": "examples/cmb_credit/reissue-2030-02.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cmb_credit/reissue-2030-02.pdf",
+          "bytes": 13003,
+          "sha256": "90fe492bdb9489536106ae6819bb9cbebe49a2e5c19bbac7b87108a319cb02f4",
+          "provider": "cmb_credit",
+          "expected_count": 6
+        },
+        {
+          "local": "bean-sieve/examples/cmb_credit/reissue-2030-03.pdf",
+          "path": "examples/cmb_credit/reissue-2030-03.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cmb_credit/reissue-2030-03.pdf",
+          "bytes": 14016,
+          "sha256": "4e4d9edde6151a93ef76fdfef5814ae748bfb98c207fa3995d99160339155721",
+          "provider": "cmb_credit",
+          "expected_count": 7
+        },
+        {
+          "local": "bean-sieve/examples/cmbc_debit/cmbc_debit_203004.pdf",
+          "path": "examples/cmbc_debit/cmbc_debit_203004.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cmbc_debit/cmbc_debit_203004.pdf",
+          "bytes": 22873,
+          "sha256": "1df8b44c1e875d6f986f9da92e689bda72fe06220cc6253613f8ba56998e06f5",
+          "provider": "cmbc_debit",
+          "expected_count": 9
+        },
+        {
+          "local": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+          "path": "examples/cncb_credit/statement_2030.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cncb_credit/statement_2030.pdf",
+          "bytes": 21449,
+          "sha256": "580c8be52554d84e34116af6391538d05d3ae0f4892636f7fc0f0d3f854482b9",
+          "provider": "cncb_credit",
+          "expected_count": 8
+        },
+        {
+          "local": "bean-sieve/examples/cncbi_credit/CNCBI_3006_statement.pdf",
+          "path": "examples/cncbi_credit/CNCBI_3006_statement.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cncbi_credit/CNCBI_3006_statement.pdf",
+          "bytes": 15652,
+          "sha256": "3164d3c62347177b727d0d67b690e47e1b67d0ae50a9a6dea800f53a366ce0b7",
+          "provider": "cncbi_credit",
+          "expected_count": 7
+        },
+        {
+          "local": "bean-sieve/examples/cncbi_debit/CNCBI_2030-08_statement.pdf",
+          "path": "examples/cncbi_debit/CNCBI_2030-08_statement.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/cncbi_debit/CNCBI_2030-08_statement.pdf",
+          "bytes": 22802,
+          "sha256": "e49914b118cafc93f16c6ff6b435a55885b6da5a8ade74fc0c7240e517b502f1",
+          "provider": "cncbi_debit",
+          "expected_count": 5
+        },
+        {
+          "local": "bean-sieve/examples/dbshk_debit/dbshk_203004.pdf",
+          "path": "examples/dbshk_debit/dbshk_203004.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/dbshk_debit/dbshk_203004.pdf",
+          "bytes": 36218,
+          "sha256": "a840e8cdc88fa12431b4d6c6d314201f3f1fa95fc2401b91ec5fd6ed49494843",
+          "provider": "dbshk_debit",
+          "expected_count": 8
+        },
+        {
+          "local": "bean-sieve/examples/hsbchk_credit/Statement_2030-06.pdf",
+          "path": "examples/hsbchk_credit/Statement_2030-06.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/hsbchk_credit/Statement_2030-06.pdf",
+          "bytes": 36109,
+          "sha256": "58b74194c474c0a7d0ca12f030634a0da1bb8dda92c4c0f8bee63b06c4ac513d",
+          "provider": "hsbchk_credit",
+          "expected_count": 7
+        },
+        {
+          "local": "bean-sieve/examples/icbcasia_debit/icbcasia_203007.pdf",
+          "path": "examples/icbcasia_debit/icbcasia_203007.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/icbcasia_debit/icbcasia_203007.pdf",
+          "bytes": 18962,
+          "sha256": "594b3bc260ab482b1fc99b7c3b3bb7e662d779afcb44980cb0e67d91905bf569",
+          "provider": "icbcasia_debit",
+          "expected_count": 2
+        },
+        {
+          "local": "bean-sieve/examples/n26/n26_2032-03.pdf",
+          "path": "examples/n26/n26_2032-03.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/n26/n26_2032-03.pdf",
+          "bytes": 47067,
+          "sha256": "fac79e90c52d4839dea5508af24d87716eed425321eb17ce618c73054c7ecefa",
+          "provider": "n26",
+          "expected_count": 4
+        },
+        {
+          "local": "bean-sieve/examples/n26/n26_2032-04_preliminary.pdf",
+          "path": "examples/n26/n26_2032-04_preliminary.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/n26/n26_2032-04_preliminary.pdf",
+          "bytes": 41524,
+          "sha256": "6dfffc74e321bec4957076043cbfdd64fe85582426af6c172f5723dfb46e63c1",
+          "provider": "n26",
+          "expected_count": 1
+        },
+        {
+          "local": "bean-sieve/examples/revolut/2030-03_Revolut_statement.pdf",
+          "path": "examples/revolut/2030-03_Revolut_statement.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/revolut/2030-03_Revolut_statement.pdf",
+          "bytes": 20290,
+          "sha256": "e7e7aacba1e5beaa9963962591b5434a075b6516d4a95e8d27a0068f0161c7ff",
+          "provider": "revolut",
+          "expected_count": 6
+        },
+        {
+          "local": "bean-sieve/examples/sofi_bank/sofi_203003.pdf",
+          "path": "examples/sofi_bank/sofi_203003.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/sofi_bank/sofi_203003.pdf",
+          "bytes": 22980,
+          "sha256": "17d21bcce351ae31e021d41356beece9c3ed0e53199a563f1cc44c0aad6b733b",
+          "provider": "sofi_bank",
+          "expected_count": 11
+        },
+        {
+          "local": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+          "path": "examples/spdb_debit/spdb_debit_203003.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/spdb_debit/spdb_debit_203003.pdf",
+          "bytes": 35710,
+          "sha256": "596bc2f3efa99dfef3bbed7dee8f853349b867ad59e73f5172548a5ecd625bca",
+          "provider": "spdb_debit",
+          "expected_count": 9
+        },
+        {
+          "local": "bean-sieve/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+          "path": "examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+          "bytes": 20248,
+          "sha256": "ca48129afaf308257be7d66b0cf5b521878e3e9d29bf9910eb01d0f632add529",
+          "provider": "webank_debit",
+          "expected_count": 6
+        },
+        {
+          "local": "bean-sieve/examples/welab_debit/welab_203002.pdf",
+          "path": "examples/welab_debit/welab_203002.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/welab_debit/welab_203002.pdf",
+          "bytes": 46259,
+          "sha256": "86a0b221b665180ad9c525f4e5e6dd26f25c30949e201367b28bf32ead6ee6f3",
+          "provider": "welab_debit",
+          "expected_count": 13
+        },
+        {
+          "local": "bean-sieve/examples/zabank_debit/zabank_203003.pdf",
+          "path": "examples/zabank_debit/zabank_203003.pdf",
+          "url": "https://raw.githubusercontent.com/Xm798/bean-sieve/985c4a23744b720c6126f167cc9150c61cc98485/examples/zabank_debit/zabank_203003.pdf",
+          "bytes": 31031,
+          "sha256": "8129f510fa373b51ee202e092943e6ca2e8c6bd0a96cbafc6ca46e93fe3ff59a",
+          "provider": "zabank_debit",
+          "expected_count": 11
+        }
+      ]
+    },
+    {
+      "id": "jsinnovco",
+      "repo": "jsinnovco/rag-multi-modal-search",
+      "commit": "ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea",
+      "repo_url": "https://github.com/jsinnovco/rag-multi-modal-search",
+      "license": "MIT",
+      "provenance": "data/BankA|B|C_Statement_JohnDoe|JessicaSmith.pdf：公开仓库中的合成英文银行流水，用于非中文版式鲁棒性冒烟；不参与 Tally 笔数准确率分母。",
+      "files": [
+        {
+          "local": "jsinnovco/data/BankA_Statement_JohnDoe.pdf",
+          "path": "data/BankA_Statement_JohnDoe.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankA_Statement_JohnDoe.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankA_Statement_JohnDoe.pdf",
+          "bytes": 23299,
+          "sha256": "aaff9b94ab67e3cb490654fe444406b1296f2ac231f409ee1b5e8b4a36303d2e"
+        },
+        {
+          "local": "jsinnovco/data/BankB_Statement_JohnDoe.pdf",
+          "path": "data/BankB_Statement_JohnDoe.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankB_Statement_JohnDoe.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankB_Statement_JohnDoe.pdf",
+          "bytes": 20062,
+          "sha256": "113c2d025ca8394048bc975ef50298bc4cd246c9855332f34312f80f3caf261c"
+        },
+        {
+          "local": "jsinnovco/data/BankC_Statement_JohnDoe.pdf",
+          "path": "data/BankC_Statement_JohnDoe.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankC_Statement_JohnDoe.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankC_Statement_JohnDoe.pdf",
+          "bytes": 3253,
+          "sha256": "22b77336284bbc425aca62f7759c2afd8de11aa69cdf634464f4318e2b17c506"
+        },
+        {
+          "local": "jsinnovco/data/BankA_Statement_JessicaSmith.pdf",
+          "path": "data/BankA_Statement_JessicaSmith.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankA_Statement_JessicaSmith.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankA_Statement_JessicaSmith.pdf",
+          "bytes": 3268,
+          "sha256": "1e0028200516972b9c5c5b62c88e8abd78f872ae3f3c4d051e7d1ccb7ffa16ac"
+        },
+        {
+          "local": "jsinnovco/data/BankB_Statement_JessicaSmith.pdf",
+          "path": "data/BankB_Statement_JessicaSmith.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankB_Statement_JessicaSmith.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankB_Statement_JessicaSmith.pdf",
+          "bytes": 3277,
+          "sha256": "25a14047b9e361a893701a10153e46b77fb4c00d79f700ad47785379dabea825"
+        },
+        {
+          "local": "jsinnovco/data/BankC_Statement_JessicaSmith.pdf",
+          "path": "data/BankC_Statement_JessicaSmith.pdf",
+          "url": "https://media.githubusercontent.com/media/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankC_Statement_JessicaSmith.pdf",
+          "fallback_url": "https://raw.githubusercontent.com/jsinnovco/rag-multi-modal-search/ab2cebaed2dd2e3ab6b1fffff4cb0f9a61eee4ea/data/BankC_Statement_JessicaSmith.pdf",
+          "bytes": 3279,
+          "sha256": "4ed7d717c069658021e75cb4270b81e57de10de783dd675559dc0ccc91dcb1a5"
+        }
+      ]
+    }
+  ]
+}

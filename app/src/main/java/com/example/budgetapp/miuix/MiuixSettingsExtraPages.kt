@@ -168,6 +168,11 @@ fun MiuixBackupRestorePage(
                     ArrowPreference(title = "支付宝账单 (CSV)", onClick = { onAction("import_alipay") })
                     ArrowPreference(title = "小米钱包 (xls)", onClick = { onAction("import_xiaomi") })
                     ArrowPreference(
+                        title = "银行流水 (PDF)",
+                        summary = "支持常见银行电子版流水与加密 PDF",
+                        onClick = { onAction("import_bank_pdf") }
+                    )
+                    ArrowPreference(
                         title = "通用智能导入 (CSV / Excel / JSON / ZIP)",
                         summary = "自动识别日期、收支、金额、分类、备注与账户列",
                         onClick = { onAction("import_generic") }

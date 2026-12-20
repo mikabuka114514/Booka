@@ -111,3 +111,11 @@
 -dontwarn org.tukaani.xz.**
 -dontwarn com.github.luben.zstd.**
 -dontwarn org.junit.**
+# ---------------------------------------------------------------------------
+# PDFBox-Android：银行流水 PDF 解析（反射加载字体与解密 provider）
+# ---------------------------------------------------------------------------
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+-dontwarn org.bouncycastle.**

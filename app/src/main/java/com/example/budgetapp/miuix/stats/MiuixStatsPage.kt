@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.R
+import com.example.budgetapp.ai.AiConfig
+import com.example.budgetapp.ai.AiInsightsManager
+import com.example.budgetapp.ai.RecurringExpenseDetector
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
@@ -379,10 +382,21 @@ fun MiuixStatsPage(
                                 }
                             }
 
+                            val recurringCandidates by produceState(
+                                initialValue = emptyList<RecurringExpenseDetector.Candidate>(),
+                                pageTx,
+                                prevTx
+                            ) {
+                                value = withContext(Dispatchers.Default) {
+                                    RecurringExpenseDetector.detect((pageTx + prevTx).filterIsInstance<Transaction>())
+                                }
+                            }
+
                             val snap = snapshot
                             if (snap != null) {
                                 StatsPageSections(
                                     snapshot = snap,
+                                    recurringCandidates = recurringCandidates,
                                     showOverview = showOverview,
                                     showTrend = showTrend,
                                     showExpensePie = showExpensePie,
@@ -533,6 +547,7 @@ private fun StatsPeriodNavigator(
 @Composable
 private fun StatsPageSections(
     snapshot: StatsSnapshot,
+    recurringCandidates: List<RecurringExpenseDetector.Candidate> = emptyList(),
     showOverview: Boolean,
     showTrend: Boolean,
     showExpensePie: Boolean,
@@ -558,7 +573,23 @@ private fun StatsPageSections(
     val hasSummary = showSummary && (
         snapshot.totalExpense > 0.001 || snapshot.totalIncome > 0.001 || snapshot.overtime != null
         )
-    val anyVisible = hasOverview || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasHabits || hasSummary
+    val insightContext = LocalContext.current
+    val aiInsightReady = remember(snapshot.scopeStr, snapshot.periodDate) {
+        AiConfig.load(insightContext).isEnabledAndReady &&
+            com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+                insightContext,
+                com.example.budgetapp.ai.AiFeatureFlags.Feature.STATS_INSIGHT
+            )
+    }
+    val hasAiInsight = aiInsightReady && (snapshot.totalExpense > 0.001 || snapshot.totalIncome > 0.001)
+    val recurringEnabled = remember {
+        com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+            insightContext,
+            com.example.budgetapp.ai.AiFeatureFlags.Feature.RECURRING_DETECTOR
+        )
+    }
+    val hasRecurring = recurringEnabled && recurringCandidates.isNotEmpty()
+    val anyVisible = hasOverview || hasAiInsight || hasRecurring || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasHabits || hasSummary
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -586,6 +617,11 @@ private fun StatsPageSections(
         if (hasOverview) {
             item(key = "sec_overview") {
                 StatsOverviewCard(overview = snapshot.overview!!)
+            }
+        }
+        if (hasAiInsight) {
+            item(key = "sec_ai_insight") {
+                StatsAiInsightCard(snapshot = snapshot)
             }
         }
         if (hasTrend) {
@@ -634,6 +670,11 @@ private fun StatsPageSections(
         if (hasSummary) {
             item(key = "sec_summary") {
                 StatsSummaryCard(snapshot = snapshot)
+            }
+        }
+        if (hasRecurring) {
+            item(key = "sec_recurring") {
+                StatsRecurringSubscriptionsCard(candidates = recurringCandidates)
             }
         }
     }
@@ -1567,6 +1608,192 @@ private fun SummaryCategoryBarRow(
                     .clip(RoundedCornerShape(3.dp))
                     .background(barColor)
             )
+        }
+    }
+}
+
+@Composable
+private fun StatsAiInsightCard(snapshot: StatsSnapshot) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val periodKey = remember(snapshot.mode, snapshot.periodDate) {
+        AiInsightsManager.buildPeriodKey(snapshot)
+    }
+    var insightText by remember(periodKey) {
+        mutableStateOf(AiInsightsManager.getCachedInsight(context, snapshot)?.text)
+    }
+    var isFresh by remember(periodKey, snapshot.totalExpense, snapshot.totalIncome) {
+        val cached = AiInsightsManager.getCachedInsight(context, snapshot)
+        mutableStateOf(AiInsightsManager.isCacheFresh(cached, snapshot))
+    }
+    var loading by remember(periodKey) { mutableStateOf(false) }
+    var errorMsg by remember(periodKey) { mutableStateOf<String?>(null) }
+
+    fun triggerGenerate(force: Boolean) {
+        if (loading) return
+        loading = true
+        errorMsg = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { AiInsightsManager.generateInsight(context, snapshot, forceRefresh = force) }
+            }
+            loading = false
+            result.onSuccess { text ->
+                insightText = text
+                isFresh = true
+            }.onFailure { err ->
+                errorMsg = err.message?.takeIf { it.isNotBlank() } ?: "生成失败，请稍后重试"
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "AI 账单解读",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            val actionLabel = when {
+                loading -> "生成中…"
+                insightText == null -> "生成解读"
+                !isFresh -> "更新解读"
+                else -> "重新生成"
+            }
+            Text(
+                text = actionLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (loading) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                else MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !loading) {
+                        triggerGenerate(force = insightText != null)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        when {
+            !errorMsg.isNullOrBlank() -> {
+                Text(
+                    text = errorMsg!!,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.error
+                )
+            }
+            !insightText.isNullOrBlank() -> {
+                Text(
+                    text = insightText!!,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+            loading -> {
+                Text(
+                    text = "正在根据本周期聚合统计生成解读…",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+            else -> {
+                Text(
+                    text = "仅上传本周期聚合收支统计（不含单笔明细），点击右上角生成 3–4 句简短解读。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsRecurringSubscriptionsCard(
+    candidates: List<RecurringExpenseDetector.Candidate>
+) {
+    val shown = remember(candidates) { candidates.take(5) }
+    val totalYearly = remember(candidates) { candidates.sumOf { it.estimatedYearlyCost } }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "发现隐形订阅",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "预计年化 ¥${String.format(Locale.US, "%.0f", totalYearly)}",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            shown.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = item.merchant,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.priceIncreased) {
+                                Text(
+                                    text = "涨价",
+                                    fontSize = 10.sp,
+                                    color = MiuixTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MiuixTheme.colorScheme.error.copy(alpha = 0.12f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${item.cycle.label} · ${item.category} · 已扣 ${item.count} 次",
+                            fontSize = 11.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "¥${String.format(Locale.US, "%.2f", item.latestAmount)}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
     }
 }

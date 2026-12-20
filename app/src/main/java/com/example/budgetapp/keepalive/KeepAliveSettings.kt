@@ -12,6 +12,15 @@ object KeepAliveSettings {
     private const val KEY_KEEP_ALIVE = "keep_alive_enabled"
     private const val KEY_HIDE_RECENTS = "background_hide_recents_enabled"
     private const val KEY_HIDE_NOTIFICATION_IN_FOREGROUND = "hide_notification_in_foreground"
+    private const val KEY_NOTIF_SHOW_EXPENSE = "notif_show_expense"
+    private const val KEY_NOTIF_SHOW_INCOME = "notif_show_income"
+    private const val KEY_NOTIF_LEFT_ACTION = "notif_left_action"
+    private const val KEY_NOTIF_RIGHT_ACTION = "notif_right_action"
+
+    const val ACTION_SCREENSHOT = "screenshot"
+    const val ACTION_QUICK_ADD = "quick_add"
+    const val ACTION_ACCESSIBILITY = "accessibility"
+    const val ACTION_NONE = "none"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -40,5 +49,41 @@ object KeepAliveSettings {
     @JvmStatic
     fun setHideNotificationInForegroundEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HIDE_NOTIFICATION_IN_FOREGROUND, enabled).apply()
+    }
+
+    @JvmStatic
+    fun isNotificationShowExpense(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NOTIF_SHOW_EXPENSE, true)
+
+    @JvmStatic
+    fun setNotificationShowExpense(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NOTIF_SHOW_EXPENSE, show).apply()
+    }
+
+    @JvmStatic
+    fun isNotificationShowIncome(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NOTIF_SHOW_INCOME, true)
+
+    @JvmStatic
+    fun setNotificationShowIncome(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NOTIF_SHOW_INCOME, show).apply()
+    }
+
+    @JvmStatic
+    fun getNotificationLeftAction(context: Context): String =
+        prefs(context).getString(KEY_NOTIF_LEFT_ACTION, ACTION_SCREENSHOT) ?: ACTION_SCREENSHOT
+
+    @JvmStatic
+    fun setNotificationLeftAction(context: Context, action: String) {
+        prefs(context).edit().putString(KEY_NOTIF_LEFT_ACTION, action).apply()
+    }
+
+    @JvmStatic
+    fun getNotificationRightAction(context: Context): String =
+        prefs(context).getString(KEY_NOTIF_RIGHT_ACTION, ACTION_QUICK_ADD) ?: ACTION_QUICK_ADD
+
+    @JvmStatic
+    fun setNotificationRightAction(context: Context, action: String) {
+        prefs(context).edit().putString(KEY_NOTIF_RIGHT_ACTION, action).apply()
     }
 }

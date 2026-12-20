@@ -10,8 +10,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +22,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -588,6 +593,12 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    var showNotificationDisplay by remember { mutableStateOf(false) }
+    if (showNotificationDisplay) {
+        MiuixNotificationDisplayScreen(onBack = { showNotificationDisplay = false })
+        return
+    }
+
     MiuixAdaptiveScaffold(title = "后台隐藏与保活", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
@@ -687,6 +698,19 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             },
                         )
                     }
+                }
+            }
+
+            item {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixArrowPreference(
+                        title = "通知栏显示",
+                        summary = "自定义通知栏预览、右侧快捷按钮与今日收支显示",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            showNotificationDisplay = true
+                        },
+                    )
                 }
             }
 
@@ -864,5 +888,214 @@ private fun VendorKeepAliveGuide(vendor: String, steps: List<String>) {
                 )
             }
         }
+    }
+}
+
+private fun notifActionLabel(action: String): String = when (action) {
+    KeepAliveSettings.ACTION_SCREENSHOT -> "截图识别"
+    KeepAliveSettings.ACTION_QUICK_ADD -> "快捷记一笔"
+    KeepAliveSettings.ACTION_ACCESSIBILITY -> "无障碍状态"
+    else -> "隐藏"
+}
+
+private fun notifActionSummary(action: String): String = when (action) {
+    KeepAliveSettings.ACTION_SCREENSHOT -> "通过无障碍截屏直接识别当前界面并弹窗，不跳转应用"
+    KeepAliveSettings.ACTION_QUICK_ADD -> "显示加号按钮，点击快速拉起记一笔"
+    KeepAliveSettings.ACTION_ACCESSIBILITY -> "打开系统无障碍设置，方便查看或开启服务"
+    else -> "隐藏该快捷按钮"
+}
+
+private fun nextNotifAction(current: String): String {
+    val order = listOf(
+        KeepAliveSettings.ACTION_SCREENSHOT,
+        KeepAliveSettings.ACTION_QUICK_ADD,
+        KeepAliveSettings.ACTION_ACCESSIBILITY,
+        KeepAliveSettings.ACTION_NONE,
+    )
+    val idx = order.indexOf(current)
+    return order[(idx + 1) % order.size]
+}
+
+@Composable
+private fun MiuixNotificationDisplayScreen(
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    var showExpense by remember { mutableStateOf(KeepAliveSettings.isNotificationShowExpense(context)) }
+    var showIncome by remember { mutableStateOf(KeepAliveSettings.isNotificationShowIncome(context)) }
+    var leftAction by remember { mutableStateOf(KeepAliveSettings.getNotificationLeftAction(context)) }
+    var rightAction by remember { mutableStateOf(KeepAliveSettings.getNotificationRightAction(context)) }
+
+    MiuixAdaptiveScaffold(title = "通知栏显示", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 36.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SmallTitle(text = "预览效果")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(
+                                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "记",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (showExpense) {
+                                Text(
+                                    text = "支出 ¥0.00",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (showIncome) {
+                                Text(
+                                    text = "收入 ¥0.00",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (!showExpense && !showIncome) {
+                                Text(
+                                    text = "后台保活运行中",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                        if (leftAction != KeepAliveSettings.ACTION_NONE) {
+                            NotificationPreviewActionChip(leftAction)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (rightAction != KeepAliveSettings.ACTION_NONE) {
+                            NotificationPreviewActionChip(rightAction)
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "右侧快捷按钮")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixArrowPreference(
+                        title = "左侧按钮",
+                        summary = "${notifActionLabel(leftAction)}：${notifActionSummary(leftAction)}",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            val next = nextNotifAction(leftAction)
+                            leftAction = next
+                            KeepAliveSettings.setNotificationLeftAction(context, next)
+                            KeepAliveService.refreshNotification(context)
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "右侧按钮",
+                        summary = "${notifActionLabel(rightAction)}：${notifActionSummary(rightAction)}",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            val next = nextNotifAction(rightAction)
+                            rightAction = next
+                            KeepAliveSettings.setNotificationRightAction(context, next)
+                            KeepAliveService.refreshNotification(context)
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "显示内容")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixSwitchPreference(
+                        title = "支出金额",
+                        summary = "在通知栏显示今日支出金额",
+                        checked = showExpense,
+                        onCheckedChange = { checked ->
+                            HapticUtils.toggle(hostView, checked)
+                            showExpense = checked
+                            KeepAliveSettings.setNotificationShowExpense(context, checked)
+                            KeepAliveService.refreshNotification(context)
+                        },
+                    )
+                    MiuixSwitchPreference(
+                        title = "收入金额",
+                        summary = "在通知栏显示今日收入金额",
+                        checked = showIncome,
+                        onCheckedChange = { checked ->
+                            HapticUtils.toggle(hostView, checked)
+                            showIncome = checked
+                            KeepAliveSettings.setNotificationShowIncome(context, checked)
+                            KeepAliveService.refreshNotification(context)
+                        },
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    text = "点击「截图识别」会自动收起通知栏并通过无障碍截屏识别当前界面，识别成功后直接弹出记账浮窗，不会跳转到应用；右侧两个按钮可自由替换为「截图识别」「快捷记一笔」「无障碍状态」或隐藏，修改后会立即刷新安卓通知栏。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPreviewActionChip(action: String) {
+    val label = when (action) {
+        KeepAliveSettings.ACTION_SCREENSHOT -> "扫"
+        KeepAliveSettings.ACTION_QUICK_ADD -> "+"
+        KeepAliveSettings.ACTION_ACCESSIBILITY -> "助"
+        else -> ""
+    }
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .background(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(10.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = if (action == KeepAliveSettings.ACTION_QUICK_ADD) 18.sp else 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
     }
 }

@@ -415,9 +415,61 @@ public class SelectToSpeakService extends AccessibilityService {
         return value.substring(0, MAX_LOG_NODE_TEXT_LENGTH) + "…(已截断，原长 " + value.length() + " 字)";
     }
 
+    private static volatile java.lang.ref.WeakReference<SelectToSpeakService> sInstance;
+
+    public static boolean requestManualScreenshotScan() {
+        java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
+        SelectToSpeakService service = ref != null ? ref.get() : null;
+        if (service == null) return false;
+        service.performManualScreenshotScan();
+        return true;
+    }
+
+    private void performManualScreenshotScan() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+            }
+        } catch (Throwable ignored) {
+        }
+        handler.postDelayed(() -> {
+            try {
+                String currentPackage = "";
+                try {
+                    AccessibilityNodeInfo root = getRootInActiveWindow();
+                    if (root != null && root.getPackageName() != null) {
+                        currentPackage = root.getPackageName().toString();
+                    }
+                } catch (Throwable ignored) {
+                }
+                final String pkg = currentPackage;
+                final String pageKey = "manual_notif|" + System.currentTimeMillis();
+                com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                        this, null, pkg, pageKey,
+                        new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
+                            @Override
+                            public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                                 String engineLabel, long elapsedMs) {
+                                handler.post(() -> {
+                                    if (bill == null || isWindowShowing) return;
+                                    try {
+                                        deliverUnifiedBill(null, pkg, bill, pageKey, "manual_notif", engineLabel);
+                                    } catch (Throwable t) {
+                                        Log.w(TAG, "manual screenshot deliverUnifiedBill failed", t);
+                                    }
+                                });
+                            }
+                        });
+            } catch (Throwable t) {
+                Log.w(TAG, "performManualScreenshotScan failed", t);
+            }
+        }, 350L);
+    }
+
     @Override
     public void onServiceConnected() {
         super.onServiceConnected();
+        sInstance = new java.lang.ref.WeakReference<>(this);
         // A-16：服务重连时清理上一次会话残留的运行态，避免旧弹窗锁/旧签名/旧页面类名跨会话生效。
         resetRuntimeState();
         config = new AssistantConfig(this);
@@ -4855,6 +4907,7 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     @Override public void onDestroy() {
+        sInstance = null;
         resetRuntimeState();
         super.onDestroy();
     }

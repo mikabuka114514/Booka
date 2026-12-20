@@ -1,0 +1,1406 @@
+{
+  "description": "由 bean-sieve 参考解析器生成的 24 份合成银行流水真值，仅用于离线比对。",
+  "generated_at": "2026-12-20",
+  "cases": [
+    {
+      "file": "bean-sieve/examples/beacn_debit/2030-02_BEA_statement.pdf",
+      "provider": "beacn_debit",
+      "count": 2,
+      "transactions": [
+        {
+          "date": "2030-02-07",
+          "time": null,
+          "amount": 514.72,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "行内转账支取"
+        },
+        {
+          "date": "2030-02-18",
+          "time": null,
+          "amount": 3690.25,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "网银贷记业务来账"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/beacn_debit/BEA_0090_20300101-20300331.pdf",
+      "provider": "beacn_debit",
+      "count": 6,
+      "transactions": [
+        {
+          "date": "2030-01-05",
+          "time": null,
+          "amount": 2847.06,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "网银贷记业务来账"
+        },
+        {
+          "date": "2030-01-12",
+          "time": null,
+          "amount": 936.58,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "代销基金购买转账支出"
+        },
+        {
+          "date": "2030-01-12",
+          "time": null,
+          "amount": 936.58,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "冲正代销基金购买转账支出"
+        },
+        {
+          "date": "2030-02-07",
+          "time": null,
+          "amount": 514.72,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "行内转帐支取-非支票"
+        },
+        {
+          "date": "2030-02-18",
+          "time": null,
+          "amount": 3690.25,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "网银贷记业务来账"
+        },
+        {
+          "date": "2030-03-21",
+          "time": null,
+          "amount": 6.92,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "贷方利息资本化（系统结息）"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/bochk_debit/bochk_203003.pdf",
+      "provider": "bochk_debit",
+      "count": 9,
+      "transactions": [
+        {
+          "date": "2030-02-25",
+          "time": null,
+          "amount": 54.29,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "MERCHANT A REF0001"
+        },
+        {
+          "date": "2030-02-27",
+          "time": null,
+          "amount": 7.93,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "REBATE MCI:2030/02/25/ HKD 7.93/MERCHANT A REF0001"
+        },
+        {
+          "date": "2030-03-02",
+          "time": null,
+          "amount": 9418.6,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "FPS/EMPLOYER B NAME/FRN20300302PAYC00 01"
+        },
+        {
+          "date": "2030-03-05",
+          "time": null,
+          "amount": 1470.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "ATM"
+        },
+        {
+          "date": "2030-03-09",
+          "time": null,
+          "amount": 1093.45,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "FPS DD/UTILITY C/REF02"
+        },
+        {
+          "date": "2030-03-20",
+          "time": null,
+          "amount": 46.27,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "利息"
+        },
+        {
+          "date": "2030-03-12",
+          "time": null,
+          "amount": 1742.83,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "FPS/PAYEE D/FRN203003 12PAYC000000"
+        },
+        {
+          "date": "2030-03-18",
+          "time": null,
+          "amount": 237.61,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "FPS/PAYEE E/F2030031800"
+        },
+        {
+          "date": "2030-03-20",
+          "time": null,
+          "amount": 38.64,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "利息"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/capitalone_credit/capitalone_203101.pdf",
+      "provider": "capitalone_credit",
+      "count": 6,
+      "transactions": [
+        {
+          "date": "2030-12-26",
+          "time": null,
+          "amount": 42.17,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT A 800-000-0000 CA"
+        },
+        {
+          "date": "2030-12-29",
+          "time": null,
+          "amount": 6.58,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT B 800-000-0000 CA"
+        },
+        {
+          "date": "2031-01-03",
+          "time": null,
+          "amount": 125.38,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT C CA"
+        },
+        {
+          "date": "2031-01-08",
+          "time": null,
+          "amount": 164.39,
+          "currency": "USD",
+          "direction": "income",
+          "description": "PAYMENT-A"
+        },
+        {
+          "date": "2031-01-14",
+          "time": null,
+          "amount": 1018.05,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT D 800-000-0000 CA"
+        },
+        {
+          "date": "2031-01-20",
+          "time": null,
+          "amount": 15.75,
+          "currency": "USD",
+          "direction": "income",
+          "description": "CREDIT-B"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/ccbasia_credit/2030-03_ccbasia_credit_statement.pdf",
+      "provider": "ccbasia_credit",
+      "count": 3,
+      "transactions": [
+        {
+          "date": "2030-03-03",
+          "time": null,
+          "amount": 73.84,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "MERCHANT-A CITY-X CN"
+        },
+        {
+          "date": "2030-03-08",
+          "time": null,
+          "amount": 2317.46,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "SHOP B City-Y CN"
+        },
+        {
+          "date": "2030-03-11",
+          "time": null,
+          "amount": 12.67,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "REBATE-C CASHBACK HK"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/ccbasia_debit/ccbasia_203003.pdf",
+      "provider": "ccbasia_debit",
+      "count": 5,
+      "transactions": [
+        {
+          "date": "2030-03-03",
+          "time": null,
+          "amount": 1384.27,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "FPS OUT CR:PERSONAL PYMT//PAYEE A"
+        },
+        {
+          "date": "2030-03-12",
+          "time": null,
+          "amount": 8957.46,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "FPS IN CR:PERSONAL PYMT//EMPLOYER C"
+        },
+        {
+          "date": "2030-03-31",
+          "time": null,
+          "amount": 0.62,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "結息Interest Payment"
+        },
+        {
+          "date": "2030-03-14",
+          "time": null,
+          "amount": 7618.35,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "FPS IN CR:PERSONAL PYMT//PAYEE B"
+        },
+        {
+          "date": "2030-03-21",
+          "time": null,
+          "amount": 6904.73,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "劃款Transferral"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cgb_credit/cgb_credit-2030-02.pdf",
+      "provider": "cgb_credit",
+      "count": 3,
+      "transactions": [
+        {
+          "date": "2030-02-05",
+          "time": null,
+          "amount": 87.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "(消费)支付宝-store-f"
+        },
+        {
+          "date": "2030-02-18",
+          "time": null,
+          "amount": 1170.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "(还款)网银还款"
+        },
+        {
+          "date": "2030-02-11",
+          "time": null,
+          "amount": 93.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "(消费)store-g"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cmb_credit/reissue-2030-02.pdf",
+      "provider": "cmb_credit",
+      "count": 6,
+      "transactions": [
+        {
+          "date": "2030-02-03",
+          "time": null,
+          "amount": 1357.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "银联在线网络还款"
+        },
+        {
+          "date": "2029-09-18",
+          "time": null,
+          "amount": 146.5,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "消费分期-store-e 006-012"
+        },
+        {
+          "date": "2030-02-08",
+          "time": null,
+          "amount": 57.3,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "支付宝-store-a"
+        },
+        {
+          "date": "2030-02-12",
+          "time": null,
+          "amount": 83.4,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "overseas-shop-c"
+        },
+        {
+          "date": "2030-02-18",
+          "time": null,
+          "amount": 57.3,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "支付宝-store-a"
+        },
+        {
+          "date": "2030-02-20",
+          "time": null,
+          "amount": 83.4,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "刷卡达标返现"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cmb_credit/reissue-2030-03.pdf",
+      "provider": "cmb_credit",
+      "count": 7,
+      "transactions": [
+        {
+          "date": "2030-03-03",
+          "time": null,
+          "amount": 39.3,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "支付宝-store-a"
+        },
+        {
+          "date": "2030-03-06",
+          "time": null,
+          "amount": 53.8,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "财付通-restaurant-b午餐"
+        },
+        {
+          "date": "2030-03-09",
+          "time": null,
+          "amount": 88.8,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "overseas-shop-c"
+        },
+        {
+          "date": "2030-03-11",
+          "time": null,
+          "amount": 123.1,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "store-d"
+        },
+        {
+          "date": "2030-03-13",
+          "time": null,
+          "amount": 123.1,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "退款-store-d"
+        },
+        {
+          "date": "2030-03-15",
+          "time": null,
+          "amount": 53.8,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "掌上生活返现"
+        },
+        {
+          "date": "2030-03-18",
+          "time": null,
+          "amount": 1502.1,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "银联在线网络还款"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cmbc_debit/cmbc_debit_203004.pdf",
+      "provider": "cmbc_debit",
+      "count": 9,
+      "transactions": [
+        {
+          "date": "2030-04-03",
+          "time": "09:30:00",
+          "amount": 8800.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "代发工资"
+        },
+        {
+          "date": "2030-04-08",
+          "time": "12:15:00",
+          "amount": 65.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "快捷支付"
+        },
+        {
+          "date": "2030-04-12",
+          "time": "19:00:00",
+          "amount": 2600.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "跨行转出"
+        },
+        {
+          "date": "2030-04-15",
+          "time": "10:10:00",
+          "amount": 15.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "快捷支付退款"
+        },
+        {
+          "date": "2030-04-16",
+          "time": "14:20:00",
+          "amount": 90.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "快捷支付"
+        },
+        {
+          "date": "2030-04-18",
+          "time": "18:40:00",
+          "amount": 28.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "扫码付款"
+        },
+        {
+          "date": "2030-04-19",
+          "time": "11:05:00",
+          "amount": 90.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "快捷支付退款"
+        },
+        {
+          "date": "2030-04-20",
+          "time": "16:00:00",
+          "amount": 65.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "跨行转入"
+        },
+        {
+          "date": "2030-04-21",
+          "time": "02:00:00",
+          "amount": 0.6,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "结息"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+      "provider": "cncb_credit",
+      "count": 8,
+      "transactions": [
+        {
+          "date": "2030-03-05",
+          "time": null,
+          "amount": 28.86,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "消费 store-a"
+        },
+        {
+          "date": "2030-03-12",
+          "time": null,
+          "amount": 486.3,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "自助还款－示例银行借记卡代扣"
+        },
+        {
+          "date": "2030-04-03",
+          "time": null,
+          "amount": 45.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "消费 store-a"
+        },
+        {
+          "date": "2030-04-06",
+          "time": null,
+          "amount": 200.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "网上消费 shop-b"
+        },
+        {
+          "date": "2030-04-09",
+          "time": null,
+          "amount": 200.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "退货 shop-b"
+        },
+        {
+          "date": "2030-04-12",
+          "time": null,
+          "amount": 72.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "境外消费 merchant-x"
+        },
+        {
+          "date": "2030-04-16",
+          "time": null,
+          "amount": 72.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "活动返还"
+        },
+        {
+          "date": "2030-04-18",
+          "time": null,
+          "amount": 800.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "还款"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cncbi_credit/CNCBI_3006_statement.pdf",
+      "provider": "cncbi_credit",
+      "count": 7,
+      "transactions": [
+        {
+          "date": "2031-02-11",
+          "time": null,
+          "amount": 83.7,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "SHOP ALPHA LTD HONG KONG"
+        },
+        {
+          "date": "2031-02-14",
+          "time": null,
+          "amount": 268.4,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "MERCHANT B CITY-D"
+        },
+        {
+          "date": "2031-02-20",
+          "time": null,
+          "amount": 136.8,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "IBANKING PAYMENT FROM 000011112222"
+        },
+        {
+          "date": "2031-02-28",
+          "time": null,
+          "amount": 455.09,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "FPS FUND TRANSFER PAYER-A"
+        },
+        {
+          "date": "2031-03-02",
+          "time": null,
+          "amount": 1236.55,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "MERCHANTCWITHAVERYLONGNAMEINCITYXYZ"
+        },
+        {
+          "date": "2031-03-09",
+          "time": null,
+          "amount": 256.64,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Card Welcome Offer"
+        },
+        {
+          "date": "2031-03-09",
+          "time": null,
+          "amount": 3.15,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "LAST STATEMENT MONTHLY CASH REBATE"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/cncbi_debit/CNCBI_2030-08_statement.pdf",
+      "provider": "cncbi_debit",
+      "count": 5,
+      "transactions": [
+        {
+          "date": "2030-08-01",
+          "time": null,
+          "amount": 5927.48,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "FPS Local/Overseas TRF CR FICT3008010000000011 EMPLOYER A"
+        },
+        {
+          "date": "2030-08-06",
+          "time": null,
+          "amount": 314.27,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "MCY Debit Card (Apple Pay: 0000) MERCHANT C CITY D HKG"
+        },
+        {
+          "date": "2030-08-07",
+          "time": null,
+          "amount": 3.65,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Cash Rebate MERCHANT C CITY D HKG"
+        },
+        {
+          "date": "2030-08-15",
+          "time": null,
+          "amount": 869.53,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Int. Transfer W/D"
+        },
+        {
+          "date": "2030-08-30",
+          "time": null,
+          "amount": 1.97,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Interest Credit"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/dbshk_debit/dbshk_203004.pdf",
+      "provider": "dbshk_debit",
+      "count": 8,
+      "transactions": [
+        {
+          "date": "2030-04-03",
+          "time": null,
+          "amount": 3817.42,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "轉賬存入 TRF DEP PAYER A FRN20300403PAYC0000000000"
+        },
+        {
+          "date": "2030-04-09",
+          "time": null,
+          "amount": 1246.85,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "銀聯APPLE PAY支付 UPI APPLE PAY MERCHANT B STORE B 000001"
+        },
+        {
+          "date": "2030-04-15",
+          "time": null,
+          "amount": 71.36,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "銀聯二維碼支付 UPI QR PAY MERCHANT C 000002"
+        },
+        {
+          "date": "2030-04-30",
+          "time": null,
+          "amount": 0.62,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "利息 INTEREST INTEREST POSTING"
+        },
+        {
+          "date": "2030-04-11",
+          "time": null,
+          "amount": 214.53,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "流動理財轉賬提取 MB TRF W/D 000000002 00000000000000000003"
+        },
+        {
+          "date": "2030-04-30",
+          "time": null,
+          "amount": 0.63,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "利息 INTEREST INTEREST POSTING"
+        },
+        {
+          "date": "2030-04-22",
+          "time": null,
+          "amount": 1158.67,
+          "currency": "USD",
+          "direction": "income",
+          "description": "CR REF0000001 REF0000002 PAYER D REF0000002 PAYER D"
+        },
+        {
+          "date": "2030-04-25",
+          "time": null,
+          "amount": 1497.36,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "轉賬提取 TRANSFER WITHDRAWAL 000000001 TO PAYEE E"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/hsbchk_credit/Statement_2030-06.pdf",
+      "provider": "hsbchk_credit",
+      "count": 7,
+      "transactions": [
+        {
+          "date": "2030-05-07",
+          "time": null,
+          "amount": 528.34,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "IFS PAYMENT - THANK YOU"
+        },
+        {
+          "date": "2030-05-14",
+          "time": null,
+          "amount": 136.27,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "MERCHANT E CHN CN"
+        },
+        {
+          "date": "2030-05-19",
+          "time": null,
+          "amount": 317.46,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "IFS PAYMENT - THANK YOU"
+        },
+        {
+          "date": "2030-05-21",
+          "time": null,
+          "amount": 91.48,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "SHOP-F CHN CN"
+        },
+        {
+          "date": "2030-05-24",
+          "time": null,
+          "amount": 91.48,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "SHOP-F CHN CN"
+        },
+        {
+          "date": "2030-05-29",
+          "time": null,
+          "amount": 56.71,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "MERCHANT G CHN CN"
+        },
+        {
+          "date": "2030-06-02",
+          "time": null,
+          "amount": 38.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "CAFE-A HKG HK"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/icbcasia_debit/icbcasia_203007.pdf",
+      "provider": "icbcasia_debit",
+      "count": 2,
+      "transactions": [
+        {
+          "date": "2030-07-09",
+          "time": null,
+          "amount": 905.43,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "FPS Transfer"
+        },
+        {
+          "date": "2030-07-20",
+          "time": null,
+          "amount": 2.37,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "利息存入"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/n26/n26_2032-03.pdf",
+      "provider": "n26",
+      "count": 4,
+      "transactions": [
+        {
+          "date": "2032-03-03",
+          "time": null,
+          "amount": 517.42,
+          "currency": "EUR",
+          "direction": "income",
+          "description": "Income"
+        },
+        {
+          "date": "2032-03-08",
+          "time": null,
+          "amount": 36.18,
+          "currency": "EUR",
+          "direction": "expense",
+          "description": "contract-b-0000"
+        },
+        {
+          "date": "2032-03-09",
+          "time": null,
+          "amount": 142.57,
+          "currency": "EUR",
+          "direction": "expense",
+          "description": "Outgoing Transfers"
+        },
+        {
+          "date": "2032-03-22",
+          "time": null,
+          "amount": 6.83,
+          "currency": "EUR",
+          "direction": "income",
+          "description": "ref-d"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/n26/n26_2032-04_preliminary.pdf",
+      "provider": "n26",
+      "count": 1,
+      "transactions": [
+        {
+          "date": "2032-04-06",
+          "time": null,
+          "amount": 13.26,
+          "currency": "EUR",
+          "direction": "expense",
+          "description": "order-e"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/revolut/2030-03_Revolut_statement.pdf",
+      "provider": "revolut",
+      "count": 6,
+      "transactions": [
+        {
+          "date": "2030-03-03",
+          "time": null,
+          "amount": 283.7,
+          "currency": "USD",
+          "direction": "income",
+          "description": "Apple Pay deposit by *0000"
+        },
+        {
+          "date": "2030-03-05",
+          "time": null,
+          "amount": 37.83,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT A"
+        },
+        {
+          "date": "2030-03-09",
+          "time": null,
+          "amount": 20.38,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT B"
+        },
+        {
+          "date": "2030-03-12",
+          "time": null,
+          "amount": 10.71,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "Standard Delivery Charge"
+        },
+        {
+          "date": "2030-03-18",
+          "time": null,
+          "amount": 100.25,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "To USD High Yield Savings"
+        },
+        {
+          "date": "2030-03-27",
+          "time": null,
+          "amount": 38.76,
+          "currency": "USD",
+          "direction": "income",
+          "description": "Referral reward"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/sofi_bank/sofi_203003.pdf",
+      "provider": "sofi_bank",
+      "count": 11,
+      "transactions": [
+        {
+          "date": "2030-03-02",
+          "time": null,
+          "amount": 2468.0,
+          "currency": "USD",
+          "direction": "income",
+          "description": "employer-a salary"
+        },
+        {
+          "date": "2030-03-05",
+          "time": null,
+          "amount": 43.21,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "MERCHANT B"
+        },
+        {
+          "date": "2030-03-05",
+          "time": null,
+          "amount": 87.65,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "utility-c payment"
+        },
+        {
+          "date": "2030-03-09",
+          "time": null,
+          "amount": 1640.0,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "To Savings - 2222"
+        },
+        {
+          "date": "2030-03-17",
+          "time": null,
+          "amount": 235.38,
+          "currency": "USD",
+          "direction": "income",
+          "description": "From Savings - 2222"
+        },
+        {
+          "date": "2030-03-20",
+          "time": null,
+          "amount": 147.94,
+          "currency": "USD",
+          "direction": "income",
+          "description": "promo-d bonus"
+        },
+        {
+          "date": "2030-03-24",
+          "time": null,
+          "amount": 19.85,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "STORE-E"
+        },
+        {
+          "date": "2030-03-31",
+          "time": null,
+          "amount": 2.96,
+          "currency": "USD",
+          "direction": "income",
+          "description": "Interest earned"
+        },
+        {
+          "date": "2030-03-09",
+          "time": null,
+          "amount": 1640.0,
+          "currency": "USD",
+          "direction": "income",
+          "description": "From Checking - 1111"
+        },
+        {
+          "date": "2030-03-17",
+          "time": null,
+          "amount": 235.38,
+          "currency": "USD",
+          "direction": "expense",
+          "description": "To Checking - 1111"
+        },
+        {
+          "date": "2030-03-31",
+          "time": null,
+          "amount": 8.19,
+          "currency": "USD",
+          "direction": "income",
+          "description": "Interest earned"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+      "provider": "spdb_debit",
+      "count": 9,
+      "transactions": [
+        {
+          "date": "2030-03-05",
+          "time": "09:30:00",
+          "amount": 8000.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "代发工资"
+        },
+        {
+          "date": "2030-03-08",
+          "time": "12:15:00",
+          "amount": 35.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "网上支付-渠道"
+        },
+        {
+          "date": "2030-03-12",
+          "time": "19:00:00",
+          "amount": 24.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "网上支付-渠道"
+        },
+        {
+          "date": "2030-03-15",
+          "time": "10:10:00",
+          "amount": 15.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "网上支付-渠道退款"
+        },
+        {
+          "date": "2030-03-16",
+          "time": "14:20:00",
+          "amount": 80.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "网上支付-渠道"
+        },
+        {
+          "date": "2030-03-18",
+          "time": "11:05:00",
+          "amount": 80.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "网上支付-渠道退款"
+        },
+        {
+          "date": "2030-03-19",
+          "time": "16:00:00",
+          "amount": 35.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "汇入汇款"
+        },
+        {
+          "date": "2030-03-20",
+          "time": "20:00:00",
+          "amount": 300.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "信用卡还款"
+        },
+        {
+          "date": "2030-03-21",
+          "time": "02:00:00",
+          "amount": 1.2,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "结息"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+      "provider": "webank_debit",
+      "count": 6,
+      "transactions": [
+        {
+          "date": "2031-03-02",
+          "time": null,
+          "amount": 4072.56,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "转账汇款 | 备注甲"
+        },
+        {
+          "date": "2031-03-05",
+          "time": null,
+          "amount": 1836.29,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "基金申购"
+        },
+        {
+          "date": "2031-03-05",
+          "time": null,
+          "amount": 691.84,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "理财子转出"
+        },
+        {
+          "date": "2031-03-21",
+          "time": null,
+          "amount": 31.86,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "入息"
+        },
+        {
+          "date": "2031-03-28",
+          "time": null,
+          "amount": 78.94,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "财付通扣款 | 400000000000000000006"
+        },
+        {
+          "date": "2031-03-30",
+          "time": null,
+          "amount": 1937.26,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "账户扣划"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/welab_debit/welab_203002.pdf",
+      "provider": "welab_debit",
+      "count": 13,
+      "transactions": [
+        {
+          "date": "2030-02-03",
+          "time": null,
+          "amount": 10000.0,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Receive money from employer-a"
+        },
+        {
+          "date": "2030-02-06",
+          "time": null,
+          "amount": 6000.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Transfer to landlord-b"
+        },
+        {
+          "date": "2030-02-10",
+          "time": null,
+          "amount": 1100.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Foreign currency exchange"
+        },
+        {
+          "date": "2030-02-15",
+          "time": null,
+          "amount": 20.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "service-fee-a"
+        },
+        {
+          "date": "2030-02-28",
+          "time": null,
+          "amount": 12.0,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "GoSave interest"
+        },
+        {
+          "date": "2030-01-31",
+          "time": null,
+          "amount": 60.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "WEIXIN*store-c CHN Online 5999"
+        },
+        {
+          "date": "2030-02-10",
+          "time": null,
+          "amount": 1000.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Foreign currency exchange"
+        },
+        {
+          "date": "2030-02-12",
+          "time": null,
+          "amount": 80.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "WEIXIN*shop-e CHN Online 5999"
+        },
+        {
+          "date": "2030-02-14",
+          "time": null,
+          "amount": 80.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "WEIXIN*shop-e CHN Online"
+        },
+        {
+          "date": "2030-02-18",
+          "time": null,
+          "amount": 300.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "WEIXIN*store-c CHN Online 5999"
+        },
+        {
+          "date": "2030-02-21",
+          "time": null,
+          "amount": 100.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "WEIXIN*store-c CHN Online"
+        },
+        {
+          "date": "2030-02-24",
+          "time": null,
+          "amount": 45.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "Alipay*shop-d CHN Online 5812"
+        },
+        {
+          "date": "2030-02-27",
+          "time": null,
+          "amount": 45.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Receive money from friend-f"
+        }
+      ]
+    },
+    {
+      "file": "bean-sieve/examples/zabank_debit/zabank_203003.pdf",
+      "provider": "zabank_debit",
+      "count": 11,
+      "transactions": [
+        {
+          "date": "2030-03-03",
+          "time": null,
+          "amount": 12000.0,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Transfer in 转入"
+        },
+        {
+          "date": "2030-03-06",
+          "time": null,
+          "amount": 7000.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Transfer out 转出"
+        },
+        {
+          "date": "2030-03-10",
+          "time": null,
+          "amount": 1100.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Currency exchange 货币兑换"
+        },
+        {
+          "date": "2030-03-18",
+          "time": null,
+          "amount": 85.0,
+          "currency": "HKD",
+          "direction": "expense",
+          "description": "Card spending 消费"
+        },
+        {
+          "date": "2030-03-31",
+          "time": null,
+          "amount": 3.5,
+          "currency": "HKD",
+          "direction": "income",
+          "description": "Interest 利息"
+        },
+        {
+          "date": "2030-03-10",
+          "time": null,
+          "amount": 1000.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Currency exchange 货币兑换"
+        },
+        {
+          "date": "2030-03-15",
+          "time": null,
+          "amount": 260.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "Card spending 消费"
+        },
+        {
+          "date": "2030-03-20",
+          "time": null,
+          "amount": 60.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Card spending refund 消费冲正"
+        },
+        {
+          "date": "2030-03-22",
+          "time": null,
+          "amount": 260.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Transfer in 转入"
+        },
+        {
+          "date": "2030-03-26",
+          "time": null,
+          "amount": 120.0,
+          "currency": "CNY",
+          "direction": "expense",
+          "description": "Card spending 消费"
+        },
+        {
+          "date": "2030-03-28",
+          "time": null,
+          "amount": 120.0,
+          "currency": "CNY",
+          "direction": "income",
+          "description": "Card spending refund 消费冲正"
+        }
+      ]
+    }
+  ]
+}

@@ -177,4 +177,23 @@ public class WechatScreenshotRegressionTest {
         assertFalse("详情页不是列表页", ParsedBill.isBillListPage(bill.rawText));
         assertTrue("详情页仍应保留账单证据", bill.hasBillEvidence());
     }
+
+    /** 用户反馈：微信群收款页面应识别个人已支付金额 30.00，而非总金额 240.00。 */
+    @Test
+    public void wechatGroupCollection_usesPaidShareAmountNotTotal() {
+        String[] lines = {
+                "黄景科发起的群收款",
+                "共¥240.00，均摊为8份，每份金额¥30.00",
+                "活动收款",
+                "已支付¥30.00",
+                "4人未支付，3人已支付",
+                "潘奕博",
+                "待支付 ¥30.00",
+                "胡锦坤",
+                "已支付 ¥30.00"
+        };
+        ParsedBill bill = parse(lines);
+        assertTrue("群收款页面应被识别为有效账单", bill.isValid());
+        assertEquals("应取个人已支付金额 30.00，不能取总金额 240.00", 30.00d, bill.amount, 0.001d);
+    }
 }

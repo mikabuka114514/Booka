@@ -111,6 +111,163 @@ public class SettingsActivity extends AppCompatActivity {
             }
     );
 
+    // 银行流水 PDF 导入 Launcher（支持电子版文本与密码解密）
+    private final ActivityResultLauncher<String[]> importBankPdfLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            uri -> {
+                if (uri == null) return;
+                parseAndImportBankPdf(uri, null);
+            }
+    );
+
+    private void parseAndImportBankPdf(android.net.Uri uri, @androidx.annotation.Nullable String password) {
+        Toast.makeText(this, "正在解析银行流水 PDF...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            com.example.budgetapp.importbatch.BankStatementPdfParser.ParseResult result;
+            try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
+                if (is == null) {
+                    runOnUiThread(() -> Toast.makeText(this, "无法读取所选 PDF 文件", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                result = com.example.budgetapp.importbatch.BankStatementPdfParser.parsePdf(
+                        this, is, uri.getLastPathSegment(), password);
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "银行流水 PDF 解析异常（" + t.getClass().getSimpleName() + "）：" + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+                return;
+            }
+
+            com.example.budgetapp.importbatch.BankStatementPdfParser.DedupeResult dedupeResult = null;
+            if (result.isSuccess() && !result.transactions.isEmpty()) {
+                long minDate = Long.MAX_VALUE;
+                long maxDate = Long.MIN_VALUE;
+                for (Transaction t : result.transactions) {
+                    if (t.date < minDate) minDate = t.date;
+                    if (t.date > maxDate) maxDate = t.date;
+                }
+                long pad = 24L * 60L * 60L * 1000L;
+                List<Transaction> existing = com.example.budgetapp.database.AppDatabase
+                        .getDatabase(this)
+                        .transactionDao()
+                        .getTransactionsByRange(minDate - pad, maxDate + pad);
+                dedupeResult = com.example.budgetapp.importbatch.BankStatementPdfParser
+                        .filterSettlementDuplicates(result.transactions, existing);
+            }
+            final com.example.budgetapp.importbatch.BankStatementPdfParser.DedupeResult finalDedupe = dedupeResult;
+
+            runOnUiThread(() -> {
+                if (result.status == com.example.budgetapp.importbatch.BankStatementPdfParser.Status.PASSWORD_REQUIRED
+                        || result.status == com.example.budgetapp.importbatch.BankStatementPdfParser.Status.WRONG_PASSWORD) {
+                    String title = result.status == com.example.budgetapp.importbatch.BankStatementPdfParser.Status.WRONG_PASSWORD
+                            ? "密码错误，请重新输入 PDF 密码"
+                            : "输入 PDF 打开密码";
+                    com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
+                            this,
+                            title,
+                            "请输入银行流水 PDF 密码",
+                            "",
+                            "确认",
+                            pwd -> {
+                                if (pwd != null && !pwd.isEmpty()) {
+                                    parseAndImportBankPdf(uri, pwd);
+                                }
+                            }
+                    );
+                    return;
+                }
+                if (!result.isSuccess()) {
+                    Toast.makeText(this,
+                            result.errorMessage != null ? result.errorMessage : "PDF 解析失败",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (result.transactions.isEmpty()) {
+                    String msg = result.warnings.isEmpty()
+                            ? "未识别出有效的银行流水记录"
+                            : result.warnings.get(0);
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                List<Transaction> toImport = finalDedupe != null ? finalDedupe.kept : result.transactions;
+                List<Transaction> skippedDups = finalDedupe != null ? finalDedupe.skipped : new ArrayList<>();
+                String label = result.bankName + "流水(PDF)";
+                if (!skippedDups.isEmpty()) {
+                    showBankPdfDedupeDialog(uri, label, toImport, skippedDups);
+                    return;
+                }
+                BackupData data = new BackupData();
+                data.records = new ArrayList<>(toImport);
+                data.assets = new ArrayList<>();
+                ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, label, data, label);
+                showImportPreview(label, data, info, null);
+            });
+        }).start();
+    }
+
+    private void showBankPdfDedupeDialog(
+            android.net.Uri uri,
+            String label,
+            List<Transaction> kept,
+            List<Transaction> skippedDups
+    ) {
+        android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
+        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        android.widget.TextView header = new android.widget.TextView(this);
+        header.setText("已保留 " + kept.size() + " 笔新流水。\n以下 " + skippedDups.size()
+                + " 笔疑似与第三方支付渠道重复（±1天、同金额、同方向），默认跳过；如需恢复导入请手动勾选：");
+        header.setTextSize(13f);
+        header.setPadding(0, 0, 0, pad / 2);
+        container.addView(header);
+
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+        List<android.widget.CheckBox> checkBoxes = new ArrayList<>();
+        for (Transaction tx : skippedDups) {
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            String sign = tx.type == 1 ? "+" : "-";
+            String dateStr = sdf.format(new Date(tx.date));
+            String note = tx.note == null ? "" : tx.note;
+            cb.setText(dateStr + "  " + sign + String.format(java.util.Locale.ROOT, "%.2f", tx.amount)
+                    + "  " + note + "\n原因：±1天内存在同金额同方向的渠道结算流水");
+            cb.setChecked(false);
+            cb.setTextSize(13f);
+            container.addView(cb);
+            checkBoxes.add(cb);
+        }
+        scrollView.addView(container);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(label + " - 疑似重复流水")
+                .setView(scrollView)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认导入", (dialog, which) -> {
+                    List<Transaction> finalRecords = new ArrayList<>(kept);
+                    int restored = 0;
+                    for (int i = 0; i < skippedDups.size(); i++) {
+                        if (checkBoxes.get(i).isChecked()) {
+                            finalRecords.add(skippedDups.get(i));
+                            restored++;
+                        }
+                    }
+                    if (finalRecords.isEmpty()) {
+                        Toast.makeText(this, "未选择任何需要导入的流水", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    BackupData data = new BackupData();
+                    data.records = finalRecords;
+                    data.assets = new ArrayList<>();
+                    int skippedRemain = skippedDups.size() - restored;
+                    data.importSummary = "跳过疑似重复 " + skippedRemain + " 笔，手动恢复 " + restored + " 笔";
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, label, data, data.importSummary);
+                    showImportPreview(label, data, info, null);
+                })
+                .show();
+    }
+
     // 通用表格账单导入 Launcher（列头关键词自动识别，复用 util/autotrack/TableBillParser）
     // 列头关键词出处：apk_analysis/work/base3_report.md R8–R20
     private final ActivityResultLauncher<String[]> importGenericCsvLauncher = registerForActivityResult(
@@ -429,20 +586,86 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     /**
-     * 账单文件解析完成后的统一出口：不再弹「导入预演/确认导入」窗口，
-     * 直接批量交给 AI 分类与置信度门控；高置信自动写入，低置信进入待确认账单。
+     * 账单文件解析完成后的统一出口：先弹出「导入预览」底部弹窗，
+     * 用户点击「确认导入」后再批量交给 AI 分类与置信度门控，完成后弹出「导入完成」弹窗。
      */
     private void showImportPreview(
             String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo, Runnable onConfirm) {
-        Toast.makeText(this, sourceName + " 解析完成，正在自动识别并分类…", Toast.LENGTH_SHORT).show();
-        com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
-                getApplicationContext(), data, sourceName, sourceInfo,
-                outcome -> runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed() || outcome == null) return;
-                    String message = outcome.message == null || outcome.message.isEmpty()
-                            ? sourceName + " 自动处理完成" : outcome.message;
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                }));
+        if (isFinishing() || isDestroyed()) return;
+        java.util.List<Transaction> records = data != null && data.records != null
+                ? data.records : java.util.Collections.emptyList();
+        if (records.isEmpty()) {
+            Toast.makeText(this, sourceName + " 未解析到可导入的账单", Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.util.List<String> expenseCats = com.example.budgetapp.util.CategoryManager.getExpenseCategories(this);
+        java.util.List<String> incomeCats = com.example.budgetapp.util.CategoryManager.getIncomeCategories(this);
+        com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner aiRunner = (list, onDone) -> new Thread(() -> {
+            try {
+                java.util.List<com.example.budgetapp.automation.AutoAccountingClassifier.BatchRequest> reqs =
+                        new java.util.ArrayList<>();
+                for (int i = 0; i < list.size(); i++) {
+                    Transaction t = list.get(i);
+                    if (t == null || t.amount <= 0d || t.date <= 0L || t.type < 0 || t.type > 2) continue;
+                    String note = t.note == null ? "" : t.note.trim();
+                    String remark = t.remark == null ? "" : t.remark.trim();
+                    String cat = t.category == null ? "" : t.category.trim();
+                    reqs.add(com.example.budgetapp.automation.AutoAccountingClassifier.batchRequest(
+                            String.valueOf(i), note, remark, t.amount, t.date, t.type, cat));
+                }
+                java.util.Map<String, com.example.budgetapp.ai.TransactionDraft> result =
+                        com.example.budgetapp.automation.AutoAccountingClassifier.classifyBatch(
+                                getApplicationContext(), reqs);
+                runOnUiThread(() -> onDone.invoke(result, null));
+            } catch (Throwable t) {
+                String err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                runOnUiThread(() -> onDone.invoke(null, "AI 校对失败：" + err));
+            }
+        }, "import-ai-proofread").start();
+        com.example.budgetapp.miuix.MiuixImportDialogs.showImportPreview(
+                this,
+                sourceName,
+                records,
+                expenseCats,
+                incomeCats,
+                aiRunner,
+                () -> {
+                    Toast.makeText(this, sourceName + " 正在自动识别并导入…", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
+                            getApplicationContext(), data, sourceName, sourceInfo,
+                            outcome -> runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed() || outcome == null) return;
+                                int assetCount = outcome.importResult != null ? outcome.importResult.assetCount : 0;
+                                long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
+                                String message = outcome.message == null || outcome.message.isEmpty()
+                                        ? sourceName + " 自动处理完成" : outcome.message;
+                                com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(
+                                        this,
+                                        sourceName,
+                                        outcome.posted,
+                                        assetCount,
+                                        outcome.duplicate,
+                                        outcome.skipped,
+                                        batchId,
+                                        message,
+                                        () -> startActivity(new Intent(
+                                                this, com.example.budgetapp.miuix.MiuixImportBatchActivity.class)),
+                                        () -> {
+                                            Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                            startActivity(intent);
+                                            finish();
+                                        },
+                                        () -> {
+                                            Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                            startActivity(intent);
+                                            finish();
+                                        }
+                                );
+                            }));
+                }
+        );
     }
 
     // =========================================================
@@ -632,6 +855,10 @@ public class SettingsActivity extends AppCompatActivity {
                 break;
             case "import_generic_csv":
                 importGenericCsvLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});
+                break;
+            case "import_bank_pdf":
+                com.example.budgetapp.util.PickerGuard.begin();
+                importBankPdfLauncher.launch(new String[]{"application/pdf", "*/*"});
                 break;
             case "import_feiya":
                 importFeiyaLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});

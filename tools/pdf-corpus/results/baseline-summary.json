@@ -1,0 +1,550 @@
+{
+  "metrics": {
+    "fixtures": 24,
+    "predicted": 32,
+    "expected": 154,
+    "count_exact_fixtures": 3,
+    "date_amount_pairs": 23,
+    "exact_core_pairs": 14,
+    "direction_errors_on_date_amount_pair": 9,
+    "time_matched": 1,
+    "time_expected": 7,
+    "exact_core_precision": 0.4375,
+    "exact_core_recall": 0.0909
+  },
+  "cases": [
+    {
+      "file": "bean-sieve/examples/beacn_debit/2030-02_BEA_statement.pdf",
+      "provider": "beacn_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 2,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水(0030)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/beacn_debit/BEA_0090_20300101-20300331.pdf",
+      "provider": "beacn_debit",
+      "status": "OK",
+      "predicted": 6,
+      "expected": 6,
+      "count_exact": true,
+      "date_amount_pairs": 6,
+      "exact_core_pairs": 6,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水(0090)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/bochk_debit/bochk_203003.pdf",
+      "provider": "bochk_debit",
+      "status": "SCANNED_OR_EMPTY",
+      "predicted": 0,
+      "expected": 9,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": null,
+      "account_hint": null,
+      "currency_symbol": null,
+      "expected_currency_symbol": "mixed",
+      "warnings": []
+    },
+    {
+      "file": "bean-sieve/examples/capitalone_credit/capitalone_203101.pdf",
+      "provider": "capitalone_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 6,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "$",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/ccbasia_credit/2030-03_ccbasia_credit_statement.pdf",
+      "provider": "ccbasia_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 3,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "HK$",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/ccbasia_debit/ccbasia_203003.pdf",
+      "provider": "ccbasia_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 5,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/cgb_credit/cgb_credit-2030-02.pdf",
+      "provider": "cgb_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 3,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "广发银行",
+      "account_hint": "广发银行(4321)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/cmb_credit/reissue-2030-02.pdf",
+      "provider": "cmb_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 6,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "招商银行",
+      "account_hint": "招商银行",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/cmb_credit/reissue-2030-03.pdf",
+      "provider": "cmb_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 7,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "招商银行",
+      "account_hint": "招商银行",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/cmbc_debit/cmbc_debit_203004.pdf",
+      "provider": "cmbc_debit",
+      "status": "OK",
+      "predicted": 1,
+      "expected": 9,
+      "count_exact": false,
+      "date_amount_pairs": 1,
+      "exact_core_pairs": 1,
+      "direction_errors": 0,
+      "time_matched": 1,
+      "time_expected": 1,
+      "bank_name": "民生银行",
+      "account_hint": "民生银行(1111)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+      "provider": "cncb_credit",
+      "status": "OK",
+      "predicted": 8,
+      "expected": 8,
+      "count_exact": true,
+      "date_amount_pairs": 3,
+      "exact_core_pairs": 0,
+      "direction_errors": 3,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水(1234)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/cncbi_credit/CNCBI_3006_statement.pdf",
+      "provider": "cncbi_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 7,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/cncbi_debit/CNCBI_2030-08_statement.pdf",
+      "provider": "cncbi_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 5,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "HK$",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/dbshk_debit/dbshk_203004.pdf",
+      "provider": "dbshk_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 8,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/hsbchk_credit/Statement_2030-06.pdf",
+      "provider": "hsbchk_credit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 7,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "汇丰银行",
+      "account_hint": "汇丰银行",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/icbcasia_debit/icbcasia_203007.pdf",
+      "provider": "icbcasia_debit",
+      "status": "OK",
+      "predicted": 6,
+      "expected": 2,
+      "count_exact": false,
+      "date_amount_pairs": 2,
+      "exact_core_pairs": 1,
+      "direction_errors": 1,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "$",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/n26/n26_2032-03.pdf",
+      "provider": "n26",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 4,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "€",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/n26/n26_2032-04_preliminary.pdf",
+      "provider": "n26",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 1,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "€",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/revolut/2030-03_Revolut_statement.pdf",
+      "provider": "revolut",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 6,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "$",
+      "expected_currency_symbol": "$",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/sofi_bank/sofi_203003.pdf",
+      "provider": "sofi_bank",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 11,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "$",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+      "provider": "spdb_debit",
+      "status": "OK",
+      "predicted": 9,
+      "expected": 9,
+      "count_exact": true,
+      "date_amount_pairs": 9,
+      "exact_core_pairs": 6,
+      "direction_errors": 3,
+      "time_matched": 0,
+      "time_expected": 6,
+      "bank_name": "浦发银行",
+      "account_hint": "浦发银行(1234)",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+      "provider": "webank_debit",
+      "status": "OK",
+      "predicted": 2,
+      "expected": 6,
+      "count_exact": false,
+      "date_amount_pairs": 2,
+      "exact_core_pairs": 0,
+      "direction_errors": 2,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "微众银行",
+      "account_hint": "微众银行",
+      "currency_symbol": "¥",
+      "expected_currency_symbol": "¥",
+      "warnings": "[]"
+    },
+    {
+      "file": "bean-sieve/examples/welab_debit/welab_203002.pdf",
+      "provider": "welab_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 13,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "支付宝",
+      "account_hint": "支付宝",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    },
+    {
+      "file": "bean-sieve/examples/zabank_debit/zabank_203003.pdf",
+      "provider": "zabank_debit",
+      "status": "OK",
+      "predicted": 0,
+      "expected": 11,
+      "count_exact": false,
+      "date_amount_pairs": 0,
+      "exact_core_pairs": 0,
+      "direction_errors": 0,
+      "time_matched": 0,
+      "time_expected": 0,
+      "bank_name": "银行流水",
+      "account_hint": "银行流水",
+      "currency_symbol": "HK$",
+      "expected_currency_symbol": "mixed",
+      "warnings": "[\"未识别出有效的银行流水记录，请确认是否为标准电子版银行流水 PDF\"]"
+    }
+  ],
+  "direction_errors": [
+    {
+      "file": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+      "date": "2030-03-12",
+      "amount": 486.3,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+      "date": "2030-04-16",
+      "amount": 72.0,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/cncb_credit/statement_2030.pdf",
+      "date": "2030-04-18",
+      "amount": 800.0,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/icbcasia_debit/icbcasia_203007.pdf",
+      "date": "2030-07-09",
+      "amount": 905.43,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+      "date": "2030-03-15",
+      "amount": 15.0,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+      "date": "2030-03-18",
+      "amount": 80.0,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/spdb_debit/spdb_debit_203003.pdf",
+      "date": "2030-03-19",
+      "amount": 35.0,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+      "date": "2031-03-05",
+      "amount": 691.84,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    },
+    {
+      "file": "bean-sieve/examples/webank_debit/WeBank_8521_20310301-20310331.pdf",
+      "date": "2031-03-21",
+      "amount": 31.86,
+      "expected": {
+        "income": 1
+      },
+      "predicted": {
+        "expense": 1
+      }
+    }
+  ]
+}

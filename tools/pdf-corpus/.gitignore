@@ -1,0 +1,4 @@
+/samples/
+/results/text/
+__pycache__/
+*.pyc

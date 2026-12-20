@@ -114,6 +114,12 @@ public final class XiaoAiCategoryMatcher {
      * 后台异步云端 AI 语义精排（使用极简 Prompt + max_tokens=80 压缩耗时）
      */
     public static MatchResult alignWithUserAi(Context context, int txType, String xiaoAiCat, String rawNote) {
+        if (context != null && !com.example.budgetapp.ai.AiFeatureFlags.INSTANCE.isEnabled(
+                context,
+                com.example.budgetapp.ai.AiFeatureFlags.Feature.XIAOAI_AI_CATEGORY
+        )) {
+            return null;
+        }
         AiConfig aiConfig = AiConfig.load(context);
         if (aiConfig == null || !aiConfig.isTextReady()) {
             return null;

@@ -1,5 +1,6 @@
 package com.example.budgetapp.miuix
 
+import com.example.budgetapp.ai.ReimbursementCandidateFinder
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -142,6 +143,80 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
         ) {
             item(key = "claims_header") {
                 ClaimsHeaderCard(onCreate = { showCreateDialog = true })
+            }
+            val aiCandidates = if (
+                com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+                    context,
+                    com.example.budgetapp.ai.AiFeatureFlags.Feature.REIMBURSEMENT_FINDER
+                )
+            ) ReimbursementCandidateFinder.findCandidates(allTransactions) else emptyList()
+            if (aiCandidates.isNotEmpty()) {
+                item(key = "claims_ai_candidates") {
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "发现 ${aiCandidates.size} 笔疑似待报销",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "新建归集",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clickable { showCreateDialog = true }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            aiCandidates.take(3).forEach { cand ->
+                                val tx = cand.transaction
+                                val title = tx.remark?.takeIf { it.isNotBlank() }
+                                    ?: tx.category?.takeIf { it.isNotBlank() }
+                                    ?: "消费记录"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = title,
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = cand.matchedReason,
+                                            fontSize = 11.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "¥${String.format(Locale.US, "%.2f", tx.amount)}",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if (summaries.isEmpty()) {
                 item(key = "claims_empty") {
