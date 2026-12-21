@@ -61,6 +61,14 @@ class AiInsightsManagerTest {
     }
 
     @Test
+    fun buildPeriodKey_weekUsesMondayAsStableKey() {
+        val monday = LocalDate.of(2026, 11, 30)
+        val sunday = LocalDate.of(2026, 12, 6)
+        assertEquals("week_2026-11-30", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 3, date = monday)))
+        assertEquals("week_2026-11-30", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 3, date = sunday)))
+    }
+
+    @Test
     fun buildDataFingerprint_changesWhenAmountsChange() {
         val base = AiInsightsManager.buildDataFingerprint(sampleSnapshot(expense = 2400.0))
         val same = AiInsightsManager.buildDataFingerprint(sampleSnapshot(expense = 2400.0))
