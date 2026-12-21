@@ -443,6 +443,11 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
                                     )
                                     ArrowPreference(
+                                        title = "通知栏显示",
+                                        summary = "自定义通知栏预览、快捷按钮与今日收支显示",
+                                        onClick = { navState.push(MiuixSettingsRoute.NotificationDisplay) }
+                                    )
+                                    ArrowPreference(
                                         title = "MCP 服务",
                                         summary = if (com.example.budgetapp.mcp.McpLocalServer.isRunning()) "已开启 · 仅本机 127.0.0.1" else "本地 AI 客户端接入（默认关闭）",
                                         onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
@@ -504,6 +509,7 @@ fun MiuixSettingsScreen(
                     onOpenAiSettings = { navState.push(MiuixSettingsRoute.AiSetting) }
                 )
                 MiuixSettingsRoute.KeepAliveSettings -> MiuixKeepAliveSettingsScreen(onBack = popPage)
+                MiuixSettingsRoute.NotificationDisplay -> MiuixNotificationDisplayScreen(onBack = popPage)
                 MiuixSettingsRoute.McpSettings -> MiuixMcpSettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.BackupRestore -> MiuixBackupRestorePage(
                     onBack = popPage,

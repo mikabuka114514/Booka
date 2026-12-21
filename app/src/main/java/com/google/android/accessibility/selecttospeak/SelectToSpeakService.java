@@ -444,14 +444,25 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
                 final String pkg = currentPackage;
                 final String pageKey = "manual_notif|" + System.currentTimeMillis();
-                com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                        pkg.isEmpty() ? "manual_notif" : pkg,
+                        "手动截图记账触发，开始请求无障碍截屏 OCR");
+                boolean accepted = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
                         this, null, pkg, pageKey,
                         new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
                             @Override
                             public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
                                                  String engineLabel, long elapsedMs) {
                                 handler.post(() -> {
-                                    if (bill == null || isWindowShowing) return;
+                                    if (bill == null) return;
+                                    if (isWindowShowing) {
+                                        android.widget.Toast.makeText(
+                                                getApplicationContext(),
+                                                "已有记账确认窗打开",
+                                                android.widget.Toast.LENGTH_SHORT
+                                        ).show();
+                                        return;
+                                    }
                                     try {
                                         deliverUnifiedBill(null, pkg, bill, pageKey, "manual_notif", engineLabel);
                                     } catch (Throwable t) {
@@ -460,6 +471,16 @@ public class SelectToSpeakService extends AccessibilityService {
                                 });
                             }
                         });
+                if (!accepted) {
+                    com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                            pkg.isEmpty() ? "manual_notif" : pkg,
+                            "手动截图记账未执行：无障碍截屏能力不可用或离线 OCR 组件未安装");
+                    android.widget.Toast.makeText(
+                            getApplicationContext(),
+                            "截图记账不可用：请确认已开启无障碍截屏并安装离线 OCR 组件",
+                            android.widget.Toast.LENGTH_SHORT
+                    ).show();
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "performManualScreenshotScan failed", t);
             }

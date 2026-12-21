@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -594,6 +595,9 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
     }
 
     var showNotificationDisplay by remember { mutableStateOf(false) }
+    BackHandler(enabled = showNotificationDisplay) {
+        showNotificationDisplay = false
+    }
     if (showNotificationDisplay) {
         MiuixNotificationDisplayScreen(onBack = { showNotificationDisplay = false })
         return
@@ -905,19 +909,15 @@ private fun notifActionSummary(action: String): String = when (action) {
     else -> "隐藏该快捷按钮"
 }
 
-private fun nextNotifAction(current: String): String {
-    val order = listOf(
-        KeepAliveSettings.ACTION_SCREENSHOT,
-        KeepAliveSettings.ACTION_QUICK_ADD,
-        KeepAliveSettings.ACTION_ACCESSIBILITY,
-        KeepAliveSettings.ACTION_NONE,
-    )
-    val idx = order.indexOf(current)
-    return order[(idx + 1) % order.size]
-}
+private val NOTIF_ACTION_ORDER = listOf(
+    KeepAliveSettings.ACTION_SCREENSHOT,
+    KeepAliveSettings.ACTION_QUICK_ADD,
+    KeepAliveSettings.ACTION_ACCESSIBILITY,
+    KeepAliveSettings.ACTION_NONE,
+)
 
 @Composable
-private fun MiuixNotificationDisplayScreen(
+fun MiuixNotificationDisplayScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1007,24 +1007,27 @@ private fun MiuixNotificationDisplayScreen(
 
             item {
                 SmallTitle(text = "右侧快捷按钮")
+                val actionLabels = remember { NOTIF_ACTION_ORDER.map { notifActionLabel(it) } }
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    MiuixArrowPreference(
+                    MiuixDropdownPreference(
                         title = "左侧按钮",
-                        summary = "${notifActionLabel(leftAction)}：${notifActionSummary(leftAction)}",
-                        onClick = {
+                        items = actionLabels,
+                        selectedIndex = NOTIF_ACTION_ORDER.indexOf(leftAction).coerceAtLeast(0),
+                        onSelectedIndexChange = { idx ->
                             HapticUtils.tap(hostView)
-                            val next = nextNotifAction(leftAction)
+                            val next = NOTIF_ACTION_ORDER[idx]
                             leftAction = next
                             KeepAliveSettings.setNotificationLeftAction(context, next)
                             KeepAliveService.refreshNotification(context)
                         },
                     )
-                    MiuixArrowPreference(
+                    MiuixDropdownPreference(
                         title = "右侧按钮",
-                        summary = "${notifActionLabel(rightAction)}：${notifActionSummary(rightAction)}",
-                        onClick = {
+                        items = actionLabels,
+                        selectedIndex = NOTIF_ACTION_ORDER.indexOf(rightAction).coerceAtLeast(0),
+                        onSelectedIndexChange = { idx ->
                             HapticUtils.tap(hostView)
-                            val next = nextNotifAction(rightAction)
+                            val next = NOTIF_ACTION_ORDER[idx]
                             rightAction = next
                             KeepAliveSettings.setNotificationRightAction(context, next)
                             KeepAliveService.refreshNotification(context)

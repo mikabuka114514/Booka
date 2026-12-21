@@ -99,6 +99,19 @@ public final class ScreenOcrFallback {
         }
     });
 
+    private static void toastIfManual(Context context, String pageKey, String message) {
+        if (context == null || pageKey == null || !pageKey.startsWith("manual_notif|")) return;
+        final Context appContext = context.getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                android.widget.Toast.makeText(
+                        appContext, message, android.widget.Toast.LENGTH_SHORT
+                ).show();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
     private ScreenOcrFallback() {
     }
 
@@ -154,7 +167,7 @@ public final class ScreenOcrFallback {
                                              String packageName,
                                              String pageKey,
                                              Callback callback) {
-        if (service == null || channel == null || callback == null) return false;
+        if (service == null || callback == null) return false;
         if (!canCaptureScreen(service)) return false;
         if (!isLocalOcrAvailable(service)) return false;
 
@@ -236,6 +249,7 @@ public final class ScreenOcrFallback {
                                 if (buffer == null) {
                                     Log.w(TAG, "截屏结果没有 HardwareBuffer");
                                     markFailure(pageKey);
+                                    toastIfManual(service, pageKey, "截屏失败，请重试");
                                     return;
                                 }
                                 Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
@@ -253,6 +267,7 @@ public final class ScreenOcrFallback {
                             if (bitmap == null) {
                                 Log.w(TAG, "截屏结果无法转换为 Bitmap");
                                 markFailure(pageKey);
+                                toastIfManual(service, pageKey, "截屏失败，请重试");
                                 return;
                             }
 
@@ -265,6 +280,7 @@ public final class ScreenOcrFallback {
                                 logIfEnabled(service, packageName, "OCR 兜底未提取到文字"
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
+                                toastIfManual(service, pageKey, "截图未识别到文字");
                                 return;
                             }
                             String normalizedOcrText = com.example.budgetapp.recognition.RecognitionRulePack
@@ -273,6 +289,7 @@ public final class ScreenOcrFallback {
                             if (SensitivePageGuard.detectSensitiveText(rawLines) != null) {
                                 markFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底命中敏感页，已中止");
+                                toastIfManual(service, pageKey, "当前为敏感页面，已中止识别");
                                 return;
                             }
                             ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
@@ -280,6 +297,7 @@ public final class ScreenOcrFallback {
                                 markFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
                                         + textOutcome.rawText.replace('\n', '|'));
+                                toastIfManual(service, pageKey, "未识别出有效账单");
                                 return;
                             }
                             // 只认带有账单页证据（状态词/字段标签/账户词/互转）的 OCR 结果，
@@ -288,6 +306,7 @@ public final class ScreenOcrFallback {
                                 markFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略："
                                         + textOutcome.rawText.replace('\n', '|'));
+                                toastIfManual(service, pageKey, "当前页面未检测到账单特征");
                                 return;
                             }
                             long elapsed = SystemClock.elapsedRealtime() - started;
@@ -298,6 +317,7 @@ public final class ScreenOcrFallback {
                         } catch (Throwable t) {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);
                             markFailure(pageKey);
+                            toastIfManual(service, pageKey, "截图识别失败，请重试");
                         } finally {
                             if (bitmap != null) {
                                 try {

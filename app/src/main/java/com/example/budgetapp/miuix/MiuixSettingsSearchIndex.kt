@@ -213,6 +213,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.KeepAliveSettings)
         ),
         SettingsSearchItem(
+            title = "通知栏显示",
+            path = "高级与诊断",
+            keywords = "通知栏 常驻通知 快捷按钮 预览 截图识别 记一笔 今日收支",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.NotificationDisplay)
+        ),
+        SettingsSearchItem(
             title = "MCP 服务",
             path = "高级与诊断",
             keywords = "mcp 本地服务 127.0.0.1 ai 客户端",

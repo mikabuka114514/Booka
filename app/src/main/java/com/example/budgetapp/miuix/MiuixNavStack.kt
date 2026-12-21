@@ -72,6 +72,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.ScreenshotSettings> { content(it as T) }
         entry<MiuixSettingsRoute.RecognitionSettings> { content(it as T) }
         entry<MiuixSettingsRoute.KeepAliveSettings> { content(it as T) }
+        entry<MiuixSettingsRoute.NotificationDisplay> { content(it as T) }
         entry<MiuixSettingsRoute.McpSettings> { content(it as T) }
         entry<MiuixSettingsRoute.BackupRestore> { content(it as T) }
         entry<MiuixSettingsRoute.WebdavSettings> { content(it as T) }
@@ -111,6 +112,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object ScreenshotSettings : MiuixSettingsRoute
     data object RecognitionSettings : MiuixSettingsRoute
     data object KeepAliveSettings : MiuixSettingsRoute
+    data object NotificationDisplay : MiuixSettingsRoute
     data object McpSettings : MiuixSettingsRoute
     data object BackupRestore : MiuixSettingsRoute
     data object WebdavSettings : MiuixSettingsRoute
