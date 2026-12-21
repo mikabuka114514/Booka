@@ -82,17 +82,19 @@ public class BankStatementRuleClassifierTest {
     }
 
     @Test
-    public void classifyMerchantAliasesAndCampusUnifiedHeader() {
+    public void classifyUniversalAliasesAndCampusUnifiedHeader() {
         Transaction kfc = tx(0, 14.90, "银联快捷支付 环胜电子商务（上海）有限公司", "");
         assertEquals("餐饮", BankStatementRuleClassifier.classify(kfc, "张三", null).category);
 
         Transaction rtMart = tx(0, 6.80, "快捷支付 康成投资（中国）有限公司", "");
         assertEquals("购物", BankStatementRuleClassifier.classify(rtMart, "张三", null).category);
 
-        Transaction deepseek = tx(0, 20.0, "快捷支付 杭州深度求索", "");
-        BankStatementRuleClassifier.MatchResult ds = BankStatementRuleClassifier.classify(deepseek, "张三", null);
-        assertEquals("数码", ds.category);
-        assertEquals("软件订阅", ds.subCategory);
+        Transaction rail = tx(0, 86.0, "一网通支付 中国国家铁路集团有限公司中国铁路12306技术中心", "");
+        assertEquals("交通", BankStatementRuleClassifier.classify(rail, "张三", null).category);
+
+        // 非通用垂类商户不应硬编码拦截，交由后续 AI 或用户规则处理
+        Transaction apiTopUp = tx(0, 20.0, "快捷支付 杭州深度求索", "");
+        assertFalse(BankStatementRuleClassifier.classify(apiTopUp, "张三", null).isMatched());
 
         List<BankStatementRuleClassifier.CampusRule> campus = Collections.singletonList(
                 new BankStatementRuleClassifier.CampusRule("圣地亚哥", "餐饮", "", 30.0, 200.0)
