@@ -6,7 +6,7 @@
 
 **本地优先的 Android 记账应用：自动记账、AI 助手、AA 分账，账本始终在你自己手里。**
 
-[![Version](https://img.shields.io/badge/version-4.0.0-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
+[![Version](https://img.shields.io/badge/version-4.1.0-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![ABI](https://img.shields.io/badge/ABI-arm64--v8a-FF6B6B?style=flat-square)](https://developer.android.com/ndk/guides/abis)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Miuix%20OS4-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
@@ -30,7 +30,7 @@
 - **自动化必须可解释**：每条自动账单都带来源与置信度，高风险场景一律弹确认，而不是悄悄写库。
 - **体验不将就**：统一的 Miuix OS4 液态玻璃界面、三态手势日历、实时资产快照，记账工具也可以有原生质感。
 
-> 当前版本 **4.0.0**（versionCode 120） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
+> 当前版本 **4.1.0**（versionCode 121） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
 >
 > 本项目基于 [cypressincloud/Tally](https://github.com/cypressincloud/Tally) 进行个人二次开发，在此感谢原作者的开源贡献。
 
