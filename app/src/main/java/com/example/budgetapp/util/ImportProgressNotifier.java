@@ -124,8 +124,11 @@ public final class ImportProgressNotifier {
         }
         String content = stageText == null ? "" : stageText;
 
-        Intent openIntent = new Intent(app, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent openIntent = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+        if (openIntent == null) {
+            openIntent = new Intent(app, MainActivity.class);
+        }
+        openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 app, 1, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

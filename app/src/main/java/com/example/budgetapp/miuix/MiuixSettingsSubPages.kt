@@ -85,6 +85,7 @@ import com.example.budgetapp.util.MonthlyBudget
 import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.UpdateChecker
+import com.example.budgetapp.util.UpdateDownloader
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -706,16 +707,27 @@ private fun UpdateResultDialog(
     onOpenRelease: (String) -> Unit
 ) {
     if (!show || result == null) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isDownloading by remember(result) { mutableStateOf(false) }
+    var progress by remember(result) { mutableStateOf<UpdateDownloader.Progress?>(null) }
+    var downloadError by remember(result) { mutableStateOf<String?>(null) }
+    var downloadJob by remember(result) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     val title: String
     val body: String
     val markdownNotes: String?
     val releaseUrl: String?
+    val apkUrl: String?
+    val latestVersion: String?
     when (result) {
         is UpdateChecker.Result.UpToDate -> {
             title = "已是最新版本"
             body = "当前版本 v${result.currentVersion} 已是最新版本。"
             markdownNotes = null
             releaseUrl = null
+            apkUrl = null
+            latestVersion = null
         }
         is UpdateChecker.Result.UpdateAvailable -> {
             title = "发现新版本 v${result.latestVersion}"
@@ -726,6 +738,8 @@ private fun UpdateResultDialog(
             }
             markdownNotes = result.notes.takeIf { it.isNotBlank() }
             releaseUrl = result.releaseUrl
+            apkUrl = result.apkUrl
+            latestVersion = result.latestVersion
         }
         is UpdateChecker.Result.Failed -> {
             title = "检查更新失败"
@@ -739,12 +753,18 @@ private fun UpdateResultDialog(
             }
             markdownNotes = null
             releaseUrl = null
+            apkUrl = null
+            latestVersion = null
         }
     }
     WindowDialog(
         show = show,
         title = title,
-        onDismissRequest = onDismiss
+        onDismissRequest = {
+            if (!isDownloading) {
+                onDismiss()
+            }
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -789,11 +809,107 @@ private fun UpdateResultDialog(
                         .verticalScroll(rememberScrollState())
                 )
             }
+            if (isDownloading) {
+                val p = progress
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val frac = p?.fraction
+                    if (frac != null) {
+                        top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                            progress = frac,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    val statusText = if (p != null && p.totalBytes > 0L) {
+                        val percent = ((p.downloadedBytes * 100L) / p.totalBytes).coerceIn(0L, 100L)
+                        "正在下载 $percent% (${UpdateDownloader.formatBytes(p.downloadedBytes)} / ${UpdateDownloader.formatBytes(p.totalBytes)})"
+                    } else if (p != null) {
+                        "正在下载 ${UpdateDownloader.formatBytes(p.downloadedBytes)}…"
+                    } else {
+                        "正在连接更新服务器…"
+                    }
+                    Text(
+                        text = statusText,
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+            } else if (downloadError != null) {
+                Text(
+                    text = "应用内下载失败：$downloadError\n可重试或前往 GitHub 手动下载。",
+                    fontSize = 12.5.sp,
+                    color = MiuixTheme.colorScheme.error
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (releaseUrl != null) {
+                if (isDownloading) {
+                    TextButton(
+                        text = "取消下载",
+                        onClick = {
+                            downloadJob?.cancel()
+                            downloadJob = null
+                            isDownloading = false
+                            progress = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (apkUrl != null && latestVersion != null && releaseUrl != null) {
+                    TextButton(
+                        text = if (downloadError != null) "去 GitHub" else "取消",
+                        onClick = {
+                            if (downloadError != null) {
+                                onDismiss()
+                                onOpenRelease(releaseUrl)
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = if (downloadError != null) "重试下载" else "立即更新",
+                        onClick = {
+                            downloadError = null
+                            isDownloading = true
+                            progress = null
+                            downloadJob = scope.launch {
+                                when (val dl = UpdateDownloader.downloadApk(
+                                    context = context.applicationContext,
+                                    apkUrl = apkUrl,
+                                    version = latestVersion,
+                                    onProgress = { progress = it }
+                                )) {
+                                    is UpdateDownloader.DownloadResult.Success -> {
+                                        isDownloading = false
+                                        progress = null
+                                        val ok = UpdateDownloader.installApk(context, dl.apkFile)
+                                        if (ok) {
+                                            onDismiss()
+                                        } else {
+                                            downloadError = "无法调起系统安装器"
+                                        }
+                                    }
+                                    is UpdateDownloader.DownloadResult.Failed -> {
+                                        isDownloading = false
+                                        progress = null
+                                        downloadError = dl.message
+                                    }
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                } else if (releaseUrl != null) {
                     TextButton(
                         text = "取消",
                         onClick = onDismiss,

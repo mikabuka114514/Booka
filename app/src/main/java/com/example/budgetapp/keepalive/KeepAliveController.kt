@@ -30,6 +30,9 @@ object KeepAliveController {
         Log.d(TAG, "onActivityStarted ${activity.javaClass.simpleName} -> active=${startedActivities.size}")
         if (!first) return
         try {
+            if (KeepAliveSettings.isBackgroundHideRecentsEnabled(context)) {
+                setExcludeFromRecents(context, true)
+            }
             KeepAliveService.onUiForegroundChanged(context, true)
             if (KeepAliveSettings.isEnabled(context)) {
                 // 前台是唯一可以安全调用 startForegroundService() 的时机：
@@ -62,24 +65,31 @@ object KeepAliveController {
             KeepAliveService.onUiForegroundChanged(context, false)
             if (KeepAliveSettings.isBackgroundHideRecentsEnabled(context)) {
                 val appContext = context.applicationContext
-                // 等 Activity 的 stop 事务提交后再移除任务，避免部分系统忽略 stopped 瞬间的 finish 请求。
+                // 改用 setExcludeFromRecents(true) 隐藏最近任务卡片，而不是 finishAndRemoveTask() 销毁任务栈，
+                // 这样从桌面或「正在导入」通知回到前台时，仍能恢复到后台前的最后一个界面。
                 Handler(Looper.getMainLooper()).postDelayed({
                     val stillBackground = synchronized(this) { startedActivities.isEmpty() }
-                    // 正在等系统文件选择器/拍照等页面返回结果时不能销毁任务，否则结果回调丢失。
                     val waitingResult = com.example.budgetapp.util.PickerGuard.isActive()
                     if (stillBackground && !waitingResult
                         && KeepAliveSettings.isBackgroundHideRecentsEnabled(appContext)) {
-                        try {
-                            activity.finishAndRemoveTask()
-                            Log.d(TAG, "finishAndRemoveTask executed for background hide")
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "finishAndRemoveTask failed", t)
-                        }
+                        setExcludeFromRecents(appContext, true)
                     }
                 }, 260L)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "onActivityStopped failed", t)
+        }
+    }
+
+    private fun setExcludeFromRecents(context: Context, exclude: Boolean) {
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+            for (task in am.appTasks) {
+                task.setExcludeFromRecents(exclude)
+            }
+            Log.d(TAG, "setExcludeFromRecents($exclude) applied")
+        } catch (t: Throwable) {
+            Log.w(TAG, "setExcludeFromRecents failed", t)
         }
     }
 }

@@ -65,6 +65,7 @@ object UpdateChecker {
             val latestVersion: String,
             val releaseUrl: String,
             val notes: String,
+            val apkUrl: String? = null,
         ) : Result
         data class Failed(val message: String) : Result
     }
@@ -73,6 +74,7 @@ object UpdateChecker {
         val version: String,
         val releaseUrl: String,
         val notes: String,
+        val apkUrl: String? = null,
     )
 
     /**
@@ -179,9 +181,28 @@ object UpdateChecker {
             val tag = obj.optString("tag_name", "").trim()
             val version = versionFromTag(tag) ?: continue
             val url = obj.optString("html_url", "").trim().ifBlank { "$RELEASES_URL/tag/$tag" }
-            releases += ReleaseInfo(version, url, obj.optString("body", "").trim())
+            val apkUrl = pickApkAssetUrl(obj.optJSONArray("assets"))
+            releases += ReleaseInfo(version, url, obj.optString("body", "").trim(), apkUrl)
         }
         return pickLatest(releases)
+    }
+
+    /** 从 GitHub Release assets 中挑出最合适的 APK 下载直链。 */
+    private fun pickApkAssetUrl(assets: JSONArray?): String? {
+        if (assets == null || assets.length() == 0) return null
+        var firstApk: String? = null
+        var releaseApk: String? = null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name", "").trim().lowercase()
+            val dlUrl = asset.optString("browser_download_url", "").trim()
+            if (!name.endsWith(".apk") || dlUrl.isEmpty()) continue
+            if (firstApk == null) firstApk = dlUrl
+            if (name.contains("release") && !name.contains("debug")) {
+                releaseApk = dlUrl
+            }
+        }
+        return releaseApk ?: firstApk
     }
 
     private fun parseAtomReleases(xml: String): ReleaseInfo? {
@@ -203,7 +224,8 @@ object UpdateChecker {
         val obj = JSONObject(body)
         val version = versionFromTag(obj.optString("version", "").trim()) ?: return null
         val url = obj.optString("url", "").trim().ifBlank { RELEASES_URL }
-        return ReleaseInfo(version, url, obj.optString("notes", "").trim())
+        val apkUrl = obj.optString("apkUrl", "").trim().takeIf { it.isNotEmpty() }
+        return ReleaseInfo(version, url, obj.optString("notes", "").trim(), apkUrl)
     }
 
     private fun parseGradleVersion(body: String): ReleaseInfo? {
@@ -224,6 +246,7 @@ object UpdateChecker {
                 latestVersion = info.version,
                 releaseUrl = info.releaseUrl,
                 notes = clampNotes(info.notes),
+                apkUrl = info.apkUrl,
             )
         } else {
             Result.UpToDate(current, info.version)
