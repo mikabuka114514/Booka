@@ -196,6 +196,7 @@ com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
 5. **代码提交**: 提交代码并更新文档
 
 > 不主动向上游仓库发起 PR，由开发者定期批量提交；本地 `build.cmd` 与 `gradle.properties` 不纳入 git 提交。
+> 提交 commit 信息直接写中文（例如 `feat(自动记账): 确认弹窗新增疑似重复账单提示`）。
 
 ## 构建和运行
 
