@@ -122,16 +122,19 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void parseAndImportBankPdf(android.net.Uri uri, @androidx.annotation.Nullable String password) {
         Toast.makeText(this, "正在解析银行流水 PDF...", Toast.LENGTH_SHORT).show();
+        com.example.budgetapp.util.ImportProgressNotifier.start(this, "银行流水 (PDF)", "正在本地解析 PDF...");
         new Thread(() -> {
             com.example.budgetapp.importbatch.BankStatementPdfParser.ParseResult result;
             try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
                 if (is == null) {
+                    com.example.budgetapp.util.ImportProgressNotifier.fail(this, "银行流水 (PDF)", "无法读取所选 PDF 文件");
                     runOnUiThread(() -> Toast.makeText(this, "无法读取所选 PDF 文件", Toast.LENGTH_LONG).show());
                     return;
                 }
                 result = com.example.budgetapp.importbatch.BankStatementPdfParser.parsePdf(
                         this, is, uri.getLastPathSegment(), password);
             } catch (Throwable t) {
+                com.example.budgetapp.util.ImportProgressNotifier.fail(this, "银行流水 (PDF)", "解析异常：" + t.getClass().getSimpleName());
                 runOnUiThread(() -> Toast.makeText(this,
                         "银行流水 PDF 解析异常（" + t.getClass().getSimpleName() + "）：" + t.getMessage(),
                         Toast.LENGTH_LONG).show());
@@ -631,6 +634,8 @@ public class SettingsActivity extends AppCompatActivity {
                 aiRunner,
                 () -> {
                     Toast.makeText(this, sourceName + " 正在自动识别并导入…", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.util.ImportProgressNotifier.start(
+                            getApplicationContext(), sourceName, "正在写入并自动分类 " + records.size() + " 笔账单...");
                     com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
                             getApplicationContext(), data, sourceName, sourceInfo,
                             outcome -> runOnUiThread(() -> {
@@ -639,6 +644,9 @@ public class SettingsActivity extends AppCompatActivity {
                                 long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
                                 String message = outcome.message == null || outcome.message.isEmpty()
                                         ? sourceName + " 自动处理完成" : outcome.message;
+                                com.example.budgetapp.util.ImportProgressNotifier.finish(
+                                        getApplicationContext(), sourceName,
+                                        "已导入 " + outcome.posted + " 笔，重复 " + outcome.duplicate + " 笔");
                                 com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(
                                         this,
                                         sourceName,

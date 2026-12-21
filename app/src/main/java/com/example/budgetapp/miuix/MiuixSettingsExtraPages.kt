@@ -177,6 +177,37 @@ fun MiuixBackupRestorePage(
                         summary = "自动识别日期、收支、金额、分类、备注与账户列",
                         onClick = { onAction("import_generic") }
                     )
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val islandAvailable = remember {
+                        com.example.budgetapp.util.ImportProgressNotifier.isIslandAvailable(ctx)
+                    }
+                    var notifyMode by remember {
+                        mutableStateOf(com.example.budgetapp.util.ImportProgressNotifier.getMode(ctx))
+                    }
+                    val notifyModeSummary = if (islandAvailable) {
+                        if (notifyMode == com.example.budgetapp.util.ImportProgressNotifier.MODE_SUPER_ISLAND) {
+                            "当前：小米超级岛（点击切换为安卓原生实况通知）"
+                        } else {
+                            "当前：安卓原生实况通知（点击切换为小米超级岛）"
+                        }
+                    } else {
+                        "当前：安卓原生实况通知（未检测到小米超级岛权限）"
+                    }
+                    ArrowPreference(
+                        title = "导入进度通知样式",
+                        summary = notifyModeSummary,
+                        onClick = {
+                            if (islandAvailable) {
+                                val next = if (notifyMode == com.example.budgetapp.util.ImportProgressNotifier.MODE_SUPER_ISLAND) {
+                                    com.example.budgetapp.util.ImportProgressNotifier.MODE_NATIVE
+                                } else {
+                                    com.example.budgetapp.util.ImportProgressNotifier.MODE_SUPER_ISLAND
+                                }
+                                com.example.budgetapp.util.ImportProgressNotifier.setMode(ctx, next)
+                                notifyMode = next
+                            }
+                        }
+                    )
                 }
             }
 
