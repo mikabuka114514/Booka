@@ -209,7 +209,6 @@ public final class AutoAccountingClassifier {
         Map<String, TransactionDraft> out = new LinkedHashMap<>();
         if (context == null || requests == null || requests.isEmpty() || !isTextAiReady(context)) return out;
 
-        // 按 (type, 清洗后商户, 清洗后摘要) 去重聚合，减少重复流水消耗
         Map<String, List<BatchRequest>> grouped = new LinkedHashMap<>();
         List<BatchRequest> representatives = new ArrayList<>();
         for (BatchRequest r : requests) {
