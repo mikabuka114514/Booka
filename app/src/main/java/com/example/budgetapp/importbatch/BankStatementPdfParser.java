@@ -63,6 +63,16 @@ public final class BankStatementPdfParser {
             Pattern.CASE_INSENSITIVE
     );
 
+    /** 序号 + 摘要前缀（如建行：1 支付机构提现 20260821 3.76 3.76 ...）。 */
+    private static final Pattern SEQ_SUMMARY_PREFIX_PATTERN = Pattern.compile(
+            "^\\d{1,6}\\s+([\\u4e00-\\u9fa5A-Za-z（）()·/\\-]{1,16})\\s+$"
+    );
+
+    /** 跨行折断的“序号 + 摘要”前半行（如建行：74 数字人民币兑）。 */
+    private static final Pattern WRAPPED_SEQ_SUMMARY_HEAD = Pattern.compile(
+            "^\\d{1,6}\\s+[\\u4e00-\\u9fa5A-Za-z（）()·/\\-]{2,14}$"
+    );
+
     /** 独立一行的日期（如工行跨行拆分的 2026-09-01）。 */
     private static final Pattern STANDALONE_DATE_PATTERN = Pattern.compile(
             "^\\s*(\\d{4}[-/年]\\d{1,2}[-/月]\\d{1,2}日?|\\d{8})\\s*$"
@@ -80,7 +90,7 @@ public final class BankStatementPdfParser {
 
     /** 匹配卡号/账号尾号。 */
     private static final Pattern ACCOUNT_TAIL_PATTERN = Pattern.compile(
-            "(?:账号|帐号|卡号|尾号)(?:/卡号)?[：:\\s]*[\\d*Xx-]*(\\d{4})(?!\\d)"
+            "(?:账号|帐号|账户|卡号|尾号)(?:/卡号)?[：:\\s]*[\\d*Xx-]*(\\d{4})(?!\\d)"
     );
 
     /** 跳过的表头/页脚/汇总行关键词。 */
@@ -439,6 +449,19 @@ public final class BankStatementPdfParser {
                 }
             }
 
+            // 建行跨行摘要：如 "74 数字人民币兑" + "出 20260921 -20.00 ..."
+            if (WRAPPED_SEQ_SUMMARY_HEAD.matcher(line).matches() && idx + 1 < lines.size()) {
+                String nextRaw = lines.get(idx + 1);
+                if (nextRaw != null) {
+                    String nextLine = nextRaw.replace('\u00A0', ' ').replace('\u3000', ' ').trim();
+                    if (!nextLine.isEmpty() && !shouldSkipLine(nextLine)
+                            && nextLine.matches("^[\\u4e00-\\u9fa5A-Za-z]{1,6}\\s+\\d{8}\\s+.*$")) {
+                        line = line + nextLine;
+                        idx++;
+                    }
+                }
+            }
+
             RowMatch row = matchRowDate(line);
             if (row == null) {
                 // 多行换行摘要拼接到上一笔交易的 note/remark 中
@@ -658,13 +681,35 @@ public final class BankStatementPdfParser {
                 return null;
             }
             String prefix = line.substring(0, any.start());
+            String summaryPrefix = null;
             if (!ROW_PREFIX_PATTERN.matcher(prefix).matches()) {
-                return null;
+                Matcher seqSummary = SEQ_SUMMARY_PREFIX_PATTERN.matcher(prefix);
+                if (!seqSummary.matches()) {
+                    return null;
+                }
+                summaryPrefix = seqSummary.group(1);
             }
             matcher = LEADING_DATE_PATTERN.matcher(line.substring(any.start()));
             if (!matcher.matches()) {
                 return null;
             }
+            String time = matcher.group(2);
+            String rest = matcher.group(3);
+            if (time != null && time.matches("\\d{6}")) {
+                int hh = Integer.parseInt(time.substring(0, 2));
+                int mm = Integer.parseInt(time.substring(2, 4));
+                int ss = Integer.parseInt(time.substring(4, 6));
+                if (hh <= 23 && mm <= 59 && ss <= 59) {
+                    time = String.format(Locale.ROOT, "%02d:%02d:%02d", hh, mm, ss);
+                } else {
+                    rest = time + " " + rest;
+                    time = null;
+                }
+            }
+            if (summaryPrefix != null && !summaryPrefix.isEmpty()) {
+                rest = summaryPrefix + " " + rest;
+            }
+            return new RowMatch(matcher.group(1), time, rest);
         }
         String time = matcher.group(2);
         String rest = matcher.group(3);
@@ -684,7 +729,9 @@ public final class BankStatementPdfParser {
     }
 
     private static boolean shouldSkipLine(@NonNull String line) {
-        if (PAGE_MARKER_PATTERN.matcher(line).matches() || isBalanceSummaryLine(line)) {
+        if (PAGE_MARKER_PATTERN.matcher(line).matches()
+                || isBalanceSummaryLine(line)
+                || line.matches("^[-—_=*\\s]+(?:END)?[-—_=*\\s]*$")) {
             return true;
         }
         // 如果行首就是交易日期，通常不是表头，交给行解析处理
@@ -770,8 +817,10 @@ public final class BankStatementPdfParser {
         int type = inferTypeFromRow(rest, txAmountToken, bankName, isCreditCard);
         double absAmount = Math.abs(txAmountToken.value);
 
-        // 若前 2 个金额中第一个是 0.00 且有至少 2 个金额，优先取非 0 的那个
-        if (absAmount < 0.0001 && amounts.size() >= 2) {
+        // 若前 2 个金额中第一个是无符号的 0.00 且有至少 2 个金额，优先取非 0 的那个（如“存入/支出/结余”表）。
+        // 带正负号的 +0.00 / -0.00 是真实零金额流水（如农行“利息税 +0.00 本次余额”），禁止误取第二列余额。
+        boolean firstIsSignedZero = txAmountToken.raw.startsWith("+") || txAmountToken.raw.startsWith("-");
+        if (absAmount < 0.0001 && !firstIsSignedZero && amounts.size() >= 2) {
             AmountToken second = amounts.get(1);
             if (Math.abs(second.value) >= 0.0001) {
                 txAmountToken = second;
@@ -840,21 +889,26 @@ public final class BankStatementPdfParser {
         if (token.raw.startsWith("+")) {
             return 1; // 收入
         }
+        if (rest.contains("退货") || rest.contains("退款") || rest.contains("退回") || rest.contains("返款")) {
+            return 1;
+        }
         if (rest.contains("借") || rest.contains("支出") || rest.contains("消费")
                 || rest.contains("扣款") || rest.contains("手续费") || rest.contains("支取")
                 || rest.contains("取现") || rest.contains("取款")) {
             return 0;
         }
         if (rest.contains("贷") || rest.contains("收入") || rest.contains("存现")
-                || rest.contains("网联收款") || rest.contains("银联代付") || rest.contains("提现")
-                || rest.contains("红包") || rest.contains("工资") || rest.contains("薪资")
-                || rest.contains("退款") || rest.contains("结息") || rest.contains("利息")
-                || rest.contains("汇入") || rest.contains("入息") || rest.contains("返现")
-                || rest.contains("收款")) {
+                || rest.contains("现金存入") || rest.contains("存入") || rest.contains("入账")
+                || rest.contains("网联收款") || rest.contains("银联代付") || rest.contains("代理付款")
+                || rest.contains("提现") || rest.contains("红包") || rest.contains("工资")
+                || rest.contains("薪资") || rest.contains("结息") || rest.contains("利息")
+                || rest.contains("汇入") || rest.contains("汇兑") || rest.contains("兑回")
+                || rest.contains("赎回") || rest.contains("入息") || rest.contains("返现")
+                || rest.contains("收款") || rest.contains("其他款项")) {
             return 1;
         }
-        // 招商银行交易流水：支出固定带负号，无符号正数即为收入/转入活期
-        if ("招商银行".equals(bankName) && token.value > 0) {
+        // 招商银行、中国银行交易流水：支出固定带负号，无符号正数即为收入/转入活期
+        if (("招商银行".equals(bankName) || "中国银行".equals(bankName)) && token.value > 0) {
             return 1;
         }
         if (rest.contains("转出")) {
@@ -884,6 +938,7 @@ public final class BankStatementPdfParser {
     @NonNull
     private static String cleanRemarkText(@NonNull String text) {
         String cleaned = ORDER_NO_PATTERN.matcher(text).replaceAll(" ");
+        cleaned = cleaned.replaceAll("-{3,}", " ");
         return cleaned.replaceAll("\\s+", " ").trim();
     }
 
