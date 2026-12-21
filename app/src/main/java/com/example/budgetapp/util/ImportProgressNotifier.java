@@ -48,16 +48,17 @@ public final class ImportProgressNotifier {
 
     public static String getMode(Context context) {
         if (context == null) return MODE_NATIVE;
-        String defaultMode = isIslandAvailable(context) ? MODE_SUPER_ISLAND : MODE_NATIVE;
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_MODE, defaultMode);
+        return SuperIslandNotifier.MODE_SUPER_ISLAND.equals(SuperIslandNotifier.getMode(context))
+                ? MODE_SUPER_ISLAND
+                : MODE_NATIVE;
     }
 
     public static void setMode(Context context, String mode) {
         if (context == null) return;
-        String normalized = MODE_SUPER_ISLAND.equals(mode) ? MODE_SUPER_ISLAND : MODE_NATIVE;
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putString(KEY_MODE, normalized).apply();
+        String target = MODE_SUPER_ISLAND.equals(mode)
+                ? SuperIslandNotifier.MODE_SUPER_ISLAND
+                : SuperIslandNotifier.MODE_LIVE;
+        SuperIslandNotifier.setMode(context, target);
     }
 
     public static String getModeLabel(Context context) {

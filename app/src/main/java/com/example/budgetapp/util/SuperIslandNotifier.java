@@ -35,9 +35,15 @@ import java.util.concurrent.Executors;
  */
 public final class SuperIslandNotifier {
 
+    public static final String MODE_FLOATING = "floating";
+    public static final String MODE_SUPER_ISLAND = "super_island";
+    public static final String MODE_LIVE = "live";
+
     private static final String PREFS_NAME = "app_prefs";
     private static final String KEY_ENABLED = "super_island_reminder_enabled";
+    private static final String KEY_MODE = "super_island_reminder_mode";
     private static final String CHANNEL_ID = "record_reminder";
+    private static final String CHANNEL_ID_FLOATING = "record_reminder_floating";
     private static final int NOTIFICATION_ID = 0x7A11;
     private static final String PIC_KEY = "miui.focus.pic_logo";
     private static final String ACTION_KEY = "miui.focus.action_open";
@@ -58,6 +64,26 @@ public final class SuperIslandNotifier {
         if (context == null) return;
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_ENABLED, enabled).apply();
+    }
+
+    public static String getMode(Context context) {
+        if (context == null) return MODE_FLOATING;
+        String fallback = canShowIsland(context) ? MODE_SUPER_ISLAND : MODE_FLOATING;
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_MODE, fallback);
+    }
+
+    public static void setMode(Context context, String mode) {
+        if (context == null || mode == null) return;
+        if (!MODE_FLOATING.equals(mode) && !MODE_SUPER_ISLAND.equals(mode) && !MODE_LIVE.equals(mode)) {
+            return;
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_MODE, mode).apply();
+    }
+
+    public static boolean isIslandAvailable(Context context) {
+        return context != null && canShowIsland(context);
     }
 
     /** 记账成功后调用；内部切到后台线程做能力探测与发送。 */
@@ -88,8 +114,12 @@ public final class SuperIslandNotifier {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return false;
 
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "记账提醒", NotificationManager.IMPORTANCE_DEFAULT);
+        String mode = getMode(context);
+        boolean useFloatingChannel = MODE_FLOATING.equals(mode) || MODE_LIVE.equals(mode);
+        String channelId = useFloatingChannel ? CHANNEL_ID_FLOATING : CHANNEL_ID;
+        int importance = useFloatingChannel ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT;
+        String channelName = useFloatingChannel ? "记账提醒（悬浮/实况）" : "记账提醒";
+        NotificationChannel channel = new NotificationChannel(channelId, channelName, importance);
         channel.setDescription("记账成功后的提醒通知");
         manager.createNotificationChannel(channel);
 
@@ -105,7 +135,7 @@ public final class SuperIslandNotifier {
                 context, 0, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
+        Notification.Builder builder = new Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_booka)
                 .setContentTitle(title)
                 .setContentText(content)
@@ -113,9 +143,15 @@ public final class SuperIslandNotifier {
                 .setContentIntent(contentIntent)
                 .setTimeoutAfter(60_000L);
 
+        if (useFloatingChannel) {
+            builder.setPriority(Notification.PRIORITY_HIGH);
+        }
+
         boolean islandShown = false;
-        if (canShowIsland(context)) {
+        if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(context)) {
             islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
+        } else if (MODE_LIVE.equals(mode)) {
+            attachLiveParams(builder, amountText);
         }
 
         try {
@@ -199,6 +235,18 @@ public final class SuperIslandNotifier {
         } catch (Exception ignored) {
             // 岛参数构建失败时退回普通通知
             return false;
+        }
+    }
+
+    private static void attachLiveParams(Notification.Builder builder, String amountText) {
+        if (Build.VERSION.SDK_INT < 36) return;
+        try {
+            Method setPromoted = Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class);
+            setPromoted.invoke(builder, true);
+            Method setShortCritical = Notification.Builder.class.getMethod("setShortCriticalText", String.class);
+            setShortCritical.invoke(builder, amountText);
+        } catch (Exception ignored) {
+            // 系统不支持实况通知参数时退回高优先级通知
         }
     }
 

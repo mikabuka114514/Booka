@@ -106,6 +106,9 @@ fun MiuixSettingsScreen(
     var superIslandEnabled by remember {
         mutableStateOf(com.example.budgetapp.util.SuperIslandNotifier.isEnabled(context))
     }
+    var superIslandMode by remember {
+        mutableStateOf(com.example.budgetapp.util.SuperIslandNotifier.getMode(context))
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -368,7 +371,7 @@ fun MiuixSettingsScreen(
                                     )
                                     SwitchPreference(
                                         title = "记账成功提醒",
-                                        summary = "记账后弹出通知，在支持的设备上以小米超级岛展示",
+                                        summary = "记账后弹出提醒通知",
                                         checked = superIslandEnabled,
                                         onCheckedChange = { checked ->
                                             com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
@@ -385,6 +388,24 @@ fun MiuixSettingsScreen(
                                             }
                                         }
                                     )
+                                    if (superIslandEnabled) {
+                                        val remindModes = listOf(
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_FLOATING to "弹出悬浮通知",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_SUPER_ISLAND to "小米超级岛",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_LIVE to "实况通知"
+                                        )
+                                        val selectedRemindIndex = remindModes.indexOfFirst { it.first == superIslandMode }.coerceAtLeast(0)
+                                        MiuixDropdownPreference(
+                                            title = "提醒样式",
+                                            items = remindModes.map { it.second },
+                                            selectedIndex = selectedRemindIndex,
+                                            onSelectedIndexChange = { index ->
+                                                val next = remindModes[index].first
+                                                com.example.budgetapp.util.SuperIslandNotifier.setMode(context, next)
+                                                superIslandMode = next
+                                            }
+                                        )
+                                    }
                                 }
                             }
 
