@@ -706,6 +706,37 @@ public class SelectToSpeakService extends AccessibilityService {
         return false;
     }
 
+    /**
+     * 判断是否为微信主界面底部 Tab 列表页（含「微信」「通讯录」「发现」「我」）。
+     * 聊天列表中的「微信支付」会话摘要（如「已支付¥12.00」）是历史预览，不应触发自动记账。
+     */
+    public static boolean isWeChatMainTabList(String packageName, java.util.List<String> rawLines) {
+        if (!"com.tencent.mm".equals(packageName) || rawLines == null || rawLines.isEmpty()) {
+            return false;
+        }
+        boolean hasWeChat = false;
+        boolean hasContacts = false;
+        boolean hasDiscover = false;
+        boolean hasMe = false;
+        for (String line : rawLines) {
+            if (line == null) continue;
+            String t = line.trim();
+            if ("微信".equals(t)) {
+                hasWeChat = true;
+            } else if ("通讯录".equals(t)) {
+                hasContacts = true;
+            } else if ("发现".equals(t)) {
+                hasDiscover = true;
+            } else if ("我".equals(t)) {
+                hasMe = true;
+            }
+            if (hasWeChat && hasContacts && hasDiscover && hasMe) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean tryUnifiedPipeline(AccessibilityNodeInfo rootNode, String packageName) {
         if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
 
@@ -719,9 +750,10 @@ public class SelectToSpeakService extends AccessibilityService {
         //    只遍历一次节点树，再用同一批行生成清洗文本，避免大页面重复遍历。
         java.util.List<String> rawLines = com.example.budgetapp.util.autotrack.NodeTextCollector
                 .collect(rootNode);
-        // 微信支付公众号消息流（底部菜单含「我的账单 / 支付服务 / 优惠 / 切换到发消息」）只用于浏览历史消息，
-        // 直接吞掉本次扫描，避免滚到提现/支付等历史卡片时误弹确认窗或继续走 OCR / scanAndAnalyze。
-        if (isWeChatPayMessageStream(packageName, rawLines)) {
+        // 微信支付公众号消息流（底部菜单含「我的账单 / 支付服务 / 优惠 / 切换到发消息」）或
+        // 微信主界面聊天列表（底部 Tab 含「微信 / 通讯录 / 发现 / 我」）只用于浏览历史消息/会话摘要，
+        // 直接吞掉本次扫描，避免误弹确认窗或继续走 OCR / scanAndAnalyze。
+        if (isWeChatPayMessageStream(packageName, rawLines) || isWeChatMainTabList(packageName, rawLines)) {
             return true;
         }
         String text = com.example.budgetapp.util.autotrack.NodeTextCollector
