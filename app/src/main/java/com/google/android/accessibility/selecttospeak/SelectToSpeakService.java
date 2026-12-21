@@ -152,6 +152,7 @@ public class SelectToSpeakService extends AccessibilityService {
         registry.register("wechat",
                 pkg -> "com.tencent.mm".equals(pkg),
                 this::cacheWeChatPaymentMethodFromConfirmPage,
+                this::ignoreWeChatNonBillListPage,
                 this::handleWeChatRedPacketSpecialPage,
                 this::handleWeChatTransferReceivedPage,
                 this::handleWeChatTransferPendingPage,
@@ -818,6 +819,14 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
         return false;
+    }
+
+    private boolean ignoreWeChatNonBillListPage(AccessibilityNodeInfo rootNode) {
+        if (rootNode == null) return false;
+        java.util.List<String> rawLines = com.example.budgetapp.util.autotrack.NodeTextCollector
+                .collect(rootNode);
+        return isWeChatPayMessageStream("com.tencent.mm", rawLines)
+                || isWeChatMainTabList("com.tencent.mm", rawLines);
     }
 
     /**
