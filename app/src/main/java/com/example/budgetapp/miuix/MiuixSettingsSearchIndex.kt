@@ -5,6 +5,7 @@ import android.content.Context
 sealed class SettingsSearchAction {
     data class Route(val route: MiuixSettingsRoute) : SettingsSearchAction()
     data class Launch(val launch: (Context) -> Unit) : SettingsSearchAction()
+    data object ClearSearch : SettingsSearchAction()
 }
 
 data class SettingsSearchItem(
@@ -46,6 +47,18 @@ object MiuixSettingsSearchIndex {
             path = "外观与交互",
             keywords = "模板 批量编辑 报销单 财务体检 报告 工具",
             action = SettingsSearchAction.Launch { MiuixFeatureCenterActivity.start(it) }
+        ),
+        SettingsSearchItem(
+            title = "快捷按钮设置",
+            path = "外观与交互",
+            keywords = "快捷 按钮 记一笔 账单详情 ai记账助手 quick",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
+            title = "账单备注单行显示",
+            path = "外观与交互",
+            keywords = "备注 单行 省略 列表 显示",
+            action = SettingsSearchAction.ClearSearch
         ),
 
         // 记账管理（常藏在较深入口）
@@ -124,6 +137,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AiSetting)
         ),
         SettingsSearchItem(
+            title = "模型预设管理",
+            path = "记账与 AI",
+            keywords = "模型 预设 api preset openai deepseek gemini",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AiModelManager())
+        ),
+        SettingsSearchItem(
             title = "AI 能力中心",
             path = "记账与 AI",
             keywords = "ai 功能 开关 智能 助手",
@@ -178,6 +197,18 @@ object MiuixSettingsSearchIndex {
             keywords = "准确率 采纳率 统计 质量",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AccuracyMetrics)
         ),
+        SettingsSearchItem(
+            title = "记账成功提醒",
+            path = "记账与 AI",
+            keywords = "提醒 通知 超级岛 小米超级岛 island",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
+            title = "自动记账",
+            path = "记账与 AI",
+            keywords = "无障碍 监听 支付 自动入账 autotrack",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrack)
+        ),
 
         // 数据与安全
         SettingsSearchItem(
@@ -206,6 +237,18 @@ object MiuixSettingsSearchIndex {
         ),
 
         // 高级与诊断
+        SettingsSearchItem(
+            title = "极简模式",
+            path = "高级与诊断",
+            keywords = "极简 隐藏设置按钮 长按统计 minimalist",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
+            title = "隐藏加班",
+            path = "高级与诊断",
+            keywords = "隐藏 加班 入口 统计 overtime",
+            action = SettingsSearchAction.ClearSearch
+        ),
         SettingsSearchItem(
             title = "后台隐藏与保活",
             path = "高级与诊断",

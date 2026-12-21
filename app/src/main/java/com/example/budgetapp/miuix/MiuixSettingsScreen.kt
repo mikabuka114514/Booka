@@ -34,6 +34,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -119,6 +121,7 @@ fun MiuixSettingsScreen(
     var colorSource by remember { mutableIntStateOf(ThemeConfig.getMiuixColorSource(context)) }
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(false) }
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
@@ -184,43 +187,71 @@ fun MiuixSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
-                                TextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    label = "搜索设置项（如：WebDAV、分类、指纹、日志）",
-                                    singleLine = true,
+                                SearchBar(
+                                    inputField = {
+                                        InputField(
+                                            query = searchQuery,
+                                            onQueryChange = { searchQuery = it },
+                                            onSearch = { },
+                                            expanded = searchExpanded,
+                                            onExpandedChange = { expanded ->
+                                                searchExpanded = expanded
+                                                if (!expanded) {
+                                                    searchQuery = ""
+                                                }
+                                            },
+                                            label = "搜索设置项（如：WebDAV、分类、指纹、日志）"
+                                        )
+                                    },
+                                    onExpandedChange = { expanded ->
+                                        searchExpanded = expanded
+                                        if (!expanded) {
+                                            searchQuery = ""
+                                        }
+                                    },
+                                    expanded = searchExpanded,
                                     modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            if (searchQuery.isNotBlank()) {
-                                val results = MiuixSettingsSearchIndex.search(searchQuery)
-                                item {
-                                    SmallTitle(text = "搜索结果（${results.size}）")
-                                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                                        if (results.isEmpty()) {
-                                            ArrowPreference(
-                                                title = "未找到匹配的设置项",
-                                                summary = "试试搜索：分类、预算、AI、WebDAV、日志",
-                                                onClick = { searchQuery = "" }
-                                            )
-                                        } else {
-                                            results.forEach { entry ->
+                                ) {
+                                    val results = MiuixSettingsSearchIndex.search(searchQuery)
+                                    if (searchQuery.isNotBlank()) {
+                                        SmallTitle(text = "搜索结果（${results.size}）")
+                                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                            if (results.isEmpty()) {
                                                 ArrowPreference(
-                                                    title = entry.title,
-                                                    summary = entry.path,
-                                                    onClick = {
-                                                        when (val action = entry.action) {
-                                                            is SettingsSearchAction.Route -> navState.push(action.route)
-                                                            is SettingsSearchAction.Launch -> action.launch(context)
-                                                        }
-                                                    }
+                                                    title = "未找到匹配的设置项",
+                                                    summary = "试试搜索：分类、预算、AI、WebDAV、日志",
+                                                    onClick = { searchQuery = "" }
                                                 )
+                                            } else {
+                                                results.forEach { entry ->
+                                                    ArrowPreference(
+                                                        title = entry.title,
+                                                        summary = entry.path,
+                                                        onClick = {
+                                                            when (val action = entry.action) {
+                                                                is SettingsSearchAction.Route -> {
+                                                                    searchExpanded = false
+                                                                    navState.push(action.route)
+                                                                }
+                                                                is SettingsSearchAction.Launch -> {
+                                                                    searchExpanded = false
+                                                                    action.launch(context)
+                                                                }
+                                                                SettingsSearchAction.ClearSearch -> {
+                                                                    searchQuery = ""
+                                                                    searchExpanded = false
+                                                                }
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            } else {
+                            }
+
+                            if (!searchExpanded) {
                             item {
                                 SmallTitle(text = "外观与交互")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
