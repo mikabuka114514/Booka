@@ -451,57 +451,120 @@ fun WindowBottomSheet(
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
     allowDismiss: Boolean = true,
+    backgroundColor: Color? = null,
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val inRootScaffold = LocalMiuixInRootScaffold.current
+    val useProgressiveBlur = backgroundColor == null
     if (!inRootScaffold) {
         if (!show) return
         BudgetMiuixTheme {
-            val backdrop = LocalMiuixBackdrop.current
+            val backdrop = if (backgroundColor != null) null else LocalMiuixBackdrop.current
             Scaffold(containerColor = Color.Transparent) {
                 CompositionLocalProvider(
                     LocalMiuixInRootScaffold provides true,
                     LocalMiuixBackdrop provides backdrop
                 ) {
                     val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
-                    GlassBottomSheet(
-                        onDismissRequest = onDismissRequest ?: {},
-                        show = show,
-                        backdrop = backdrop,
-                        allowDismiss = allowDismiss,
-                        renderInRootScaffold = true,
-                        progressiveBlur = true,
-                        title = title,
-                        startAction = startAction,
-                        endAction = endAction,
-                        stroke = stroke
-                    ) { innerPadding ->
-                        Box(modifier = Modifier.padding(innerPadding)) {
-                            content()
+                    val sheetContent: @Composable () -> Unit = {
+                        GlassBottomSheet(
+                            onDismissRequest = onDismissRequest ?: {},
+                            show = show,
+                            backdrop = backdrop,
+                            allowDismiss = allowDismiss,
+                            renderInRootScaffold = true,
+                            progressiveBlur = useProgressiveBlur,
+                            title = title,
+                            startAction = startAction,
+                            endAction = endAction,
+                            stroke = stroke
+                        ) { innerPadding ->
+                            Box(modifier = Modifier.padding(innerPadding)) {
+                                content()
+                            }
                         }
+                    }
+                    if (backgroundColor != null) {
+                        val originalColors = MiuixTheme.colorScheme
+                        val oledColors = originalColors.copy(
+                            background = backgroundColor,
+                            surface = backgroundColor,
+                            surfaceContainer = backgroundColor
+                        )
+                        MiuixTheme(colors = oledColors) {
+                            GlassBottomSheet(
+                                onDismissRequest = onDismissRequest ?: {},
+                                show = show,
+                                backdrop = null,
+                                allowDismiss = allowDismiss,
+                                renderInRootScaffold = true,
+                                progressiveBlur = false,
+                                title = title,
+                                startAction = startAction,
+                                endAction = endAction,
+                                stroke = stroke
+                            ) { innerPadding ->
+                                MiuixTheme(colors = originalColors) {
+                                    Box(modifier = Modifier.padding(innerPadding)) {
+                                        content()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        sheetContent()
                     }
                 }
             }
         }
         return
     }
-    val backdrop = LocalMiuixBackdrop.current
+    val resolvedBackdrop = if (backgroundColor != null) null else LocalMiuixBackdrop.current
     val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
-    GlassBottomSheet(
-        onDismissRequest = onDismissRequest ?: {},
-        show = show,
-        backdrop = backdrop,
-        allowDismiss = allowDismiss,
-        renderInRootScaffold = true,
-        progressiveBlur = true,
-        title = title,
-        startAction = startAction,
-        endAction = endAction,
-        stroke = stroke
-    ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            content()
+    if (backgroundColor != null) {
+        val originalColors = MiuixTheme.colorScheme
+        val oledColors = originalColors.copy(
+            background = backgroundColor,
+            surface = backgroundColor,
+            surfaceContainer = backgroundColor
+        )
+        MiuixTheme(colors = oledColors) {
+            GlassBottomSheet(
+                onDismissRequest = onDismissRequest ?: {},
+                show = show,
+                backdrop = null,
+                allowDismiss = allowDismiss,
+                renderInRootScaffold = true,
+                progressiveBlur = false,
+                title = title,
+                startAction = startAction,
+                endAction = endAction,
+                stroke = stroke
+            ) { innerPadding ->
+                MiuixTheme(colors = originalColors) {
+                    Box(modifier = Modifier.padding(innerPadding)) {
+                        content()
+                    }
+                }
+            }
+        }
+    } else {
+        GlassBottomSheet(
+            onDismissRequest = onDismissRequest ?: {},
+            show = show,
+            backdrop = resolvedBackdrop,
+            allowDismiss = allowDismiss,
+            renderInRootScaffold = true,
+            progressiveBlur = useProgressiveBlur,
+            title = title,
+            startAction = startAction,
+            endAction = endAction,
+            stroke = stroke
+        ) { innerPadding ->
+            Box(modifier = Modifier.padding(innerPadding)) {
+                content()
+            }
         }
     }
 }

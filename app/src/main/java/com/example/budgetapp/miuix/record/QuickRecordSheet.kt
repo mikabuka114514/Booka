@@ -125,6 +125,8 @@ internal fun BoxScope.QuickRecordSheet(
     anchorContent: (@Composable () -> Unit)? = null
 ) {
     val hostView = LocalView.current
+    val context = LocalContext.current
+    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
     val colors = MiuixTheme.colorScheme
     var searchActive by remember(sessionKey) { mutableStateOf(false) }
     var searchQuery by remember(sessionKey) { mutableStateOf("") }
@@ -195,6 +197,7 @@ internal fun BoxScope.QuickRecordSheet(
     WindowBottomSheet(
         show = show,
         title = "记一笔",
+        backgroundColor = if (isDark) Color.Black else null,
         startAction = {
             QuickSheetHeaderButton(
                 symbol = MiuixIcons.Symbol.Close1,
