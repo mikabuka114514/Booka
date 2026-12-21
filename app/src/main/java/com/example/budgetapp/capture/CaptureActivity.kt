@@ -3,6 +3,7 @@ package com.example.budgetapp.capture
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
@@ -17,10 +18,32 @@ class CaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isAiScanDeepLink(intent) && isInDeepLinkCooldown()) {
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
         fromAccessibilityShortcut = intent.getBooleanExtra(
             ScreenCaptureService.EXTRA_FROM_ACCESSIBILITY_SHORTCUT, false
         )
         startCaptureForCurrentMode()
+    }
+
+    private fun isAiScanDeepLink(intent: Intent?): Boolean {
+        val data = intent?.data ?: return false
+        return Intent.ACTION_VIEW == intent.action &&
+            "booka".equals(data.scheme, ignoreCase = true) &&
+            "ai-scan".equals(data.host, ignoreCase = true)
+    }
+
+    private fun isInDeepLinkCooldown(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = now - lastDeepLinkTriggerMs
+        if (lastDeepLinkTriggerMs > 0L && elapsed in 0L until DEEP_LINK_COOLDOWN_MS) {
+            return true
+        }
+        lastDeepLinkTriggerMs = now
+        return false
     }
 
     private fun startCaptureForCurrentMode() {
@@ -55,6 +78,10 @@ class CaptureActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val DEEP_LINK_COOLDOWN_MS = 4000L
+        @Volatile
+        private var lastDeepLinkTriggerMs = 0L
+
         @JvmStatic
         fun createIntent(context: Context, fromAccessibilityShortcut: Boolean = false): Intent =
             Intent(context, CaptureActivity::class.java).apply {

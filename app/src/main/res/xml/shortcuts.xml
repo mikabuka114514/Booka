@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="smart_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_record"
+        android:shortcutShortLabel="@string/shortcut_smart_record"
+        android:shortcutLongLabel="@string/shortcut_smart_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.budgetapp"
+            android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="voice_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_record"
+        android:shortcutShortLabel="@string/shortcut_voice_record"
+        android:shortcutLongLabel="@string/shortcut_voice_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.budgetapp"
+            android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity">
+            <extra android:name="trigger_voice" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="template_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_record"
+        android:shortcutShortLabel="@string/shortcut_template_record"
+        android:shortcutLongLabel="@string/shortcut_template_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.budgetapp"
+            android:targetClass="com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="manual_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_record"
+        android:shortcutShortLabel="@string/shortcut_manual_record"
+        android:shortcutLongLabel="@string/shortcut_manual_record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.budgetapp"
+            android:targetClass="com.example.budgetapp.miuix.MiuixRecordEditorActivity" />
+    </shortcut>
+</shortcuts>

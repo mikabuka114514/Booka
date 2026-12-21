@@ -1,5 +1,8 @@
 package com.example.budgetapp.miuix
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,6 +97,21 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         title = "截图方式",
                         summary = captureLabel,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.ScreenshotSettings) }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "快捷触发")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "AI 一键识屏快捷接口",
+                        summary = "booka://ai-scan · 可绑双击背盖/侧边栏/Tasker，点击复制（4 秒冷却）",
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("AI 一键识屏", "booka://ai-scan"))
+                            MiuixToastHelper.showShort(context, "已复制 booka://ai-scan")
+                        }
                     )
                 }
             }
