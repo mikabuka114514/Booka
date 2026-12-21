@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      notes:
+        description: "Optional manual release notes (shown above auto-generated changelog)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -26,6 +31,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -79,13 +86,97 @@ jobs:
         if: always()
         run: rm -f booka-release.jks keystore.properties
 
+      - name: Generate release notes
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXTRA_NOTES: ${{ inputs.notes }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+          import os, re, subprocess
+
+          tag = os.environ["RELEASE_TAG"].strip()
+          extra = os.environ.get("EXTRA_NOTES", "").strip()
+          repo = os.environ.get("REPO", "").strip()
+
+          tags_out = subprocess.check_output(
+              ["git", "tag", "--list", "v[0-9]*", "--sort=-v:refname"],
+              text=True,
+          ).splitlines()
+          prev_tag = next((t.strip() for t in tags_out if t.strip() and t.strip() != tag), None)
+
+          range_spec = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
+          log_out = subprocess.check_output(
+              ["git", "log", range_spec, "--no-merges", "--pretty=format:%h%x09%s"],
+              text=True,
+              encoding="utf-8",
+              errors="replace",
+          ).splitlines()
+
+          groups = [
+              ("feat", "### ✨ 新功能", []),
+              ("fix", "### 🐛 问题修复", []),
+              ("perf", "### ⚡ 优化与重构", []),
+              ("style", "### 🎨 界面与文档", []),
+              ("other", "### 🔧 其他改动", []),
+          ]
+          group_map = {k: items for k, _, items in groups}
+          cc_re = re.compile(r"^(feat|fix|perf|refactor|style|docs|chore|ci|build|test)(\([^)]+\))?!?:\s*(.+)$", re.I)
+
+          for line in log_out:
+              if not line.strip() or "\t" not in line:
+                  continue
+              sha, subj = line.split("\t", 1)
+              subj = subj.strip()
+              if "[skip ci]" in subj or subj.startswith("chore: sync version"):
+                  continue
+              m = cc_re.match(subj)
+              if m:
+                  kind = m.group(1).lower()
+                  scope = (m.group(2) or "").strip("()")
+                  msg = m.group(3).strip()
+                  item = f"- **{scope}**: {msg} (`{sha}`)" if scope else f"- {msg} (`{sha}`)"
+                  if kind == "feat":
+                      group_map["feat"].append(item)
+                  elif kind == "fix":
+                      group_map["fix"].append(item)
+                  elif kind in ("perf", "refactor"):
+                      group_map["perf"].append(item)
+                  elif kind in ("style", "docs"):
+                      group_map["style"].append(item)
+                  else:
+                      group_map["other"].append(item)
+              else:
+                  group_map["other"].append(f"- {subj} (`{sha}`)")
+
+          sections = []
+          if extra:
+              sections.append(extra)
+          has_entries = any(items for _, _, items in groups)
+          if has_entries:
+              for _, title, items in groups:
+                  if items:
+                      sections.append(title + "\n\n" + "\n".join(items))
+          elif not extra:
+              sections.append("本次版本暂无新增提交记录。")
+
+          if prev_tag and repo:
+              sections.append(f"**完整对比**：[{prev_tag}...{tag}](https://github.com/{repo}/compare/{prev_tag}...{tag})")
+
+          body = "\n\n".join(sections) + "\n"
+          with open("release_notes.md", "w", encoding="utf-8") as f:
+              f.write(body)
+          print(f"Generated release_notes.md from {range_spec}:\n{body}")
+          PY
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
           name: ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: release_notes.md
           files: app/build/outputs/apk/release/*.apk
 
       - name: Sync version to README and website
