@@ -5,7 +5,9 @@ import android.text.TextUtils;
 
 import com.example.budgetapp.ai.AiAccountingClient;
 import com.example.budgetapp.ai.AiConfig;
+import com.example.budgetapp.ai.AiPrivacySanitizer;
 import com.example.budgetapp.ai.TransactionDraft;
+import com.example.budgetapp.importbatch.BankStatementRuleClassifier;
 import com.example.budgetapp.recognition.CategoryTreeMapper;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.util.CategoryManager;
@@ -195,30 +197,71 @@ public final class AutoAccountingClassifier {
      * 返回 id -> 已校验草稿；调用失败或遗漏的记录不在 map 中，由调用方回退本地证据/待确认。
      */
     public static Map<String, TransactionDraft> classifyBatch(Context context, List<BatchRequest> requests) {
+        return classifyBatch(context, requests, null);
+    }
+
+    /**
+     * 带用户补充说明（如校园/机构统一抬头提示）的去重批量分类。
+     * 相同 (type, merchant, summary) 仅发送一次代表记录，返回后按原 id 回填。
+     */
+    public static Map<String, TransactionDraft> classifyBatch(
+            Context context, List<BatchRequest> requests, String userHint) {
         Map<String, TransactionDraft> out = new LinkedHashMap<>();
         if (context == null || requests == null || requests.isEmpty() || !isTextAiReady(context)) return out;
+
+        // 按 (type, 清洗后商户, 清洗后摘要) 去重聚合，减少重复流水消耗
+        Map<String, List<BatchRequest>> grouped = new LinkedHashMap<>();
+        List<BatchRequest> representatives = new ArrayList<>();
+        for (BatchRequest r : requests) {
+            if (r == null) continue;
+            String key = BankStatementRuleClassifier.buildDedupeKey(r.type, r.merchant, r.summary);
+            List<BatchRequest> bucket = grouped.get(key);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                grouped.put(key, bucket);
+                representatives.add(r);
+            }
+            bucket.add(r);
+        }
+
+        String sanitizedHint = AiPrivacySanitizer.sanitizeForCloudAi(userHint == null ? "" : userHint.trim());
         AiAccountingClient client = new AiAccountingClient();
         client.setConfig(AiConfig.load(context));
         String systemPrompt = client.buildSystemPrompt(context);
-        for (int start = 0; start < requests.size(); start += BATCH_SIZE) {
-            List<BatchRequest> chunk = requests.subList(start, Math.min(requests.size(), start + BATCH_SIZE));
+        for (int start = 0; start < representatives.size(); start += BATCH_SIZE) {
+            List<BatchRequest> chunk = representatives.subList(start, Math.min(representatives.size(), start + BATCH_SIZE));
             try {
                 JSONArray input = new JSONArray();
                 StringBuilder historySeed = new StringBuilder();
                 for (BatchRequest r : chunk) {
+                    String key = BankStatementRuleClassifier.buildDedupeKey(r.type, r.merchant, r.summary);
+                    List<BatchRequest> bucket = grouped.get(key);
+                    String safeMerchant = AiPrivacySanitizer.sanitizeForCloudAi(r.merchant);
+                    String safeSummary = AiPrivacySanitizer.sanitizeForCloudAi(r.summary);
                     JSONObject o = new JSONObject();
                     o.put("id", r.id);
-                    o.put("merchant", r.merchant);
-                    o.put("summary", r.summary);
+                    o.put("merchant", safeMerchant);
+                    o.put("summary", safeSummary);
                     o.put("amount", r.amount);
+                    if (bucket != null && bucket.size() > 1) {
+                        o.put("count", bucket.size());
+                    }
                     o.put("time", r.time > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(new java.util.Date(r.time)) : "");
                     o.put("type", r.type);
                     o.put("sourceCategory", r.sourceCategory);
                     input.put(o);
-                    if (historySeed.length() < 500) historySeed.append(' ').append(r.merchant).append(' ').append(r.summary);
+                    if (historySeed.length() < 500) historySeed.append(' ').append(safeMerchant).append(' ').append(safeSummary);
                 }
                 StringBuilder prompt = new StringBuilder();
-                prompt.append("下面是一批已经从账单文件中解析出的记录。请逐条结合商户、摘要、金额、时间与来源平台分类提示，重新判断最准确的当前启用科目。");
+                prompt.append("下面是一批已经从账单文件中解析出的去重记录。请逐条结合商户、摘要、金额、频次(count)、时间与来源平台分类提示，重新判断最准确的当前启用科目。");
+                prompt.append("\n银行流水专项规则：");
+                prompt.append("\n1. 活期/定期理财本金申赎（如朝朝宝、代销理财快赎、申购/赎回）、同名互转、数字人民币兑换、信用还款（花呗/支付宝信贷待还款/京东白条/信用卡还款）属于内部流转，必须判为 type=2、category=\"资产互转\"、isTransfer=true。");
+                prompt.append("\n2. 银行鼓励金、活动现金红包、体验金收益、理财分红属于真实收入（type=1）。");
+                prompt.append("\n3. 遇到学校/学院/单位统一收款抬头时，优先按后缀场所词分类（食堂→餐饮，体育馆/游泳馆→运动，校医院→医疗，超市→购物/日用百货）；无后缀时结合金额与频次判断（高频小额偏向餐饮，大额请降低 confidence）。");
+                prompt.append("\n4. 尽量穿透工商主体名称还原实际消费场景（如“XX餐饮管理”“XX电子商务”“XX交运信息”）。");
+                if (!TextUtils.isEmpty(sanitizedHint)) {
+                    prompt.append("\n用户补充说明 / 分类纠正要求（请优先遵循）：").append(sanitizedHint);
+                }
                 prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。");
                 prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
                 appendHistory(prompt, context, historySeed.toString(), "", -1);
@@ -232,7 +275,23 @@ public final class AutoAccountingClassifier {
                     String id = d.externalId;
                     // 只有返回数量与请求一致时才允许按顺序兜底对齐；否则宁可缺失进待确认，也不能把分类错配给另一条账单。
                     if (TextUtils.isEmpty(id) && sameCount && i < chunk.size()) id = chunk.get(i).id;
-                    if (!TextUtils.isEmpty(id)) out.put(id, d);
+                    if (!TextUtils.isEmpty(id)) {
+                        BatchRequest rep = null;
+                        for (BatchRequest cr : chunk) {
+                            if (id.equals(cr.id)) { rep = cr; break; }
+                        }
+                        if (rep != null) {
+                            String key = BankStatementRuleClassifier.buildDedupeKey(rep.type, rep.merchant, rep.summary);
+                            List<BatchRequest> bucket = grouped.get(key);
+                            if (bucket != null) {
+                                for (BatchRequest member : bucket) {
+                                    out.put(member.id, d);
+                                }
+                                continue;
+                            }
+                        }
+                        out.put(id, d);
+                    }
                 }
             } catch (Throwable t) {
                 // 单批失败不阻塞其他批次；记录日志便于排查网络/鉴权/解析问题，缺失项由调用方进入待确认队列。
