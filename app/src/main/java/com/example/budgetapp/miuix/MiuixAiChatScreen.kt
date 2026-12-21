@@ -599,6 +599,7 @@ private fun AiChatDialogHeader(
                 .weight(1f)
                 .padding(start = 8.dp)
         )
+        AiThinkingProcessButton(modifier = Modifier.padding(end = 6.dp))
         if (isSaveHistoryEnabled) {
             MiuixTopBarCircleButton(
                 symbol = MiuixIcons.Symbol.Delete,

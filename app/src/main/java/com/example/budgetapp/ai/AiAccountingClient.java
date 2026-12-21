@@ -377,6 +377,7 @@ public class AiAccountingClient {
             throw new IOException(buildHttpError(responseCode, response));
         }
 
+        long requestStartMs = System.currentTimeMillis();
         JSONObject root = new JSONObject(response);
         JSONArray choices = root.optJSONArray("choices");
         if (choices == null || choices.length() == 0) {
@@ -386,14 +387,23 @@ public class AiAccountingClient {
         if (message == null) {
             throw new IOException("AI 接口返回成功，但缺少 message。");
         }
-        return flattenContent(message.opt("content"));
+        String rawContent = flattenContent(message.opt("content"));
+        String reasoningContent = message.optString("reasoning_content", "");
+        AiThinkingStore.SplitResult split = AiThinkingStore.splitContentAndThinking(rawContent, reasoningContent);
+        if (!split.thinking.isEmpty()) {
+            AiThinkingStore.record("default", model, Math.max(0L, System.currentTimeMillis() - requestStartMs), split.thinking);
+        }
+        return split.content;
     }
 
     /**
      * 低延迟 JSON 分类场景对默认开启思考模式的 Qwen3/Qwen4 混合推理模型显式关闭思考，
-     * 避免先吐出隐藏推理 token 拖慢弹窗响应。
+     * 避免先吐出隐藏推理 token 拖慢弹窗响应；用户开启「允许模型思考」后不再关闭。
      */
     private boolean shouldDisableThinking(String model, String baseUrl, int maxTokens) {
+        if (AiThinkingStore.isAllowModelThinking()) {
+            return false;
+        }
         if (maxTokens <= 0) {
             return false;
         }
@@ -624,6 +634,7 @@ public class AiAccountingClient {
         // 自动记账硬约束：即使使用自定义提示词，也在动态区覆盖旧模板里的“猜其他/默认当前时间”等行为。
         builder.append("\n\n【自动记账增强规则（最高优先级）】");
         builder.append("\n1. 只能从上面列出的当前启用分类中选择 category / subCategory，不要输出未列出的分类，也不要把“自定义”当作分类。");
+        builder.append("\n   若现有分类确实没有非常合适的匹配，可额外返回可选字段 suggested_category（建议新建的一级分类）、suggested_sub_category（可选，建议新建的二级分类）、suggested_reason（简短原因），供用户确认是否创建。");
         builder.append("\n2. 每一项必须给出 merchant、summary、dateExplicit、status、confidence（0~1）与 reason。dateExplicit 只有在凭证上确实读到日期时才为 true。");
         builder.append("\n3. 无法确定金额、方向、商户或科目时，不要猜测补全：降低 confidence（<0.85），无法归类时 category 留空；非账单返回 []。");
         builder.append("\n4. 必须结合下面给出的历史账目参考：同一商户/用途已有稳定分类时优先沿用；历史不足或相互冲突时降低 confidence。");

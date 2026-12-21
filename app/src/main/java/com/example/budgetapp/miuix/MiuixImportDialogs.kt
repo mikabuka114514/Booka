@@ -93,7 +93,10 @@ object MiuixImportDialogs {
         val reason: String = "",
         val aiModified: Boolean = false,
         val manualModified: Boolean = false,
-        val needsReview: Boolean = false
+        val needsReview: Boolean = false,
+        val suggestedCategory: String = "",
+        val suggestedSubCategory: String = "",
+        val suggestedReason: String = ""
     ) {
         val isModified: Boolean get() = aiModified || manualModified
     }
@@ -529,6 +532,7 @@ object MiuixImportDialogs {
 
         var filter by remember { mutableStateOf(PreviewFilter.ALL) }
         var aiRunning by remember { mutableStateOf(false) }
+        var suggestedItemIndex by remember { mutableStateOf<Int?>(null) }
         var aiStatus by remember { mutableStateOf("") }
         var editingItemIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -607,6 +611,8 @@ object MiuixImportDialogs {
                     )
                 ) {
                     Spacer(Modifier.width(8.dp))
+                    AiThinkingProcessButton()
+                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(18.dp))
@@ -642,9 +648,12 @@ object MiuixImportDialogs {
                                                     reason = reason,
                                                     aiModified = true,
                                                     manualModified = false,
-                                                    needsReview = draft.categoryFallback || draft.confidence < 0.85
+                                                    needsReview = draft.categoryFallback || draft.confidence < 0.85,
+                                                    suggestedCategory = draft.suggestedCategory?.trim().orEmpty(),
+                                                    suggestedSubCategory = draft.suggestedSubCategory?.trim().orEmpty(),
+                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty()
                                                 )
-                                            } else if (draft.categoryFallback || draft.confidence < 0.85) {
+                                            } else if (draft.categoryFallback || draft.confidence < 0.85 || !draft.suggestedCategory.isNullOrBlank()) {
                                                 items[i] = PreviewItem(
                                                     index = item.index,
                                                     transaction = item.transaction,
@@ -654,7 +663,10 @@ object MiuixImportDialogs {
                                                     reason = reason,
                                                     aiModified = item.aiModified,
                                                     manualModified = item.manualModified,
-                                                    needsReview = true
+                                                    needsReview = true,
+                                                    suggestedCategory = draft.suggestedCategory?.trim().orEmpty(),
+                                                    suggestedSubCategory = draft.suggestedSubCategory?.trim().orEmpty(),
+                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty()
                                                 )
                                             }
                                         }
@@ -845,6 +857,22 @@ object MiuixImportDialogs {
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            if (item.suggestedCategory.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "建议新分类：${item.suggestedCategory}" +
+                                        if (item.suggestedSubCategory.isNotBlank()) " / ${item.suggestedSubCategory}" else "" +
+                                        " · 点此创建",
+                                    color = accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accent.copy(alpha = 0.12f))
+                                        .clickable { suggestedItemIndex = items.indexOf(item) }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -852,6 +880,40 @@ object MiuixImportDialogs {
         }
 
         // 单条分类选择面板
+        val targetSuggestedIdx = suggestedItemIndex
+        val targetSuggestedItem = if (targetSuggestedIdx != null && targetSuggestedIdx in items.indices) {
+            items[targetSuggestedIdx]
+        } else {
+            null
+        }
+        MiuixSuggestedCategoryDialog(
+            show = targetSuggestedItem != null && targetSuggestedItem.suggestedCategory.isNotBlank(),
+            type = targetSuggestedItem?.transaction?.type ?: 0,
+            suggestedCategory = targetSuggestedItem?.suggestedCategory.orEmpty(),
+            suggestedSubCategory = targetSuggestedItem?.suggestedSubCategory.orEmpty(),
+            reason = targetSuggestedItem?.suggestedReason.orEmpty(),
+            onDismiss = { suggestedItemIndex = null },
+            onCreated = { cat, sub ->
+                val idx = suggestedItemIndex
+                suggestedItemIndex = null
+                if (idx != null && idx in items.indices) {
+                    val cur = items[idx]
+                    cur.transaction.category = cat
+                    cur.transaction.subCategory = sub
+                    items[idx] = PreviewItem(
+                        index = cur.index,
+                        transaction = cur.transaction,
+                        originalCategory = cur.originalCategory,
+                        currentCategory = cat,
+                        subCategory = sub,
+                        reason = cur.reason,
+                        aiModified = true,
+                        manualModified = true,
+                        needsReview = false
+                    )
+                }
+            }
+        )
         editingItemIndex?.let { targetIdx ->
             val target = items.getOrNull(targetIdx)
             if (target != null) {

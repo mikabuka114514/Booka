@@ -302,6 +302,25 @@ private fun MiuixAutoTrackConfirmScreen(
     }
     var aiRefining by remember { mutableStateOf(false) }
     var hasAiRefined by remember { mutableStateOf(false) }
+    var showSuggestedCategoryDialog by remember { mutableStateOf(false) }
+    var pendingSuggestedCategory by remember { mutableStateOf("") }
+    var pendingSuggestedSubCategory by remember { mutableStateOf("") }
+    var pendingSuggestedReason by remember { mutableStateOf("") }
+
+    MiuixSuggestedCategoryDialog(
+        show = showSuggestedCategoryDialog,
+        type = currentType,
+        suggestedCategory = pendingSuggestedCategory,
+        suggestedSubCategory = pendingSuggestedSubCategory,
+        reason = pendingSuggestedReason,
+        onDismiss = { showSuggestedCategoryDialog = false },
+        onCreated = { cat, sub ->
+            showSuggestedCategoryDialog = false
+            selectedCategory = cat
+            selectedSubCategory = sub.ifBlank { null }
+            MiuixToastHelper.showShort(context, "已创建并使用分类：$cat" + if (sub.isNotBlank()) " / $sub" else "")
+        }
+    )
     var aiRecognizing by remember { mutableStateOf(state.aiRecognizing) }
     val sessionVersion = remember { state.sessionVersion }
     DisposableEffect(sessionVersion) {
@@ -551,6 +570,12 @@ private fun MiuixAutoTrackConfirmScreen(
                     transactionTime = result.time
                 }
                 hasAiRefined = true
+                if (!result.isTransfer && result.suggestedCategory.isNotBlank()) {
+                    pendingSuggestedCategory = result.suggestedCategory
+                    pendingSuggestedSubCategory = result.suggestedSubCategory
+                    pendingSuggestedReason = result.suggestedCategoryReason
+                    showSuggestedCategoryDialog = true
+                }
                 MiuixToastHelper.showShort(context, if (transferNotice) "AI 识别为转账，已切换到转账，请核对转出/转入账户" else "AI 已重新识别，请核对后保存")
             } catch (e: Exception) {
                 MiuixToastHelper.showLong(context, "AI 精确识别失败：${e.message ?: "未知错误"}")
@@ -2159,6 +2184,7 @@ private fun AutoTrackMainPage(
                                         )
                                     }
                                 }
+                                AiThinkingProcessButton()
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))

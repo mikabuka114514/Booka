@@ -406,6 +406,18 @@ fun MiuixSettingsScreen(
                                             }
                                         )
                                     }
+                                    ArrowPreference(
+                                        title = "添加「AI 一键识屏」磁贴",
+                                        summary = "一键添加到系统控制中心",
+                                        onClick = {
+                                            requestAddQuickSettingsTile(
+                                                context = context,
+                                                serviceClass = com.example.budgetapp.service.AiScanTileService::class.java,
+                                                label = "AI 识屏",
+                                                iconRes = com.example.budgetapp.R.mipmap.ic_launcher
+                                            )
+                                        }
+                                    )
                                 }
                             }
 

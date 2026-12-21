@@ -22,6 +22,12 @@ public class TransactionDraft {
     public double confidence = 0d;
     /** AI 给出的简短分类依据，用于待确认队列解释。 */
     public String classificationReason = "";
+    /** 当现有分类无合适匹配时，AI 建议新建的一级分类。 */
+    public String suggestedCategory = "";
+    /** 当现有分类无合适匹配时，AI 建议新建的二级分类。 */
+    public String suggestedSubCategory = "";
+    /** AI 建议新建分类的简短原因。 */
+    public String suggestedCategoryReason = "";
     /** 内部分类来源（AI / 用户规则 / 历史记忆等）。 */
     public String decisionSource = "";
     /** 候选分类（一级/二级），最多 3 个。 */

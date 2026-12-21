@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_smart_record">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.example.budgetapp"
+            android:targetPackage="io.github.poorka.booka"
             android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity" />
     </shortcut>
 
@@ -20,7 +20,7 @@
         android:shortcutLongLabel="@string/shortcut_voice_record">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.example.budgetapp"
+            android:targetPackage="io.github.poorka.booka"
             android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity">
             <extra android:name="trigger_voice" android:value="true" />
         </intent>
@@ -34,7 +34,7 @@
         android:shortcutLongLabel="@string/shortcut_template_record">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.example.budgetapp"
+            android:targetPackage="io.github.poorka.booka"
             android:targetClass="com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity" />
     </shortcut>
 
@@ -46,7 +46,7 @@
         android:shortcutLongLabel="@string/shortcut_manual_record">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.example.budgetapp"
+            android:targetPackage="io.github.poorka.booka"
             android:targetClass="com.example.budgetapp.miuix.MiuixRecordEditorActivity" />
     </shortcut>
 </shortcuts>

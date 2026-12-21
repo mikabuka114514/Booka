@@ -170,30 +170,6 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 ?: "未设置（自动记账与 AI 导入时不关联支付账户）",
                             onClick = { showDefaultAssetDialog = true }
                         )
-                        ArrowPreference(
-                            title = "添加「快捷记账」磁贴",
-                            summary = "一键添加到系统控制中心",
-                            onClick = {
-                                requestAddQuickSettingsTile(
-                                    context = context,
-                                    serviceClass = com.example.budgetapp.service.QuickAddTileService::class.java,
-                                    label = "快捷记账",
-                                    iconRes = com.example.budgetapp.R.mipmap.ic_launcher
-                                )
-                            }
-                        )
-                        ArrowPreference(
-                            title = "添加「AI 一键识屏」磁贴",
-                            summary = "一键添加到系统控制中心",
-                            onClick = {
-                                requestAddQuickSettingsTile(
-                                    context = context,
-                                    serviceClass = com.example.budgetapp.service.AiScanTileService::class.java,
-                                    label = "AI 识屏",
-                                    iconRes = com.example.budgetapp.R.mipmap.ic_launcher
-                                )
-                            }
-                        )
                         SwitchPreference(
                             title = "每日活期计息",
                             summary = "每日凌晨按活期利率计息并生成收益记录",
@@ -1449,7 +1425,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
     }
 }
 
-private fun requestAddQuickSettingsTile(
+internal fun requestAddQuickSettingsTile(
     context: android.content.Context,
     serviceClass: Class<*>,
     label: String,

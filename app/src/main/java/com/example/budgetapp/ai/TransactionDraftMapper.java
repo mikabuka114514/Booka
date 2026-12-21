@@ -54,6 +54,15 @@ public class TransactionDraftMapper {
         draft.confidence = readConfidence(object);
         draft.classificationReason = firstNonEmpty(object.optString("reason", ""),
                 object.optString("classificationReason", ""));
+        draft.suggestedCategory = sanitize(firstNonEmpty(
+                object.optString("suggested_category", ""),
+                object.optString("suggestedCategory", "")));
+        draft.suggestedSubCategory = sanitize(firstNonEmpty(
+                object.optString("suggested_sub_category", ""),
+                object.optString("suggestedSubCategory", "")));
+        draft.suggestedCategoryReason = sanitize(firstNonEmpty(
+                object.optString("suggested_reason", ""),
+                object.optString("suggestedCategoryReason", "")));
         draft.candidates = readCandidates(object.optJSONArray("candidates"));
         draft.documentStatus = normalizeStatus(firstNonEmpty(
                 object.optString("status", ""), object.optString("documentStatus", "")));

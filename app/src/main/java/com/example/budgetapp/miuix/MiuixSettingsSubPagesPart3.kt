@@ -114,6 +114,12 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
     var showPresetQuestions by remember {
         mutableStateOf(AiConfig.isShowPresetQuestionsEnabled(context))
     }
+    var allowModelThinking by remember {
+        mutableStateOf(com.example.budgetapp.ai.AiThinkingStore.isAllowModelThinking(context))
+    }
+    var showThinkingProcess by remember {
+        mutableStateOf(com.example.budgetapp.ai.AiThinkingStore.isShowThinkingProcess(context))
+    }
 
     var baseUrl by remember { mutableStateOf(initial.baseUrl ?: "") }
     var apiKey by remember { mutableStateOf(initial.apiKey ?: "") }
@@ -193,6 +199,24 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             onCheckedChange = {
                                 showPresetQuestions = it
                                 AiConfig.setShowPresetQuestionsEnabled(context, it)
+                            }
+                        )
+                        SwitchPreference(
+                            title = "允许模型思考",
+                            summary = "开启后不再对混合推理模型（如 Qwen3/Qwen4）关闭思考，可能增加响应耗时",
+                            checked = allowModelThinking,
+                            onCheckedChange = {
+                                allowModelThinking = it
+                                com.example.budgetapp.ai.AiThinkingStore.setAllowModelThinking(context, it)
+                            }
+                        )
+                        SwitchPreference(
+                            title = "展示思考过程",
+                            summary = "在 AI 调用点旁显示「思考过程」入口，点击可查看推理内容",
+                            checked = showThinkingProcess,
+                            onCheckedChange = {
+                                showThinkingProcess = it
+                                com.example.budgetapp.ai.AiThinkingStore.setShowThinkingProcess(context, it)
                             }
                         )
                     }

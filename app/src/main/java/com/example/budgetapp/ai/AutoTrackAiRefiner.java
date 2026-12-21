@@ -52,6 +52,9 @@ public final class AutoTrackAiRefiner {
         public String amountText = "";
         public String category = "";
         public String subCategory = "";
+        public String suggestedCategory = "";
+        public String suggestedSubCategory = "";
+        public String suggestedCategoryReason = "";
         public String note = "";
         public int assetId;
         public long time;
@@ -191,6 +194,9 @@ public final class AutoTrackAiRefiner {
         result.amountText = formatAmount(draft.amount);
         result.category = draft.category == null ? "" : draft.category;
         result.subCategory = draft.subCategory == null ? "" : draft.subCategory;
+        result.suggestedCategory = draft.suggestedCategory == null ? "" : draft.suggestedCategory;
+        result.suggestedSubCategory = draft.suggestedSubCategory == null ? "" : draft.suggestedSubCategory;
+        result.suggestedCategoryReason = draft.suggestedCategoryReason == null ? "" : draft.suggestedCategoryReason;
         String refinedNote = com.example.budgetapp.util.autotrack.MerchantNameFilter
                 .sanitize(draft.note == null ? "" : draft.note);
         if (refinedNote.isEmpty()) {
