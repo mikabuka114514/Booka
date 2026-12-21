@@ -3,7 +3,7 @@
     <shortcut
         android:shortcutId="smart_record"
         android:enabled="true"
-        android:icon="@drawable/ic_qs_record"
+        android:icon="@drawable/ic_shortcut_smart"
         android:shortcutShortLabel="@string/shortcut_smart_record"
         android:shortcutLongLabel="@string/shortcut_smart_record">
         <intent
@@ -15,7 +15,7 @@
     <shortcut
         android:shortcutId="voice_record"
         android:enabled="true"
-        android:icon="@drawable/ic_qs_record"
+        android:icon="@drawable/ic_shortcut_voice"
         android:shortcutShortLabel="@string/shortcut_voice_record"
         android:shortcutLongLabel="@string/shortcut_voice_record">
         <intent
@@ -29,7 +29,7 @@
     <shortcut
         android:shortcutId="template_record"
         android:enabled="true"
-        android:icon="@drawable/ic_qs_record"
+        android:icon="@drawable/ic_shortcut_template"
         android:shortcutShortLabel="@string/shortcut_template_record"
         android:shortcutLongLabel="@string/shortcut_template_record">
         <intent
@@ -41,7 +41,7 @@
     <shortcut
         android:shortcutId="manual_record"
         android:enabled="true"
-        android:icon="@drawable/ic_qs_record"
+        android:icon="@drawable/ic_shortcut_manual"
         android:shortcutShortLabel="@string/shortcut_manual_record"
         android:shortcutLongLabel="@string/shortcut_manual_record">
         <intent

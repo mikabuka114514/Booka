@@ -1664,8 +1664,7 @@ private fun StatsAiInsightCard(snapshot: StatsSnapshot) {
             )
             val actionLabel = when {
                 loading -> "生成中…"
-                insightText == null -> "生成解读"
-                !isFresh -> "更新解读"
+                insightText == null || !isFresh -> "生成解读"
                 else -> "重新生成"
             }
             Text(
@@ -1677,7 +1676,7 @@ private fun StatsAiInsightCard(snapshot: StatsSnapshot) {
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = !loading) {
-                        triggerGenerate(force = insightText != null)
+                        triggerGenerate(force = insightText != null && isFresh)
                     }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
@@ -1691,15 +1690,7 @@ private fun StatsAiInsightCard(snapshot: StatsSnapshot) {
                     color = MiuixTheme.colorScheme.error
                 )
             }
-            !insightText.isNullOrBlank() -> {
-                if (!isFresh) {
-                    Text(
-                        text = "统计数据已变化，以下为旧解读，点击右上角「更新解读」刷新",
-                        fontSize = 11.5.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+            !insightText.isNullOrBlank() && isFresh -> {
                 Text(
                     text = insightText!!,
                     fontSize = 13.sp,

@@ -200,7 +200,7 @@
 
         <activity
             android:name=".miuix.MiuixEntryTemplateManagerActivity"
-            android:exported="false"
+            android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.BudgetApp" />
 
@@ -453,7 +453,7 @@
         <activity
             android:name=".miuix.MiuixRecordEditorActivity"
             android:label="记一笔"
-            android:exported="false"
+            android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.BudgetApp" />
 
@@ -492,20 +492,9 @@
             android:theme="@style/Theme.BudgetApp" />
 
         <service
-            android:name=".service.QuickAddTileService"
-            android:icon="@drawable/ic_qs_record"
-            android:label="记一笔"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
             android:name=".service.AiScanTileService"
             android:icon="@drawable/ic_qs_record"
-            android:label="AI 识屏"
+            android:label="布卡记账-AI记账"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
