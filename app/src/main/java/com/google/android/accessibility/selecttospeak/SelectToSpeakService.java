@@ -818,6 +818,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 hasSwitchToMsg = true;
             } else if ("优惠".equals(t)) {
                 hasOffers = true;
+            } else if (t.contains("优惠券即将过期") || t.contains("过期券数")) {
+                return true;
             }
             if (hasMyBills && hasPayService && (hasSwitchToMsg || hasOffers)) {
                 return true;
@@ -3501,11 +3503,16 @@ public class SelectToSpeakService extends AccessibilityService {
             // 保留页面解析出的方向（+10.00 → 收入 / -28.00 → 支出），不要一律改成转账：
             // 小荷包/余额宝等自有账户划转由层 2 流转规则升级为 type=2「内部转账」；
             // 普通个人/商户转账仍按原收支方向走分类并弹确认窗，不能把红包入账误记成资产互转。
-            decisionBill.type = type;
+            String rawPage = pageText.toString();
+            String extractedRemark = com.example.budgetapp.util.autotrack.LabelValueExtractor.extractRemark(pageLines);
+            // 含「转账备注」或「还款」的支付宝转账详情页，默认选中「转账」(type=2)
+            boolean explicitTransferRemark = rawPage.contains("转账备注")
+                    || (extractedRemark != null && extractedRemark.contains("还款"));
+            decisionBill.type = explicitTransferRemark ? 2 : type;
             decisionBill.transferEvidence = true;
             decisionBill.merchant = targetAccount;
-            decisionBill.remark = com.example.budgetapp.util.autotrack.LabelValueExtractor.extractRemark(pageLines);
-            decisionBill.rawText = pageText.toString();
+            decisionBill.remark = extractedRemark;
+            decisionBill.rawText = rawPage;
             decisionBill.account = paymentMethod;
             decisionBill.time = parsedTimestamp;
             decisionBill.channel = alipayChannel;

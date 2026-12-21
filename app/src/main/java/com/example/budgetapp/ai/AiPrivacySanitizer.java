@@ -24,6 +24,9 @@ public final class AiPrivacySanitizer {
     // 16~19 位银行卡号（不误伤普通 4 位尾号）
     private static final Pattern BANK_CARD_PATTERN = Pattern.compile("(?<!\\d)\\d{16,19}(?!\\d)");
 
+    // 20 位及以上交易/提现/商户单号
+    private static final Pattern ORDER_NO_PATTERN = Pattern.compile("(?<!\\d)\\d{20,}(?!\\d)");
+
     // 常见电子邮箱
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
@@ -57,6 +60,7 @@ public final class AiPrivacySanitizer {
         String result = input;
         result = WAIT_RECEIVE_PATTERN.matcher(result).replaceAll("个人转账");
         result = ID_CARD_PATTERN.matcher(result).replaceAll("[ID]");
+        result = ORDER_NO_PATTERN.matcher(result).replaceAll("[ORDER_NO]");
         result = BANK_CARD_PATTERN.matcher(result).replaceAll("[CARD]");
         result = PHONE_PATTERN.matcher(result).replaceAll("[PHONE]");
         result = EMAIL_PATTERN.matcher(result).replaceAll("[EMAIL]");

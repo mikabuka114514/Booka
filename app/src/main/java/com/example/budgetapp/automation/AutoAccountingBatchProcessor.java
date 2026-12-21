@@ -105,11 +105,6 @@ public final class AutoAccountingBatchProcessor {
                 BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
             }
             item.local = buildLocal(app, t, now);
-            BankStatementRuleClassifier.MatchResult ruleHit =
-                    BankStatementRuleClassifier.classify(t, "", null);
-            if (ruleHit.isMatched()) {
-                BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
-            }
             items.add(item);
             if (!ruleHit.shouldSkipAi()) {
                 requests.add(AutoAccountingClassifier.batchRequest(item.id, trim(t.note), trim(t.remark),
