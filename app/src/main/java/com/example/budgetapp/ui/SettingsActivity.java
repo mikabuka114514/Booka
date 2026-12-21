@@ -387,6 +387,24 @@ public class SettingsActivity extends AppCompatActivity {
             }
     );
 
+    private final ActivityResultLauncher<String> exportImportTemplateLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            uri -> {
+                if (uri != null) {
+                    new Thread(() -> {
+                        try {
+                            BackupManager.exportImportTemplate(this, uri);
+                            runOnUiThread(() -> Toast.makeText(this, "通用导入模板已保存", Toast.LENGTH_LONG).show());
+                        } catch (Throwable t) {
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "模板保存失败：" + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()),
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }, "export-import-template").start();
+                }
+            }
+    );
+
     private final ActivityResultLauncher<String[]> importLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
@@ -863,6 +881,11 @@ public class SettingsActivity extends AppCompatActivity {
             case "import_excel":
                 importExcelLauncher.launch(excelTypes);
                 break;
+            case "download_import_template": {
+                com.example.budgetapp.util.PickerGuard.begin();
+                exportImportTemplateLauncher.launch("布卡记账_通用导入模板.xlsx");
+                break;
+            }
             case "export_category": {
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd", Locale.getDefault());
                 exportCategoryJsonLauncher.launch("布卡记账_分类预设_" + sdf.format(new Date()) + ".json");

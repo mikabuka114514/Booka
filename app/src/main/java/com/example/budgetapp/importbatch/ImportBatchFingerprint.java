@@ -29,6 +29,8 @@ public final class ImportBatchFingerprint {
         add(sb, tx.photoPath);
         add(sb, tx.subCategory);
         add(sb, tx.targetObject);
+        add(sb, tx.location);
+        add(sb, tx.payerLabel);
         add(sb, tx.excludeFromBudget);
         add(sb, tx.excludeFromStats);
         add(sb, tx.isSettled);

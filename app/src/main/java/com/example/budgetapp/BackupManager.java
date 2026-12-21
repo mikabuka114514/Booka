@@ -30,6 +30,7 @@ import com.example.budgetapp.importbatch.ImportBatchFingerprint;
 import com.example.budgetapp.importbatch.ImportBatchManager;
 import com.google.gson.Gson;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -48,15 +49,98 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public class BackupManager {
 
     private static final String JSON_FILE_NAME = "backup_data.json";
+
+    /**
+     * 导出“通用表格”导入模板。
+     *
+     * <p>模板列名与 {@code util/BookkeepingFileParser.kt} 的表头别名保持兼容：
+     * 日期、收支、金额、分类、二级分类、账户、备注、币种、位置。位置列在
+     * Transaction 增加 location 字段后由导入器写入独立位置栏，避免混入备注。</p>
+     */
+    public static void exportImportTemplate(Context context, Uri uri) throws Exception {
+        if (context == null || uri == null) {
+            throw new IllegalArgumentException("context/uri is null");
+        }
+        Workbook workbook = new XSSFWorkbook();
+        try (OutputStream output = context.getContentResolver().openOutputStream(uri)) {
+            if (output == null) {
+                throw new IOException("无法打开模板输出文件");
+            }
+
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setAlignment(HorizontalAlignment.CENTER);
+
+            Sheet sheet = workbook.createSheet("账单模板");
+            String[] headers = {
+                    "日期", "收支", "金额", "分类", "二级分类", "账户", "备注", "币种", "位置", "付款人"
+            };
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headerStyle);
+                sheet.setColumnWidth(i, Math.max(12, headers[i].length() * 4 + 6) * 256);
+            }
+
+            String[][] samples = {
+                    {"2026-01-15 12:30", "支出", "25.00", "餐饮", "午餐", "微信零钱", "示例：午餐（导入前请删除）", "CNY", "", ""},
+                    {"2026-01-16 09:00", "收入", "8000.00", "工资", "", "招商银行(1234)", "示例：工资（导入前请删除）", "CNY", "", ""},
+                    {"2026-01-17 18:00", "转账", "500.00", "资产互转", "", "微信零钱→支付宝余额", "示例：内部转账（导入前请删除）", "CNY", "", ""}
+            };
+            for (int r = 0; r < samples.length; r++) {
+                Row row = sheet.createRow(r + 1);
+                for (int c = 0; c < samples[r].length; c++) {
+                    row.createCell(c).setCellValue(samples[r][c]);
+                }
+            }
+
+            Sheet help = workbook.createSheet("填写说明");
+            String[][] helpRows = {
+                    {"字段", "填写说明"},
+                    {"日期", "必填，支持 yyyy-MM-dd 或 yyyy-MM-dd HH:mm"},
+                    {"收支", "支出 / 收入 / 转账；转账请把资产互转写到分类列"},
+                    {"金额", "必填，正数；不要带千分位逗号，可带两位小数"},
+                    {"分类", "一级分类，例如 餐饮、交通、购物；转账填 资产互转"},
+                    {"二级分类", "可选，例如 午餐、地铁"},
+                    {"账户", "可选，填已有账户名或卡名(尾号)；不存在时按导入规则处理"},
+                    {"备注", "可选，商户/用途；单号不会写入备注"},
+                    {"币种", "可选，CNY/USD 等；留空按人民币"},
+                    {"位置", "可选，地址/门店位置；独立保存，不混入备注"},
+                    {"付款人", "可选，付款人/角色；独立保存，不混入备注"},
+                    {"重要", "本工作表中的示例行仅用于说明，导入前请删除示例行；「填写说明」工作表导入时会自动忽略。"}
+            };
+            for (int r = 0; r < helpRows.length; r++) {
+                Row row = help.createRow(r);
+                row.createCell(0).setCellValue(helpRows[r][0]);
+                row.createCell(1).setCellValue(helpRows[r][1]);
+            }
+            help.setColumnWidth(0, 18 * 256);
+            help.setColumnWidth(1, 72 * 256);
+
+            workbook.write(output);
+        } finally {
+            try {
+                workbook.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
 
     // ============================================================================================
     // ZIP 导出/导入 (JSON格式)
@@ -2114,7 +2198,7 @@ public class BackupManager {
         // -------------------------
         csvBuilder.append("=== 交易记录 ===\n");
         // 【修改】加入币种
-        csvBuilder.append("交易ID,时间,类型,分类,金额,资产账户,记录标识,备注,二级分类,币种\n");
+        csvBuilder.append("交易ID,时间,类型,分类,金额,资产账户,记录标识,备注,二级分类,币种,位置,付款人\n");
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy年MM月dd日", Locale.CHINA);
 
         for (Transaction t : transactions) {
@@ -2131,7 +2215,9 @@ public class BackupManager {
             csvBuilder.append(escapeCsv(t.remark)).append(",");
             csvBuilder.append(escapeCsv(t.subCategory)).append(",");
             String currency = (t.currencySymbol == null) ? "¥" : t.currencySymbol;
-            csvBuilder.append(escapeCsv(currency)).append("\n"); // 【新增】多币种支持
+            csvBuilder.append(escapeCsv(currency)).append(",");
+            csvBuilder.append(escapeCsv(t.location)).append(",");
+            csvBuilder.append(escapeCsv(t.payerLabel)).append("\n");
         }
 
         try (OutputStream outputStream = context.getContentResolver().openOutputStream(uri)) {
@@ -2267,6 +2353,8 @@ public class BackupManager {
                 t.remark = (row.size() > 7) ? row.get(7) : "";
                 t.subCategory = (row.size() > 8) ? row.get(8) : "";
                 t.currencySymbol = (row.size() > 9) ? row.get(9) : "¥"; // 【新增】恢复多币种
+                t.location = (row.size() > 10) ? row.get(10) : "";
+                t.payerLabel = (row.size() > 11) ? row.get(11) : "";
                 transactions.add(t);
             } catch (Exception e) {
                 Log.e("BackupManager", "解析交易行失败", e);

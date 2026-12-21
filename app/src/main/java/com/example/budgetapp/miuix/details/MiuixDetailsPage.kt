@@ -891,6 +891,12 @@ private fun DetailsTransactionRow(
             transaction.note.orEmpty()
         }
     }
+    val extraMeta = remember(transaction.payerLabel, transaction.location) {
+        buildList {
+            transaction.payerLabel?.takeIf { it.isNotBlank() }?.let { add("付款人：$it") }
+            transaction.location?.takeIf { it.isNotBlank() }?.let { add("位置：$it") }
+        }.joinToString(" · ")
+    }
 
     Row(
         modifier = Modifier
@@ -942,6 +948,15 @@ private fun DetailsTransactionRow(
                     color = secondaryColor,
                     maxLines = if (singleLineRemark) 1 else Int.MAX_VALUE,
                     overflow = if (singleLineRemark) TextOverflow.Ellipsis else TextOverflow.Clip
+                )
+            }
+            if (extraMeta.isNotEmpty()) {
+                Text(
+                    text = extraMeta,
+                    fontSize = 11.5.sp,
+                    color = secondaryColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

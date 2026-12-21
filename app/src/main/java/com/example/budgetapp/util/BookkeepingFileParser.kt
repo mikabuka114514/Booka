@@ -39,6 +39,8 @@ object BookkeepingFileParser {
         val note: String,
         val account: String,
         val currency: String,
+        val location: String,
+        val payerLabel: String,
     )
 
     data class ParsedFile(
@@ -61,6 +63,8 @@ object BookkeepingFileParser {
         val note: Int = -1,
         val account: Int = -1,
         val currency: Int = -1,
+        val location: Int = -1,
+        val payerLabel: Int = -1,
     ) {
         val hasAmount: Boolean get() = amount >= 0 || incomeAmount >= 0 || expenseAmount >= 0
         val hasDate: Boolean get() = date >= 0
@@ -269,7 +273,7 @@ object BookkeepingFileParser {
 
         val canonicalHeaders = listOf(
             "交易时间", "日期", "时间", "收支", "分类", "二级分类",
-            "金额", "收入金额", "支出金额", "备注", "账户", "币种",
+            "金额", "收入金额", "支出金额", "备注", "账户", "币种", "位置", "付款人",
         )
         val objectRows = ArrayList<LinkedHashMap<String, String>>()
         for (element in array) {
@@ -317,6 +321,8 @@ object BookkeepingFileParser {
             h == "amount" || h == "money" || h == "total" || h == "value" || h == "金额" || h.contains("金额") -> "金额"
             h.contains("账户") || h == "account" || h == "accountname" || h.contains("支付方式") -> "账户"
             h.contains("币种") || h == "currency" || h == "currencycode" -> "币种"
+            h.contains("位置") || h.contains("地址") || h == "location" || h == "address" -> "位置"
+            h.contains("付款人") || h.contains("角色") || h == "payer" || h == "role" -> "付款人"
             h.contains("备注") || h.contains("说明") || h.contains("商品") || h.contains("商户") ||
                 h.contains("对方") || h.contains("标题") || h.contains("摘要") || h.contains("交易名称") ||
                 h == "note" || h == "remark" || h == "memo" || h == "description" || h == "name" ||
@@ -450,6 +456,7 @@ object BookkeepingFileParser {
         var date = -1; var time = -1; var type = -1; var amount = -1
         var incomeAmount = -1; var expenseAmount = -1; var category = -1
         var subCategory = -1; var note = -1; var account = -1; var currency = -1
+        var location = -1; var payerLabel = -1
 
         fun firstMatch(aliases: List<String>, exclude: (String) -> Boolean = { false }): Int {
             // 精确匹配优先，其次按包含关系匹配。
@@ -520,6 +527,8 @@ object BookkeepingFileParser {
             ),
         ) { h -> h == headers.getOrNull(note) && h.contains("备注") }
         currency = firstMatch(listOf("币种", "货币", "currency", "currencycode"))
+        location = firstMatch(listOf("位置", "地址", "地点", "location", "address"))
+        payerLabel = firstMatch(listOf("付款人", "角色", "付款方", "payer", "role"))
 
         // 日期列：优先明确含「日期」的列，否则选择完整的交易时间列。
         date = firstMatch(
@@ -546,7 +555,7 @@ object BookkeepingFileParser {
 
         return ColumnMap(
             date, time, type, amount, incomeAmount, expenseAmount,
-            category, subCategory, note, account, currency,
+            category, subCategory, note, account, currency, location, payerLabel,
         )
     }
 
@@ -577,6 +586,8 @@ object BookkeepingFileParser {
             note = cell(row, map.note),
             account = cell(row, map.account),
             currency = cell(row, map.currency),
+            location = cell(row, map.location),
+            payerLabel = cell(row, map.payerLabel),
         )
     }
 

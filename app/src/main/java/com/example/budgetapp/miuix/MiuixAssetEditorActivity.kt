@@ -233,6 +233,13 @@ private fun MiuixAssetEditorScreen(
     var durationText by remember { mutableStateOf("") }
     var rateText by remember { mutableStateOf("") }
     var depositDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 理财持仓（type == 3 可选）
+    var investmentSymbol by remember { mutableStateOf("") }
+    var investmentQuantityText by remember { mutableStateOf("") }
+    var investmentUnitCostText by remember { mutableStateOf("") }
+    var investmentPnlOffsetText by remember { mutableStateOf("") }
+    var investmentLatestPriceText by remember { mutableStateOf("") }
+    var investmentIncludePnl by remember { mutableStateOf(true) }
 
     // 分期字段
     var totalInstallmentsText by remember { mutableStateOf("") }
@@ -321,6 +328,22 @@ private fun MiuixAssetEditorScreen(
                 durationText = if (existing.durationMonths > 0) existing.durationMonths.toString() else ""
                 rateText = if (existing.interestRate > 0.0) existing.interestRate.toString() else ""
                 if (existing.depositDate > 0L) depositDateMillis = existing.depositDate
+                if (!existing.investmentHoldingJson.isNullOrBlank()) {
+                    try {
+                        val holding = org.json.JSONObject(existing.investmentHoldingJson)
+                        investmentSymbol = holding.optString("symbol", "")
+                        investmentQuantityText = holding.optDouble("quantity", 0.0)
+                            .takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.4f", it).trimEnd('0').trimEnd('.') } ?: ""
+                        investmentUnitCostText = holding.optDouble("unitCost", 0.0)
+                            .takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.4f", it).trimEnd('0').trimEnd('.') } ?: ""
+                        investmentPnlOffsetText = holding.optDouble("pnlOffset", 0.0)
+                            .takeIf { it != 0.0 }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+                        investmentLatestPriceText = holding.optDouble("latestPrice", 0.0)
+                            .takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.4f", it).trimEnd('0').trimEnd('.') } ?: ""
+                        investmentIncludePnl = holding.optBoolean("includePnlInTotal", true)
+                    } catch (_: Exception) {
+                    }
+                }
             }
             if (existing.type == 4) {
                 totalInstallmentsText = if (existing.totalInstallments > 0) existing.totalInstallments.toString() else ""
@@ -564,6 +587,74 @@ private fun MiuixAssetEditorScreen(
                                     color = MiuixTheme.colorScheme.primary
                                 )
                             }
+                        }
+                    }
+                }
+                item {
+                    SmallTitle(text = "投资持仓（选填）")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            TextField(
+                                value = investmentSymbol,
+                                onValueChange = { investmentSymbol = it },
+                                label = "标的代码 / 名称（基金、股票、贵金属等）",
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                TextField(
+                                    value = investmentQuantityText,
+                                    onValueChange = { investmentQuantityText = sanitizeAssetDecimal(it) },
+                                    label = "持仓数量",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextField(
+                                    value = investmentUnitCostText,
+                                    onValueChange = { investmentUnitCostText = sanitizeAssetDecimal(it) },
+                                    label = "单位成本",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                TextField(
+                                    value = investmentLatestPriceText,
+                                    onValueChange = { investmentLatestPriceText = sanitizeAssetDecimal(it) },
+                                    label = "最新价（手动）",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextField(
+                                    value = investmentPnlOffsetText,
+                                    onValueChange = { investmentPnlOffsetText = sanitizeAssetDecimal(it) },
+                                    label = "盈亏偏差",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            MiuixSwitchPreference(
+                                title = "盈亏计入总资产",
+                                summary = "关闭后总资产仅按持仓成本计算，不计入浮动盈亏",
+                                checked = investmentIncludePnl,
+                                onCheckedChange = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.SWITCH_TOGGLE)
+                                    investmentIncludePnl = it
+                                }
+                            )
                         }
                     }
                 }
@@ -1022,6 +1113,21 @@ private fun MiuixAssetEditorScreen(
                                 } else {
                                     amount
                                 }
+                                val quantity = investmentQuantityText.trim().toDoubleOrNull() ?: 0.0
+                                val unitCost = investmentUnitCostText.trim().toDoubleOrNull() ?: 0.0
+                                val latestPrice = investmentLatestPriceText.trim().toDoubleOrNull() ?: 0.0
+                                val pnlOffset = investmentPnlOffsetText.trim().toDoubleOrNull() ?: 0.0
+                                accountToSave.investmentHoldingJson = if (quantity > 0.0) {
+                                    org.json.JSONObject().apply {
+                                        put("symbol", investmentSymbol.trim())
+                                        put("quantity", quantity)
+                                        put("unitCost", unitCost)
+                                        put("pnlOffset", pnlOffset)
+                                        put("includePnlInTotal", investmentIncludePnl)
+                                        put("latestPrice", latestPrice)
+                                        put("latestQuoteDate", LocalDate.now().toString())
+                                    }.toString()
+                                } else ""
                             }
 
                             if (currentType == 4) {

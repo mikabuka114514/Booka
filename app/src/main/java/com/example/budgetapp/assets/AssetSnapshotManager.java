@@ -176,6 +176,9 @@ public final class AssetSnapshotManager {
         if (account.type == 4) {
             return balanceForSnapshot(account.type, account.amount, account.getRemainingAmount());
         }
+        if (account.type == 3 && account.hasInvestmentPosition()) {
+            return account.investmentValueForNetWorth();
+        }
         return balanceForSnapshot(account.type, account.amount, 0.0);
     }
 

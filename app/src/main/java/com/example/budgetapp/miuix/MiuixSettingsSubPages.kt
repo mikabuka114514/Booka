@@ -82,6 +82,7 @@ import com.example.budgetapp.ui.PrivacyPolicyActivity
 import com.example.budgetapp.ui.UserNoticeActivity
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.MonthlyBudget
+import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -134,6 +135,7 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
     var showQuickButton by remember {
         mutableStateOf(prefs.getBoolean(DefaultPageActivity.KEY_DETAILS_QUICK_BUTTON, true))
     }
+    var longPressAction by remember { mutableStateOf(RecordEntryGesturePrefs.get(context)) }
     MiuixSubPageScaffold(title = "应用默认页面设置", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
@@ -166,6 +168,24 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
             item {
                 SmallTitle(text = "界面显示开关")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassDropdownPreference(
+                        backdrop = LocalMiuixBackdrop.current,
+                        title = "长按「记一笔」按钮",
+                        summary = RecordEntryGesturePrefs.labelOf(longPressAction),
+                        items = RecordEntryGesturePrefs.labels,
+                        selectedIndex = RecordEntryGesturePrefs.labels.indexOf(
+                            RecordEntryGesturePrefs.labelOf(longPressAction)
+                        ).coerceAtLeast(0),
+                        onSelectedIndexChange = { idx ->
+                            val action = RecordEntryGesturePrefs.actionAt(idx)
+                            longPressAction = action
+                            RecordEntryGesturePrefs.set(context, action)
+                            MiuixToastHelper.showShort(
+                                context,
+                                "长按已设为：${RecordEntryGesturePrefs.labelOf(action)}"
+                            )
+                        }
+                    )
                     SwitchPreference(
                         title = "明细模块快捷记账按钮",
                         summary = "在明细页面右下角显示快速记一笔按钮",

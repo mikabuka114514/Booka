@@ -173,6 +173,11 @@ fun MiuixBackupRestorePage(
                         onClick = { onAction("import_bank_pdf") }
                     )
                     ArrowPreference(
+                        title = "下载通用 Excel 模板",
+                        summary = "含支出 / 收入 / 转账示例行与填写说明，导入前删除示例行",
+                        onClick = { onAction("download_import_template") }
+                    )
+                    ArrowPreference(
                         title = "通用智能导入 (CSV / Excel / JSON / ZIP)",
                         summary = "自动识别日期、收支、金额、分类、备注与账户列",
                         onClick = { onAction("import_generic") }

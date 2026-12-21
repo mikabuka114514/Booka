@@ -41,6 +41,16 @@ public class Transaction {
     // 【新增】负债/借出对象
     public String targetObject;
 
+    // 【新增】位置/门店地址：导入地址列与手动录入共用，不再混入 remark
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String location = "";
+
+    // 【新增】付款人/角色：个人账单可选；AA/报销有各自独立字段
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String payerLabel = "";
+
 
     // 【新增】是否不计入预算 (默认 false，即计入预算)
     @androidx.room.ColumnInfo(defaultValue = "0")

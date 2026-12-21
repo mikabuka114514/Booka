@@ -104,6 +104,7 @@ import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MonthlyBudget
+import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -765,6 +766,30 @@ fun MiuixRecordTabScreen(
         }
     }
 
+    val openLongPressAction: () -> Boolean = {
+        when (RecordEntryGesturePrefs.get(context)) {
+            RecordEntryGesturePrefs.ACTION_AI_CHAT -> openQuickAi()
+            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
+                HapticUtils.longPress(hostView)
+                com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.start(context)
+                true
+            }
+            else -> {
+                if (AiConfig.load(context).isEnabledAndReady) {
+                    HapticUtils.longPress(hostView)
+                    AiChatDialogActivity.launch(context, true)
+                    true
+                } else {
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(
+                        context,
+                        "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型，才能使用语音记账。"
+                    )
+                    false
+                }
+            }
+        }
+    }
+
     val openBill: (Transaction) -> Unit = { tx ->
         if (tx.type == 2 || tx.category == "资产互转") {
             deletingTransfer = tx
@@ -1006,7 +1031,7 @@ fun MiuixRecordTabScreen(
                         showQuickRecord = true
                     },
                     onLongClickLabel = "AI 记账",
-                    onLongClick = { openQuickAi() }
+                    onLongClick = { openLongPressAction() }
                 )
                 if (state.showSettings) {
                     MiuixTopBarCircleButton(
@@ -1286,4 +1311,3 @@ fun MiuixRecordTabScreen(
         }
     }
 }
-

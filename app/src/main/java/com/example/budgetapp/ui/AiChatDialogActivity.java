@@ -12,9 +12,20 @@ public class AiChatDialogActivity extends AiChatActivity {
 
     /** 应用内入口：以弹窗形式打开 AI 记账助手，不离开当前页面。 */
     public static void launch(Context context) {
+        launch(context, false);
+    }
+
+    /**
+     * 应用内入口：triggerVoice=true 时打开后直接进入语音输入。
+     * 复用 {@link AiChatActivity} 的 handleIncomingIntent("trigger_voice") 链路。
+     */
+    public static void launch(Context context, boolean triggerVoice) {
         if (context == null) return;
         Intent intent = new Intent(context, AiChatDialogActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (triggerVoice) {
+            intent.putExtra("trigger_voice", true);
+        }
         context.startActivity(intent);
     }
 

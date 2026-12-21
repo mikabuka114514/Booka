@@ -3,6 +3,7 @@ package com.example.budgetapp.database;
 import androidx.room.Entity;
 import androidx.room.PrimaryKey;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,8 +60,66 @@ public class AssetAccount {
     public int repaymentDayValue = 0;             // 固定日期(1~28) 或 账单日后天数(1~45)
     public String repaymentHighlightColor = "";   // 日历还款日高亮颜色 HEX（空则默认 #FF9500）
 
+    // 投资持仓（type == 3 可选）：JSON 保存标的代码/单位成本/持仓数量/盈亏偏差/是否计入总资产/最新报价/报价日
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String investmentHoldingJson = "";
+
     public boolean hasCreditBillingConfig() {
         return type == 1 && billingDay >= 1 && billingDay <= 31 && repaymentDayValue > 0;
+    }
+
+    /** 是否存在有效投资持仓（至少数量 > 0）。 */
+    public boolean hasInvestmentPosition() {
+        if (type != 3) return false;
+        try {
+            JSONObject holding = new JSONObject(investmentHoldingJson == null ? "" : investmentHoldingJson);
+            return holding.optDouble("quantity", 0.0) > 0.0000001;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** 最新市值；无有效持仓或尚无报价时回退到账户金额。 */
+    public double investmentMarketValue() {
+        if (!hasInvestmentPosition()) return amount;
+        try {
+            JSONObject holding = new JSONObject(investmentHoldingJson);
+            double quantity = holding.optDouble("quantity", 0.0);
+            double latestPrice = holding.optDouble("latestPrice", 0.0);
+            double pnlOffset = holding.optDouble("pnlOffset", 0.0);
+            if (quantity > 0.0 && latestPrice > 0.0) {
+                return quantity * latestPrice + pnlOffset;
+            }
+        } catch (Exception ignored) {
+        }
+        return amount;
+    }
+
+    /** 持仓成本；无有效持仓时回退到账户金额。 */
+    public double investmentCost() {
+        if (!hasInvestmentPosition()) return amount;
+        try {
+            JSONObject holding = new JSONObject(investmentHoldingJson);
+            double quantity = holding.optDouble("quantity", 0.0);
+            double unitCost = holding.optDouble("unitCost", 0.0);
+            if (quantity > 0.0 && unitCost > 0.0) return quantity * unitCost;
+        } catch (Exception ignored) {
+        }
+        return amount;
+    }
+
+    /** 计入净资产的口径：关闭“盈亏计入总资产”时只按持仓成本计算。 */
+    public double investmentValueForNetWorth() {
+        if (!hasInvestmentPosition()) return amount;
+        try {
+            JSONObject holding = new JSONObject(investmentHoldingJson);
+            if (!holding.optBoolean("includePnlInTotal", true)) {
+                return investmentCost();
+            }
+        } catch (Exception ignored) {
+        }
+        return investmentMarketValue();
     }
 
     public AssetAccount(String name, double amount, int type) {

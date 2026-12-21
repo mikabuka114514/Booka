@@ -204,6 +204,8 @@ private fun MiuixRecordEditorScreen(
     var selectedSubCategory by remember { mutableStateOf("") }
     var customCategoryText by remember { mutableStateOf("") }
     var targetObjectText by remember { mutableStateOf("") }
+    var locationText by remember { mutableStateOf("") }
+    var payerLabelText by remember { mutableStateOf("") }
     var remarkText by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
     var excludeFromBudget by remember { mutableStateOf(false) }
@@ -291,7 +293,9 @@ private fun MiuixRecordEditorScreen(
         timestampMillis = tx.date
         remarkText = ThemeConfig.extractEditableRemark(tx.note, tx.remark)
         photoPath = tx.photoPath ?: ""
-        targetObjectText = tx.targetObject ?: ""
+            targetObjectText = tx.targetObject ?: ""
+            locationText = tx.location ?: ""
+            payerLabelText = tx.payerLabel ?: ""
         excludeFromBudget = tx.excludeFromBudget
         excludeFromStats = tx.excludeFromStats
         markPendingReimburse = tx.type == 0 && tx.reimburseStatus == Transaction.REIMBURSE_PENDING
@@ -458,6 +462,8 @@ private fun MiuixRecordEditorScreen(
             this.tags = com.example.budgetapp.util.TagManager.encodeTags(mergedTags)
             com.example.budgetapp.util.TagManager.recordUsedTags(context, mergedTags)
             this.photoPath = photoPath
+            this.location = locationText.trim()
+            this.payerLabel = payerLabelText.trim()
             this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
                 selectedLedgerId
             } else if (existingTx != null && existingTx.ledgerId > 0L) {
@@ -720,6 +726,80 @@ private fun MiuixRecordEditorScreen(
                                         showTagBar = !showTagBar
                                     }
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "位置",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.width(42.dp)
+                            )
+                            BasicTextField(
+                                value = locationText,
+                                onValueChange = { locationText = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = 14.5.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (locationText.isEmpty()) {
+                                            Text(
+                                                text = "地址 / 门店位置（可选）",
+                                                fontSize = 14.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "付款人",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.width(42.dp)
+                            )
+                            BasicTextField(
+                                value = payerLabelText,
+                                onValueChange = { payerLabelText = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = 14.5.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (payerLabelText.isEmpty()) {
+                                            Text(
+                                                text = "这笔收支归属的角色或实际付款人（可选）",
+                                                fontSize = 14.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
                             )
                         }
 

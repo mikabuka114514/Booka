@@ -140,6 +140,8 @@ object UniversalBookkeepingImporter {
             t.currencySymbol = normalizeCurrency(rec.currency)
             t.photoPath = ""
             t.targetObject = ""
+            t.location = rec.location.trim()
+            t.payerLabel = rec.payerLabel.trim()
             t.isSettled = true
             t.ledgerId = 1L
             transactions.add(t)

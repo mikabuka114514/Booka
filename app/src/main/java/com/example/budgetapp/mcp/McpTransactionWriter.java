@@ -338,6 +338,8 @@ final class McpTransactionWriter {
         copy.photoPath = src.photoPath;
         copy.subCategory = src.subCategory;
         copy.targetObject = src.targetObject;
+        copy.location = src.location;
+        copy.payerLabel = src.payerLabel;
         copy.excludeFromBudget = src.excludeFromBudget;
         copy.excludeFromStats = src.excludeFromStats;
         copy.isSettled = src.isSettled;

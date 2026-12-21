@@ -83,6 +83,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -399,6 +400,14 @@ fun MiuixAssetsPage(
                                         context,
                                         com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
                                     )
+                                }
+                            )
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Edit,
+                                contentDescription = "定期存款",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    com.example.budgetapp.miuix.MiuixFixedDepositsActivity.start(context)
                                 }
                             )
                             MiuixTopBarCircleButton(
@@ -762,6 +771,11 @@ private fun AssetAccountCard(
         if (account.type == 3) {
             val typeStr = if (account.isFixedTerm) "定期" else "活期"
             val interestStr = if (account.isCompoundInterest) "复利" else "单利"
+            val displayAmount = if (account.hasInvestmentPosition()) account.investmentMarketValue() else account.amount
+            val investmentValue = if (account.hasInvestmentPosition()) {
+                val pnl = displayAmount - account.investmentCost()
+                String.format(Locale.CHINA, "\n市值: %s%.2f | 盈亏: %s%+.2f", symbol, displayAmount, symbol, pnl)
+            } else ""
             val (depositStr, settlementStr) = remember(account.depositDate, account.durationMonths) {
                 if (account.depositDate > 0L) {
                     val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.CHINA)
@@ -774,12 +788,13 @@ private fun AssetAccountCard(
             }
             val info = String.format(
                 Locale.CHINA,
-                "%s (%s | %s)\n本金: %s%.2f\n存入: %s | 结算: %s\n周期: %d个月 | 年化: %.2f%%\n预计结算: %s%.2f",
+                "%s (%s | %s)\n本金/市值: %s%.2f%s\n存入: %s | 结算: %s\n周期: %d个月 | 年化: %.2f%%\n预计结算: %s%.2f",
                 account.name,
                 typeStr,
                 interestStr,
                 symbol,
-                account.amount,
+                displayAmount,
+                investmentValue,
                 depositStr,
                 settlementStr,
                 account.durationMonths,
