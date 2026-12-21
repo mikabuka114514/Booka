@@ -453,6 +453,18 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
                                     )
                                     ArrowPreference(
+                                        title = "无障碍规则集",
+                                        summary = "管理自定义无障碍识别规则与导入/导出",
+                                        onClick = {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    context,
+                                                    MiuixA11yRuleManagerActivity::class.java
+                                                )
+                                            )
+                                        }
+                                    )
+                                    ArrowPreference(
                                         title = "日志",
                                         onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
                                     )

@@ -309,6 +309,9 @@ public class SelectToSpeakService extends AccessibilityService {
                 // 渠道规则逐字取自四份反编译报告的「已确认」项，见 util/autotrack/ChannelRegistry。
                 if (tryUnifiedPipeline(rootNode, packageName)) return;
 
+                // ======= 自定义无障碍规则集（兜底，不遮蔽渠道 Parser 与统一管道）=======
+                if (tryCustomA11yRules(rootNode, packageName)) return;
+
                 scanAndAnalyze(rootNode, packageName);
             } catch (Exception e) {
                 Log.e(TAG, "Scan error", e);
@@ -330,6 +333,96 @@ public class SelectToSpeakService extends AccessibilityService {
     private String lastLoggedTreePkg = "";
     private int lastLoggedTreeHash = 0;
     private long lastLoggedTreeAtMs = 0L;
+
+    private final java.util.Map<String, Long> customRuleCooldowns = new java.util.HashMap<>();
+
+    private boolean tryCustomA11yRules(AccessibilityNodeInfo rootNode, String packageName) {
+        if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
+        try {
+            if (!com.example.budgetapp.a11y.A11yRuleRepository.isRuleEngineEnabled(this)) {
+                return false;
+            }
+            List<com.example.budgetapp.a11y.A11yRule> rules =
+                    com.example.budgetapp.a11y.A11yRuleRepository.loadRules(this);
+            if (rules == null || rules.isEmpty()) return false;
+
+            String appName = getAppNameReadable(packageName);
+            String activityName = lastScanClassName != null ? lastScanClassName : "";
+            com.example.budgetapp.a11y.A11yNodeSnapshot snapshot =
+                    com.example.budgetapp.a11y.A11yRuleEngine.captureSnapshot(
+                            rootNode, packageName, appName, activityName);
+            final long nowMs = System.currentTimeMillis();
+            com.example.budgetapp.a11y.A11yRuleEngine.MatchResult match =
+                    com.example.budgetapp.a11y.A11yRuleEngine.matchAndExtract(
+                            snapshot,
+                            rules,
+                            (rule, amount) -> {
+                                String key = rule.getId() + "|" + String.format(Locale.US, "%.2f", amount);
+                                Long lastTs = customRuleCooldowns.get(key);
+                                long cooldownMs = Math.max(1, rule.getCooldownSeconds()) * 1000L;
+                                return lastTs != null && (nowMs - lastTs) < cooldownMs;
+                            });
+            if (match == null || match.getAmount() <= 0d) return false;
+
+            String cooldownKey = match.getRule().getId() + "|"
+                    + String.format(Locale.US, "%.2f", match.getAmount());
+            if (customRuleCooldowns.size() > 64) {
+                long expireBefore = nowMs - 3_600_000L;
+                customRuleCooldowns.entrySet().removeIf(e -> e.getValue() == null || e.getValue() < expireBefore);
+            }
+            customRuleCooldowns.put(cooldownKey, nowMs);
+
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                    new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
+            item.packageName = packageName;
+            item.appName = appName;
+            item.amount = match.getAmount();
+            item.type = match.getTxType() >= 0 ? match.getTxType() : 0;
+            String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
+            item.category = fixedCat;
+            String remark = match.getRemark() != null ? match.getRemark().trim() : "";
+            item.note = remark.isEmpty() ? appName : remark;
+            item.remark = remark;
+            item.transactionTime = match.getTimeMillis() > 0L ? match.getTimeMillis() : nowMs;
+            item.decisionSource = "custom_a11y_rule:" + match.getRule().getName();
+            item.sourceKind = "a11y_custom_rule";
+            item.matchedRuleKeyword = match.getRule().getName();
+            item.affectsAssets = true;
+            if (!match.getAssetText().isEmpty()) {
+                try {
+                    item.assetId = AutoAssetManager.matchAsset(this, packageName, match.getAssetText());
+                } catch (Throwable ignored) {
+                }
+            }
+            if (item.assetId <= 0) {
+                try {
+                    item.assetId = AutoAssetManager.matchAsset(this, packageName, "");
+                } catch (Throwable ignored) {
+                }
+            }
+            StringBuilder sourceText = new StringBuilder();
+            for (com.example.budgetapp.a11y.CapturedNode node : snapshot.getNodes()) {
+                String t = node.getText();
+                if (t != null && !t.isEmpty()) {
+                    if (sourceText.length() > 0) sourceText.append(" ");
+                    sourceText.append(t);
+                    if (sourceText.length() > 800) break;
+                }
+            }
+            item.sourceText = sourceText.toString();
+
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                        "自定义规则命中：" + match.getRule().getName()
+                                + " 金额=" + String.format(Locale.US, "%.2f", match.getAmount()));
+            }
+            openConfirmPopup(this, item);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "tryCustomA11yRules failed", t);
+            return false;
+        }
+    }
 
     private void logNodeTreeSnapshot(AccessibilityNodeInfo rootNode, String packageName, String appName) {
         if (rootNode == null) return;

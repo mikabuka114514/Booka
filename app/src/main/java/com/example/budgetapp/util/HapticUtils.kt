@@ -28,6 +28,7 @@ object HapticUtils {
         PICKER("haptic_scope_picker", "时间与滚轮选择器", "滚动年月日/时分滚轮与确认选择"),
         TAB_FILTER("haptic_scope_tab_filter", "分段标签与筛选", "切换年/月/周、收支类型及分类筛选"),
         BUTTON_ACTION("haptic_scope_button_action", "按钮与保存操作", "点击记一笔、保存账单、确认与错误提示"),
+        KEYBOARD("haptic_scope_keyboard", "计算器与数字键盘", "快捷记账计算器数字、小数点、运算符与退格按键"),
         SWITCH_TOGGLE("haptic_scope_switch_toggle", "开关切换", "切换各项设置开关"),
         LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单")
     }

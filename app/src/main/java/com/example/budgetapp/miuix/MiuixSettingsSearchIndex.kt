@@ -225,6 +225,14 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.McpSettings)
         ),
         SettingsSearchItem(
+            title = "无障碍规则集",
+            path = "高级与诊断",
+            keywords = "自定义规则 规则集 无障碍 导入 导出 a11y 抓包 快照",
+            action = SettingsSearchAction.Launch { ctx ->
+                ctx.startActivity(android.content.Intent(ctx, MiuixA11yRuleManagerActivity::class.java))
+            }
+        ),
+        SettingsSearchItem(
             title = "日志",
             path = "高级与诊断",
             keywords = "自动记账日志 调试 log 排查",
