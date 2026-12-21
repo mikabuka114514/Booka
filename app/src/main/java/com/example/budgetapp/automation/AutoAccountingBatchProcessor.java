@@ -49,12 +49,17 @@ public final class AutoAccountingBatchProcessor {
 
     public static void processAsync(Context context, BackupData data, String sourceName,
                                     ImportBatchManager.SourceInfo sourceInfo, Callback callback) {
+        processAsync(context, data, sourceName, sourceInfo, true, callback);
+    }
+
+    public static void processAsync(Context context, BackupData data, String sourceName,
+                                    ImportBatchManager.SourceInfo sourceInfo, boolean useAi, Callback callback) {
         final Context app = context == null ? null : context.getApplicationContext();
         final BackupData snapshot = data;
         EXECUTOR.execute(() -> {
             Outcome out;
             try {
-                out = process(app, snapshot, sourceName, sourceInfo);
+                out = process(app, snapshot, sourceName, sourceInfo, useAi);
             } catch (Throwable t) {
                 Log.e(TAG, "batch auto accounting failed", t);
                 out = new Outcome();
@@ -69,6 +74,12 @@ public final class AutoAccountingBatchProcessor {
     /** 同步执行（后台线程）。 */
     public static Outcome process(Context context, BackupData data, String sourceName,
                                   ImportBatchManager.SourceInfo sourceInfo) {
+        return process(context, data, sourceName, sourceInfo, true);
+    }
+
+    /** 同步执行（后台线程），useAi=false 时仅用本地规则快速入账。 */
+    public static Outcome process(Context context, BackupData data, String sourceName,
+                                  ImportBatchManager.SourceInfo sourceInfo, boolean useAi) {
         Outcome outcome = new Outcome();
         if (context == null || data == null || data.records == null || data.records.isEmpty()) {
             outcome.message = "没有可导入的账单";
@@ -94,13 +105,22 @@ public final class AutoAccountingBatchProcessor {
                 BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
             }
             item.local = buildLocal(app, t, now);
+            BankStatementRuleClassifier.MatchResult ruleHit =
+                    BankStatementRuleClassifier.classify(t, "", null);
+            if (ruleHit.isMatched()) {
+                BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
+            }
             items.add(item);
             if (!ruleHit.shouldSkipAi()) {
                 requests.add(AutoAccountingClassifier.batchRequest(item.id, trim(t.note), trim(t.remark),
                         t.amount, t.date, t.type, trim(t.category)));
             }
         }
-        Map<String, TransactionDraft> aiByItem = AutoAccountingClassifier.classifyBatch(app, requests);
+        Map<String, TransactionDraft> aiByItem = useAi
+                ? AutoAccountingClassifier.classifyBatch(app, requests,
+                (processed, total) -> com.example.budgetapp.util.ImportProgressNotifier.update(
+                        app, source, "正在 AI 分类 " + processed + "/" + total + " 组...", processed, total))
+                : java.util.Collections.emptyMap();
 
         List<Transaction> highRecords = new ArrayList<>();
         List<HighRef> highRefs = new ArrayList<>();
@@ -158,9 +178,12 @@ public final class AutoAccountingBatchProcessor {
                 continue;
             }
             if (p.policy.action == AutoAccountingPolicy.Action.PENDING) {
-                // 已移除待确认队列：非实时导入遇到需要人工确认的条目直接跳过，不落库也不留存。
-                outcome.skipped++;
-                continue;
+                // 批量导入低置信度/兜底分类条目不再静默丢弃，保留兜底分类入账，避免整批流水看似未生效。
+            }
+            if (p.draft.type == 2 || p.draft.isTransfer) {
+                t.type = 2;
+                t.excludeFromStats = true;
+                t.excludeFromBudget = true;
             }
             if (p.draft.type == 2 || p.draft.isTransfer) {
                 t.type = 2;
@@ -201,6 +224,75 @@ public final class AutoAccountingBatchProcessor {
         if (outcome.skipped > 0) sb.append("，忽略/跳过 ").append(outcome.skipped).append(" 笔");
         outcome.message = sb.toString();
         return outcome;
+    }
+
+    /**
+     * 对已导入批次在后台执行 AI 批量重分类，仅更新 category / subCategory。
+     */
+    public static void reclassifyBatchAsync(Context context, long batchId, String sourceName, Callback callback) {
+        final Context app = context == null ? null : context.getApplicationContext();
+        final String source = TextUtils.isEmpty(sourceName) ? "账单文件" : sourceName;
+        EXECUTOR.execute(() -> {
+            Outcome out = new Outcome();
+            try {
+                if (app == null || batchId <= 0L) {
+                    out.message = "未找到可重分类的导入批次";
+                    if (callback != null) callback.onFinished(out);
+                    return;
+                }
+                com.example.budgetapp.database.AppDatabase db = com.example.budgetapp.database.AppDatabase.getDatabase(app);
+                List<com.example.budgetapp.database.ImportBatchItem> batchItems =
+                        db.importBatchDao().getPendingItemsSync(batchId);
+                if (batchItems == null || batchItems.isEmpty()) {
+                    out.message = source + "：该批次没有可重分类的账单";
+                    if (callback != null) callback.onFinished(out);
+                    return;
+                }
+                List<Transaction> txList = new ArrayList<>();
+                List<AutoAccountingClassifier.BatchRequest> requests = new ArrayList<>();
+                for (com.example.budgetapp.database.ImportBatchItem bi : batchItems) {
+                    if (bi == null || bi.transactionId <= 0) continue;
+                    Transaction tx = db.transactionDao().getByIdSync(bi.transactionId);
+                    if (tx == null) continue;
+                    String id = String.valueOf(txList.size());
+                    txList.add(tx);
+                    requests.add(AutoAccountingClassifier.batchRequest(id, trim(tx.note), trim(tx.remark),
+                            tx.amount, tx.date, tx.type, trim(tx.category)));
+                }
+                if (requests.isEmpty()) {
+                    out.message = source + "：该批次没有可重分类的账单";
+                    if (callback != null) callback.onFinished(out);
+                    return;
+                }
+                com.example.budgetapp.util.ImportProgressNotifier.start(
+                        app, source + " · AI 重分类", "正在准备 " + requests.size() + " 笔账单...");
+                Map<String, TransactionDraft> aiByItem = AutoAccountingClassifier.classifyBatch(app, requests,
+                        (processed, total) -> com.example.budgetapp.util.ImportProgressNotifier.update(
+                                app, source + " · AI 重分类", "正在 AI 分类 " + processed + "/" + total + " 组...", processed, total));
+                int updated = 0;
+                for (int i = 0; i < txList.size(); i++) {
+                    TransactionDraft draft = aiByItem.get(String.valueOf(i));
+                    if (draft == null || TextUtils.isEmpty(draft.category)) continue;
+                    Transaction tx = txList.get(i);
+                    tx.category = draft.category;
+                    tx.subCategory = draft.subCategory == null ? "" : draft.subCategory;
+                    db.transactionDao().update(tx);
+                    updated++;
+                }
+                out.posted = updated;
+                out.skipped = Math.max(0, txList.size() - updated);
+                out.message = source + "：AI 重分类已更新 " + updated + " 笔";
+                com.example.budgetapp.util.ImportProgressNotifier.finish(
+                        app, source + " · AI 重分类", "已更新 " + updated + " 笔分类");
+            } catch (Throwable t) {
+                Log.e(TAG, "reclassify batch failed", t);
+                out.message = "AI 重分类失败：" + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+                com.example.budgetapp.util.ImportProgressNotifier.fail(app, source + " · AI 重分类", out.message);
+            }
+            if (callback != null) {
+                try { callback.onFinished(out); } catch (Throwable ignored) {}
+            }
+        });
     }
 
     private static AutoAccountingEngine.LocalRef buildLocal(Context app, Transaction t, long now) {

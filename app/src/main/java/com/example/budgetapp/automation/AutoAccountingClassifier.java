@@ -192,20 +192,34 @@ public final class AutoAccountingClassifier {
         }
     }
 
+    public interface ProgressListener {
+        void onProgress(int processed, int total);
+    }
+
     /**
      * 批量分类（账单文件导入使用）：把最多 20 条记录打包给同一个文本模型请求，显著降低耗时与费用。
      * 返回 id -> 已校验草稿；调用失败或遗漏的记录不在 map 中，由调用方回退本地证据/待确认。
      */
     public static Map<String, TransactionDraft> classifyBatch(Context context, List<BatchRequest> requests) {
-        return classifyBatch(context, requests, null);
+        return classifyBatch(context, requests, null, null);
+    }
+
+    public static Map<String, TransactionDraft> classifyBatch(Context context, List<BatchRequest> requests,
+                                                              ProgressListener progressListener) {
+        return classifyBatch(context, requests, null, progressListener);
+    }
+
+    public static Map<String, TransactionDraft> classifyBatch(
+            Context context, List<BatchRequest> requests, String userHint) {
+        return classifyBatch(context, requests, userHint, null);
     }
 
     /**
-     * 带用户补充说明（如校园/机构统一抬头提示）的去重批量分类。
-     * 相同 (type, merchant, summary) 仅发送一次代表记录，返回后按原 id 回填。
+     * 带用户补充说明（如校园/机构统一抬头提示）与进度回调的去重批量分类。
+     * 相同 (type, 清洗后商户, 清洗后摘要) 仅发送一次代表记录，返回后按原 id 回填。
      */
     public static Map<String, TransactionDraft> classifyBatch(
-            Context context, List<BatchRequest> requests, String userHint) {
+            Context context, List<BatchRequest> requests, String userHint, ProgressListener progressListener) {
         Map<String, TransactionDraft> out = new LinkedHashMap<>();
         if (context == null || requests == null || requests.isEmpty() || !isTextAiReady(context)) return out;
 
@@ -222,13 +236,16 @@ public final class AutoAccountingClassifier {
             }
             bucket.add(r);
         }
+        int total = representatives.size();
+        if (total == 0) return out;
 
         String sanitizedHint = AiPrivacySanitizer.sanitizeForCloudAi(userHint == null ? "" : userHint.trim());
         AiAccountingClient client = new AiAccountingClient();
         client.setConfig(AiConfig.load(context));
         String systemPrompt = client.buildSystemPrompt(context);
-        for (int start = 0; start < representatives.size(); start += BATCH_SIZE) {
-            List<BatchRequest> chunk = representatives.subList(start, Math.min(representatives.size(), start + BATCH_SIZE));
+        int processed = 0;
+        for (int start = 0; start < total; start += BATCH_SIZE) {
+            List<BatchRequest> chunk = representatives.subList(start, Math.min(total, start + BATCH_SIZE));
             try {
                 JSONArray input = new JSONArray();
                 StringBuilder historySeed = new StringBuilder();
@@ -297,6 +314,10 @@ public final class AutoAccountingClassifier {
                 android.util.Log.w("AutoAccountingClassifier",
                         "classifyBatch chunk failed (start=" + start + ", size=" + chunk.size() + "): "
                                 + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
+            }
+            processed = Math.min(total, start + chunk.size());
+            if (progressListener != null) {
+                try { progressListener.onProgress(processed, total); } catch (Throwable ignored) {}
             }
         }
         return out;

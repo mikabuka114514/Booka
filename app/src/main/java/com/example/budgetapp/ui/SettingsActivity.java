@@ -165,6 +165,7 @@ public class SettingsActivity extends AppCompatActivity {
                     String title = result.status == com.example.budgetapp.importbatch.BankStatementPdfParser.Status.WRONG_PASSWORD
                             ? "密码错误，请重新输入 PDF 密码"
                             : "输入 PDF 打开密码";
+                    com.example.budgetapp.util.ImportProgressNotifier.fail(this, "银行流水 (PDF)", title);
                     com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
                             this,
                             title,
@@ -180,15 +181,16 @@ public class SettingsActivity extends AppCompatActivity {
                     return;
                 }
                 if (!result.isSuccess()) {
-                    Toast.makeText(this,
-                            result.errorMessage != null ? result.errorMessage : "PDF 解析失败",
-                            Toast.LENGTH_LONG).show();
+                    String errMsg = result.errorMessage != null ? result.errorMessage : "PDF 解析失败";
+                    com.example.budgetapp.util.ImportProgressNotifier.fail(this, "银行流水 (PDF)", errMsg);
+                    Toast.makeText(this, errMsg, Toast.LENGTH_LONG).show();
                     return;
                 }
                 if (result.transactions.isEmpty()) {
                     String msg = result.warnings.isEmpty()
                             ? "未识别出有效的银行流水记录"
                             : result.warnings.get(0);
+                    com.example.budgetapp.util.ImportProgressNotifier.fail(this, "银行流水 (PDF)", msg);
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -246,7 +248,8 @@ public class SettingsActivity extends AppCompatActivity {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle(label + " - 疑似重复流水")
                 .setView(scrollView)
-                .setNegativeButton("取消", null)
+                .setNegativeButton("取消", (dialog, which) ->
+                        com.example.budgetapp.util.ImportProgressNotifier.fail(this, label, "已取消导入"))
                 .setPositiveButton("确认导入", (dialog, which) -> {
                     List<Transaction> finalRecords = new ArrayList<>(kept);
                     int restored = 0;
@@ -257,6 +260,7 @@ public class SettingsActivity extends AppCompatActivity {
                         }
                     }
                     if (finalRecords.isEmpty()) {
+                        com.example.budgetapp.util.ImportProgressNotifier.fail(this, label, "未选择任何需要导入的流水");
                         Toast.makeText(this, "未选择任何需要导入的流水", Toast.LENGTH_SHORT).show();
                         return;
                     }
@@ -633,20 +637,43 @@ public class SettingsActivity extends AppCompatActivity {
                 incomeCats,
                 aiRunner,
                 () -> {
-                    Toast.makeText(this, sourceName + " 正在自动识别并导入…", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, sourceName + " 正在快速本地导入…", Toast.LENGTH_SHORT).show();
                     com.example.budgetapp.util.ImportProgressNotifier.start(
-                            getApplicationContext(), sourceName, "正在写入并自动分类 " + records.size() + " 笔账单...");
+                            getApplicationContext(), sourceName, "正在写入 " + records.size() + " 笔账单...");
                     com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
-                            getApplicationContext(), data, sourceName, sourceInfo,
+                            getApplicationContext(), data, sourceName, sourceInfo, false,
                             outcome -> runOnUiThread(() -> {
-                                if (isFinishing() || isDestroyed() || outcome == null) return;
-                                int assetCount = outcome.importResult != null ? outcome.importResult.assetCount : 0;
-                                long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
-                                String message = outcome.message == null || outcome.message.isEmpty()
-                                        ? sourceName + " 自动处理完成" : outcome.message;
+                                if (outcome == null) {
+                                    com.example.budgetapp.util.ImportProgressNotifier.fail(
+                                            getApplicationContext(), sourceName, "导入失败：无返回结果");
+                                    return;
+                                }
                                 com.example.budgetapp.util.ImportProgressNotifier.finish(
                                         getApplicationContext(), sourceName,
                                         "已导入 " + outcome.posted + " 笔，重复 " + outcome.duplicate + " 笔");
+                                if (isFinishing() || isDestroyed()) return;
+                                int assetCount = outcome.importResult != null ? outcome.importResult.assetCount : 0;
+                                long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
+                                String message = outcome.message == null || outcome.message.isEmpty()
+                                        ? sourceName + " 导入完成" : outcome.message;
+                                boolean canOfferAi = outcome.posted > 0 && batchId > 0L
+                                        && com.example.budgetapp.automation.AutoAccountingClassifier.isTextAiReady(this);
+                                if (canOfferAi) {
+                                    new androidx.appcompat.app.AlertDialog.Builder(this)
+                                            .setTitle("使用 AI 批量重分类？")
+                                            .setMessage("已快速完成本地导入 " + outcome.posted + " 笔。\n是否在后台使用 AI 重新分类这批账单？")
+                                            .setNegativeButton("暂不需要", null)
+                                            .setPositiveButton("开始 AI 分类", (d, w) -> {
+                                                Toast.makeText(this, "正在后台使用 AI 重新分类…", Toast.LENGTH_SHORT).show();
+                                                com.example.budgetapp.automation.AutoAccountingBatchProcessor.reclassifyBatchAsync(
+                                                        getApplicationContext(), batchId, sourceName, reclassOut -> runOnUiThread(() -> {
+                                                            if (isFinishing() || isDestroyed() || reclassOut == null) return;
+                                                            Toast.makeText(this, reclassOut.message, Toast.LENGTH_LONG).show();
+                                                        }));
+                                            })
+                                            .show();
+                                    return;
+                                }
                                 com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(
                                         this,
                                         sourceName,
