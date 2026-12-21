@@ -1692,6 +1692,14 @@ private fun StatsAiInsightCard(snapshot: StatsSnapshot) {
                 )
             }
             !insightText.isNullOrBlank() -> {
+                if (!isFresh) {
+                    Text(
+                        text = "统计数据已变化，以下为旧解读，点击右上角「更新解读」刷新",
+                        fontSize = 11.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 Text(
                     text = insightText!!,
                     fontSize = 13.sp,

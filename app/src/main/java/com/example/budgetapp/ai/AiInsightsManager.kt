@@ -3,6 +3,8 @@ package com.example.budgetapp.ai
 import android.content.Context
 import com.example.budgetapp.miuix.stats.StatsSnapshot
 import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /**
@@ -15,10 +17,14 @@ object AiInsightsManager {
     private const val MAX_TOKENS = 380
 
     private const val SYSTEM_PROMPT = """你是 Booka 记账应用的个人财务分析助手。
-请根据用户提供的本周期聚合收支统计摘要，用简体中文输出 3 到 4 句简洁、自然、有行动价值的账单解读。
+请根据用户提供的本周期聚合收支统计摘要，用简体中文输出 3 到 4 条简洁、有条理的账单解读。
 要求：
-1. 直接给出核心结论（结余情况、主要支出项、同比/环比变化趋势、日均消费观察或下周期小建议）。
-2. 不要使用 Markdown 标题、表格或多余寒暄。
+1. 每条单独一行，以「• 」开头，格式简洁直白，例如：
+   • 收支概览：...
+   • 主要支出：...
+   • 趋势对比：...
+   • 小建议：...
+2. 不要合并成一整段长话；不要使用 Markdown 标题、表格、加粗星号或多余寒暄。
 3. 不要编造输入数据里没有的数字或明细。
 4. 总字数控制在 180 字以内。"""
 
@@ -34,7 +40,7 @@ object AiInsightsManager {
             0 -> "year_${date.year}"
             1 -> "quarter_${date.year}_q${(date.monthValue - 1) / 3 + 1}"
             2 -> String.format(Locale.US, "month_%04d-%02d", date.year, date.monthValue)
-            3 -> "week_$date"
+            3 -> "week_${date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))}"
             else -> "mode${snapshot.mode}_$date"
         }
     }

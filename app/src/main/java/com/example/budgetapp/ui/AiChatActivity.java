@@ -1008,11 +1008,26 @@ public class AiChatActivity extends AppCompatActivity {
                 results -> runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     int posted = 0, ignored = 0;
+                    List<DraftCardModel> pendingCards = new ArrayList<>();
+                    List<String> reasons = new ArrayList<>();
                     if (results != null) {
-                        for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
+                        for (int i = 0; i < results.size(); i++) {
+                            com.example.budgetapp.automation.AutoAccountingEngine.Result r = results.get(i);
                             if (r == null) continue;
-                            if ("AUTO_POSTED".equals(r.action)) posted++;
-                            else ignored++;
+                            if ("AUTO_POSTED".equals(r.action)) {
+                                posted++;
+                            } else {
+                                ignored++;
+                                String reasonText = (r.reason != null && !r.reason.trim().isEmpty())
+                                        ? r.reason.trim()
+                                        : (r.action != null && !r.action.trim().isEmpty() ? r.action.trim() : "未入账");
+                                if (!reasons.contains(reasonText)) {
+                                    reasons.add(reasonText);
+                                }
+                                if (i < drafts.size() && drafts.get(i) != null) {
+                                    pendingCards.add(new DraftCardModel(drafts.get(i)));
+                                }
+                            }
                         }
                     }
                     StringBuilder msg = new StringBuilder();
@@ -1020,9 +1035,16 @@ public class AiChatActivity extends AppCompatActivity {
                     if (ignored > 0) {
                         if (msg.length() > 0) msg.append("，");
                         msg.append(ignored).append(" 笔未入账或需手动记录");
+                        if (!reasons.isEmpty()) {
+                            msg.append("（").append(android.text.TextUtils.join("；", reasons)).append("）");
+                        }
                     }
                     if (msg.length() == 0) msg.append("未写入账本。");
-                    addMessage(ChatMessage.aiText(msg.toString()));
+                    if (!pendingCards.isEmpty()) {
+                        addMessage(ChatMessage.aiDrafts(msg.toString(), pendingCards, assets));
+                    } else {
+                        addMessage(ChatMessage.aiText(msg.toString()));
+                    }
                 }));
     }
 
