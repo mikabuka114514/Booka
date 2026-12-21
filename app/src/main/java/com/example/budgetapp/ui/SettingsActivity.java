@@ -165,7 +165,7 @@ public class SettingsActivity extends AppCompatActivity {
                     com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
                             this,
                             title,
-                            "请输入银行流水 PDF 密码",
+                            "请输入银行流水 PDF 密码（仅用于本地解密，不会保存或上传）",
                             "",
                             "确认",
                             pwd -> {
@@ -857,8 +857,18 @@ public class SettingsActivity extends AppCompatActivity {
                 importGenericCsvLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});
                 break;
             case "import_bank_pdf":
-                com.example.budgetapp.util.PickerGuard.begin();
-                importBankPdfLauncher.launch(new String[]{"application/pdf", "*/*"});
+                com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                        this,
+                        "银行流水 PDF 隐私说明",
+                        "银行流水 PDF 可能包含姓名、卡号、交易明细等敏感信息。文件的解密与解析均在手机本地完成，原文件与密码不会上传或留存。",
+                        "继续选择文件",
+                        "取消",
+                        false,
+                        () -> {
+                            com.example.budgetapp.util.PickerGuard.begin();
+                            importBankPdfLauncher.launch(new String[]{"application/pdf", "*/*"});
+                        }
+                );
                 break;
             case "import_feiya":
                 importFeiyaLauncher.launch(new String[]{"text/csv", "text/plain", "*/*"});

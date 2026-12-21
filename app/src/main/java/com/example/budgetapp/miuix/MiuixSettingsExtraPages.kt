@@ -169,7 +169,7 @@ fun MiuixBackupRestorePage(
                     ArrowPreference(title = "小米钱包 (xls)", onClick = { onAction("import_xiaomi") })
                     ArrowPreference(
                         title = "银行流水 (PDF)",
-                        summary = "支持常见银行电子版流水与加密 PDF",
+                        summary = "支持常见银行电子版流水与加密 PDF，全程本地解析不上传",
                         onClick = { onAction("import_bank_pdf") }
                     )
                     ArrowPreference(
