@@ -15,28 +15,27 @@ object CaptureSettings {
     private const val KEY_VOLUME_SHORTCUT = "volume_key_shortcut_enabled"
     private const val KEY_SKIP_NEXT_ACCESSIBILITY_CONNECT = "skip_next_accessibility_connect"
 
-    const val MODE_MEDIA_PROJECTION = "media_projection"
     const val MODE_SHIZUKU = "shizuku"
     const val MODE_ROOT = "root"
 
     @JvmField
-    val MODES = arrayOf(MODE_MEDIA_PROJECTION, MODE_SHIZUKU, MODE_ROOT)
+    val MODES = arrayOf(MODE_SHIZUKU, MODE_ROOT)
 
     @JvmField
-    val MODE_LABELS = arrayOf("共享屏幕", "纯 Shizuku 模式", "Root 免授权")
+    val MODE_LABELS = arrayOf("纯 Shizuku 模式", "Root 免授权")
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @JvmStatic
     fun getMode(context: Context): String {
-        val value = prefs(context).getString(KEY_CAPTURE_MODE, MODE_MEDIA_PROJECTION)
-        return if (value in MODES) value!! else MODE_MEDIA_PROJECTION
+        val value = prefs(context).getString(KEY_CAPTURE_MODE, MODE_SHIZUKU)
+        return if (value in MODES) value!! else MODE_SHIZUKU
     }
 
     @JvmStatic
     fun setMode(context: Context, mode: String) {
-        val normalized = if (mode in MODES) mode else MODE_MEDIA_PROJECTION
+        val normalized = if (mode in MODES) mode else MODE_SHIZUKU
         prefs(context).edit().putString(KEY_CAPTURE_MODE, normalized).apply()
     }
 
@@ -82,9 +81,8 @@ object CaptureSettings {
 
     @JvmStatic
     fun modeLabel(mode: String): String = when (mode) {
-        MODE_SHIZUKU -> "纯 Shizuku 模式"
         MODE_ROOT -> "Root 免授权"
-        else -> "共享屏幕"
+        else -> "纯 Shizuku 模式"
     }
 
     @JvmStatic

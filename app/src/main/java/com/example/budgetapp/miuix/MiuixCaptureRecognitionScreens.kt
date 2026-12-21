@@ -100,24 +100,14 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
             ScreenshotBubbleWatcher.startIfEnabled(context)
         }
         val stored = CaptureSettings.getMode(context)
-        if ((stored == CaptureSettings.MODE_SHIZUKU && !sh) ||
-            (stored == CaptureSettings.MODE_ROOT && !root)
-        ) {
-            CaptureSettings.setMode(context, CaptureSettings.MODE_MEDIA_PROJECTION)
-            mode = CaptureSettings.MODE_MEDIA_PROJECTION
+        if (stored == CaptureSettings.MODE_SHIZUKU && !sh && root) {
+            CaptureSettings.setMode(context, CaptureSettings.MODE_ROOT)
+            mode = CaptureSettings.MODE_ROOT
+        } else if (stored == CaptureSettings.MODE_ROOT && !root && sh) {
+            CaptureSettings.setMode(context, CaptureSettings.MODE_SHIZUKU)
+            mode = CaptureSettings.MODE_SHIZUKU
         }
-        val current = CaptureSettings.getMode(context)
-        // 共享屏幕模式与音量键快捷触发互斥：退出 Root / Shizuku 模式时自动关闭快捷触发。
-        if (current == CaptureSettings.MODE_MEDIA_PROJECTION && CaptureSettings.isVolumeShortcutEnabled(context)) {
-            withContext(Dispatchers.IO) {
-                if (root) AccessibilityShortcutHelper.disableServiceWithRoot(context)
-                else if (sh) AccessibilityShortcutHelper.disableServiceWithShizuku(context)
-            }
-            CaptureSettings.setVolumeShortcutEnabled(context, false)
-            shortcut = false
-        }
-        // 免授权弹窗仅依赖 Shizuku，关闭 Shizuku 后同步复位开关，避免展示不真实的状态。
-        if (!sh && CaptureSettings.isNoPromptEnabled(context)) {
+        if (CaptureSettings.isNoPromptEnabled(context)) {
             CaptureSettings.setNoPromptEnabled(context, false)
             noPrompt = false
         }
@@ -132,80 +122,32 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    val noPromptEnabled = mode == CaptureSettings.MODE_MEDIA_PROJECTION && shizukuReady && !updating
-    val conflict = mode == CaptureSettings.MODE_MEDIA_PROJECTION && noPrompt
-    val shortcutEnabled = !updating && !conflict && (
+    val shortcutEnabled = !updating && (
         (mode == CaptureSettings.MODE_ROOT && rootReady) ||
             (mode == CaptureSettings.MODE_SHIZUKU && shizukuReady)
         )
 
-    val noPromptSummary = when {
-        mode != CaptureSettings.MODE_MEDIA_PROJECTION -> "仅在共享屏幕模式下可用"
-        !shizukuReady -> "需要 Shizuku 运行并授权后才可开启"
-        else -> "开启后将跳过共享屏幕授权弹窗（与音量键快捷触发互斥）"
-    }
     val shortcutSummary = when {
-        conflict -> "与「共享屏幕免授权弹窗」互斥"
         mode == CaptureSettings.MODE_ROOT && rootReady ->
             "通过 Root 一键配置无障碍快捷方式，启用后可使用音量+ -键快捷触发截图识别"
         mode == CaptureSettings.MODE_SHIZUKU && shizukuReady ->
             "通过 Shizuku 一键配置无障碍快捷方式，启用后可使用音量+ -键快捷触发截图识别"
-        mode == CaptureSettings.MODE_MEDIA_PROJECTION -> "请先选择 Root 或 Shizuku 截图方案后再启用"
         else -> "当前方案不可用，请检查 Root/Shizuku 状态"
     }
 
     val selectMode: (Int) -> Unit = { index ->
-        val target = CaptureSettings.MODES.getOrElse(index) { CaptureSettings.MODE_MEDIA_PROJECTION }
+        val target = CaptureSettings.MODES.getOrElse(index) { CaptureSettings.MODE_SHIZUKU }
         val available = when (target) {
             CaptureSettings.MODE_SHIZUKU -> shizukuReady
             CaptureSettings.MODE_ROOT -> rootReady
-            else -> true
+            else -> false
         }
         if (!available) {
             MiuixToastHelper.showShort(context, if (target == CaptureSettings.MODE_ROOT) "未检测到可用的 Root 权限" else "请先启动并授权 Shizuku")
         } else if (target != mode) {
             HapticUtils.tap(hostView)
-            val previous = mode
             mode = target
             CaptureSettings.setMode(context, target)
-            if (target == CaptureSettings.MODE_MEDIA_PROJECTION && shortcut) {
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        if (previous == CaptureSettings.MODE_ROOT) AccessibilityShortcutHelper.disableServiceWithRoot(context)
-                        else AccessibilityShortcutHelper.disableServiceWithShizuku(context)
-                    }
-                    CaptureSettings.setVolumeShortcutEnabled(context, false)
-                    shortcut = false
-                }
-            }
-        }
-    }
-
-    val toggleNoPrompt: (Boolean) -> Unit = { checked ->
-        if (!updating && mode == CaptureSettings.MODE_MEDIA_PROJECTION && shizukuReady) {
-            HapticUtils.toggle(hostView, checked)
-            scope.launch {
-                updating = true
-                val ok = withContext(Dispatchers.IO) {
-                    AccessibilityShortcutHelper.setProjectMediaAppOpsWithShizuku(context, checked)
-                }
-                updating = false
-                if (ok) {
-                    CaptureSettings.setNoPromptEnabled(context, checked)
-                    noPrompt = checked
-                    if (checked && shortcut) {
-                        withContext(Dispatchers.IO) {
-                            if (rootReady) AccessibilityShortcutHelper.disableServiceWithRoot(context)
-                            else if (shizukuReady) AccessibilityShortcutHelper.disableServiceWithShizuku(context)
-                        }
-                        CaptureSettings.setVolumeShortcutEnabled(context, false)
-                        shortcut = false
-                    }
-                    MiuixToastHelper.showShort(context, if (checked) "已开启共享屏幕免授权弹窗" else "已恢复共享屏幕授权弹窗")
-                } else {
-                    MiuixToastHelper.showLong(context, "设置失败，请确认 Shizuku 授权及系统限制")
-                }
-            }
         }
     }
 
@@ -308,19 +250,6 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
             }
 
             item {
-                SmallTitle(text = "Shizuku 相关设置")
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    MiuixSwitchPreference(
-                        title = "共享屏幕免授权弹窗",
-                        summary = noPromptSummary,
-                        checked = noPrompt,
-                        enabled = noPromptEnabled,
-                        onCheckedChange = toggleNoPrompt,
-                    )
-                }
-            }
-
-            item {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "音量键快捷触发",
@@ -391,9 +320,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                                 checking -> "正在检测 Root 与 Shizuku 状态…"
                                 mode == CaptureSettings.MODE_ROOT && rootReady -> "Root 可用：由 su 直接执行 screencap，无需每次授权。"
                                 mode == CaptureSettings.MODE_SHIZUKU && shizukuReady -> "Shizuku 已授权：由系统权限直接截图，无需共享屏幕弹窗。"
-                                mode == CaptureSettings.MODE_MEDIA_PROJECTION && shizukuReady ->
-                                    "Shizuku 已授权，可开启「共享屏幕免授权弹窗」。"
-                                else -> "共享屏幕方案始终可用；Root 与 Shizuku 状态会每 1.5 秒自动刷新。"
+                                else -> "未检测到可用的 Root 或 Shizuku 权限；你仍可使用下方「系统截图 AI 记账」。"
                             },
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
