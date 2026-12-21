@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BOOKA // 布卡记账 v4.0.0</title>
+  <meta name="color-scheme" content="light dark" />
+  <title>BOOKA // 布卡记账</title>
   <meta name="description" content="布卡记账（Booka）— 四通道自动记账、AI 记账助手、AA 端到端加密分账与本地 MCP 服务。" />
   <link rel="icon" type="image/png" href="assets/ic_app_icon.png" />
   <style>
@@ -1529,14 +1530,16 @@
 
       const copyBtn = document.getElementById('copyBtn');
       const root = document.documentElement;
-      const savedTheme = localStorage.getItem('booka-theme');
-      if (savedTheme) root.setAttribute('data-theme', savedTheme);
+      const colorSchemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+      localStorage.removeItem('booka-theme');
+      root.removeAttribute('data-theme');
+      colorSchemeMedia.addEventListener('change', () => {
+        root.removeAttribute('data-theme');
+      });
       document.getElementById('themeToggle').addEventListener('click', () => {
         const isDark = root.getAttribute('data-theme') === 'dark' ||
-          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        const next = isDark ? 'light' : 'dark';
-        root.setAttribute('data-theme', next);
-        localStorage.setItem('booka-theme', next);
+          (!root.getAttribute('data-theme') && colorSchemeMedia.matches);
+        root.setAttribute('data-theme', isDark ? 'light' : 'dark');
       });
       const mcpCode = document.getElementById('mcpCode');
       copyBtn.addEventListener('click', async () => {

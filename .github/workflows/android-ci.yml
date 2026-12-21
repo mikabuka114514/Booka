@@ -75,3 +75,22 @@ jobs:
           prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
           files: app/build/outputs/apk/release/*.apk
+
+      - name: Sync version to README and website
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)
+          CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -n 1)
+          if [ -z "$VER" ] || [ -z "$CODE" ]; then
+            echo "::error::Failed to read versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "Syncing version $VER (versionCode $CODE) to README.md and website/index.html"
+          sed -i -E "s|(img\.shields\.io/badge/version-)[0-9]+\.[0-9]+\.[0-9]+(-)|\1${VER}\2|g; s|(当前版本 \*\*)[0-9]+\.[0-9]+\.[0-9]+(\*\*（versionCode )[0-9]+(）)|\1${VER}\2${CODE}\3|g" README.md
+          sed -i -E "s/v[0-9]+\.[0-9]+\.[0-9]+/v${VER}/g; s/VERSION [0-9]+\.[0-9]+\.[0-9]+/VERSION ${VER}/g" website/index.html
+          if ! git diff --quiet README.md website/index.html; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md website/index.html
+            git commit -m "chore: sync version ${VER} to README and website [skip ci]"
+            git push
+          fi
