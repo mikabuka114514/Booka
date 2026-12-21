@@ -541,8 +541,13 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(
                         pkg.isEmpty() ? "manual_notif" : pkg,
                         "手动截图记账触发，开始请求无障碍截屏 OCR");
+                final java.util.List<com.example.budgetapp.util.autotrack.ChannelRule> matchedChannels =
+                        pkg.isEmpty() ? java.util.Collections.emptyList()
+                                : com.example.budgetapp.util.autotrack.ChannelRegistry.forPackage(pkg);
+                final com.example.budgetapp.util.autotrack.ChannelRule channel =
+                        matchedChannels.isEmpty() ? null : matchedChannels.get(0);
                 boolean accepted = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
-                        this, null, pkg, pageKey,
+                        this, channel, pkg, pageKey,
                         new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
                             @Override
                             public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
@@ -558,7 +563,7 @@ public class SelectToSpeakService extends AccessibilityService {
                                         return;
                                     }
                                     try {
-                                        deliverUnifiedBill(null, pkg, bill, pageKey, "manual_notif", engineLabel);
+                                        deliverUnifiedBill(channel, pkg, bill, pageKey, "manual_notif", engineLabel);
                                     } catch (Throwable t) {
                                         Log.w(TAG, "manual screenshot deliverUnifiedBill failed", t);
                                     }
@@ -844,7 +849,7 @@ public class SelectToSpeakService extends AccessibilityService {
         for (String line : rawLines) {
             if (line == null) continue;
             String t = line.trim();
-            if ("微信".equals(t)) {
+            if ("微信".equals(t) || t.matches("微信[（(]\\d+[)）]")) {
                 hasWeChat = true;
             } else if ("通讯录".equals(t)) {
                 hasContacts = true;

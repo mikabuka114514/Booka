@@ -128,6 +128,13 @@ public class AutoTrackMisrecognitionRegressionTest {
     }
 
     @Test
+    public void wechatMainTabList_blocksWhenWeChatTitleHasUnreadBadge() {
+        assertTrue(com.google.android.accessibility.selecttospeak.SelectToSpeakService.isWeChatMainTabList(
+                "com.tencent.mm",
+                Arrays.asList("微信(2)", "微信支付", "昨天", "已支付¥12.00", "通讯录", "发现", "我")));
+    }
+
+    @Test
     public void wechatMainTabList_doesNotBlockWhenMissingDiscoverTab() {
         assertFalse(com.google.android.accessibility.selecttospeak.SelectToSpeakService.isWeChatMainTabList(
                 "com.tencent.mm",
