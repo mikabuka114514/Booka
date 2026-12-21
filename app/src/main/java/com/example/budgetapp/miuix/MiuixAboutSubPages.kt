@@ -60,7 +60,7 @@ private fun openBrowserUrl(context: Context, url: String) {
  * 轻量 Markdown 渲染器（支持 # 标题、**加粗**、`行内代码`、> 引用块、- / * 列表与有序列表、--- 分割线）
  */
 @Composable
-private fun parseMarkdownAnnotatedString(
+internal fun parseMarkdownAnnotatedString(
     markdown: String,
     accentColor: androidx.compose.ui.graphics.Color,
     mutedColor: androidx.compose.ui.graphics.Color,
@@ -80,6 +80,28 @@ private fun parseMarkdownAnnotatedString(
                                     appendInlineTokens(raw.substring(i + 2, end))
                                 }
                                 i = end + 2
+                            } else {
+                                append(raw[i])
+                                i++
+                            }
+                        }
+                        raw[i] == '[' -> {
+                            val closeBracket = raw.indexOf(']', i + 1)
+                            val hasUrl = closeBracket > i + 1 &&
+                                closeBracket + 1 < n &&
+                                raw[closeBracket + 1] == '('
+                            val closeParen = if (hasUrl) raw.indexOf(')', closeBracket + 2) else -1
+                            if (closeParen > closeBracket + 2) {
+                                val label = raw.substring(i + 1, closeBracket)
+                                withStyle(
+                                    SpanStyle(
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                ) {
+                                    append(label)
+                                }
+                                i = closeParen + 1
                             } else {
                                 append(raw[i])
                                 i++

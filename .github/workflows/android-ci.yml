@@ -100,10 +100,15 @@ jobs:
           repo = os.environ.get("REPO", "").strip()
 
           tags_out = subprocess.check_output(
-              ["git", "tag", "--list", "v[0-9]*", "[0-9]*", "--sort=-v:refname"],
+              ["git", "tag", "--list", "v[0-9]*", "[0-9]*"],
               text=True,
           ).splitlines()
-          prev_tag = next((t.strip() for t in tags_out if t.strip() and t.strip() != tag), None)
+          def parse_ver(t):
+              nums = re.findall(r"\d+", t.lstrip("vV"))
+              return tuple(int(x) for x in nums) if nums else (0,)
+          candidates = [t.strip() for t in tags_out if t.strip() and t.strip() != tag]
+          candidates.sort(key=parse_ver, reverse=True)
+          prev_tag = candidates[0] if candidates else None
 
           range_spec = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
           log_out = subprocess.check_output(

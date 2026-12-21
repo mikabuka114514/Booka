@@ -688,24 +688,23 @@ private fun UpdateResultDialog(
     if (!show || result == null) return
     val title: String
     val body: String
+    val markdownNotes: String?
     val releaseUrl: String?
     when (result) {
         is UpdateChecker.Result.UpToDate -> {
             title = "已是最新版本"
             body = "当前版本 v${result.currentVersion} 已是最新版本。"
+            markdownNotes = null
             releaseUrl = null
         }
         is UpdateChecker.Result.UpdateAvailable -> {
             title = "发现新版本 v${result.latestVersion}"
-            body = buildString {
-                append("当前版本 v${result.currentVersion}。")
-                if (result.notes.isBlank()) {
-                    append("\n\n本次更新内容请前往 Releases 页面查看。")
-                } else {
-                    append("\n\n更新内容\n")
-                    append(result.notes)
-                }
+            body = if (result.notes.isBlank()) {
+                "当前版本 v${result.currentVersion}。\n\n本次更新内容请前往 Releases 页面查看。"
+            } else {
+                "当前版本 v${result.currentVersion}。"
             }
+            markdownNotes = result.notes.takeIf { it.isNotBlank() }
             releaseUrl = result.releaseUrl
         }
         is UpdateChecker.Result.Failed -> {
@@ -718,6 +717,7 @@ private fun UpdateResultDialog(
                 }
                 append("\n\n请检查网络或稍后再试。")
             }
+            markdownNotes = null
             releaseUrl = null
         }
     }
@@ -730,16 +730,45 @@ private fun UpdateResultDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = body,
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState())
-            )
+            if (markdownNotes != null) {
+                val accent = MiuixTheme.colorScheme.primary
+                val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                val codeBg = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                val styledNotes = parseMarkdownAnnotatedString(markdownNotes, accent, muted, codeBg)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = body,
+                        fontSize = 13.5.sp,
+                        color = muted,
+                        textAlign = TextAlign.Start
+                    )
+                    Text(
+                        text = styledNotes,
+                        fontSize = 13.5.sp,
+                        lineHeight = 21.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                Text(
+                    text = body,
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState())
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
