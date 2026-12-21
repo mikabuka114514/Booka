@@ -54,12 +54,18 @@ public final class AutoAccountingBatchProcessor {
 
     public static void processAsync(Context context, BackupData data, String sourceName,
                                     ImportBatchManager.SourceInfo sourceInfo, boolean useAi, Callback callback) {
+        processAsync(context, data, sourceName, sourceInfo, useAi, true, callback);
+    }
+
+    public static void processAsync(Context context, BackupData data, String sourceName,
+                                    ImportBatchManager.SourceInfo sourceInfo, boolean useAi,
+                                    boolean deduplicate, Callback callback) {
         final Context app = context == null ? null : context.getApplicationContext();
         final BackupData snapshot = data;
         EXECUTOR.execute(() -> {
             Outcome out;
             try {
-                out = process(app, snapshot, sourceName, sourceInfo, useAi);
+                out = process(app, snapshot, sourceName, sourceInfo, useAi, deduplicate);
             } catch (Throwable t) {
                 Log.e(TAG, "batch auto accounting failed", t);
                 out = new Outcome();
@@ -74,12 +80,18 @@ public final class AutoAccountingBatchProcessor {
     /** 同步执行（后台线程）。 */
     public static Outcome process(Context context, BackupData data, String sourceName,
                                   ImportBatchManager.SourceInfo sourceInfo) {
-        return process(context, data, sourceName, sourceInfo, true);
+        return process(context, data, sourceName, sourceInfo, true, true);
     }
 
     /** 同步执行（后台线程），useAi=false 时仅用本地规则快速入账。 */
     public static Outcome process(Context context, BackupData data, String sourceName,
                                   ImportBatchManager.SourceInfo sourceInfo, boolean useAi) {
+        return process(context, data, sourceName, sourceInfo, useAi, true);
+    }
+
+    /** 同步执行（后台线程），可控制是否使用 AI 以及是否跳过重复账单。 */
+    public static Outcome process(Context context, BackupData data, String sourceName,
+                                  ImportBatchManager.SourceInfo sourceInfo, boolean useAi, boolean deduplicate) {
         Outcome outcome = new Outcome();
         if (context == null || data == null || data.records == null || data.records.isEmpty()) {
             outcome.message = "没有可导入的账单";
@@ -203,7 +215,7 @@ public final class AutoAccountingBatchProcessor {
                 high.incomeCategories = null;
                 high.subCategoryMap = null;
                 high.importSummary = data.importSummary;
-                BackupManager.ImportResult result = BackupManager.importBackupDataToDb(app, high, true, sourceInfo);
+                BackupManager.ImportResult result = BackupManager.importBackupDataToDb(app, high, deduplicate, sourceInfo);
                 outcome.importResult = result;
                 outcome.posted = result.recordCount;
                 outcome.duplicate += Math.max(0, highRecords.size() - result.recordCount);

@@ -84,10 +84,21 @@ public final class AssetIconHelper {
                                            OnSvgSavedListener listener) {
         View view = LayoutInflater.from(context).inflate(R.layout.dialog_asset_icon_editor, null);
         com.example.budgetapp.miuix.MiuixViewStyler.applyToViewTree(context, view);
-        AlertDialog dialog = new AlertDialog.Builder(context).setView(view).create();
-        if (dialog.getWindow() != null) {
+        final com.example.budgetapp.miuix.CustomViewDialog miuixDialog =
+                (context instanceof android.app.Activity)
+                        ? com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(
+                        (android.app.Activity) context, view, true)
+                        : null;
+        final AlertDialog dialog = miuixDialog == null
+                ? new AlertDialog.Builder(context).setView(view).create()
+                : null;
+        if (dialog != null && dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
+        final Runnable dismissDialog = () -> {
+            if (miuixDialog != null) miuixDialog.dismiss();
+            else if (dialog != null) dialog.dismiss();
+        };
 
         TextView tvTitle = view.findViewById(R.id.tv_icon_dialog_title);
         EditText etSvg = view.findViewById(R.id.et_svg_code);
@@ -116,7 +127,7 @@ public final class AssetIconHelper {
             updatePreview(ivPreview, tvPreviewState, "");
         });
 
-        view.findViewById(R.id.btn_cancel_svg).setOnClickListener(v -> dialog.dismiss());
+        view.findViewById(R.id.btn_cancel_svg).setOnClickListener(v -> dismissDialog.run());
 
         view.findViewById(R.id.btn_save_svg).setOnClickListener(v -> {
             String normalized = normalizeSvg(etSvg.getText().toString());
@@ -125,10 +136,11 @@ public final class AssetIconHelper {
                 return;
             }
             listener.onSaved(normalized);
-            dialog.dismiss();
+            dismissDialog.run();
         });
 
-        dialog.show();
+        if (miuixDialog != null) miuixDialog.show();
+        else if (dialog != null) dialog.show();
     }
 
     private static void updatePreview(ImageView imageView, TextView statusView, @Nullable String rawSvg) {

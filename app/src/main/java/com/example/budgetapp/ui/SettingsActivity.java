@@ -169,9 +169,9 @@ public class SettingsActivity extends AppCompatActivity {
                     com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
                             this,
                             title,
-                            "请输入银行流水 PDF 密码（仅用于本地解密，不会保存或上传）",
-                            "",
+                            "请输入打开密码（仅本地解密）",
                             "确认",
+                            "取消",
                             pwd -> {
                                 if (pwd != null && !pwd.isEmpty()) {
                                     parseAndImportBankPdf(uri, pwd);
@@ -216,49 +216,16 @@ public class SettingsActivity extends AppCompatActivity {
             List<Transaction> kept,
             List<Transaction> skippedDups
     ) {
-        android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
-        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
-        container.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        container.setPadding(pad, pad / 2, pad, pad / 2);
-
-        android.widget.TextView header = new android.widget.TextView(this);
-        header.setText("已保留 " + kept.size() + " 笔新流水。\n以下 " + skippedDups.size()
-                + " 笔疑似与第三方支付渠道重复（±1天、同金额、同方向），默认跳过；如需恢复导入请手动勾选：");
-        header.setTextSize(13f);
-        header.setPadding(0, 0, 0, pad / 2);
-        container.addView(header);
-
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
-        List<android.widget.CheckBox> checkBoxes = new ArrayList<>();
-        for (Transaction tx : skippedDups) {
-            android.widget.CheckBox cb = new android.widget.CheckBox(this);
-            String sign = tx.type == 1 ? "+" : "-";
-            String dateStr = sdf.format(new Date(tx.date));
-            String note = tx.note == null ? "" : tx.note;
-            cb.setText(dateStr + "  " + sign + String.format(java.util.Locale.ROOT, "%.2f", tx.amount)
-                    + "  " + note + "\n原因：±1天内存在同金额同方向的渠道结算流水");
-            cb.setChecked(false);
-            cb.setTextSize(13f);
-            container.addView(cb);
-            checkBoxes.add(cb);
-        }
-        scrollView.addView(container);
-
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(label + " - 疑似重复流水")
-                .setView(scrollView)
-                .setNegativeButton("取消", (dialog, which) ->
-                        com.example.budgetapp.util.ImportProgressNotifier.fail(this, label, "已取消导入"))
-                .setPositiveButton("确认导入", (dialog, which) -> {
+        com.example.budgetapp.miuix.MiuixImportDialogs.showBankPdfDedupeDialog(
+                this,
+                label,
+                kept.size(),
+                skippedDups,
+                () -> com.example.budgetapp.util.ImportProgressNotifier.fail(this, label, "已取消导入"),
+                restoredList -> {
+                    List<Transaction> restored = restoredList == null ? new ArrayList<>() : restoredList;
                     List<Transaction> finalRecords = new ArrayList<>(kept);
-                    int restored = 0;
-                    for (int i = 0; i < skippedDups.size(); i++) {
-                        if (checkBoxes.get(i).isChecked()) {
-                            finalRecords.add(skippedDups.get(i));
-                            restored++;
-                        }
-                    }
+                    finalRecords.addAll(restored);
                     if (finalRecords.isEmpty()) {
                         com.example.budgetapp.util.ImportProgressNotifier.fail(this, label, "未选择任何需要导入的流水");
                         Toast.makeText(this, "未选择任何需要导入的流水", Toast.LENGTH_SHORT).show();
@@ -267,12 +234,12 @@ public class SettingsActivity extends AppCompatActivity {
                     BackupData data = new BackupData();
                     data.records = finalRecords;
                     data.assets = new ArrayList<>();
-                    int skippedRemain = skippedDups.size() - restored;
-                    data.importSummary = "跳过疑似重复 " + skippedRemain + " 笔，手动恢复 " + restored + " 笔";
+                    int skippedRemain = skippedDups.size() - restored.size();
+                    data.importSummary = "跳过疑似重复 " + skippedRemain + " 笔，手动恢复 " + restored.size() + " 笔";
                     ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, label, data, data.importSummary);
                     showImportPreview(label, data, info, null);
-                })
-                .show();
+                }
+        );
     }
 
     // 通用表格账单导入 Launcher（列头关键词自动识别，复用 util/autotrack/TableBillParser）
@@ -654,12 +621,13 @@ public class SettingsActivity extends AppCompatActivity {
                 expenseCats,
                 incomeCats,
                 aiRunner,
-                () -> {
+                (Boolean skipDuplicates) -> {
+                    boolean dedupe = skipDuplicates == null || skipDuplicates;
                     Toast.makeText(this, sourceName + " 正在快速本地导入…", Toast.LENGTH_SHORT).show();
                     com.example.budgetapp.util.ImportProgressNotifier.start(
                             getApplicationContext(), sourceName, "正在写入 " + records.size() + " 笔账单...");
                     com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
-                            getApplicationContext(), data, sourceName, sourceInfo, false,
+                            getApplicationContext(), data, sourceName, sourceInfo, false, dedupe,
                             outcome -> runOnUiThread(() -> {
                                 if (outcome == null) {
                                     com.example.budgetapp.util.ImportProgressNotifier.fail(
@@ -677,19 +645,22 @@ public class SettingsActivity extends AppCompatActivity {
                                 boolean canOfferAi = outcome.posted > 0 && batchId > 0L
                                         && com.example.budgetapp.automation.AutoAccountingClassifier.isTextAiReady(this);
                                 if (canOfferAi) {
-                                    new androidx.appcompat.app.AlertDialog.Builder(this)
-                                            .setTitle("使用 AI 批量重分类？")
-                                            .setMessage("已快速完成本地导入 " + outcome.posted + " 笔。\n是否在后台使用 AI 重新分类这批账单？")
-                                            .setNegativeButton("暂不需要", null)
-                                            .setPositiveButton("开始 AI 分类", (d, w) -> {
+                                    com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                                            this,
+                                            "使用 AI 批量重分类？",
+                                            "已快速完成本地导入 " + outcome.posted + " 笔。\n是否在后台使用 AI 重新分类这批账单？",
+                                            "开始 AI 分类",
+                                            "暂不需要",
+                                            false,
+                                            () -> {
                                                 Toast.makeText(this, "正在后台使用 AI 重新分类…", Toast.LENGTH_SHORT).show();
                                                 com.example.budgetapp.automation.AutoAccountingBatchProcessor.reclassifyBatchAsync(
                                                         getApplicationContext(), batchId, sourceName, reclassOut -> runOnUiThread(() -> {
                                                             if (isFinishing() || isDestroyed() || reclassOut == null) return;
                                                             Toast.makeText(this, reclassOut.message, Toast.LENGTH_LONG).show();
                                                         }));
-                                            })
-                                            .show();
+                                            }
+                                    );
                                     return;
                                 }
                                 com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(

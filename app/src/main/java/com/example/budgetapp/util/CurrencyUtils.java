@@ -111,14 +111,18 @@ public class CurrencyUtils {
      * @param isOverlay 是否是在悬浮窗/服务中调用 (需要设置 Window Type)
      */
     public static void showCurrencyDialog(Context context, Button targetBtn, boolean isOverlay) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_currency_select, null);
-        builder.setView(dialogView);
-
-        AlertDialog dialog = builder.create();
+        final com.example.budgetapp.miuix.CustomViewDialog miuixDialog =
+                (!isOverlay && context instanceof android.app.Activity)
+                        ? com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(
+                        (android.app.Activity) context, dialogView, true)
+                        : null;
+        final AlertDialog dialog = miuixDialog == null
+                ? new AlertDialog.Builder(context).setView(dialogView).create()
+                : null;
 
         // 如果是 Service/悬浮窗环境，需要设置 Window Type
-        if (isOverlay) {
+        if (dialog != null && isOverlay) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
             } else {
@@ -127,7 +131,7 @@ public class CurrencyUtils {
         }
         
         // 设置背景透明，以便显示圆角
-        if (dialog.getWindow() != null) {
+        if (dialog != null && dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
 
@@ -140,12 +144,14 @@ public class CurrencyUtils {
 
         CurrencyAdapter adapter = new CurrencyAdapter(displayList, symbolList, current, (symbol, pos) -> {
             targetBtn.setText(symbol);
-            dialog.dismiss();
+            if (miuixDialog != null) miuixDialog.dismiss();
+            else if (dialog != null) dialog.dismiss();
         });
         rv.setAdapter(adapter);
 
         com.example.budgetapp.miuix.MiuixViewStyler.applyToViewTree(context, dialogView);
-        dialog.show();
+        if (miuixDialog != null) miuixDialog.show();
+        else if (dialog != null) dialog.show();
 
     }
 

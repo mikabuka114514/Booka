@@ -304,15 +304,15 @@ public class VectorLearningActivity extends AppCompatActivity implements VectorL
     }
 
     private void confirmClear() {
-        com.example.budgetapp.util.CustomDialogHelper.builder(this)
-                .title("清空向量库")
-                .message("将删除全部已学习的样本与锚点，此操作不可撤销。")
-                .extra("清空后悬浮窗不再自动选择分类，\n需要重新学习才能恢复。")
-                .cancelText("取消")
-                .confirmText("清空")
-                .confirmColorRes(R.color.income_red)
-                .onConfirm(this::clearVectorStore)
-                .show();
+        com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                this,
+                "清空向量库",
+                "将删除全部已学习的样本与锚点，此操作不可撤销。\n\n清空后悬浮窗不再自动选择分类，\n需要重新学习才能恢复。",
+                "清空",
+                "取消",
+                true,
+                this::clearVectorStore
+        );
     }
 
     private void clearVectorStore() {

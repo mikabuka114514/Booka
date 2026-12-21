@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -58,8 +59,11 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.util.function.Consumer
 
 /**
  * 账单导入预览（含 AI 全量校对、筛选、单条改分类）/ 完成底部弹窗（Miuix 风格）。
@@ -109,6 +113,27 @@ object MiuixImportDialogs {
         aiProofreadRunner: AiProofreadRunner?,
         onConfirm: Runnable
     ) {
+        showImportPreview(
+            activity,
+            sourceName,
+            records,
+            expenseCategories,
+            incomeCategories,
+            aiProofreadRunner,
+            Consumer { onConfirm.run() }
+        )
+    }
+
+    @JvmStatic
+    fun showImportPreview(
+        activity: Activity,
+        sourceName: String,
+        records: List<Transaction>?,
+        expenseCategories: List<String>?,
+        incomeCategories: List<String>?,
+        aiProofreadRunner: AiProofreadRunner?,
+        onConfirmWithDedupe: Consumer<Boolean>
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val safeRecords = records.orEmpty()
@@ -146,8 +171,164 @@ object MiuixImportDialogs {
                             incomeCategories = incCats,
                             aiProofreadRunner = aiProofreadRunner,
                             onCancel = { dismiss() },
-                            onConfirm = { dismiss { onConfirm.run() } }
+                            onConfirm = { skipDuplicates -> dismiss { onConfirmWithDedupe.accept(skipDuplicates) } }
                         )
+                    }
+                }
+            }
+        }
+        composeView = cv
+        contentRoot.addView(
+            cv,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    @JvmStatic
+    fun showBankPdfDedupeDialog(
+        activity: Activity,
+        label: String,
+        keptCount: Int,
+        skippedDups: List<Transaction>,
+        onCancel: Runnable?,
+        onConfirm: Consumer<List<Transaction>>
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+
+        var composeView: ComposeView? = null
+        val cv = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                BudgetMiuixTheme {
+                    var visible by remember { mutableStateOf(false) }
+                    val scope = rememberCoroutineScope()
+                    val selected = remember { mutableStateListOf<Boolean>().apply { repeat(skippedDups.size) { add(false) } } }
+                    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT) }
+                    val textPrimary = MiuixTheme.colorScheme.onSurface
+                    val textSecondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    val cardBg = MiuixTheme.colorScheme.surfaceContainerHigh
+                    val accent = MiuixTheme.colorScheme.primary
+
+                    fun dismiss(after: (() -> Unit)? = null) {
+                        if (!visible) return
+                        visible = false
+                        scope.launch {
+                            delay(220)
+                            composeView?.let { contentRoot.removeView(it) }
+                            after?.invoke()
+                        }
+                    }
+
+                    LaunchedEffect(Unit) { visible = true }
+                    BackHandler(enabled = visible) { dismiss { onCancel?.run() } }
+
+                    ImportBottomSheetOverlay(
+                        visible = visible,
+                        onDismissRequest = { dismiss { onCancel?.run() } }
+                    ) {
+                        Text(
+                            text = "$label - 疑似重复流水",
+                            color = textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "已保留 $keptCount 笔新流水。以下 ${skippedDups.size} 笔疑似与第三方支付渠道重复（±1天、同金额、同方向），默认跳过；如需恢复导入请手动勾选：",
+                            color = textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            skippedDups.forEachIndexed { index, tx ->
+                                val isChecked = selected[index]
+                                val sign = if (tx.type == 1) "+" else "-"
+                                val dateStr = sdf.format(Date(tx.date))
+                                val note = tx.note?.trim().orEmpty()
+                                val amountColor = if (tx.type == 1) INCOME_COLOR else EXPENSE_COLOR
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cardBg)
+                                        .clickable { selected[index] = !isChecked }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        state = if (isChecked) ToggleableState.On else ToggleableState.Off,
+                                        onClick = { selected[index] = !isChecked }
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = note.ifEmpty { "未命名流水" },
+                                                color = textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                            )
+                                            Text(
+                                                text = "$sign${String.format(Locale.ROOT, "%.2f", tx.amount)}",
+                                                color = amountColor,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "$dateStr · ±1天内存在同金额同方向的渠道结算流水",
+                                            color = textSecondary,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SheetActionButton(
+                                text = "取消",
+                                background = cardBg,
+                                textColor = textPrimary,
+                                modifier = Modifier.weight(1f),
+                                onClick = { dismiss { onCancel?.run() } }
+                            )
+                            SheetActionButton(
+                                text = "下一步：预览账单",
+                                background = accent,
+                                textColor = MiuixTheme.colorScheme.onPrimary,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val restored = skippedDups.filterIndexed { i, _ -> selected[i] }
+                                    dismiss { onConfirm.accept(restored) }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -297,8 +478,9 @@ object MiuixImportDialogs {
         incomeCategories: List<String>,
         aiProofreadRunner: AiProofreadRunner?,
         onCancel: () -> Unit,
-        onConfirm: () -> Unit
+        onConfirm: (Boolean) -> Unit
     ) {
+        var skipDuplicates by remember { mutableStateOf(true) }
         val textPrimary = MiuixTheme.colorScheme.onSurface
         val textSecondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
         val cardBg = MiuixTheme.colorScheme.surfaceContainerHigh
@@ -749,12 +931,35 @@ object MiuixImportDialogs {
 
         Spacer(Modifier.height(10.dp))
 
-        Text(
-            text = "导入记录可核对原始数据并撤销本次新增流水；重复命中的旧流水会保留。",
-            color = textSecondary,
-            fontSize = 11.sp,
-            lineHeight = 16.sp
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(cardBg)
+                .clickable { skipDuplicates = !skipDuplicates }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "跳过重复账单",
+                    color = textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = if (skipDuplicates) "自动过滤与现有流水重复的记录" else "全部导入，不自动过滤重复记录",
+                    color = textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            }
+            Switch(
+                checked = skipDuplicates,
+                onCheckedChange = { skipDuplicates = it }
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
 
@@ -774,7 +979,7 @@ object MiuixImportDialogs {
                 background = accent,
                 textColor = MiuixTheme.colorScheme.onPrimary,
                 modifier = Modifier.weight(1f),
-                onClick = onConfirm
+                onClick = { onConfirm(skipDuplicates) }
             )
         }
     }

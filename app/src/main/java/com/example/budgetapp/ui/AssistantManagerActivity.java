@@ -423,15 +423,15 @@ public class AssistantManagerActivity extends AppCompatActivity {
     }
 
     private void showShizukuNotRunningDialog() {
-        com.example.budgetapp.util.CustomDialogHelper.builder(this)
-                .title("Shizuku 未运行")
-                .message("Shizuku 能通过无线调试或 Root 赋予应用系统权限。\n开启后可免跳转自动激活无障碍，并保持后台存活。")
-                .extra("1. 安装并打开 Shizuku\n2. 用「无线调试」或 Root 启动服务\n3. 回到本页重新打开右侧开关")
-                .cancelText("稍后再说")
-                .confirmText("打开 Shizuku")
-                .confirmColorRes(R.color.app_blue)
-                .onConfirm(this::openShizukuOrDownload)
-                .show();
+        com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                this,
+                "Shizuku 未运行",
+                "Shizuku 能通过无线调试或 Root 赋予应用系统权限。\n开启后可免跳转自动激活无障碍，并保持后台存活。\n\n1. 安装并打开 Shizuku\n2. 用「无线调试」或 Root 启动服务\n3. 回到本页重新打开右侧开关",
+                "打开 Shizuku",
+                "稍后再说",
+                false,
+                this::openShizukuOrDownload
+        );
     }
 
     /** 打开 Shizuku，未安装则跳应用市场，再兜底跳官网 */
@@ -453,15 +453,15 @@ public class AssistantManagerActivity extends AppCompatActivity {
 
     /** Shizuku 授权被拒绝时的引导弹窗 */
     private void showShizukuPermissionDeniedDialog() {
-        com.example.budgetapp.util.CustomDialogHelper.builder(this)
-                .title("未获得 Shizuku 授权")
-                .message("需要 Shizuku 授权，才能免跳转激活无障碍服务并保持后台存活。")
-                .extra("如果之前误点了「拒绝」，请打开 Shizuku → 授权管理 → 找到 布卡记账 → 允许；\n也可以直接点下方「重新申请」。")
-                .cancelText("取消")
-                .confirmText("重新申请")
-                .confirmColorRes(R.color.app_blue)
-                .onConfirm(() -> ShizukuManager.requestPermission(REQUEST_CODE_SHIZUKU))
-                .show();
+        com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                this,
+                "未获得 Shizuku 授权",
+                "需要 Shizuku 授权，才能免跳转激活无障碍服务并保持后台存活。\n\n如果之前误点了「拒绝」，请打开 Shizuku → 授权管理 → 找到 布卡记账 → 允许；\n也可以直接点下方「重新申请」。",
+                "重新申请",
+                "取消",
+                false,
+                () -> ShizukuManager.requestPermission(REQUEST_CODE_SHIZUKU)
+        );
     }
 
     // ==================== 向量模型智能分类 ====================

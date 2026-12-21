@@ -170,6 +170,30 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 ?: "未设置（自动记账与 AI 导入时不关联支付账户）",
                             onClick = { showDefaultAssetDialog = true }
                         )
+                        ArrowPreference(
+                            title = "添加「快捷记账」磁贴",
+                            summary = "一键添加到系统控制中心",
+                            onClick = {
+                                requestAddQuickSettingsTile(
+                                    context = context,
+                                    serviceClass = com.example.budgetapp.service.QuickAddTileService::class.java,
+                                    label = "快捷记账",
+                                    iconRes = com.example.budgetapp.R.mipmap.ic_launcher
+                                )
+                            }
+                        )
+                        ArrowPreference(
+                            title = "添加「AI 一键识屏」磁贴",
+                            summary = "一键添加到系统控制中心",
+                            onClick = {
+                                requestAddQuickSettingsTile(
+                                    context = context,
+                                    serviceClass = com.example.budgetapp.service.AiScanTileService::class.java,
+                                    label = "AI 识屏",
+                                    iconRes = com.example.budgetapp.R.mipmap.ic_launcher
+                                )
+                            }
+                        )
                         SwitchPreference(
                             title = "每日活期计息",
                             summary = "每日凌晨按活期利率计息并生成收益记录",
@@ -1423,4 +1447,33 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
             }
         }
     }
+}
+
+private fun requestAddQuickSettingsTile(
+    context: android.content.Context,
+    serviceClass: Class<*>,
+    label: String,
+    iconRes: Int
+) {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        val statusBarManager = context.getSystemService(android.app.StatusBarManager::class.java)
+        if (statusBarManager != null) {
+            statusBarManager.requestAddTileService(
+                android.content.ComponentName(context, serviceClass),
+                label,
+                android.graphics.drawable.Icon.createWithResource(context, iconRes),
+                context.mainExecutor
+            ) { result ->
+                when (result) {
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                        MiuixToastHelper.showShort(context, "已添加「$label」磁贴到控制中心")
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                        MiuixToastHelper.showShort(context, "「$label」磁贴已在控制中心")
+                    else -> Unit
+                }
+            }
+            return
+        }
+    }
+    MiuixToastHelper.showLong(context, "请在系统下拉控制中心 → 编辑中手动添加「$label」磁贴")
 }
