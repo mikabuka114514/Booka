@@ -8,6 +8,7 @@ import com.example.budgetapp.BackupData;
 import com.example.budgetapp.BackupManager;
 import com.example.budgetapp.ai.TransactionDraft;
 import com.example.budgetapp.database.Transaction;
+import com.example.budgetapp.importbatch.BankStatementRuleClassifier;
 import com.example.budgetapp.importbatch.ImportBatchManager;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
 import com.example.budgetapp.util.autotrack.ParsedBill;
@@ -87,10 +88,17 @@ public final class AutoAccountingBatchProcessor {
             item.source = t;
             item.id = String.valueOf(items.size());
             item.raw = (trim(t.note) + " " + trim(t.remark) + " " + trim(t.category)).trim();
+            BankStatementRuleClassifier.MatchResult ruleHit =
+                    BankStatementRuleClassifier.classify(t, "", null);
+            if (ruleHit.isMatched()) {
+                BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
+            }
             item.local = buildLocal(app, t, now);
             items.add(item);
-            requests.add(AutoAccountingClassifier.batchRequest(item.id, trim(t.note), trim(t.remark),
-                    t.amount, t.date, t.type, trim(t.category)));
+            if (!ruleHit.shouldSkipAi()) {
+                requests.add(AutoAccountingClassifier.batchRequest(item.id, trim(t.note), trim(t.remark),
+                        t.amount, t.date, t.type, trim(t.category)));
+            }
         }
         Map<String, TransactionDraft> aiByItem = AutoAccountingClassifier.classifyBatch(app, requests);
 
@@ -121,15 +129,18 @@ public final class AutoAccountingBatchProcessor {
             } else {
                 // 文件解析出的金额/日期/方向是结构化事实，AI 只负责分类与摘要，不允许改写原始金额。
                 draft.amount = t.amount;
-                draft.type = t.type;
+                if (draft.type != 2) {
+                    draft.type = t.type;
+                }
                 draft.date = t.date;
                 draft.dateExplicit = true;
                 if (TextUtils.isEmpty(draft.merchant)) draft.merchant = trim(t.note);
                 if (TextUtils.isEmpty(draft.summary)) draft.summary = trim(t.remark);
                 draft.aiGenerated = true;
-                draft.isTransfer = false;
-                draft.excludeFromStats = false;
-                draft.excludeFromBudget = false;
+                boolean transfer = (draft.type == 2 || t.type == 2 || draft.isTransfer);
+                draft.isTransfer = transfer;
+                draft.excludeFromStats = transfer || t.excludeFromStats || draft.excludeFromStats;
+                draft.excludeFromBudget = transfer || t.excludeFromBudget || draft.excludeFromBudget;
             }
             AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
             req.sourceKind = AutoAccountingEngine.SOURCE_STATEMENT_IMPORT;
@@ -150,6 +161,11 @@ public final class AutoAccountingBatchProcessor {
                 // 已移除待确认队列：非实时导入遇到需要人工确认的条目直接跳过，不落库也不留存。
                 outcome.skipped++;
                 continue;
+            }
+            if (p.draft.type == 2 || p.draft.isTransfer) {
+                t.type = 2;
+                t.excludeFromStats = true;
+                t.excludeFromBudget = true;
             }
             t.category = p.draft.category;
             t.subCategory = p.draft.subCategory;

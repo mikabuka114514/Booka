@@ -217,6 +217,7 @@ public final class BankStatementPdfParser {
         @NonNull public final Status status;
         @NonNull public final String bankName;
         @NonNull public final String accountHint;
+        @NonNull public final String accountHolderName;
         @NonNull public final String currencySymbol;
         @NonNull public final List<Transaction> transactions;
         public final int skippedLines;
@@ -233,9 +234,25 @@ public final class BankStatementPdfParser {
                 @NonNull List<String> warnings,
                 @Nullable String errorMessage
         ) {
+            this(status, bankName, accountHint, "", currencySymbol,
+                    transactions, skippedLines, warnings, errorMessage);
+        }
+
+        public ParseResult(
+                @NonNull Status status,
+                @NonNull String bankName,
+                @NonNull String accountHint,
+                @NonNull String accountHolderName,
+                @NonNull String currencySymbol,
+                @NonNull List<Transaction> transactions,
+                int skippedLines,
+                @NonNull List<String> warnings,
+                @Nullable String errorMessage
+        ) {
             this.status = status;
             this.bankName = bankName;
             this.accountHint = accountHint;
+            this.accountHolderName = accountHolderName;
             this.currencySymbol = currencySymbol;
             this.transactions = transactions;
             this.skippedLines = skippedLines;
@@ -415,6 +432,7 @@ public final class BankStatementPdfParser {
             bankName = detectBankName(sampleText, fileName == null ? "" : fileName, false);
         }
         String accountHint = detectAccountTail(sampleText, bankName);
+        String accountHolderName = BankStatementRuleClassifier.extractAccountHolderName(sampleText);
         String currencySymbol = detectCurrencySymbol(sampleText);
 
         List<Transaction> transactions = new ArrayList<>();
@@ -535,6 +553,7 @@ public final class BankStatementPdfParser {
                 Status.OK,
                 bankName,
                 accountHint,
+                accountHolderName,
                 currencySymbol,
                 transactions,
                 skipped,
