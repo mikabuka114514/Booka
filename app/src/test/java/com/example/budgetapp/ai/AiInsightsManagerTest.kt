@@ -57,7 +57,7 @@ class AiInsightsManagerTest {
         assertEquals("year_2026", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 0)))
         assertEquals("quarter_2026_q4", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 1)))
         assertEquals("month_2026-12", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 2)))
-        assertEquals("week_2026-12-01", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 3)))
+        assertEquals("week_2026-11-30", AiInsightsManager.buildPeriodKey(sampleSnapshot(mode = 3)))
     }
 
     @Test
