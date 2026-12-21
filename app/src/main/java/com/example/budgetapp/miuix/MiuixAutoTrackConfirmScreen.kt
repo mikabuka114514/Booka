@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.ai.AutoTrackAiRefiner
+import com.example.budgetapp.ai.SemanticDuplicateMatcher
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.ui.AutoTrackConfirmState
@@ -268,6 +269,37 @@ private fun MiuixAutoTrackConfirmScreen(
     var excludeFromStats by remember { mutableStateOf(state.excludeFromStats) }
     var isReimbursable by remember { mutableStateOf(state.isReimbursable) }
     var tagList by remember { mutableStateOf(TagManager.parseTags(state.tags)) }
+    var similarMatch by remember { mutableStateOf<SemanticDuplicateMatcher.SimilarMatch?>(null) }
+    var dismissedSimilarKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
+        val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
+        if (parsedAmount <= 0.0) {
+            similarMatch = null
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(180L)
+        val ts = if (transactionTime > 0L) transactionTime else System.currentTimeMillis()
+        val window = SemanticDuplicateMatcher.CONFIRM_TIME_WINDOW_MS
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val dao = AppDatabase.getDatabase(context.applicationContext).transactionDao()
+                val nearby = dao.getTransactionsByRange(ts - window, ts + window).orEmpty()
+                SemanticDuplicateMatcher.findBestSimilarForConfirm(
+                    type = currentType,
+                    amount = parsedAmount,
+                    dateMs = ts,
+                    note = noteText,
+                    remark = remarkText,
+                    existing = nearby
+                )
+            }.getOrNull()
+        }
+        similarMatch = found
+    }
+    val visibleSimilarMatch = similarMatch?.takeIf { m ->
+        val key = "${m.existing.id}_${currentType}_${amountText.trim()}"
+        key != dismissedSimilarKey
+    }
     var aiRefining by remember { mutableStateOf(false) }
     var aiRecognizing by remember { mutableStateOf(state.aiRecognizing) }
     val sessionVersion = remember { state.sessionVersion }
@@ -798,6 +830,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                 aiRefining = aiRefining,
                                 aiRecognizing = aiRecognizing,
                                 onAiRefine = { runAiRefine() },
+                                similarMatch = visibleSimilarMatch,
+                                onDismissSimilar = {
+                                    visibleSimilarMatch?.let { m ->
+                                        dismissedSimilarKey = "${m.existing.id}_${currentType}_${amountText.trim()}"
+                                    }
+                                },
                                 isCurrencyEnabled = isCurrencyEnabled,
                                 currencySymbol = currencySymbol,
                                 onCurrencyClick = {
@@ -1425,6 +1463,8 @@ private fun AutoTrackMainPage(
     aiRefining: Boolean,
     aiRecognizing: Boolean,
     onAiRefine: () -> Unit,
+    similarMatch: SemanticDuplicateMatcher.SimilarMatch? = null,
+    onDismissSimilar: () -> Unit = {},
     isCurrencyEnabled: Boolean,
     currencySymbol: String,
     onCurrencyClick: () -> Unit,
@@ -1527,6 +1567,120 @@ private fun AutoTrackMainPage(
                 .padding(top = 2.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // ===== 相似账单强提示横幅 =====
+            AnimatedVisibility(
+                visible = similarMatch != null,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = HyperOsEase)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(180, easing = HyperOsEase))
+            ) {
+                val match = similarMatch
+                if (match != null) {
+                    val ex = match.existing
+                    val warnBg = if (isDark) Color(0xFF42270E).copy(alpha = 0.90f) else Color(0xFFFFF3E0)
+                    val warnBorder = if (isDark) Color(0xFFFFB74D).copy(alpha = 0.65f) else Color(0xFFFF9800).copy(alpha = 0.72f)
+                    val warnAccent = if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
+                    val warnText = if (isDark) Color(0xFFFFE0B2) else Color(0xFFBF360C)
+                    val existingTime = remember(ex.date) {
+                        SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(ex.date))
+                    }
+                    val existingSymbol = ex.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
+                    val existingAmount = String.format(Locale.CHINA, "%.2f", ex.amount)
+                    val existingCat = ex.category?.takeIf { it.isNotBlank() } ?: "未分类"
+                    val existingNote = ex.note?.takeIf { it.isNotBlank() }
+                        ?: ex.remark?.takeIf { it.isNotBlank() }
+                        ?: ""
+                    val existingDetail = buildString {
+                        append("已有：")
+                        append(existingSymbol)
+                        append(existingAmount)
+                        append(" · ")
+                        append(existingCat)
+                        if (existingNote.isNotEmpty()) {
+                            append(" · ")
+                            append(existingNote)
+                        }
+                        append("（")
+                        append(existingTime)
+                        append("）")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(warnBg)
+                            .border(1.dp, warnBorder, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(warnAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "!",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFF2B1605) else Color.White
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "疑似重复账单",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = warnAccent
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(warnAccent.copy(alpha = if (isDark) 0.22f else 0.14f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = match.reason,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = warnAccent,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Text(
+                                text = existingDetail,
+                                fontSize = 11.5.sp,
+                                color = warnText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "忽略",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = warnAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    HapticUtils.tap(hostView)
+                                    onDismissSimilar()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
             // ===== 头部：左对齐头像 + 摘要（商户）+ 金额 + AI 胶囊 =====
             Row(
                 modifier = Modifier

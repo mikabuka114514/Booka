@@ -4,6 +4,7 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.util.CategoryRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +55,46 @@ class Phase23AiEnginesTest {
         val matches = SemanticDuplicateMatcher.findPotentialDuplicates(incoming, existing)
         assertEquals(1, matches.size)
         assertTrue(matches.first().similarity >= 0.45)
+    }
+
+    @Test
+    fun semanticDuplicateMatcher_confirmBannerMatchesSimilarOrTimeClose() {
+        val baseTime = 1_700_000_000_000L
+        val existing = listOf(
+            tx(10, baseTime - 3 * 60 * 60 * 1000L, 38.0, "麦当劳餐厅", "餐饮"),
+            tx(11, baseTime - 5 * 60 * 1000L, 18.0, "", "饮品")
+        )
+        val merchantMatch = SemanticDuplicateMatcher.findBestSimilarForConfirm(
+            type = 0,
+            amount = 38.0,
+            dateMs = baseTime,
+            note = "美团-麦当劳",
+            remark = "",
+            existing = existing
+        )
+        assertNotNull(merchantMatch)
+        assertEquals(10, merchantMatch!!.existing.id)
+
+        val timeCloseMatch = SemanticDuplicateMatcher.findBestSimilarForConfirm(
+            type = 0,
+            amount = 18.0,
+            dateMs = baseTime,
+            note = "星巴克",
+            remark = "",
+            existing = existing
+        )
+        assertNotNull(timeCloseMatch)
+        assertEquals(11, timeCloseMatch!!.existing.id)
+
+        val noMatch = SemanticDuplicateMatcher.findBestSimilarForConfirm(
+            type = 0,
+            amount = 99.0,
+            dateMs = baseTime,
+            note = "麦当劳",
+            remark = "",
+            existing = existing
+        )
+        assertNull(noMatch)
     }
 
     @Test
