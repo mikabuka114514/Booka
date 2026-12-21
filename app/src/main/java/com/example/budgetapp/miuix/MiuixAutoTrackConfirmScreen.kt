@@ -560,6 +560,21 @@ private fun MiuixAutoTrackConfirmScreen(
         }
     }
 
+    data class AiRefinePreviewPayload(
+        val userHint: String?,
+        val sourceApp: String,
+        val amountLabel: String,
+        val typeLabel: String,
+        val categoryLabel: String,
+        val noteText: String,
+        val sanitizedText: String,
+        val truncated: Boolean
+    )
+
+    var showAiCorrectionSheet by remember { mutableStateOf(false) }
+    var aiCorrectionHint by remember { mutableStateOf("") }
+    var aiPreviewPayload by remember { mutableStateOf<AiRefinePreviewPayload?>(null) }
+
     fun requestAiRefine(userHint: String = "") {
         if (aiRefining) return
         val cfg = AiConfig.load(context)
@@ -576,19 +591,16 @@ private fun MiuixAutoTrackConfirmScreen(
             MiuixToastHelper.showShort(context, "未捕获到当前页面文本，无法使用 AI 精确识别")
             return
         }
+        val sourceTextSafe = state.sourceText.orEmpty()
         if (com.example.budgetapp.util.autotrack.SensitivePageGuard
-                .detectSensitiveText(sourceText.split("\n")) != null) {
+                .detectSensitiveText(sourceTextSafe.split("\n")) != null) {
             MiuixToastHelper.showShort(context, "页面含密码/验证码等敏感信息，已中止云端 AI 识别")
-            return
-        }
-        val act = activity ?: run {
-            runAiRefine(userHint)
             return
         }
         val curAmount = amountText.trim().toDoubleOrNull() ?: 0.0
         val previewFull = AutoTrackAiRefiner.buildPreviewContent(
             context.applicationContext,
-            sourceText,
+            sourceTextSafe,
             state.sourceApp.orEmpty(),
             curAmount,
             currentType,
@@ -597,35 +609,47 @@ private fun MiuixAutoTrackConfirmScreen(
             noteText,
             userHint
         )
-        val preview = if (previewFull.length > 600) previewFull.take(600) + "\n…（已截断，完整内容将脱敏后发送）" else previewFull
-        MiuixDialogHelper.showConfirmDialog(
-            act,
-            "即将发送给 AI 的内容",
-            "以下内容已做隐私脱敏，确认后发送给 AI 模型重新识别：\n\n$preview",
-            "发送",
-            "取消",
-            false
-        ) {
-            runAiRefine(userHint)
+        val extractedText = run {
+            val start = previewFull.indexOf("<<<\n")
+            val end = previewFull.indexOf("\n>>>")
+            if (start >= 0 && end > start + 4) {
+                previewFull.substring(start + 4, end).trim()
+            } else {
+                previewFull.trim()
+            }
         }
+        val cleanedLines = extractedText
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+        val truncated = cleanedLines.length > 600
+        val displayBody = if (truncated) cleanedLines.take(600) else cleanedLines
+        val typeLabel = when (currentType) {
+            1 -> "收入"
+            2 -> "转账"
+            3 -> "负债"
+            4 -> "借出"
+            else -> "支出"
+        }
+        val categoryLabel = listOf(selectedCategory, selectedSubCategory.orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        aiPreviewPayload = AiRefinePreviewPayload(
+            userHint = userHint?.trim()?.takeIf { it.isNotEmpty() },
+            sourceApp = state.sourceApp.orEmpty().ifBlank { "未知来源" },
+            amountLabel = String.format(Locale.CHINA, "¥%.2f", curAmount),
+            typeLabel = typeLabel,
+            categoryLabel = categoryLabel.ifBlank { "未分类" },
+            noteText = noteText.trim(),
+            sanitizedText = displayBody,
+            truncated = truncated
+        )
     }
 
     fun showAiCorrectionDialog() {
-        val act = activity ?: return
-        MiuixDialogHelper.showTextInputDialog(
-            act,
-            "分类不对？输入修正提示词",
-            "例如：这是办公用品，不是餐饮",
-            "重新识别",
-            "取消"
-        ) { hint ->
-            val trimmed = hint?.trim().orEmpty()
-            if (trimmed.isNotEmpty()) {
-                requestAiRefine(trimmed)
-            } else {
-                MiuixToastHelper.showShort(context, "请输入修正提示词")
-            }
-        }
+        aiCorrectionHint = ""
+        showAiCorrectionSheet = true
     }
 
     val configuration = LocalConfiguration.current
@@ -1210,6 +1234,265 @@ private fun MiuixAutoTrackConfirmScreen(
                                         commitSave()
                                     }
                                 }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== 修正提示词底部弹窗（贴底展示，避免居中遮挡） =====
+        AnimatedVisibility(
+            visible = showAiCorrectionSheet,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .imePadding()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showAiCorrectionSheet = false },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                val sheetRadius = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(sheetRadius)
+                        .background(MiuixTheme.colorScheme.surfaceContainer)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f))
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "分类不对？输入修正提示词",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "补充用途或商户信息，AI 将结合页面内容重新识别",
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    MiuixGlassTextField(
+                        value = aiCorrectionHint,
+                        onValueChange = { aiCorrectionHint = it },
+                        label = "例如：这是办公用品，不是餐饮",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MiuixGlassTextButton(
+                            text = "取消",
+                            onClick = { showAiCorrectionSheet = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MiuixGlassTextButton(
+                            text = "重新识别",
+                            primary = true,
+                            onClick = {
+                                val trimmed = aiCorrectionHint.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    showAiCorrectionSheet = false
+                                    requestAiRefine(trimmed)
+                                } else {
+                                    MiuixToastHelper.showShort(context, "请输入修正提示词")
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // ===== 即将发送给 AI 的内容（底部预览面板，结构化更易阅读） =====
+        val previewData = aiPreviewPayload
+        AnimatedVisibility(
+            visible = previewData != null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            if (previewData != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { aiPreviewPayload = null },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    val sheetRadius = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    val cardBg = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.055f)
+                    val accentGreen = Color(0xFF22A06B)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(sheetRadius)
+                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f))
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "即将发送给 AI 的内容",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "已隐私脱敏",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = accentGreen,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentGreen.copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = "确认后将发送以下信息至 AI 模型重新识别，敏感字段（手机号/卡号/身份证等）已自动脱敏。",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+
+                        // 结构化字段卡片
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cardBg)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            @Composable
+                            fun PreviewFieldRow(label: String, value: String) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.5.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.width(68.dp)
+                                    )
+                                    Text(
+                                        text = value,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            PreviewFieldRow("来源应用", previewData.sourceApp)
+                            PreviewFieldRow("当前金额", "${previewData.amountLabel}（${previewData.typeLabel}）")
+                            PreviewFieldRow("当前分类", previewData.categoryLabel)
+                            if (previewData.noteText.isNotEmpty()) {
+                                PreviewFieldRow("商户/备注", previewData.noteText)
+                            }
+                            val hintText = previewData.userHint
+                            if (!hintText.isNullOrEmpty()) {
+                                PreviewFieldRow("修正提示", hintText)
+                            }
+                        }
+
+                        // 页面文本预览卡片
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "页面文本预览",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(cardBg)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = previewData.sanitizedText.ifBlank { "（无可用页面文本）" } +
+                                        if (previewData.truncated) "\n…（已截断，完整内容将脱敏后发送）" else "",
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            MiuixGlassTextButton(
+                                text = "取消",
+                                onClick = { aiPreviewPayload = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiuixGlassTextButton(
+                                text = "发送",
+                                primary = true,
+                                onClick = {
+                                    val hint = previewData.userHint.orEmpty()
+                                    aiPreviewPayload = null
+                                    runAiRefine(hint)
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
