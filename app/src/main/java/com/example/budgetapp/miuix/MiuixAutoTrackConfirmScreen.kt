@@ -301,6 +301,7 @@ private fun MiuixAutoTrackConfirmScreen(
         key != dismissedSimilarKey
     }
     var aiRefining by remember { mutableStateOf(false) }
+    var hasAiRefined by remember { mutableStateOf(false) }
     var aiRecognizing by remember { mutableStateOf(state.aiRecognizing) }
     val sessionVersion = remember { state.sessionVersion }
     DisposableEffect(sessionVersion) {
@@ -449,7 +450,7 @@ private fun MiuixAutoTrackConfirmScreen(
         state.tags = TagManager.encodeTags(tagList)
     }
 
-    fun runAiRefine() {
+    fun runAiRefine(userHint: String = "") {
         if (aiRefining) return
         val cfg = AiConfig.load(context)
         if (!cfg.enabled) {
@@ -490,7 +491,8 @@ private fun MiuixAutoTrackConfirmScreen(
                         curType,
                         curCategory,
                         curSubCategory,
-                        curNote
+                        curNote,
+                        userHint
                     )
                 }
                 if (result.amount > 0.0 && result.amountText.isNotBlank()) {
@@ -548,11 +550,80 @@ private fun MiuixAutoTrackConfirmScreen(
                 if (result.time > 0L && Math.abs(result.time - System.currentTimeMillis()) > 60_000L) {
                     transactionTime = result.time
                 }
+                hasAiRefined = true
                 MiuixToastHelper.showShort(context, if (transferNotice) "AI 识别为转账，已切换到转账，请核对转出/转入账户" else "AI 已重新识别，请核对后保存")
             } catch (e: Exception) {
                 MiuixToastHelper.showLong(context, "AI 精确识别失败：${e.message ?: "未知错误"}")
             } finally {
                 aiRefining = false
+            }
+        }
+    }
+
+    fun requestAiRefine(userHint: String = "") {
+        if (aiRefining) return
+        val cfg = AiConfig.load(context)
+        if (!cfg.enabled) {
+            MiuixToastHelper.showShort(context, "请先在「设置 → AI 记账配置」中启用 AI 记账")
+            return
+        }
+        if (!cfg.isTextReady()) {
+            MiuixToastHelper.showShort(context, "请先在「设置 → AI 记账配置」中填写 Base URL、API Key 与文本模型")
+            return
+        }
+        val sourceText = state.sourceText.orEmpty()
+        if (sourceText.trim().isEmpty()) {
+            MiuixToastHelper.showShort(context, "未捕获到当前页面文本，无法使用 AI 精确识别")
+            return
+        }
+        if (com.example.budgetapp.util.autotrack.SensitivePageGuard
+                .detectSensitiveText(sourceText.split("\n")) != null) {
+            MiuixToastHelper.showShort(context, "页面含密码/验证码等敏感信息，已中止云端 AI 识别")
+            return
+        }
+        val act = activity ?: run {
+            runAiRefine(userHint)
+            return
+        }
+        val curAmount = amountText.trim().toDoubleOrNull() ?: 0.0
+        val previewFull = AutoTrackAiRefiner.buildPreviewContent(
+            context.applicationContext,
+            sourceText,
+            state.sourceApp.orEmpty(),
+            curAmount,
+            currentType,
+            selectedCategory,
+            selectedSubCategory.orEmpty(),
+            noteText,
+            userHint
+        )
+        val preview = if (previewFull.length > 600) previewFull.take(600) + "\n…（已截断，完整内容将脱敏后发送）" else previewFull
+        MiuixDialogHelper.showConfirmDialog(
+            act,
+            "即将发送给 AI 的内容",
+            "以下内容已做隐私脱敏，确认后发送给 AI 模型重新识别：\n\n$preview",
+            "发送",
+            "取消",
+            false
+        ) {
+            runAiRefine(userHint)
+        }
+    }
+
+    fun showAiCorrectionDialog() {
+        val act = activity ?: return
+        MiuixDialogHelper.showTextInputDialog(
+            act,
+            "分类不对？输入修正提示词",
+            "例如：这是办公用品，不是餐饮",
+            "重新识别",
+            "取消"
+        ) { hint ->
+            val trimmed = hint?.trim().orEmpty()
+            if (trimmed.isNotEmpty()) {
+                requestAiRefine(trimmed)
+            } else {
+                MiuixToastHelper.showShort(context, "请输入修正提示词")
             }
         }
     }
@@ -829,7 +900,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                 showAiRefine = true,
                                 aiRefining = aiRefining,
                                 aiRecognizing = aiRecognizing,
-                                onAiRefine = { runAiRefine() },
+                                onAiRefine = { requestAiRefine() },
+                                showAiCorrection = hasAiRefined,
+                                onAiCorrection = { showAiCorrectionDialog() },
                                 similarMatch = visibleSimilarMatch,
                                 onDismissSimilar = {
                                     visibleSimilarMatch?.let { m ->
@@ -1463,6 +1536,8 @@ private fun AutoTrackMainPage(
     aiRefining: Boolean,
     aiRecognizing: Boolean,
     onAiRefine: () -> Unit,
+    showAiCorrection: Boolean = false,
+    onAiCorrection: () -> Unit = {},
     similarMatch: SemanticDuplicateMatcher.SimilarMatch? = null,
     onDismissSimilar: () -> Unit = {},
     isCurrencyEnabled: Boolean,
@@ -1778,30 +1853,55 @@ private fun AutoTrackMainPage(
                             }
                         } else if (showAiRefine) {
                             Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
-                                    .clickable {
-                                        HapticUtils.tap(hostView)
-                                        onAiRefine()
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                MiuixSymbolIcon(
-                                    symbol = MiuixIcons.Symbol.Search,
-                                    contentDescription = "AI 精确识别",
-                                    tint = primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "AI 精确识别",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = primary,
-                                    maxLines = 1
-                                )
+                                if (showAiCorrection) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(primary.copy(alpha = if (isDark) 0.14f else 0.08f))
+                                            .clickable {
+                                                HapticUtils.tap(hostView)
+                                                onAiCorrection()
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "修正",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = primary
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
+                                        .clickable {
+                                            HapticUtils.tap(hostView)
+                                            onAiRefine()
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    MiuixSymbolIcon(
+                                        symbol = MiuixIcons.Symbol.Search,
+                                        contentDescription = "AI 精确识别",
+                                        tint = primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "AI 精确识别",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         } else if (isCurrencyEnabled) {
                             Box(

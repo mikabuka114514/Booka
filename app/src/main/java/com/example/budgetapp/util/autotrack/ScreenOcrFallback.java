@@ -304,8 +304,15 @@ public final class ScreenOcrFallback {
                             // 拒绝视频字幕、聊天内容里的零散数字。
                             if (!bill.hasBillEvidence()) {
                                 markFailure(pageKey);
-                                logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略："
-                                        + textOutcome.rawText.replace('\n', '|'));
+                                logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略（amt="
+                                        + bill.amount + " amtIdx=" + bill.amountLineIndex
+                                        + " state=" + bill.matchedState + " stateIdx=" + bill.stateLineIndex
+                                        + " strong=" + bill.strongFieldLabelCount
+                                        + " label=" + bill.matchedLabel
+                                        + " exp=" + bill.amountExplicit
+                                        + " list=" + ParsedBill.isBillListPage(bill.rawText)
+                                        + " noise=" + (channel != null && channel.hasNoiseKeyword(bill.rawText))
+                                        + "）：" + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "当前页面未检测到账单特征");
                                 return;
                             }

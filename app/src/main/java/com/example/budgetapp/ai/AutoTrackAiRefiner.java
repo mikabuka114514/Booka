@@ -58,39 +58,30 @@ public final class AutoTrackAiRefiner {
     }
 
     /**
-     * 调用 AI 文本模型对自动记账捕获的页面文本做一次精确解析。
-     * 需在后台线程调用；配置不可用或未捕获到文本时抛出带可读提示的 IOException。
+     * 生成即将发送给 AI 的脱敏内容预览（与 {@link #refine} 实际发送的 userContent 保持一致）。
      */
-    public static Result refine(Context context, String sourceText, String sourceApp,
-                                double currentAmount, int currentType, String currentCategory,
-                                String currentSubCategory, String currentNote) throws Exception {
-        AiConfig config = AiConfig.load(context);
-        if (!config.enabled) {
-            throw new IOException("请先在「设置 → AI 记账配置」中启用 AI 记账");
-        }
-        if (!config.isTextReady()) {
-            throw new IOException("请先在「设置 → AI 记账配置」中填写 Base URL、API Key 与文本模型");
-        }
+    public static String buildPreviewContent(Context context, String sourceText, String sourceApp,
+                                             double currentAmount, int currentType, String currentCategory,
+                                             String currentSubCategory, String currentNote, String userHint) {
         String text = sourceText == null ? "" : sourceText.trim();
-        if (text.isEmpty()) {
-            throw new IOException("未捕获到当前页面文本，无法使用 AI 精确识别");
-        }
         if (text.length() > MAX_SOURCE_TEXT_LENGTH) {
             text = text.substring(0, MAX_SOURCE_TEXT_LENGTH);
         }
-        // A-12：云端 AI 发送前再做一次敏感页面硬拦截（防止跨页文本污染/敏感短语外发）。
-        String sensitiveHit = com.example.budgetapp.util.autotrack.SensitivePageGuard
-                .detectSensitiveText(java.util.Arrays.asList(text.split("\\r?\\n")));
-        if (sensitiveHit != null) {
-            throw new IOException("页面含密码/验证码等敏感信息，已中止云端 AI 识别");
-        }
+        return buildUserContent(context, text, sourceApp, currentAmount, currentType,
+                currentCategory, currentSubCategory, currentNote, userHint);
+    }
+
+    private static String buildUserContent(Context context, String rawText, String sourceApp,
+                                           double currentAmount, int currentType, String currentCategory,
+                                           String currentSubCategory, String currentNote, String userHint) {
         // 发送到云端模型前强制经 AiPrivacySanitizer 脱敏（手机号/身份证/卡号/邮箱/脱敏人名）
-        text = AiPrivacySanitizer.sanitizeForCloudAi(text);
+        String text = AiPrivacySanitizer.sanitizeForCloudAi(rawText == null ? "" : rawText);
         String sanitizedCategory = AiPrivacySanitizer.sanitizeForCloudAi(
                 currentCategory == null ? "" : currentCategory.trim());
         String sanitizedSubCategory = AiPrivacySanitizer.sanitizeForCloudAi(
                 currentSubCategory == null ? "" : currentSubCategory.trim());
         String sanitizedNote = AiPrivacySanitizer.sanitizeForCloudAi(currentNote == null ? "" : currentNote.trim());
+        String sanitizedHint = AiPrivacySanitizer.sanitizeForCloudAi(userHint == null ? "" : userHint.trim());
 
         String appLabel = TextUtils.isEmpty(sourceApp) ? "" : sourceApp.trim();
         StringBuilder userContent = new StringBuilder();
@@ -117,6 +108,9 @@ public final class AutoTrackAiRefiner {
             userContent.append("，摘要=").append(sanitizedNote);
         }
         userContent.append("\n请结合页面真实商户和交易内容重新判断分类，不要仅因为已有分类就照抄；页面证据支持时可以沿用。");
+        if (!TextUtils.isEmpty(sanitizedHint)) {
+            userContent.append("\n用户补充说明 / 分类纠正要求（请优先遵循）：").append(sanitizedHint);
+        }
         // 注入历史商户分类记忆（用户此前确认/修正过的分类），显著提升分类准确率与一致性
         if (!TextUtils.isEmpty(sanitizedNote) && (currentType == 0 || currentType == 1)) {
             try {
@@ -136,11 +130,53 @@ public final class AutoTrackAiRefiner {
         userContent.append("\n如果页面含「转账备注」「转账说明」「付款备注」等字段且内容具体明确（例如「闲鱼惊喜红包」），note 请优先使用该备注内容，而不是公司抬头。");
         userContent.append("\n不要把客服QQ、订单号、商品说明里的联系方式当作商户名或 note；优先使用金额上方/页面顶部的真实商户标题。");
         userContent.append("\n请只返回本页这一笔账单的 JSON 数组。");
+        return userContent.toString();
+    }
+
+    /**
+     * 调用 AI 文本模型对自动记账捕获的页面文本做一次精确解析。
+     * 需在后台线程调用；配置不可用或未捕获到文本时抛出带可读提示的 IOException。
+     */
+    public static Result refine(Context context, String sourceText, String sourceApp,
+                                double currentAmount, int currentType, String currentCategory,
+                                String currentSubCategory, String currentNote) throws Exception {
+        return refine(context, sourceText, sourceApp, currentAmount, currentType,
+                currentCategory, currentSubCategory, currentNote, null);
+    }
+
+    /**
+     * 带用户补充提示词/纠正要求的 AI 精确解析。
+     */
+    public static Result refine(Context context, String sourceText, String sourceApp,
+                                double currentAmount, int currentType, String currentCategory,
+                                String currentSubCategory, String currentNote, String userHint) throws Exception {
+        AiConfig config = AiConfig.load(context);
+        if (!config.enabled) {
+            throw new IOException("请先在「设置 → AI 记账配置」中启用 AI 记账");
+        }
+        if (!config.isTextReady()) {
+            throw new IOException("请先在「设置 → AI 记账配置」中填写 Base URL、API Key 与文本模型");
+        }
+        String text = sourceText == null ? "" : sourceText.trim();
+        if (text.isEmpty()) {
+            throw new IOException("未捕获到当前页面文本，无法使用 AI 精确识别");
+        }
+        if (text.length() > MAX_SOURCE_TEXT_LENGTH) {
+            text = text.substring(0, MAX_SOURCE_TEXT_LENGTH);
+        }
+        // A-12：云端 AI 发送前再做一次敏感页面硬拦截（防止跨页文本污染/敏感短语外发）。
+        String sensitiveHit = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                .detectSensitiveText(java.util.Arrays.asList(text.split("\\r?\\n")));
+        if (sensitiveHit != null) {
+            throw new IOException("页面含密码/验证码等敏感信息，已中止云端 AI 识别");
+        }
+        String userContent = buildUserContent(context, text, sourceApp, currentAmount, currentType,
+                currentCategory, currentSubCategory, currentNote, userHint);
 
         AiAccountingClient client = new AiAccountingClient();
         client.setConfig(config);
         List<TransactionDraft> drafts = client.parseTextWithTimeout(
-                context, userContent.toString(), AUTO_TRACK_CONNECT_TIMEOUT_MS, AUTO_TRACK_READ_TIMEOUT_MS);
+                context, userContent, AUTO_TRACK_CONNECT_TIMEOUT_MS, AUTO_TRACK_READ_TIMEOUT_MS);
         if (drafts == null || drafts.isEmpty()) {
             throw new IOException("AI 没有返回有效账单");
         }

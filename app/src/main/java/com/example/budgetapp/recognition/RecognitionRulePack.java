@@ -458,6 +458,8 @@ public final class RecognitionRulePack {
                 result = result.replace(e.getKey(), e.getValue());
             }
         }
+        // 仅当整行金额开头的「一」「—」「–」「−」紧跟数字时还原为半角负号 '-'（避免把「周一 10:00」等误伤）
+        result = result.replaceAll("(?m)^\\s*[一—–−]+\\s*(?=\\d+(?:\\.\\d{1,2})?\\s*$)", "-");
         return result;
     }
 
