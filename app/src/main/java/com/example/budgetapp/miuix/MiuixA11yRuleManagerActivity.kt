@@ -292,6 +292,53 @@ private fun MiuixA11yRuleManagerRoot(
                         summary = "重置为应用内置的微信、支付宝、云闪付、美团默认规则",
                         onClick = { showResetConfirm = true }
                     )
+                    ArrowPreference(
+                        title = "热更新内置识别规则包",
+                        summary = if (com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)) {
+                            "已启用远端覆盖包（点击更新或恢复纯内置）"
+                        } else {
+                            "从 JSON URL 拉取兜底规则，不影响自定义规则"
+                        },
+                        onClick = {
+                            val input = android.widget.EditText(context).apply {
+                                setText("https://github.com/mikabuka114514/Booka/releases/download/packs-v1/recognition_rules.json")
+                                hint = "https://github.com/mikabuka114514/Booka/releases/download/packs-v1/recognition_rules.json"
+                                isSingleLine = true
+                            }
+                            val hasOverride = com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)
+                            val builder = android.app.AlertDialog.Builder(context)
+                                .setTitle("热更新内置识别规则包")
+                                .setMessage("输入规则包 JSON 地址（仅作为兜底，不覆盖自定义规则与商户记忆）")
+                                .setView(input)
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("拉取更新") { _, _ ->
+                                    val url = input.text?.toString()?.trim().orEmpty()
+                                    if (url.isEmpty()) {
+                                        Toast.makeText(context, "请输入规则包 URL", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.fetchAndSaveAsync(
+                                            context,
+                                            url,
+                                            object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
+                                                override fun onSuccess(version: Int, file: java.io.File) {
+                                                    Toast.makeText(context, "规则包已更新（v$version）", Toast.LENGTH_SHORT).show()
+                                                }
+                                                override fun onError(message: String) {
+                                                    Toast.makeText(context, "更新失败：$message", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            if (hasOverride) {
+                                builder.setNeutralButton("恢复纯内置") { _, _ ->
+                                    com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
+                                    Toast.makeText(context, "已清除远端规则覆盖包", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            builder.show()
+                        }
+                    )
                 }
             }
 
