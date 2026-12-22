@@ -470,6 +470,13 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
                                     )
                                     ArrowPreference(
+                                        title = "重复账单清理",
+                                        summary = "防重复记账开关与历史重复账单扫描清理",
+                                        onClick = {
+                                            MiuixDuplicateCleanupActivity.start(context)
+                                        }
+                                    )
+                                    ArrowPreference(
                                         title = "照片备注设置",
                                         onClick = { navState.push(MiuixSettingsRoute.PhotoBackup) }
                                     )

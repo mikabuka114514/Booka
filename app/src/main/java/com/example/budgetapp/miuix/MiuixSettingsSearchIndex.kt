@@ -242,6 +242,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.WebdavSettings)
         ),
         SettingsSearchItem(
+            title = "重复账单清理",
+            path = "数据与安全",
+            keywords = "防重复 重复记账 去重 清理 合并",
+            action = SettingsSearchAction.Launch { MiuixDuplicateCleanupActivity.start(it) }
+        ),
+        SettingsSearchItem(
             title = "照片备注设置",
             path = "数据与安全",
             keywords = "图片 目录 备份路径 凭证",

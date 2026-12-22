@@ -300,4 +300,12 @@ public interface TransactionDao {
             "OR (:ledgerId > 0 AND ledgerId = :ledgerId))")
     List<Transaction> getAmortizedExpenseTransactionsByLedgerSync(long ledgerId);
 
+    // ============ 防重复记账查询 ============
+
+    @Query("SELECT * FROM transactions " +
+            "WHERE type = :type AND ABS(amount - :amount) < 0.01 " +
+            "AND date >= :startMs AND date <= :endMs " +
+            "ORDER BY date DESC")
+    List<Transaction> findPotentialDuplicatesSync(int type, double amount, long startMs, long endMs);
+
 }
