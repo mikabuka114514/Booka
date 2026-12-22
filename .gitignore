@@ -36,5 +36,8 @@ aa_sync.local.properties
 .kotlin/
 .workbuddy-ai/
 
+# 第三方 APK 反编译分析产物（大文件，仅本地参考，不提交）
+yimu_analysis/
+
 # 本地构建日志
 *.log
