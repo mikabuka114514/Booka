@@ -1,8 +1,11 @@
+<!-- notificationTimeout 是系统合并同一应用事件的窗口(ms)：值越小事件到达越快但回调越频繁。
+     本应用扫描侧已有 80ms 防抖 + 180ms 最小扫描间隔，20ms 收益有限却让内容变化页
+     回调频率最高放大 5 倍；无真机耗电/事件频率数据前保持 100ms 基线。 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/accessibility_service_description"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows|flagReportViewIds"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="20"
+    android:notificationTimeout="100"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true" />
