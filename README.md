@@ -30,7 +30,7 @@
 - **自动化必须可解释**：每条自动账单都带来源与置信度，高风险场景一律弹确认，而不是悄悄写库。
 - **体验不将就**：统一的 Miuix OS4 液态玻璃界面、三态手势日历、实时资产快照，记账工具也可以有原生质感。
 
-> 当前版本 **4.2.2**（versionCode 122） · 数据库 schema **v42** · 包名 `io.github.poorka.booka`
+> 当前版本 **4.2.2**（versionCode 122） · 数据库 schema **v44** · 包名 `io.github.poorka.booka`
 >
 > 本项目基于 [cypressincloud/Tally](https://github.com/cypressincloud/Tally) 进行个人二次开发，在此感谢原作者的开源贡献。
 
@@ -402,7 +402,7 @@ Booka/
 │   │   ├── batch/           # 批量编辑、安全删除、5 分钟撤销
 │   │   ├── budget/          # 预算计算
 │   │   ├── capture/         # 截图记账（MediaProjection / Shizuku / Root）
-│   │   ├── database/        # Room 实体、DAO、迁移（schema v42）
+│   │   ├── database/        # Room 实体、DAO、迁移（schema v44）
 │   │   ├── entrytemplate/   # 记账模板
 │   │   ├── importbatch/     # 导入批次与撤销
 │   │   ├── keepalive/       # 后台保活
@@ -444,7 +444,7 @@ Booka/
 | 语言 | Java 21 + Kotlin 2.4.21 |
 | UI | Jetpack Compose + Miuix 0.9.5-rc06 OS4（glass / blur / material / squircle / preference / symbols / nav），少量 ViewBinding XML |
 | 架构 | 主界面单 Activity + Compose Shell，功能页独立 Activity；MVVM + LiveData |
-| 存储 | Room 2.6.1，schema v42，导出到 `app/schemas` |
+| 存储 | Room 2.6.1，schema v44，导出到 `app/schemas` |
 | 推理 | ONNX Runtime 1.22（CPU）、ML Kit 中文 OCR |
 | 网络 | OkHttp 4.12、WebSocket、WebDAV |
 | 导入导出 | Apache POI（xlsx）、CSV / JSON、ZIP |
