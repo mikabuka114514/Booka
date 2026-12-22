@@ -1970,6 +1970,14 @@ public class SelectToSpeakService extends AccessibilityService {
                 t.ledgerId = ledgerId > 0L
                         ? ledgerId
                         : com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(appContext);
+                // 防重复记账：自动通道入库前查重并智能合并
+                int existingDupId = com.example.budgetapp.util.TransactionDedupEngine
+                        .tryMergeAutoDuplicateSync(appContext, t, "SelectToSpeak");
+                if (existingDupId > 0) {
+                    t.id = existingDupId;
+                    insertedHolder[0] = t;
+                    return;
+                }
                 // 使用返回主键的插入：后续向量样本按 t.id 关联（void insert 不会回填自增 id）
                 long newTxId = db.transactionDao().insertAndReturnId(t);
                 if (newTxId > 0L && newTxId <= Integer.MAX_VALUE) {
