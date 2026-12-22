@@ -38,6 +38,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.KeywordSettingActivity
 import com.example.budgetapp.ai.AiConfig
+import com.example.budgetapp.ai.MobiInferClient
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.RecurringRule
 import com.example.budgetapp.database.RenewalItem
@@ -74,6 +76,9 @@ import com.example.budgetapp.util.autotrack.SmsBillParser
 import com.example.budgetapp.vector.VectorConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -138,6 +143,90 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
 
     var selectedModelTab by remember { mutableIntStateOf(0) } // 0=文本, 1=视觉, 2=音频
     var showProfilePicker by remember { mutableStateOf(false) }
+
+    // MobiInfer 端侧本地模型：检测 /v1/models 并把已加载的模型一键写入上面的模型配置
+    val aiSettingScope = rememberCoroutineScope()
+    var mobiInferProbing by remember { mutableStateOf(false) }
+    var mobiInferStatus by remember {
+        mutableStateOf(
+            if (MobiInferClient.isLoopbackUrl(if (textBaseUrl.isNotBlank()) textBaseUrl else baseUrl)) {
+                "已填写本机地址 · 点击「检测并拉取模型」确认连接"
+            } else {
+                "未检测"
+            }
+        )
+    }
+    var mobiInferModels by remember { mutableStateOf<List<MobiInferClient.ModelInfo>>(emptyList()) }
+    var mobiInferProbeUrl by remember { mutableStateOf(MobiInferClient.DEFAULT_BASE_URL) }
+    var showMobiInferPicker by remember { mutableStateOf(false) }
+
+    fun applyMobiInferModel(model: MobiInferClient.ModelInfo, url: String) {
+        val prevTextUrl = textBaseUrl
+        val prevTextKey = textApiKey
+        textModel = model.id
+        textBaseUrl = url
+        textApiKey = if (MobiInferClient.isLoopbackUrl(prevTextUrl) && prevTextKey.isNotBlank()) {
+            prevTextKey
+        } else {
+            MobiInferClient.DEFAULT_PLACEHOLDER_API_KEY
+        }
+        if (model.multimodal) {
+            val prevVisionUrl = visionBaseUrl
+            val prevVisionKey = visionApiKey
+            visionModel = model.id
+            visionBaseUrl = url
+            visionApiKey = if (MobiInferClient.isLoopbackUrl(prevVisionUrl) && prevVisionKey.isNotBlank()) {
+                prevVisionKey
+            } else {
+                MobiInferClient.DEFAULT_PLACEHOLDER_API_KEY
+            }
+        }
+        mobiInferStatus = if (model.multimodal) {
+            "已连接 · ${model.id}（已填入文本模型 + 视觉模型，保存后生效）"
+        } else {
+            "已连接 · ${model.id}（已填入文本模型，保存后生效）"
+        }
+    }
+
+    fun probeMobiInfer(forceUrl: String? = null) {
+        if (mobiInferProbing) return
+        mobiInferProbing = true
+        mobiInferStatus = "正在检测 MobiInfer 本地 API…"
+        val probeUrl = forceUrl ?: MobiInferClient.pickProbeBaseUrl(textBaseUrl, baseUrl)
+        val probeKey = textApiKey.trim()
+            .ifEmpty { apiKey.trim() }
+            .ifEmpty { MobiInferClient.DEFAULT_PLACEHOLDER_API_KEY }
+        aiSettingScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { MobiInferClient.listModels(probeUrl, probeKey) }
+            }
+            mobiInferProbing = false
+            val models = outcome.getOrNull()
+            if (models == null) {
+                val reason = outcome.exceptionOrNull()?.message ?: "连接 MobiInfer 失败"
+                mobiInferStatus = "未连接 · $reason"
+                MiuixToastHelper.showLong(context, reason)
+                return@launch
+            }
+            if (models.isEmpty()) {
+                mobiInferStatus = "已连接，但 MobiInfer 还没有加载模型"
+                MiuixToastHelper.showLong(
+                    context,
+                    "已连接到 MobiInfer，但没有可用模型：请先在 MobiInfer 的「模型管理」下载并加载模型"
+                )
+                return@launch
+            }
+            mobiInferProbeUrl = probeUrl
+            mobiInferModels = models
+            if (models.size == 1) {
+                applyMobiInferModel(models[0], probeUrl)
+                MiuixToastHelper.showShort(context, "已填入 MobiInfer 模型：${models[0].id}")
+            } else {
+                mobiInferStatus = "已连接 · 检测到 ${models.size} 个模型"
+                showMobiInferPicker = true
+            }
+        }
+    }
 
     MiuixAdaptiveScaffold(
         title = "AI 记账配置",
@@ -244,7 +333,8 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         Triple("xAI (Grok)", "https://api.x.ai/v1", "grok-2-latest"),
                         Triple("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest"),
                         Triple("Ollama (本地)", "http://localhost:11434/v1", "qwen2.5:7b"),
-                        Triple("LM Studio (本地)", "http://localhost:1234/v1", "local-model")
+                        Triple("LM Studio (本地)", "http://localhost:1234/v1", "local-model"),
+                        Triple("MobiInfer (手机端 · 本地)", MobiInferClient.DEFAULT_BASE_URL, "")
                     )
                     var presetIndex by remember { mutableIntStateOf(0) }
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -259,11 +349,65 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                 val (name, url, model) = presets[idx]
                                 if (url.isNotEmpty()) {
                                     baseUrl = url
-                                    textModel = model
-                                    MiuixToastHelper.showShort(context, "已填入 $name 预设")
+                                    if (name.startsWith("MobiInfer")) {
+                                        // 模型名需要向 MobiInfer 的 /v1/models 现拉，不能写死
+                                        probeMobiInfer(url)
+                                    } else {
+                                        textModel = model
+                                        MiuixToastHelper.showShort(context, "已填入 $name 预设")
+                                    }
                                 }
                             }
                         )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "本地模型（MobiInfer）")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "MobiInfer 的模型下载与加载只能在它自己的 App 内完成：先在 MobiInfer「模型管理」里下载并加载模型，再到「运行与连接 → 本地 API 服务（实验性质）」点「启动」（默认 http://127.0.0.1:8080/v1）。这里可检测并拉取已加载的模型，一键填入文本/视觉模型配置。",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            Text(
+                                text = "状态：$mobiInferStatus",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                TextButton(
+                                    text = if (mobiInferProbing) "检测中…" else "检测并拉取模型",
+                                    onClick = { probeMobiInfer() },
+                                    enabled = !mobiInferProbing,
+                                    modifier = Modifier.weight(1.25f),
+                                    colors = ButtonDefaults.textButtonColorsPrimary()
+                                )
+                                TextButton(
+                                    text = if (MobiInferClient.isInstalled(context)) "打开 MobiInfer" else "下载 MobiInfer",
+                                    onClick = {
+                                        if (!MobiInferClient.openApp(context)) {
+                                            MobiInferClient.openDownloadPage(context)
+                                            MiuixToastHelper.showLong(
+                                                context,
+                                                "未安装 MobiInfer，已打开下载页；安装后先在 App 内下载并加载模型、启动本地 API"
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -285,7 +429,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    text = "例如 https://api.openai.com/v1",
+                                    text = "例如 https://api.openai.com/v1；本机模型：http://127.0.0.1:8080/v1",
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(start = 4.dp)
@@ -549,6 +693,39 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                     .putExtra("model_type", currentModelType)
                             )
                     },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+    WindowDialog(
+        show = showMobiInferPicker,
+        title = "选择 MobiInfer 模型",
+        onDismissRequest = { showMobiInferPicker = false }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            mobiInferModels.forEach { m ->
+                val summary = buildList {
+                    if (m.multimodal) add("多模态 · 同步填入视觉模型")
+                    if (m.contextSize > 0) add("上下文 ${m.contextSize}")
+                }.joinToString(" · ").ifEmpty { "纯文本模型" }
+                ArrowPreference(
+                    title = m.id,
+                    summary = summary,
+                    onClick = {
+                        applyMobiInferModel(m, mobiInferProbeUrl)
+                        showMobiInferPicker = false
+                        MiuixToastHelper.showShort(context, "已填入 MobiInfer 模型：${m.id}")
+                    }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showMobiInferPicker = false },
                     modifier = Modifier.weight(1f)
                 )
             }

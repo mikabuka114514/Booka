@@ -139,7 +139,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "AI 记账配置",
             path = "记账与 AI",
-            keywords = "大模型 api key openai deepseek gemini 模型",
+            keywords = "大模型 api key openai deepseek gemini 模型 mobiinfer 本地模型 端侧 ollama lmstudio",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AiSetting)
         ),
         SettingsSearchItem(

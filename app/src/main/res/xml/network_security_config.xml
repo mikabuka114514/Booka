@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅放行本机回环地址的明文 HTTP：
+  - 供 MobiInfer（http://127.0.0.1:8080/v1）以及 Ollama / LM Studio 等本机模型服务使用；
+  - 其余域名继续沿用 Android 9+ 默认的「仅 HTTPS」策略，不放宽任何公网明文流量。
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

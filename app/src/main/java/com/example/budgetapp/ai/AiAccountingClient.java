@@ -28,6 +28,10 @@ import java.util.Locale;
 public class AiAccountingClient {
     private static final int CONNECT_TIMEOUT_MS = 20000;
     private static final int READ_TIMEOUT_MS = 30000;
+    // 本机回环模型服务（MobiInfer / Ollama / LM Studio）：连接失败应当快速暴露，
+    // 首次请求可能要懒加载视觉投影或做较长 prefill，读超时放宽到 120 秒。
+    private static final int LOOPBACK_CONNECT_TIMEOUT_MS = 3000;
+    private static final int LOOPBACK_READ_TIMEOUT_MS = 120000;
 
     private AiConfig config;
 
@@ -320,12 +324,7 @@ public class AiAccountingClient {
 
     private String chatWithEndpoint(String model, String baseUrl, String apiKey, String systemPrompt, JSONObject userMessage, int maxTokens, int connectTimeoutMs, int readTimeoutMs) throws Exception {
         HttpURLConnection connection = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-        if (connectTimeoutMs > 0) {
-            connection.setConnectTimeout(connectTimeoutMs);
-        }
-        if (readTimeoutMs > 0) {
-            connection.setReadTimeout(readTimeoutMs);
-        }
+        applyTimeouts(connection, baseUrl, connectTimeoutMs, readTimeoutMs);
         connection.setDoOutput(true);
 
         JSONObject payload = new JSONObject();
@@ -336,7 +335,12 @@ public class AiAccountingClient {
         }
         boolean disableThinking = shouldDisableThinking(model, baseUrl, maxTokens);
         if (disableThinking) {
-            payload.put("enable_thinking", false);
+            if (MobiInferClient.isLoopbackUrl(baseUrl)) {
+                // 本机 MobiInfer（llama.cpp server）用 chat_template_kwargs 控制思考模式
+                payload.put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
+            } else {
+                payload.put("enable_thinking", false);
+            }
         }
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content", systemPrompt));
@@ -357,13 +361,9 @@ public class AiAccountingClient {
                     || lowerResp.contains("unrecognized")
                     || lowerResp.contains("extra")) {
                 payload.remove("enable_thinking");
+                payload.remove("chat_template_kwargs");
                 HttpURLConnection retryConn = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-                if (connectTimeoutMs > 0) {
-                    retryConn.setConnectTimeout(connectTimeoutMs);
-                }
-                if (readTimeoutMs > 0) {
-                    retryConn.setReadTimeout(readTimeoutMs);
-                }
+                applyTimeouts(retryConn, baseUrl, connectTimeoutMs, readTimeoutMs);
                 retryConn.setDoOutput(true);
                 byte[] retryBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
                 retryConn.getOutputStream().write(retryBytes);
@@ -411,11 +411,14 @@ public class AiAccountingClient {
         String u = baseUrl == null ? "" : baseUrl.toLowerCase(java.util.Locale.ROOT);
         boolean isQwenHybrid = m.contains("qwen3") || m.contains("qwen4");
         boolean isCompatibleHost = u.contains("modelscope") || u.contains("dashscope") || u.contains("qwencloud");
-        return isQwenHybrid && (isCompatibleHost || m.startsWith("qwen/"));
+        // 本机回环模型（MobiInfer 等）上的 Qwen3/Qwen4 同样默认关闭思考，避免拖慢记账响应
+        boolean isLoopbackHost = MobiInferClient.isLoopbackUrl(baseUrl);
+        return isQwenHybrid && (isCompatibleHost || m.startsWith("qwen/") || isLoopbackHost);
     }
 
     private String chatMessagesWithEndpoint(String model, String baseUrl, String apiKey, JSONArray messages) throws Exception {
         HttpURLConnection connection = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
+        applyTimeouts(connection, baseUrl, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         connection.setDoOutput(true);
 
         JSONObject payload = new JSONObject();
@@ -552,6 +555,21 @@ public class AiAccountingClient {
         return connection;
     }
 
+    /**
+     * 设置连接 / 读取超时：本机回环模型服务（MobiInfer 等）快速暴露连接失败、放宽读超时；
+     * 云端服务保持调用方传入的超时值。
+     */
+    private static void applyTimeouts(HttpURLConnection connection, String baseUrl, int connectTimeoutMs, int readTimeoutMs) {
+        int connect = connectTimeoutMs > 0 ? connectTimeoutMs : CONNECT_TIMEOUT_MS;
+        int read = readTimeoutMs > 0 ? readTimeoutMs : READ_TIMEOUT_MS;
+        if (MobiInferClient.isLoopbackUrl(baseUrl)) {
+            connect = Math.min(connect, LOOPBACK_CONNECT_TIMEOUT_MS);
+            read = Math.max(read, LOOPBACK_READ_TIMEOUT_MS);
+        }
+        connection.setConnectTimeout(connect);
+        connection.setReadTimeout(read);
+    }
+
     private String resolveUrl(String endpoint) throws Exception {
         return resolveUrlWithBase(config.baseUrl, endpoint);
     }
@@ -562,10 +580,14 @@ public class AiAccountingClient {
             throw new IOException("请先填写 Base URL。");
         }
         if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
-            raw = "https://" + raw;
+            // 本机模型服务（MobiInfer / Ollama / LM Studio）默认走 http，公网服务仍用 https
+            raw = (MobiInferClient.isLoopbackUrl(raw) ? "http://" : "https://") + raw;
         }
         URI uri = new URI(raw);
         String path = uri.getPath() == null ? "" : uri.getPath().trim();
+        while (path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
         String normalizedPath;
         if (path.endsWith("/chat/completions")) {
             normalizedPath = path.substring(0, path.length() - "/chat/completions".length()) + endpoint;
@@ -575,10 +597,10 @@ public class AiAccountingClient {
             normalizedPath = path + endpoint;
         } else if (path.contains("/v1/")) {
             normalizedPath = path;
-        } else if (path.isEmpty() || "/".equals(path)) {
+        } else if (path.isEmpty()) {
             normalizedPath = "/v1" + endpoint;
         } else {
-            normalizedPath = path + (path.endsWith("/") ? "v1" + endpoint : "/v1" + endpoint);
+            normalizedPath = path + "/v1" + endpoint;
         }
         URI normalizedUri = new URI(
                 uri.getScheme(),
