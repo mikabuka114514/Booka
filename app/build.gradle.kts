@@ -233,7 +233,7 @@ dependencies {
 
     implementation("com.caverock:androidsvg-aar:1.4")
 
-    // 9. 本地文本向量推理（CPU ONNX Runtime；离线 OCR 走 ML Kit）
+    // 9. 本地推理（CPU ONNX Runtime；离线 OCR 主引擎为 PP-OCRv6 Small ONNX，ML Kit 仅作低置信度兜底）
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     // 10. LSPosed / libxposed API 102（仅编译期依赖，零体积开销）

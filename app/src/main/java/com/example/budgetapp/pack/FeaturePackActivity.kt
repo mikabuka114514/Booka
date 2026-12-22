@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.miuix.MiuixAdaptiveScaffold
 import com.example.budgetapp.miuix.MiuixSubPageCard
+import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import kotlinx.coroutines.delay
@@ -110,7 +111,11 @@ private fun FeaturePackScreen(
         if (autoStart && !autoStarted) {
             autoStarted = true
             val target = FeaturePackManager.Pack.values().firstOrNull { it.id == initialPackId }
-            if (target != null && !FeaturePackManager.isInstalled(context, target)) {
+            // 仅首次安装可自动开始；已有旧版时只提示更新可用，绝不自动下载覆盖。
+            if (target != null
+                && !FeaturePackManager.isInstalled(context, target)
+                && !FeaturePackManager.isUpdateAvailable(context, target)
+            ) {
                 val current = FeaturePackManager.getStatus(context, target)
                 if (!current.isBusy) {
                     FeaturePackManager.startDownload(context, target, null)
@@ -123,8 +128,41 @@ private fun FeaturePackScreen(
     val statuses = remember(tick) {
         packs.associateWith { FeaturePackManager.getStatus(context, it) }
     }
+    val installedVersions = remember(tick) {
+        packs.associateWith { FeaturePackManager.getInstalledVersion(context, it) }
+    }
 
-    MiuixAdaptiveScaffold(title = "离线识别组件", onBack = onBack) { paddingValues, listState ->
+    MiuixAdaptiveScaffold(
+        title = "离线识别组件",
+        onBack = onBack,
+        actions = {
+            TextButton(
+                text = "检查更新",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    tick++
+                    val updates = packs.filter {
+                        FeaturePackManager.isUpdateAvailable(context, it)
+                    }
+                    val missing = packs.filter {
+                        FeaturePackManager.getInstalledVersion(context, it) == 0
+                    }
+                    val installedCount = packs.size - missing.size
+                    val message = when {
+                        updates.isNotEmpty() -> "发现更新：" + updates.joinToString("、") {
+                            "${it.displayName} v${it.version}（已安装 v${FeaturePackManager.getInstalledVersion(context, it)}）"
+                        } + "，点击下方按钮更新"
+                        installedCount == 0 -> "检查完成：尚未安装离线识别组件"
+                        missing.isNotEmpty() -> "已安装的组件均为最新；未安装：" +
+                            missing.joinToString("、") { it.displayName }
+                        else -> "检查完成：所有组件均为最新版本"
+                    }
+                    MiuixToastHelper.showShort(context, message)
+                },
+                modifier = Modifier.padding(end = 6.dp)
+            )
+        }
+    ) { paddingValues, listState ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -138,7 +176,7 @@ private fun FeaturePackScreen(
         ) {
             item {
                 Text(
-                    text = "向量模型与 OCR 引擎组件按需下载到应用私有目录，下载后校验 SHA-256；已就绪的组件不会重复下载。无网络或无法使用在线下载时，可先把对应的离线 zip 传到手机，再点「导入离线包」。",
+                    text = "向量模型与 OCR 引擎组件按需下载到应用私有目录，下载后校验 SHA-256；已就绪的组件不会重复下载。组件不会自动更新，发现新版本时只会在设置页提示，由你点击「更新」后才下载替换。无网络或无法使用在线下载时，可先把对应的离线 zip 传到手机，再点「导入离线包」。",
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -151,6 +189,7 @@ private fun FeaturePackScreen(
                 PackCard(
                     pack = pack,
                     status = status,
+                    installedVersion = installedVersions[pack] ?: 0,
                     onDownload = {
                         tick++
                         FeaturePackManager.startDownload(context, pack, null)
@@ -169,11 +208,14 @@ private fun FeaturePackScreen(
 private fun PackCard(
     pack: FeaturePackManager.Pack,
     status: FeaturePackManager.PackStatus,
+    installedVersion: Int,
     onDownload: () -> Unit,
     onImport: () -> Unit
 ) {
+    val updateAvailable = installedVersion > 0 && installedVersion < pack.version
     val statusColor = when (status.state) {
-        FeaturePackManager.PackStatus.State.READY -> MiuixTheme.colorScheme.primary
+        FeaturePackManager.PackStatus.State.READY,
+        FeaturePackManager.PackStatus.State.UPDATE_AVAILABLE -> MiuixTheme.colorScheme.primary
         FeaturePackManager.PackStatus.State.OFFLINE,
         FeaturePackManager.PackStatus.State.ERROR -> MiuixTheme.colorScheme.error
         else -> MiuixTheme.colorScheme.onSurface
@@ -209,6 +251,16 @@ private fun PackCard(
                     }
                 }
                 Text(
+                    text = when {
+                        status.isReady() -> "版本：v${pack.version}（已是最新）"
+                        updateAvailable -> "版本：已安装 v$installedVersion · 发现新版本 v${pack.version}"
+                        else -> "版本：未安装 · 最新 v${pack.version}"
+                    },
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Text(
                     text = "离线包：${pack.fileName} · 约 ${pack.approximateSize()}\nSHA-256：${pack.zipSha256.take(24)}…",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -220,6 +272,13 @@ private fun PackCard(
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
+                } else if (updateAvailable) {
+                    Text(
+                        text = "不会自动更新，旧版仍可继续使用；点击「更新到 v${pack.version}」后才会下载并校验替换。",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.primary
+                    )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
@@ -227,7 +286,11 @@ private fun PackCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TextButton(
-                        text = if (status.isReady()) "已下载" else "在线下载",
+                        text = when {
+                            status.isReady() -> "已下载"
+                            updateAvailable -> "更新到 v${pack.version}"
+                            else -> "在线下载"
+                        },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         enabled = !status.isBusy && !status.isReady(),
                         onClick = onDownload,

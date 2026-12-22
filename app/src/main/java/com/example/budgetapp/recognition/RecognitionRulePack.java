@@ -140,8 +140,22 @@ public final class RecognitionRulePack {
             "正在加载", "公告", "展开全部", "收起全部", "全部", "暂无数据", "网络错误", "重新加载", "消息", "发现", "服务",
             // 微信「账单管理」区块等页面开关/入口文案，容易被 OCR 当成独立行。整行过滤，不影响真实商户。
             "计入收支", "不计入收支", "我的消费图鉴", "使用记账本", "使用记账本，查看自定义分类、标签统计",
-            "查看自定义分类", "查看自定义分类、标签统计", "标签统计", "标签", "标签 请选择", "已选择"
+            "查看自定义分类", "查看自定义分类、标签统计", "标签统计", "标签", "标签 请选择", "已选择",
+            // 银行 App 底部操作栏（OCR 按视觉行重建后可能被合并成一行，另见 BANK_NAV_WORDS 判定）
+            "账户查询", "明细查询", "信用卡申请", "稳健投资"
     )));
+
+    /** 银行详情页底部操作栏词：同一行命中 2 个及以上视为页面导航，不参与商户/分类提取。 */
+    private static final String[] BANK_NAV_WORDS = {
+            "账户查询", "明细查询", "信用卡申请", "稳健投资", "转账汇款", "投资理财", "贷款", "生活缴费"
+    };
+
+    /** OCR 常把 toast / 底部浮条 / 活动入口与正文合并成一行：整行以这些前缀开头时按纯界面噪声过滤。 */
+    private static final String[] OCR_UI_NOISE_PREFIXES = {
+            "当前页面未检测到账单特征", "未识别出有效账单", "上滑或轻触展开", "上滑或轻触",
+            "支付服务上滑", "支付奖励", "已领取", "已解锁", "使用记账本",
+            "为您推荐", "为你推荐", "本活动最终解释权", "活动时间"
+    };
 
     private static final List<Pattern> PROMO_LINE_PATTERNS = Collections.unmodifiableList(Arrays.asList(
             Pattern.compile("^立即领取\\s*\\d+\\s*积分$"),
@@ -150,7 +164,13 @@ public final class RecognitionRulePack {
             Pattern.compile("^直降[¥￥].*$"),
             Pattern.compile("^\\d+(?:\\.\\d+)?京豆$"),
             Pattern.compile("^限时领\\d+京豆$"),
-            Pattern.compile("^(?:已)?抢光\\s*\\d+次?$")
+            Pattern.compile("^(?:已)?抢光\\s*\\d+次?$"),
+            // 银行 App 详情页底部的理财/存款广告与风险提示，不能参与分类（否则「理财」「投资」会把账单带偏）
+            Pattern.compile("^.*理财非存款.*$"),
+            Pattern.compile("^.*产品有风险.*$"),
+            Pattern.compile("^.*投资须谨慎.*$"),
+            Pattern.compile("^.*赚到钱再放心花.*$"),
+            Pattern.compile("^.*活钱管理就用.*$")
     ));
 
     private static final Pattern INVISIBLE_CHARS = Pattern.compile("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]");
@@ -168,9 +188,10 @@ public final class RecognitionRulePack {
         if (line.isEmpty()) return true;
         if (line.length() > 1 && line.endsWith(":")) line = line.substring(0, line.length() - 1).trim();
         if (OCR_UI_NOISE_LINES.contains(line)) return true;
-        for (Pattern p : PROMO_LINE_PATTERNS) {
-            if (p.matcher(line).matches()) return true;
+        for (String prefix : OCR_UI_NOISE_PREFIXES) {
+            if (line.startsWith(prefix)) return true;
         }
+        if (isPromotionalLine(line)) return true;
         return false;
     }
 
@@ -180,7 +201,12 @@ public final class RecognitionRulePack {
         for (Pattern p : PROMO_LINE_PATTERNS) {
             if (p.matcher(line).matches()) return true;
         }
-        return false;
+        // 合并后的底部导航栏（如「账户查询 明细查询 信用卡申请 稳健投资」）
+        int navHits = 0;
+        for (String nav : BANK_NAV_WORDS) {
+            if (line.contains(nav)) navHits++;
+        }
+        return navHits >= 2;
     }
 
     /**
@@ -189,6 +215,10 @@ public final class RecognitionRulePack {
      */
     private static final String[] NON_SUBJECT_LINE_PREFIXES = {
             "付款方式", "支付方式", "交易方式", "创建时间", "支付时间", "交易时间", "到账时间", "订单时间",
+            "交易币种", "交易类型", "交易金额", "交易账户", "交易网点", "交易地点", "交易状态", "交易渠道",
+            "对方账户", "对方户名", "记账日", "可用余额", "账户余额", "账户类型", "本次余额", "入账金额",
+            "记录点什么", "明细详情", "为您推荐", "为你推荐", "已解锁", "已领取", "支付奖励",
+            "当前页面未检测", "未识别出有效账单", "上滑或轻触",
             "标签", "账单分类", "交易分类", "消费分类", "计入收支", "不计入收支", "请选择", "更多",
             "使用记账本", "查看自定义分类", "标签统计", "我的消费图鉴", "优惠", "原价", "已省", "立减",
             "折扣", "实付", "应付", "合计", "总计", "订单金额", "商品金额", "可用额度", "积分",
@@ -234,6 +264,8 @@ public final class RecognitionRulePack {
             String rawLine = rawLines[i];
             String line = INVISIBLE_CHARS.matcher(rawLine.replace('\u00A0', ' ')).replaceAll("").trim();
             if (line.isEmpty()) continue;
+            // 整行 UI 噪声 / 营销广告（如银行详情页底部的理财推广与风险提示）不参与分类信号
+            if (isOcrUiNoise(line)) continue;
             boolean drop = isBalanceFieldLine(line);
             for (String prefix : NON_SUBJECT_LINE_PREFIXES) {
                 if (line.startsWith(prefix)) {
@@ -274,7 +306,7 @@ public final class RecognitionRulePack {
     private static final List<String> STRONG_INCOME_PHRASES = Collections.unmodifiableList(Arrays.asList(
             "收款成功", "已收款", "已收钱", "已到账", "到账金额", "入账成功", "已入账", "收入",
             "退款成功", "已退款", "退款到账", "退款金额", "奖励发放", "体验金奖励", "体验金",
-            "返现", "收益发放", "收益到账", "分红到账", "利息收入", "工资到账", "奖金到账",
+            "返现", "收益发放", "收益到账", "分红到账", "利息收入", "利息存入", "工资到账", "奖金到账",
             "报销到账", "保险理赔", "理赔到账", "收款到账", "转账-来自"));
 
     private static final List<String> STRONG_EXPENSE_PHRASES = Collections.unmodifiableList(Arrays.asList(
@@ -308,6 +340,8 @@ public final class RecognitionRulePack {
             direction.append(line);
         }
         String directionText = direction.toString();
+        // 提现是钱包→银行卡资金流转（如「零钱提现已到账」），即使带「已到账」也不能判成收入。
+        if (directionText.contains("提现")) return false;
         String sanitized = directionText
                 .replace("收款方", "")
                 .replace("收款人", "")
@@ -446,6 +480,7 @@ public final class RecognitionRulePack {
         m.put("迟款时间", "退款时间");
         m.put("诸蓄卡", "储蓄卡");
         m.put("储盖卡", "储蓄卡");
+        m.put("计入收古", "计入收支");
         OCR_CONFUSABLES = Collections.unmodifiableMap(m);
     }
 

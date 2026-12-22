@@ -33,7 +33,7 @@ import java.util.concurrent.ThreadFactory;
  *
  * <p>联动方式：无障碍统一管道在渠道命中、但节点文本缺失/解析不出有效账单时，
  * 通过 Android 11+ 的 {@link AccessibilityService#takeScreenshot} 取图，
- * 复用离线截图识别的取字链路（ML Kit 中文 OCR），再走
+ * 复用离线截图识别的取字链路（PP-OCRv6 Small 优先，ML Kit 兜底），再走
  * {@link #parseOcrLinesWithContext} 与既有 {@code DecisionEngine} 流程。
  * 本通道只做 fallback，不覆盖节点文本完整的页面，且不保存截图。</p>
  */
@@ -129,13 +129,12 @@ public final class ScreenOcrFallback {
     }
 
     /**
-     * 当前设备是否已有可用的本地 OCR 引擎：要求已安装 ML Kit OCR 组件。
+     * 当前设备是否已有可用的本地 OCR 引擎：已安装 PP-OCRv6 Small 组件，或保留旧版 ML Kit 组件的过渡用户。
      */
     public static boolean isLocalOcrAvailable(Context context) {
         if (context == null) return false;
         try {
-            return FeaturePackManager.isInstalled(
-                    context.getApplicationContext(), FeaturePackManager.Pack.OCR);
+            return FeaturePackManager.isOcrAvailable(context);
         } catch (Throwable t) {
             return false;
         }

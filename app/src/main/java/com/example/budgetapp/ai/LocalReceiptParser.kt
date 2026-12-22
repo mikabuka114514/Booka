@@ -23,6 +23,14 @@ object LocalReceiptParser {
         RegexOption.IGNORE_CASE,
     )
     private val plainNumberRegex = Regex("""(?<![0-9A-Za-z])([0-9]{1,6}(?:\.[0-9]{1,2})?)(?![0-9A-Za-z])""")
+    /** 独立成行的带正号金额（如支付宝收入明细里的「+0.02」），用于无强收入短语时判方向。 */
+    private val explicitPositiveAmountLineRegex = Regex(
+        """^(?:[+＋]\s*(?:[¥￥]\s*)?\d[0-9,]*(?:\.\d{1,2})?\s*元?|[¥￥]\s*[+＋]\s*\d[0-9,]*(?:\.\d{1,2})?\s*元?)$"""
+    )
+    /** 微信/支付宝群收款详情主状态行：只认行首的「已支付/待支付」，不认名单里的姓名列。 */
+    private val groupPaymentStatusAmountRegex = Regex(
+        """^(?:已支付|待支付)\s*[:：]?\s*[¥￥]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
     private val dateTimeRegex = listOf(
         Regex("""(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})日?\s*(\d{1,2})[:：](\d{2})(?:[:：](\d{2}))?"""),
         Regex("""(\d{1,2})月(\d{1,2})日\s*(\d{1,2})[:：](\d{2})"""),
@@ -48,10 +56,14 @@ object LocalReceiptParser {
         "支付奖励", "支付有礼", "领取", "去查看", "我知道了",
         "计入收支", "不计入收支", "我的消费图鉴", "使用记账本", "查看自定义分类", "标签统计",
         "标签", "请选择", "更多", "账单管理", "账单分类", "商品说明", "商品名称",
+        "交易币种", "交易类型", "交易金额", "交易对象", "交易对手", "交易摘要", "交易账户",
+        "交易网点", "交易地点", "对方账户", "对方户名", "记账日", "可用余额", "账户余额", "明细详情",
+        "账户查询", "明细查询", "信用卡申请", "稳健投资",
     )
     private val merchantLabels = listOf(
-        "收款方全称", "收款方名称", "收款商户", "收款方", "收款人", "交易对方", "商户全称", "商户名称",
-        "商家名称", "付款方", "对方账户", "对方户名", "商品说明", "商品名称", "交易说明", "付款给",
+        "收款方全称", "收款方名称", "收款商户", "收款方", "收款人", "交易对方", "交易对象", "交易对手",
+        "对方户名", "商户全称", "商户名称", "商家名称", "付款方", "对方账户", "商品说明", "商品名称",
+        "交易说明", "付款给",
     )
 
     private val categoryKeywords: Map<String, List<String>> = linkedMapOf(
@@ -71,12 +83,12 @@ object LocalReceiptParser {
         ),
         "娱乐" to listOf(
             "电影", "影院", "游戏", "KTV", "音乐", "会员", "视频", "优酷", "爱奇艺", "腾讯视频", "哔哩哔哩",
-            "Steam", "门票", "旅游", "酒店", "旅行", "运动", "健身", "演出", "剧本杀", "桌游", "娱乐",
+            "Steam", "Valve", "门票", "旅游", "酒店", "旅行", "运动", "健身", "演出", "剧本杀", "桌游", "娱乐",
         ),
         "医疗" to listOf("医院", "药店", "药房", "诊所", "体检", "挂号", "医疗", "口腔", "眼科", "医保"),
-        "教育" to listOf("学费", "课程", "培训", "书店", "图书", "考试", "打印", "文具", "教育", "网课", "驾校"),
+        "教育" to listOf("学费", "课程", "培训", "书店", "图书", "考试", "打印", "文具", "教育", "网课", "驾校", "校园卡"),
         "居家" to listOf(
-            "房租", "水费", "电费", "燃气", "物业", "话费", "流量", "宽带", "家政", "家具", "家居", "宜家",
+            "房租", "水费", "电费", "用电", "预付费", "抄表", "扣费", "代扣", "系统代扣", "燃气", "物业", "话费", "流量", "宽带", "家政", "家具", "家居", "宜家",
             "维修", "装修", "快递", "生活缴费", "中国移动", "中国联通", "中国电信",
         ),
         "工资" to listOf("工资", "薪资", "发薪", "薪酬", "劳动报酬"),
@@ -137,10 +149,13 @@ object LocalReceiptParser {
         val text = normalize(rawText)
         if (text.isBlank()) return emptyList()
 
-        val amountPick = findAmount(text, preferIncome = isIncome(text)) ?: return emptyList()
+        val income = isIncome(text)
+        // 群收款详情页优先取主状态「已支付/待支付」金额，避免把群收款总额「共¥240」当成本人支付金额。
+        val amountPick = findGroupPaymentAmount(text)
+            ?: findAmount(text, preferIncome = income) ?: return emptyList()
         if (amountPick.first <= 0.0) return emptyList()
 
-        val type = if (isIncome(text)) 1 else 0
+        val type = if (income) 1 else 0
         val merchant = findMerchant(text, amountPick.third)
         val signalText = RecognitionRulePack.buildCategorySignalText(text)
         val classificationText = listOf(merchant, signalText)
@@ -217,6 +232,8 @@ object LocalReceiptParser {
 
     private fun normalize(raw: String): String {
         return raw.replace('\r', '\n')
+            .replace('￥', '¥')
+            .replace("计入收古", "计入收支")
             .replace('，', ',')
             .replace('：', ':')
             .replace('（', '(')
@@ -230,7 +247,21 @@ object LocalReceiptParser {
     private fun isIncome(text: String): Boolean {
         // 强收支方向词集中在 RecognitionRulePack：先剔除整行 UI 噪声（截图里的「我的消费图鉴」含「消费」、
         // 「计入收支」含「收支」），再做判定，避免把收入误判为支出。
-        return RecognitionRulePack.looksLikeStrongIncome(text)
+        if (RecognitionRulePack.looksLikeStrongIncome(text)) return true
+        // 支付宝等详情页顶部直接显示带正号的金额行（如「+0.02」），无其它收入短语时也能判为收入。
+        return text.split('\n').any { explicitPositiveAmountLineRegex.matches(it.trim()) }
+    }
+
+    private fun findGroupPaymentAmount(text: String): Triple<Double, String, Int>? {
+        if (!text.contains("群收款")) return null
+        text.split('\n').forEachIndexed { index, rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty()) return@forEachIndexed
+            val match = groupPaymentStatusAmountRegex.find(line) ?: return@forEachIndexed
+            val amount = parseAmount(match.groupValues[1]) ?: return@forEachIndexed
+            return Triple(amount, line, index)
+        }
+        return null
     }
 
     /**
@@ -287,12 +318,21 @@ object LocalReceiptParser {
             if (candidates.isEmpty()) return@forEachIndexed
 
             var lineScore = 0
+            // OCR 会把「支付方式」标签和右侧卡信息拆成上下两行，卡信息行末尾可能黏着「付款¥1.45」，
+            // 该内嵌金额不是订单金额，重罚让独立的主金额（如「-4.45」）胜出；无其它候选时仍兜底可用。
+            val compactLine = line.trimStart()
+            val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()
+            val paymentMethodLabels = listOf("支付方式", "付款方式", "收款方式", "交易方式", "支付工具", "付款卡", "收款账户")
+            val isPaymentMethodAmount = paymentMethodLabels.any { compactLine.startsWith(it) } ||
+                prevLine in paymentMethodLabels
+            if (isPaymentMethodAmount && !compactLine.contains("实付") && !compactLine.contains("支付金额")) {
+                lineScore -= 400
+            }
             if (expenseKeywords.any { line.contains(it) }) lineScore += 130
             if (hasCurrency) lineScore += 45
             if (line.contains("成功")) lineScore += 12
             if (line.contains("实付") || line.contains("合计") || line.contains("支付金额") || line.contains("提现金额")) lineScore += 45
             // OCR 会把「原价」「优惠」标签和右侧金额拆成上下两行；只看当前行会漏掉上一行的干扰语义。
-            val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()
             val prevIsNoiseLabel = amountNoiseKeywords.any { prevLine == it }
             if (amountNoiseKeywords.any { line.contains(it) } || prevIsNoiseLabel) lineScore -= 150
             if (preferIncome && line.contains("收入") || preferIncome && line.contains("到账")) lineScore += 10
@@ -330,6 +370,17 @@ object LocalReceiptParser {
 
     private fun findMerchant(text: String, amountLineIndex: Int): String {
         val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+        // 微信/支付宝群收款详情：优先使用「XX发起的群收款」作为商户/备注，避免把名单里的人名或
+        // 「活动收款」当商户，也不把总额行当商户。
+        if (text.contains("群收款")) {
+            val groupPattern = Regex("""^(.{1,20}?发起的群收款)$""")
+            for (line in lines) {
+                val match = groupPattern.find(line) ?: continue
+                val value = match.groupValues[1].trim()
+                if (value.length in 3..24) return value
+            }
+        }
 
         // 四家自动记账 APK 共通的「标签 → 值」配对：支持标签和值分属两行、冒号分隔、空格分隔。
         val fromLabelPair = cleanupMerchant(LabelValueExtractor.extractMerchant(lines))
@@ -383,10 +434,13 @@ object LocalReceiptParser {
         var bestScore = Int.MIN_VALUE
         var best = ""
         lines.forEachIndexed { index, line ->
+            // 「交易币种:」「交易时间:」这类以冒号结尾的整行是字段标签，不能当商户名
+            if (line.endsWith(":") || line.endsWith("：")) return@forEachIndexed
             val cleaned = cleanupMerchant(line)
             if (cleaned.length !in 2..24) return@forEachIndexed
-            if (ignoredMerchantLines.any { cleaned.equals(it, ignoreCase = true) }) return@forEachIndexed
-            if (merchantLabels.any { cleaned.trimEnd(':', '：').equals(it, ignoreCase = true) }) return@forEachIndexed
+            val bare = cleaned.trimEnd(':', '：')
+            if (ignoredMerchantLines.any { bare.equals(it, ignoreCase = true) }) return@forEachIndexed
+            if (merchantLabels.any { bare.equals(it, ignoreCase = true) }) return@forEachIndexed
             if (looksLikeStatus(cleaned)) return@forEachIndexed
             if (dateTimeRegex.any { it.containsMatchIn(cleaned) }) return@forEachIndexed
             if (cleaned.any { it.isDigit() } && amountRegex.containsMatchIn(cleaned)) return@forEachIndexed

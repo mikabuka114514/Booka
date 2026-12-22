@@ -273,6 +273,52 @@ class LocalReceiptParserTest {
     }
 
     @Test
+    fun parsesBankCardDetailPageAfterLayoutReconstruction() {
+        // 建设银行交易详情页：ML Kit 按列输出（整列标签在前、整列数值在后），且底部带理财广告
+        val boxes = listOf(
+            OcrLineBox("详情", 360, 150, 480, 210),
+            OcrLineBox("收入", 360, 330, 480, 390),
+            OcrLineBox("¥ +9.80", 300, 420, 760, 520),
+            OcrLineBox("您尾号为4085的储蓄账户最新交易提醒:", 60, 640, 900, 700),
+            OcrLineBox("交易币种:", 60, 780, 300, 840),
+            OcrLineBox("交易时间:", 60, 900, 300, 960),
+            OcrLineBox("交易类型:", 60, 1020, 300, 1080),
+            OcrLineBox("交易金额:", 60, 1140, 300, 1200),
+            OcrLineBox("交易对象:", 60, 1260, 300, 1320),
+            OcrLineBox("交易摘要:", 60, 1380, 300, 1440),
+            OcrLineBox("可用余额:", 60, 1770, 300, 1830),
+            OcrLineBox("人民币", 1120, 780, 1300, 840),
+            OcrLineBox("2026/12/22 14:14:51", 780, 900, 1300, 960),
+            OcrLineBox("收入", 1180, 1020, 1300, 1080),
+            OcrLineBox("9.80", 1180, 1140, 1300, 1200),
+            OcrLineBox("云浮市伊顿实验学校", 760, 1260, 1300, 1320),
+            OcrLineBox("附言：退高中2023级5班 邓振轩资料费", 680, 1380, 1300, 1440),
+            OcrLineBox("921.01", 1160, 1770, 1300, 1830),
+            OcrLineBox("赚到钱再放心花!", 80, 2050, 480, 2130),
+            OcrLineBox("活钱管理就用龙钱宝1号", 80, 2160, 460, 2210),
+            OcrLineBox("理财非存款，产品有风险，投资须谨慎（中国建设银行代销）", 60, 2280, 900, 2330),
+            OcrLineBox("账户查询", 100, 2650, 220, 2710),
+            OcrLineBox("明细查询", 380, 2650, 500, 2710),
+            OcrLineBox("信用卡申请", 680, 2650, 820, 2710),
+            OcrLineBox("稳健投资", 980, 2650, 1120, 2710),
+        )
+        val text = OcrLayoutReconstructor.reconstructText(boxes)
+        val drafts = LocalReceiptParser.parseWithTree(
+            text,
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals(1, drafts.size)
+        val d = drafts[0]
+        assertEquals(9.80, d.amount, 0.001)
+        assertEquals("云浮市伊顿实验学校", d.merchant)
+        assertEquals("云浮市伊顿实验学校", d.note)
+        assertTrue("分类不能被底部理财广告带偏: ${d.category}", d.category != "投资")
+    }
+
+    @Test
     fun fixedCompoundRulesApplyToOfflineReceiptParsing() {
         val foodText = """
             支付成功

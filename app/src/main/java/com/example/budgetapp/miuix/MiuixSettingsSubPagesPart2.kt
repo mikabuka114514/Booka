@@ -1083,10 +1083,18 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     } else {
                         val summary = "级别=${levelLabels[selectedLevelIndex]}, 模块=$activeModule" +
                             (if (searchKeyword.isNotBlank()) ", 关键词=$searchKeyword" else "")
-                        val text = AutoTrackLogManager.formatExportText(logs.reversed(), summary)
-                        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log", text))
-                        MiuixToastHelper.showShort(activity, "已复制 ${logs.size} 条日志")
+                        val text = AutoTrackLogManager.formatClipboardText(logs.reversed(), summary)
+                        val truncated = text.contains("剪贴板仅保留最近")
+                        try {
+                            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log", text))
+                            MiuixToastHelper.showShort(
+                                activity,
+                                if (truncated) "日志过大，已复制最近的部分日志，完整日志请用分享导出" else "已复制 ${logs.size} 条日志"
+                            )
+                        } catch (t: Throwable) {
+                            MiuixToastHelper.showShort(activity, "复制失败，请用分享导出日志文件")
+                        }
                     }
                 },
                 modifier = Modifier.padding(end = 6.dp)
@@ -1402,9 +1410,13 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                                                     com.example.budgetapp.util.HapticUtils.tap(hostView)
                                                     val repeatSuffix = if (entry.repeatCount > 1) " (×${entry.repeatCount})" else ""
                                                     val single = "[${entry.time}] [${entry.level}] [${entry.module}] $displaySource$repeatSuffix: ${entry.message}"
-                                                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                    cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log_Item", single))
-                                                    MiuixToastHelper.showShort(activity, "已复制该条日志")
+                                                    try {
+                                                        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                        cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_Log_Item", single))
+                                                        MiuixToastHelper.showShort(activity, "已复制该条日志")
+                                                    } catch (t: Throwable) {
+                                                        MiuixToastHelper.showShort(activity, "该条日志过长，复制失败")
+                                                    }
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {

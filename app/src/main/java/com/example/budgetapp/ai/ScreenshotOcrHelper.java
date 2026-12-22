@@ -1,8 +1,9 @@
 package com.example.budgetapp.ai;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
-import android.content.Context;
+import android.util.Log;
 
 import com.example.budgetapp.pack.FeaturePackManager;
 import com.example.budgetapp.util.autotrack.OcrOverlayFilter;
@@ -19,7 +20,13 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * 截图 OCR 统一入口：优先 PP-OCRv6 small 本地 ONNX 引擎，低置信度/缺包/异常时回退 ML Kit。
+ */
 public class ScreenshotOcrHelper {
+    private static final String TAG = "ScreenshotOcrHelper";
+    public static final String ENGINE_PPOCR = "PP-OCRv6 Small · 离线";
+    public static final String ENGINE_MLKIT = "ML Kit · 离线";
     private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?:[¥￥]\\s*)?(\\d{1,6}(?:\\.\\d{1,2})?)");
     private static final String[] TRADE_KEYWORDS = {
             "支付", "付款", "收款", "到账", "交易", "账单", "订单", "金额", "合计", "总计", "实付", "微信支付", "支付宝", "转账"
@@ -43,14 +50,65 @@ public class ScreenshotOcrHelper {
     public OcrExtractResult extract(Context context, Bitmap bitmap,
                                     List<int[]> overlayScreenRects,
                                     int screenW, int screenH) throws Exception {
-        FeaturePackManager.requireOcrRuntime(context);
-        // OCR 前裁掉系统状态栏，避免时间/网速/VPN/电量等状态栏文字混入识别结果
-        Bitmap ocrBitmap = OcrScreenCropper.cropStatusBar(context, bitmap);
-        TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+        if (bitmap == null) throw new IllegalArgumentException("bitmap == null");
+        // 自动记账截屏可能来自 HardwareBuffer；OCR 管线统一转成软件 ARGB_8888 位图再处理。
+        Bitmap sourceBitmap = bitmap;
+        if (bitmap.getConfig() == Bitmap.Config.HARDWARE) {
+            Bitmap software = bitmap.copy(Bitmap.Config.ARGB_8888, false);
+            if (software != null) sourceBitmap = software;
+        }
+        Bitmap ocrBitmap = null;
+        TextRecognizer recognizer = null;
         try {
-            Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
+            // OCR 前裁掉系统状态栏，避免时间/网速/VPN/电量等状态栏文字混入识别结果
+            ocrBitmap = OcrScreenCropper.cropStatusBar(context, sourceBitmap);
+
+            List<OcrLineBox> boxes = null;
+            String engineLabel = ENGINE_MLKIT;
+            boolean onnxSuccess = false;
+
+            if (FeaturePackManager.isInstalled(context, FeaturePackManager.Pack.OCR)) {
+                try {
+                    List<OcrLineBox> onnxBoxes = OnnxOcrEngine.getInstance(context).recognize(ocrBitmap);
+                    if (onnxBoxes != null && !onnxBoxes.isEmpty()) {
+                        boxes = onnxBoxes;
+                        onnxSuccess = true;
+                        engineLabel = ENGINE_PPOCR;
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "PP-OCRv6 small failed, fallback to ML Kit: " + t.getClass().getSimpleName());
+                }
+            }
+
+            // 低置信度、结果过短、或没有 v2 组件包时，走 ML Kit 兜底（旧 ocr-pack-v1 也仍可使用）。
+            if (!onnxSuccess || shouldFallbackToMlkit(boxes)) {
+                try {
+                    FeaturePackManager.requireLegacyMlkitRuntime(context);
+                    recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+                    Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
+                    List<OcrLineBox> legacyBoxes = collectLineBoxes(text);
+                    if (!onnxSuccess) {
+                        boxes = legacyBoxes;
+                        engineLabel = ENGINE_MLKIT;
+                    } else if (shouldReplaceOnnxWithLegacy(boxes, legacyBoxes)) {
+                        boxes = legacyBoxes;
+                        engineLabel = ENGINE_MLKIT;
+                    } else {
+                        engineLabel = ENGINE_PPOCR;
+                    }
+                } catch (Throwable legacyError) {
+                    if (onnxSuccess) {
+                        Log.w(TAG, "ML Kit fallback failed, keep PP-OCRv6 result: "
+                                + legacyError.getClass().getSimpleName());
+                        engineLabel = ENGINE_PPOCR;
+                    } else {
+                        throw legacyError;
+                    }
+                }
+            }
+            if (boxes == null) boxes = new ArrayList<>();
+
             int cropTop = Math.max(0, bitmap.getHeight() - ocrBitmap.getHeight());
-            List<OcrLineBox> boxes = collectLineBoxes(text);
             List<int[]> bmpRects = OcrOverlayFilter.mapScreenRectsToBitmap(
                     overlayScreenRects, screenW, screenH,
                     ocrBitmap.getWidth(), ocrBitmap.getHeight(), cropTop);
@@ -78,25 +136,20 @@ public class ScreenshotOcrHelper {
                     && OcrOverlayFilter.shouldApplyOverlayFilter(totalNonEmpty, keptNonEmpty);
             int filteredOut = applyFilter ? Math.max(0, totalNonEmpty - keptNonEmpty) : 0;
             List<OcrLineBox> finalBoxes = applyFilter ? kept : boxes;
-            String rawText;
+
+            String rawText = "";
             if (!finalBoxes.isEmpty()) {
-                StringBuilder sb = new StringBuilder();
-                for (OcrLineBox box : finalBoxes) {
-                    if (box.text == null || box.text.trim().isEmpty()) continue;
-                    if (sb.length() > 0) sb.append('\n');
-                    sb.append(box.text.trim());
-                }
-                rawText = sb.toString().trim();
-            } else {
-                rawText = text.getText() == null ? "" : text.getText().trim();
+                // 按行框坐标重建「左标签 + 右值」的视觉行顺序，修正整列分块/上下行乱序输出
+                rawText = OcrLayoutReconstructor.reconstructText(finalBoxes);
             }
+            rawText = OcrFieldPostProcessor.normalizeText(rawText);
             String normalizedText = normalizeText(rawText);
             double amountCandidate = findAmountCandidate(normalizedText);
             boolean hasAmount = amountCandidate > 0d;
             boolean hasTradeKeyword = containsAny(normalizedText, TRADE_KEYWORDS);
             boolean hasIncomeKeyword = containsAny(normalizedText, INCOME_KEYWORDS);
             String confidenceHint = buildConfidenceHint(normalizedText, hasAmount, hasTradeKeyword);
-            return new OcrExtractResult(
+            OcrExtractResult result = new OcrExtractResult(
                     rawText,
                     normalizedText,
                     hasAmount,
@@ -110,15 +163,67 @@ public class ScreenshotOcrHelper {
                     overlapMore,
                     overlapLess
             );
+            result.engineLabel = engineLabel;
+            return result;
         } finally {
-            recognizer.close();
-            if (ocrBitmap != null && ocrBitmap != bitmap) {
+            if (recognizer != null) {
+                try {
+                    recognizer.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (ocrBitmap != null && ocrBitmap != sourceBitmap && ocrBitmap != bitmap) {
                 try {
                     ocrBitmap.recycle();
                 } catch (Throwable ignored) {
                 }
             }
+            if (sourceBitmap != bitmap) {
+                try {
+                    sourceBitmap.recycle();
+                } catch (Throwable ignored) {
+                }
+            }
         }
+    }
+
+    private boolean shouldFallbackToMlkit(List<OcrLineBox> boxes) {
+        if (boxes == null || boxes.isEmpty()) return true;
+        if (countTextChars(boxes) < 4) return true;
+        return averageConfidence(boxes) < 0.72d;
+    }
+
+    private boolean shouldReplaceOnnxWithLegacy(List<OcrLineBox> onnx, List<OcrLineBox> legacy) {
+        if (legacy == null || legacy.isEmpty()) return false;
+        int onnxChars = countTextChars(onnx);
+        int legacyChars = countTextChars(legacy);
+        if (legacyChars > onnxChars) return true;
+        double conf = averageConfidence(onnx);
+        return conf < 0.78d && legacyChars * 10 >= onnxChars * 6;
+    }
+
+    private int countTextChars(List<OcrLineBox> boxes) {
+        int count = 0;
+        if (boxes == null) return 0;
+        for (OcrLineBox box : boxes) {
+            if (box == null || box.text == null) continue;
+            for (int i = 0; i < box.text.length(); i++) {
+                if (!Character.isWhitespace(box.text.charAt(i))) count++;
+            }
+        }
+        return count;
+    }
+
+    private double averageConfidence(List<OcrLineBox> boxes) {
+        if (boxes == null || boxes.isEmpty()) return 0d;
+        double sum = 0d;
+        int n = 0;
+        for (OcrLineBox box : boxes) {
+            if (box == null || box.text == null || box.text.trim().isEmpty()) continue;
+            sum += box.confidence;
+            n++;
+        }
+        return n == 0 ? 0d : sum / n;
     }
 
     /** 把 ML Kit 识别结果摊平成带位图坐标的行列表（坐标相对传入的 OCR 位图）。 */

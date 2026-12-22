@@ -746,6 +746,43 @@ public class AutoTrackLogManager {
         if (obs != null) obs.run();
     }
 
+    /**
+     * 写入系统剪贴板的日志文本上限（UTF-16 字符数）。
+     * Binder 事务缓冲区约 1MB，原始日志动辄 3~4MB 时会直接触发
+     * TransactionTooLargeException 导致闪退；留足余量后只复制最近日志。
+     */
+    public static final int CLIPBOARD_SAFE_CHARS = 100_000;
+
+    /**
+     * 生成可安全写入剪贴板的导出文本：超长时按时间倒序截取最近一段日志，
+     * 并在筛选条件里注明截断情况（完整日志请使用「分享日志」导出文件）。
+     */
+    public static String formatClipboardText(List<LogEntry> chronologicalEntries, String filterSummary) {
+        if (chronologicalEntries == null) return "";
+        String full = formatExportText(chronologicalEntries, filterSummary);
+        if (full.length() <= CLIPBOARD_SAFE_CHARS) return full;
+
+        int budget = CLIPBOARD_SAFE_CHARS - 512;
+        int total = chronologicalEntries.size();
+        int start = total;
+        int used = 0;
+        for (int i = total - 1; i >= 0; i--) {
+            LogEntry e = chronologicalEntries.get(i);
+            if (e == null) continue;
+            int len = (e.message == null ? 0 : e.message.length()) + 96;
+            if (used + len > budget && start < total) break;
+            used += len;
+            start = i;
+        }
+        List<LogEntry> tail = chronologicalEntries.subList(start, total);
+        String prefix = (filterSummary == null || filterSummary.isEmpty()) ? "" : filterSummary + "；";
+        String truncatedSummary = prefix + "日志过大，剪贴板仅保留最近 " + tail.size() + "/" + total
+                + " 条（完整日志请使用分享导出文件）";
+        String text = formatExportText(tail, truncatedSummary);
+        // 保险丝：即便单条日志异常巨大，也绝不把超过 Binder 上限的文本写进剪贴板
+        return text.length() > CLIPBOARD_SAFE_CHARS ? text.substring(0, CLIPBOARD_SAFE_CHARS) : text;
+    }
+
     public static String formatExportText(List<LogEntry> entries, String filterSummary) {
         StringBuilder sb = new StringBuilder();
         int errCount = 0;

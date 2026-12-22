@@ -412,7 +412,7 @@ fun MiuixRecognitionSettingsScreen(
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "离线模式在本机完成取字与账单解析，不发送截图和识别文本。使用系统 ML Kit 中文 OCR，在设备本地离线识别。",
+                                text = "离线模式在本机完成取字与账单解析，不发送截图和识别文本。使用 PP-OCRv6 Small 本地 ONNX OCR（ML Kit 仅作低置信度兜底），在设备本地离线识别。",
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

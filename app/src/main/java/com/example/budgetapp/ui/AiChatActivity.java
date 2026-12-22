@@ -754,11 +754,15 @@ public class AiChatActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             isRefreshing = false;
             notifyRefreshStateChanged();
-            updateMessage(statusIndex, message);
+            boolean updateAvailable = com.example.budgetapp.pack.FeaturePackManager
+                    .isUpdateAvailable(this, com.example.budgetapp.pack.FeaturePackManager.Pack.OCR);
+            updateMessage(statusIndex, updateAvailable
+                    ? "OCR 组件有新版本可用，请前往组件页点击更新（不会自动下载）。"
+                    : message);
             com.example.budgetapp.pack.FeaturePackActivity.start(
                     AiChatActivity.this,
                     com.example.budgetapp.pack.FeaturePackManager.Pack.OCR,
-                    true
+                    !updateAvailable
             );
         });
     }
@@ -908,7 +912,7 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     /**
-     * 离线识别统一出口：ML Kit 中文 OCR 取字 + 本地账单解析，全流程不联网。
+     * 离线识别统一出口：PP-OCRv6 Small 本地 ONNX OCR 取字（ML Kit 兜底）+ 本地账单解析，全流程不联网。
      * 调用方必须已经在后台线程。
      */
     private void recognizeOfflineScreenshot(Bitmap bitmap, int statusIndex, String intro) {

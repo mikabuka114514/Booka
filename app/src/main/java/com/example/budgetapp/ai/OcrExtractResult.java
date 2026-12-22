@@ -11,6 +11,8 @@ public class OcrExtractResult {
     public final double amountCandidate;
     public final boolean hasTradeKeyword;
     public final boolean hasIncomeKeyword;
+    /** 实际产出该结果的离线 OCR 引擎标签，由 ScreenshotOcrHelper 填写。 */
+    public String engineLabel = "ML Kit · 离线";
     /** OCR 行级结果（含位图坐标），可能为 null；供遮挡过滤/调试使用。 */
     public final List<OcrLineBox> lineBoxes;
     /** 是否实际应用了悬浮窗/通知条遮挡过滤（安全阀判定为异常时为 false）。 */

@@ -75,6 +75,7 @@ public final class FeaturePackManager {
     private static final Set<String> LOADED_NATIVE_LIBS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private static boolean vectorNativeLoaded = false;
     private static boolean ocrNativeLoaded = false;
+    private static boolean mlkitNativeLoaded = false;
     private static boolean ortNativeLoaded = false;
 
     private FeaturePackManager() {
@@ -113,12 +114,20 @@ public final class FeaturePackManager {
         OCR(
                 "ocr",
                 "OCR 识别组件",
-                "ML Kit 中文 OCR 原生引擎，用于截图账单和自动记账图片识别",
-                "ocr-pack-v1.zip",
-                4_395_483L,
-                "400968281a01d1385829db23d46131684040f0ad0cf0c642230a6d0070e495bf",
-                1,
+                "PP-OCRv6 Small 中文 ONNX 引擎（ML Kit 仅作低置信度/异常兜底），用于截图账单和自动记账图片识别",
+                "ocr-pack-v2.zip",
+                38_133_942L,
+                "8a8cfde28c317ff1db56aebe3fe2b8e2435764353fcb84b4be6282d015827071",
+                2,
                 new PackFile[]{
+                        new PackFile("models/PP-OCRv6_det_small.onnx", 9_929_594L,
+                                "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"),
+                        new PackFile("models/PP-OCRv6_rec_small.onnx", 21_234_383L,
+                                "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"),
+                        new PackFile("lib/arm64-v8a/libonnxruntime.so", 18_214_224L,
+                                "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"),
+                        new PackFile("lib/arm64-v8a/libonnxruntime4j_jni.so", 100_600L,
+                                "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"),
                         new PackFile("lib/arm64-v8a/libmlkit_google_ocr_pipeline.so", 11_064_544L,
                                 "fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646")
                 }
@@ -153,6 +162,7 @@ public final class FeaturePackManager {
     public static final class PackStatus {
         public enum State {
             NOT_DOWNLOADED,
+            UPDATE_AVAILABLE,
             DOWNLOADING,
             VERIFYING,
             READY,
@@ -205,11 +215,60 @@ public final class FeaturePackManager {
             STATUS.put(pack, ready);
             return ready;
         }
+        int installedVersion = getInstalledVersion(app, pack);
+        if (installedVersion > 0 && installedVersion < pack.version) {
+            PackStatus update = new PackStatus(
+                    PackStatus.State.UPDATE_AVAILABLE,
+                    0,
+                    "已安装 v" + installedVersion + "，发现新版本 v" + pack.version
+                            + "（约 " + pack.approximateSize() + "）"
+            );
+            STATUS.put(pack, update);
+            return update;
+        }
         return new PackStatus(
                 PackStatus.State.NOT_DOWNLOADED,
                 0,
                 "未下载（约 " + pack.approximateSize() + "）"
         );
+    }
+
+    /**
+     * 返回当前已安装的组件版本（最新版的校验通过会直接返回 {@code pack.version}）。
+     * 旧版 OCR 包没有 v2 的 ONNX 模型文件，但保留了旧版 ML Kit 运行库，这里识别为 v1，
+     * 用于在设置页提示“有更新可用”，而不是误显示成“未下载”。
+     */
+    public static int getInstalledVersion(Context context, Pack pack) {
+        Context app = context.getApplicationContext();
+        if (isInstalled(app, pack)) return pack.version;
+        int markerVersion = readMarkerVersion(app, pack);
+        if (markerVersion > 0 && markerVersion < pack.version) {
+            if (pack == Pack.OCR) {
+                return hasLegacyMlkitRuntime(app) ? markerVersion : 0;
+            }
+            return markerVersion;
+        }
+        if (pack == Pack.OCR && hasLegacyMlkitRuntime(app)) return 1;
+        return 0;
+    }
+
+    /** 是否已有旧版组件可用、且存在更高版本可更新（不会自动下载，由用户点击更新）。 */
+    public static boolean isUpdateAvailable(Context context, Pack pack) {
+        int installed = getInstalledVersion(context, pack);
+        return installed > 0 && installed < pack.version;
+    }
+
+    private static int readMarkerVersion(Context app, Pack pack) {
+        File marker = new File(getPackDir(app, pack), READY_MARKER);
+        if (!marker.isFile()) return 0;
+        try {
+            String raw = new String(readAllBytes(marker), StandardCharsets.UTF_8).trim();
+            int sep = raw.indexOf('|');
+            String versionPart = sep >= 0 ? raw.substring(0, sep) : raw;
+            return Integer.parseInt(versionPart.trim());
+        } catch (Exception ignored) {
+            return 0;
+        }
     }
 
     public static boolean isInstalled(Context context, Pack pack) {
@@ -232,6 +291,30 @@ public final class FeaturePackManager {
         return new File(getPackDir(context, Pack.VECTOR), "models/bge-small-zh-v1.5-int8.onnx");
     }
 
+    public static File ocrDetModelFile(Context context) {
+        return new File(getPackDir(context, Pack.OCR), "models/PP-OCRv6_det_small.onnx");
+    }
+
+    public static File ocrRecModelFile(Context context) {
+        return new File(getPackDir(context, Pack.OCR), "models/PP-OCRv6_rec_small.onnx");
+    }
+
+    /**
+     * 本地 OCR 是否可用：已安装 v2（PP-OCRv6 small）或仍保留旧版 OCR 包里的 ML Kit 原生库。
+     * 用于升级过渡期，避免已下载 ocr-pack-v1 的用户在下载 v2 前丢掉离线识别入口。
+     */
+    public static boolean isOcrAvailable(Context context) {
+        if (context == null) return false;
+        Context app = context.getApplicationContext();
+        return isInstalled(app, Pack.OCR) || hasLegacyMlkitRuntime(app);
+    }
+
+    private static boolean hasLegacyMlkitRuntime(Context app) {
+        File lib = new File(getPackDir(app, Pack.OCR),
+                "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
+        return lib.isFile() && lib.length() > 0;
+    }
+
     /** 向量推理前调用：校验私有目录产物并预加载真实 ONNX Runtime JNI 库。 */
     public static synchronized void requireVectorRuntime(Context context) throws PackNotReadyException {
         Context app = context.getApplicationContext();
@@ -248,18 +331,34 @@ public final class FeaturePackManager {
         }
     }
 
-    /** OCR 推理前调用：校验私有目录产物并预加载真实 MLKit 原生库。 */
+    /** PP-OCRv6 small 推理前调用：校验 v2 功能包并预加载 ONNX Runtime JNI 库。 */
     public static synchronized void requireOcrRuntime(Context context) throws PackNotReadyException {
         Context app = context.getApplicationContext();
         if (!isInstalled(app, Pack.OCR)) {
             throw new PackNotReadyException("OCR 识别组件未下载或完整性校验失败，请前往下载或导入离线功能包");
         }
-        if (ocrNativeLoaded) return;
+        if (ocrNativeLoaded && ortNativeLoaded) return;
+        File dir = getPackDir(app, Pack.OCR);
+        try {
+            loadOrtLibsIfNeeded(dir);
+            ocrNativeLoaded = true;
+        } catch (Throwable t) {
+            throw new PackNotReadyException("OCR 识别组件加载失败：" + safeMessage(t));
+        }
+    }
+
+    /** 旧版 ML Kit 兜底链路：从 OCR 组件目录加载 ML Kit 原生库（v2 包内仍保留该文件）。 */
+    public static synchronized void requireLegacyMlkitRuntime(Context context) throws PackNotReadyException {
+        Context app = context.getApplicationContext();
         File lib = new File(getPackDir(app, Pack.OCR),
                 "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
+        if (!lib.isFile()) {
+            throw new PackNotReadyException("OCR 识别组件未下载或完整性校验失败，请前往下载或导入离线功能包");
+        }
+        if (mlkitNativeLoaded) return;
         try {
             loadLibOnce(lib);
-            ocrNativeLoaded = true;
+            mlkitNativeLoaded = true;
         } catch (Throwable t) {
             throw new PackNotReadyException("OCR 识别组件加载失败：" + safeMessage(t));
         }
@@ -373,10 +472,15 @@ public final class FeaturePackManager {
 
     /**
      * 后台/无界面场景触发：尝试下载，发送状态通知；离线或失败时给出可读提示。
+     * 已有旧版可用时只记录“有更新可用”，绝不静默下载覆盖，更新需用户在组件页主动点击。
      */
     public static void requestBackgroundPack(Context context, Pack pack) {
         Context app = context.getApplicationContext();
         if (isInstalled(app, pack)) return;
+        if (isUpdateAvailable(app, pack)) {
+            getStatus(app, pack);
+            return;
+        }
         PackStatus status = getStatus(app, pack);
         if (!status.isBusy()) {
             long now = SystemClock.elapsedRealtime();
@@ -643,7 +747,10 @@ public final class FeaturePackManager {
                 vectorNativeLoaded = false;
                 ortNativeLoaded = false;
             }
-            if (pack == Pack.OCR) ocrNativeLoaded = false;
+            if (pack == Pack.OCR) {
+                ocrNativeLoaded = false;
+                mlkitNativeLoaded = false;
+            }
             LOADED_NATIVE_LIBS.clear();
             File finalDir = getPackDir(app, pack);
             File backupDir = new File(finalDir.getParentFile(), finalDir.getName() + ".bak");

@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 /**
  * 截图识别模式偏好。
  *
- * - offline：只在本机完成 ML Kit OCR 与账单解析。
+ * - offline：只在本机完成本地 OCR（PP-OCRv6 Small 优先，ML Kit 兜底）与账单解析。
  * - online：使用「AI 记账配置」中的视觉 / 文本模型；网络不可用时自动回退离线识别。
  */
 object RecognitionSettings {

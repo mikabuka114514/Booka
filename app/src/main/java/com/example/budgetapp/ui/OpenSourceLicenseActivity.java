@@ -175,8 +175,20 @@ public class OpenSourceLicenseActivity extends AppCompatActivity {
                 new LicenseItem(
                         "ONNX Runtime",
                         "MIT",
-                        "本地离线文本向量推理引擎",
+                        "本地离线 OCR 与文本向量推理引擎",
                         "https://github.com/microsoft/onnxruntime"
+                ),
+                new LicenseItem(
+                        "PaddleOCR / PP-OCRv6",
+                        "Apache 2.0",
+                        "本地中文 OCR 检测与识别模型（Small 档）",
+                        "https://github.com/PaddlePaddle/PaddleOCR"
+                ),
+                new LicenseItem(
+                        "RapidOCR",
+                        "Apache 2.0",
+                        "PP-OCRv6 ONNX 模型转换与推理参数参考",
+                        "https://github.com/RapidAI/RapidOCR"
                 ),
                 new LicenseItem(
                         "BAAI/bge-small-zh-v1.5",
@@ -187,7 +199,7 @@ public class OpenSourceLicenseActivity extends AppCompatActivity {
                 new LicenseItem(
                         "ML Kit Text Recognition",
                         "Apache 2.0",
-                        "本地中文 OCR 文字识别支持",
+                        "本地中文 OCR 低置信度兜底支持",
                         "https://developers.google.com/ml-kit/vision/text-recognition"
                 ),
                 new LicenseItem(

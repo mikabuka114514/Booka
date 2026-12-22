@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 /**
  * 离线截图识别统一入口：
- * 1. 使用系统 ML Kit 中文 OCR 取字；
+ * 1. 优先使用本地 PP-OCRv6 Small ONNX 取字（低置信度/缺包/异常时回退 ML Kit）；
  * 2. 最后交给 [LocalReceiptParser] 在本地组装账单草稿，全程不发起网络请求。
  */
 object OfflineScreenshotRecognizer {
@@ -32,7 +32,7 @@ object OfflineScreenshotRecognizer {
     }
 
     /**
-     * 仅执行离线取字（ML Kit 中文 OCR），不解析账单。
+     * 仅执行离线取字（PP-OCRv6 Small / ML Kit 兜底），不解析账单。
      *
      * <p>必须在后台线程调用；截图识别与自动记账 OCR 兜底共用这一入口。</p>
      */
@@ -42,7 +42,7 @@ object OfflineScreenshotRecognizer {
     }
 
     /**
-     * 仅执行离线取字（ML Kit 中文 OCR），并按屏幕坐标遮挡区剔除悬浮窗/通知条文字。
+     * 仅执行离线取字（PP-OCRv6 Small 优先，ML Kit 兜底），并按屏幕坐标遮挡区剔除悬浮窗/通知条文字。
      *
      * @param overlayScreenRects 遮挡窗口的屏幕坐标矩形 {left, top, right, bottom}
      * @param screenW 屏幕宽度（px）
@@ -57,7 +57,7 @@ object OfflineScreenshotRecognizer {
         try {
             val appContext = context.applicationContext
             val legacy = ScreenshotOcrHelper().extract(appContext, bitmap, overlayScreenRects, screenW, screenH)
-            outcome.engineLabel = "ML Kit · 离线"
+            outcome.engineLabel = legacy.engineLabel ?: ScreenshotOcrHelper.ENGINE_MLKIT
             outcome.overlayFiltered = legacy.overlayFiltered
             outcome.overlayFilteredOutLines = legacy.overlayFilteredOutLines
             outcome.overlayOverlapMore = legacy.overlayOverlapMore

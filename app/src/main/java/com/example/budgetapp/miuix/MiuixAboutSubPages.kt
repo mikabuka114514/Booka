@@ -694,9 +694,11 @@ fun MiuixOpenSourceLicenseScreen(onBack: () -> Unit) {
             MiuixLicenseItem("lunar-java (6tail)", "MIT", "农历、干支纪年与节假日日期计算", "https://github.com/6tail/lunar-java"),
             MiuixLicenseItem("AndroidSVG", "Apache 2.0", "资产自定义 SVG 矢量图标渲染支持", "https://github.com/BigBadaboom/androidsvg"),
             MiuixLicenseItem("Shizuku API", "Apache 2.0", "无障碍自动保活与免权限激活支持", "https://github.com/RikkaApps/Shizuku-API"),
-            MiuixLicenseItem("ONNX Runtime", "MIT", "本地离线文本向量推理引擎", "https://github.com/microsoft/onnxruntime"),
+            MiuixLicenseItem("ONNX Runtime", "MIT", "本地离线 OCR 与文本向量推理引擎", "https://github.com/microsoft/onnxruntime"),
+            MiuixLicenseItem("PaddleOCR / PP-OCRv6", "Apache 2.0", "本地中文 OCR 检测与识别模型（Small 档）", "https://github.com/PaddlePaddle/PaddleOCR"),
+            MiuixLicenseItem("RapidOCR", "Apache 2.0", "PP-OCRv6 ONNX 模型转换与推理参数参考", "https://github.com/RapidAI/RapidOCR"),
             MiuixLicenseItem("BAAI/bge-small-zh-v1.5", "MIT", "本地离线中文文本向量嵌入模型（无障碍智能分类）", "https://huggingface.co/BAAI/bge-small-zh-v1.5"),
-            MiuixLicenseItem("ML Kit Text Recognition", "Apache 2.0", "本地中文 OCR 文字识别支持", "https://developers.google.com/ml-kit/vision/text-recognition"),
+            MiuixLicenseItem("ML Kit Text Recognition", "Apache 2.0", "本地中文 OCR 低置信度兜底支持", "https://developers.google.com/ml-kit/vision/text-recognition"),
             MiuixLicenseItem("Hyper-pick-up-code", "AGPL 3.0", "截图方案与无障碍快捷触发实现参考", "https://github.com/badnng/Hyper-pick-up-code"),
             MiuixLicenseItem("Xposed Framework API", "Apache 2.0", "澎湃 OS 小爱自动记账接管与 AI 记账劫持模块编译期接口", "https://github.com/rovo89/XposedBridge"),
             MiuixLicenseItem("Cloudflare Workers & Wrangler", "Apache 2.0", "AA 多人同步边缘计算服务端模板与 SQLite Durable Objects 运行时支持", "https://github.com/cloudflare/workers-sdk")

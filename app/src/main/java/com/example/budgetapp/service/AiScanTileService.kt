@@ -26,7 +26,7 @@ class AiScanTileService : TileService() {
         super.onStartListening()
         val tile = qsTile ?: return
         val ocrReady = try {
-            FeaturePackManager.isInstalled(applicationContext, FeaturePackManager.Pack.OCR)
+            FeaturePackManager.isOcrAvailable(applicationContext)
         } catch (_: Throwable) {
             false
         }

@@ -603,6 +603,12 @@ private fun MiuixAssistantManagerScreen(
     val vectorPackReady = remember(packTick) {
         FeaturePackManager.isInstalled(context, FeaturePackManager.Pack.VECTOR)
     }
+    val ocrPackUpdateAvailable = remember(packTick) {
+        FeaturePackManager.isUpdateAvailable(context, FeaturePackManager.Pack.OCR)
+    }
+    val ocrInstalledVersion = remember(packTick) {
+        FeaturePackManager.getInstalledVersion(context, FeaturePackManager.Pack.OCR)
+    }
     LaunchedEffect(packTick, vectorPackReady, pendingVectorEnable) {
         if (pendingVectorEnable && vectorPackReady) {
             pendingVectorEnable = false
@@ -759,7 +765,12 @@ private fun MiuixAssistantManagerScreen(
                         )
                         ArrowPreference(
                             title = "离线识别组件",
-                            summary = "向量模型 / OCR 组件按需下载与离线包导入",
+                            summary = if (ocrPackUpdateAvailable) {
+                                "OCR 组件有新版本 v${FeaturePackManager.Pack.OCR.version} 可更新" +
+                                    "（已安装 v$ocrInstalledVersion），点击查看，不会自动下载"
+                            } else {
+                                "向量模型 / OCR 组件按需下载与离线包导入"
+                            },
                             onClick = {
                                 FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
                             }
