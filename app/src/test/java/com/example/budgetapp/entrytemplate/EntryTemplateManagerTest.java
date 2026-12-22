@@ -22,6 +22,8 @@ public class EntryTemplateManagerTest {
         t.subCategory = "早餐";
         t.tags = "通勤，早餐, 早餐";
         t.excludeFromBudget = true;
+        t.location = "望京店";
+        t.payerLabel = "我";
         return t;
     }
 
@@ -65,6 +67,8 @@ public class EntryTemplateManagerTest {
         assertFalse("模板名不能直接成为旧版还款匹配 note", tx.note.equals(t.name));
         assertEquals("通勤,早餐", tx.tags);
         assertTrue(tx.excludeFromBudget);
+        assertEquals("望京店", tx.location);
+        assertEquals("我", tx.payerLabel);
         assertTrue(tx.isSettled);
         assertTrue(tx.id == 0);
         assertEquals(7, t.id);
@@ -78,6 +82,18 @@ public class EntryTemplateManagerTest {
         assertFalse(tx.excludeFromBudget);
         assertEquals(1, tx.type);
         assertEquals("", tx.remark);
+        assertEquals("望京店", tx.location);
+        assertEquals("我", tx.payerLabel);
+    }
+
+    @Test public void oldTemplateWithoutLocationOrPayerStillBuilds() {
+        EntryTemplate t = valid();
+        t.location = null;
+        t.payerLabel = null;
+        Transaction tx = EntryTemplateManager.buildTransaction(
+                t, 8.0, 0, 1700000000000L, 1L, "¥", "", "");
+        assertEquals("", tx.location);
+        assertEquals("", tx.payerLabel);
     }
 
     @Test(expected = IllegalArgumentException.class)

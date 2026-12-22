@@ -31,6 +31,14 @@ public class EntryTemplate {
     public String note = "";
     public String remark = "";
     public boolean excludeFromBudget = false;
+    /** 预填位置/门店，记账时透传到 Transaction.location（v44）。 */
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String location = "";
+    /** 预填付款人/角色，记账时透传到 Transaction.payerLabel（v44）。 */
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String payerLabel = "";
     public int usageCount = 0;
     public long lastUsedAt = 0L;
     public int sortOrder = 0;

@@ -294,6 +294,8 @@ private fun TemplateListCard(
             )
             val extras = buildList {
                 if (!template.tags.isNullOrBlank()) add("#" + template.tags!!.replace(",", " #"))
+                if (!template.location.isNullOrBlank()) add("位置 ${template.location}")
+                if (!template.payerLabel.isNullOrBlank()) add("付款人 ${template.payerLabel}")
                 if (template.type == 0 && template.excludeFromBudget) add("不计预算")
                 if (template.usageCount > 0) add("已用 ${template.usageCount} 次")
             }.joinToString(" · ")
@@ -337,6 +339,8 @@ private fun MiuixEntryTemplateEditor(
     var tags by remember(original.id) { mutableStateOf(original.tags ?: "") }
     var note by remember(original.id) { mutableStateOf(original.note ?: "") }
     var remark by remember(original.id) { mutableStateOf(original.remark ?: "") }
+    var locationText by remember(original.id) { mutableStateOf(original.location ?: "") }
+    var payerLabelText by remember(original.id) { mutableStateOf(original.payerLabel ?: "") }
     var excludeBudget by remember(original.id) { mutableStateOf(original.excludeFromBudget) }
 
     val categories = if (type == 0) expenseCategories else incomeCategories
@@ -469,6 +473,18 @@ private fun MiuixEntryTemplateEditor(
                             label = "备注（可留空）",
                             modifier = Modifier.fillMaxWidth()
                         )
+                        MiuixGlassTextField(
+                            value = locationText,
+                            onValueChange = { locationText = it },
+                            label = "位置 / 门店（可留空，记账时带出）",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        MiuixGlassTextField(
+                            value = payerLabelText,
+                            onValueChange = { payerLabelText = it },
+                            label = "付款人 / 角色（可留空，记账时带出）",
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         if (type == 0) {
                             Row(
                                 modifier = Modifier
@@ -529,6 +545,8 @@ private fun MiuixEntryTemplateEditor(
                                     this.tags = EntryTemplateManager.normalizeTags(tags)
                                     this.note = note.trim()
                                     this.remark = remark.trim()
+                                    this.location = locationText.trim()
+                                    this.payerLabel = payerLabelText.trim()
                                     this.excludeFromBudget = type == 0 && excludeBudget
                                 }
                                 val error = EntryTemplateManager.validateForSave(edited)
@@ -614,6 +632,8 @@ private fun copyTemplate(source: EntryTemplate): EntryTemplate =
         copy.tags = source.tags ?: ""
         copy.note = source.note ?: ""
         copy.remark = source.remark ?: ""
+        copy.location = source.location ?: ""
+        copy.payerLabel = source.payerLabel ?: ""
         copy.excludeFromBudget = source.excludeFromBudget
         copy.usageCount = source.usageCount
         copy.lastUsedAt = source.lastUsedAt

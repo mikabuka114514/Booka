@@ -82,7 +82,12 @@ public interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE isSettled = 1 AND date >= :start AND date <= :end ORDER BY date DESC")
     LiveData<List<Transaction>> getSettledTransactionsByRangeLive(long start, long end);
 
-    // 1c. 轻量级统计聚合：仅返回总笔数与最早记录时间（避免关于页等场景全表加载）
+    // 1c. 账户资金明细（P2-1）：本账户交易 + 全部转账（用于解析转入对方）+ 旧版按备注匹配负债/借出的交易
+    @Query("SELECT * FROM transactions WHERE assetId = :assetId OR type = 2 " +
+            "OR (type IN (0, 1) AND note = :accountName) ORDER BY date ASC, id ASC")
+    LiveData<List<Transaction>> getAccountFundLogTransactionsLive(int assetId, String accountName);
+
+    // 1d. 轻量级统计聚合：仅返回总笔数与最早记录时间（避免关于页等场景全表加载）
     @Query("SELECT COUNT(*) AS count, MIN(date) AS earliestDate FROM transactions")
     LiveData<TransactionStatsSummary> getTransactionStatsSummaryLive();
 
@@ -170,6 +175,11 @@ public interface TransactionDao {
      */
     @Query("SELECT * FROM transactions WHERE recurringRuleId = :ruleId AND isSettled = 0")
     List<Transaction> getUnsettledTransactionsByRuleSync(int ruleId);
+
+    /** 定期到期结息显式幂等：按账户 + 收益分类 + 到期说明查重，避免重复生成利息收入。 */
+    @Query("SELECT COUNT(*) FROM transactions WHERE assetId = :assetId AND type = 1 " +
+            "AND category = :category AND subCategory = :subCategory AND note = :note")
+    int countFixedDepositSettlementSync(int assetId, String category, String subCategory, String note);
 
     /**
      * 批量删除指定规则的所有未生效账单

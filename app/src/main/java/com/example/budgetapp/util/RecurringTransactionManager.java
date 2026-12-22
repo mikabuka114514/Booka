@@ -61,6 +61,9 @@ public class RecurringTransactionManager {
                 transaction.amount = rule.amount;
                 transaction.currencySymbol = rule.currencySymbol;
                 transaction.assetId = rule.assetId;
+                // v44：规则保存的位置/付款人透传到每期预生成账单，生效后仍保留。
+                transaction.location = rule.location == null ? "" : rule.location.trim();
+                transaction.payerLabel = rule.payerLabel == null ? "" : rule.payerLabel.trim();
                 
                 // 计算生效时间
                 transaction.scheduledExecuteTime = calculateExecuteTime(scheduleDate, rule.triggerTime);

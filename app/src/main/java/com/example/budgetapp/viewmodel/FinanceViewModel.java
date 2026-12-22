@@ -11,6 +11,7 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 
+import com.example.budgetapp.assets.FixedDepositSettlement;
 import com.example.budgetapp.database.AaLedgerDao;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
@@ -28,6 +29,7 @@ import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
 import com.example.budgetapp.util.LedgerManager;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -524,6 +526,80 @@ public class FinanceViewModel extends AndroidViewModel {
             if (tx.type == 0 || tx.type == 4) asset.amount += tx.amount;
             else if (tx.type == 1 || tx.type == 3) asset.amount -= tx.amount;
         }
+    }
+
+    /**
+     * 定期存款到期结息：在单个事务内完成资格校验、显式幂等、余额更新与利息收入入账。
+     * 理财账户（type=3）不经过 applyAssetBalance，因此这里直接把账户余额提升到预计到期金额，
+     * 并以「账户 + 收益分类 + 到期说明」查重 + 余额是否已达预计到期金额双重防重复。
+     * 结果通过主线程回调返回，调用方据此提示用户。
+     */
+    public void settleFixedDeposit(int assetId, Consumer<FixedDepositSettlement.Outcome> callback) {
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            final FixedDepositSettlement.Outcome[] result = {
+                    FixedDepositSettlement.Outcome.notFound("定期存款账户不存在")};
+            final boolean[] changed = {false};
+            database.runInTransaction(() -> {
+                AssetAccount account = assetDao.getAssetByIdSync(assetId);
+                LocalDate today = LocalDate.now();
+                if (account == null) {
+                    result[0] = FixedDepositSettlement.Outcome.notFound("定期存款账户不存在");
+                    return;
+                }
+                if (!FixedDepositSettlement.isEligible(account)) {
+                    result[0] = FixedDepositSettlement.Outcome.notEligible("该账户不是已设置存入时间与存期的定期存款");
+                    return;
+                }
+                if (!FixedDepositSettlement.isDue(account, today)) {
+                    result[0] = FixedDepositSettlement.Outcome.notDue("尚未到期，暂不能结息");
+                    return;
+                }
+                double interest = FixedDepositSettlement.interestOf(account);
+                if (interest <= FixedDepositSettlement.EPSILON || FixedDepositSettlement.isAlreadySettled(account)) {
+                    result[0] = FixedDepositSettlement.Outcome.alreadySettled("该定期已结息，无需重复操作");
+                    return;
+                }
+                String note = FixedDepositSettlement.settlementNote(account);
+                int existing = transactionDao.countFixedDepositSettlementSync(
+                        assetId, FixedDepositSettlement.INTEREST_CATEGORY,
+                        FixedDepositSettlement.INTEREST_SUBCATEGORY, note);
+                if (existing > 0) {
+                    // 已有同账户同到期日的利息收入：只补齐账户余额，不再重复记收入。
+                    double repaired = FixedDepositSettlement.settledBalance(account);
+                    if (repaired > account.amount + FixedDepositSettlement.EPSILON) {
+                        account.amount = repaired;
+                        account.updateTime = System.currentTimeMillis();
+                        assetDao.update(account);
+                        changed[0] = true;
+                    }
+                    result[0] = FixedDepositSettlement.Outcome.alreadySettled("该定期已结息，无需重复操作");
+                    return;
+                }
+                long ledgerId;
+                try {
+                    ledgerId = LedgerManager.resolveInAppDefaultTargetLedgerIdSync(getApplication());
+                } catch (Throwable t) {
+                    ledgerId = 1L;
+                }
+                Transaction tx = FixedDepositSettlement.buildInterestTransaction(
+                        account, System.currentTimeMillis(), ledgerId);
+                // type=3 理财账户不走 applyAssetBalance：本金 + 利息直接落到 expectedReturn。
+                account.amount = FixedDepositSettlement.settledBalance(account);
+                account.updateTime = System.currentTimeMillis();
+                assetDao.update(account);
+                int txId = (int) transactionDao.insertAndReturnId(tx);
+                result[0] = FixedDepositSettlement.Outcome.settled(interest, txId,
+                        String.format(java.util.Locale.CHINA, "到期结息完成，利息 %.2f 元已计入收入", interest));
+                changed[0] = true;
+            });
+            if (changed[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate();
+            }
+            if (callback != null) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.accept(result[0]));
+            }
+        });
     }
 
     // ================= 资产账户 (Asset) 相关 =================

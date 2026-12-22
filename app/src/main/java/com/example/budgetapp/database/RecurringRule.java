@@ -27,6 +27,14 @@ public class RecurringRule {
     public String triggerTime;        // 每日生效具体时刻，如 "00:00"
     
     public String note;               // 备注
+    /** 预填位置/门店，生成账单时透传到 Transaction.location（v44）。 */
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String location = "";
+    /** 预填付款人/角色，生成账单时透传到 Transaction.payerLabel（v44）。 */
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String payerLabel = "";
     public boolean isEnabled;         // 规则启用开关
     public long createTime;           // 创建时间
 
@@ -36,6 +44,8 @@ public class RecurringRule {
         this.triggerTime = "00:00";
         this.subCategory = "";
         this.note = "";
+        this.location = "";
+        this.payerLabel = "";
         this.endDate = 0; // 0 表示无限循环
     }
 }

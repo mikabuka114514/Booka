@@ -78,6 +78,9 @@ class MiuixCategoryListActivity : ComponentActivity() {
         val timeMode = intent.getIntExtra(EXTRA_TIME_MODE, 1)
         val epochDay = intent.getLongExtra(EXTRA_EPOCH_DAY, LocalDate.now().toEpochDay())
         val selectedDate = LocalDate.ofEpochDay(epochDay)
+        val subCategory = intent.getStringExtra(EXTRA_SUB_CATEGORY) ?: ""
+        val filterByPayer = intent.getBooleanExtra(EXTRA_FILTER_BY_PAYER, false)
+        val payerFilter = intent.getStringExtra(EXTRA_PAYER_FILTER) ?: ""
 
         setContent {
             MiuixCategoryListScreen(
@@ -85,6 +88,9 @@ class MiuixCategoryListActivity : ComponentActivity() {
                 type = type,
                 timeMode = timeMode,
                 selectedDate = selectedDate,
+                initialSubCategory = subCategory,
+                filterByPayer = filterByPayer,
+                payerFilter = payerFilter,
                 viewModel = viewModel,
                 onBack = { finish() }
             )
@@ -96,6 +102,9 @@ class MiuixCategoryListActivity : ComponentActivity() {
         const val EXTRA_TYPE = "extra_type"
         const val EXTRA_TIME_MODE = "extra_time_mode"
         const val EXTRA_EPOCH_DAY = "extra_epoch_day"
+        const val EXTRA_SUB_CATEGORY = "extra_sub_category"
+        const val EXTRA_FILTER_BY_PAYER = "extra_filter_by_payer"
+        const val EXTRA_PAYER_FILTER = "extra_payer_filter"
 
         @JvmStatic
         fun start(
@@ -103,13 +112,20 @@ class MiuixCategoryListActivity : ComponentActivity() {
             category: String,
             type: Int,
             timeMode: Int,
-            selectedDate: LocalDate
+            selectedDate: LocalDate,
+            subCategory: String = "",
+            payerFilter: String? = null
         ) {
             val intent = Intent(context, MiuixCategoryListActivity::class.java).apply {
                 putExtra(EXTRA_CATEGORY, category)
                 putExtra(EXTRA_TYPE, type)
                 putExtra(EXTRA_TIME_MODE, timeMode)
                 putExtra(EXTRA_EPOCH_DAY, selectedDate.toEpochDay())
+                if (subCategory.isNotBlank()) putExtra(EXTRA_SUB_CATEGORY, subCategory)
+                if (payerFilter != null) {
+                    putExtra(EXTRA_FILTER_BY_PAYER, true)
+                    putExtra(EXTRA_PAYER_FILTER, payerFilter)
+                }
             }
             context.startActivity(intent)
         }
@@ -122,6 +138,9 @@ private fun MiuixCategoryListScreen(
     type: Int,
     timeMode: Int,
     selectedDate: LocalDate,
+    initialSubCategory: String,
+    filterByPayer: Boolean,
+    payerFilter: String,
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {
@@ -158,29 +177,52 @@ private fun MiuixCategoryListScreen(
     val rangeLive = remember(rangeStartMs, rangeEndMs) { viewModel.observeTransactionsInRange(rangeStartMs, rangeEndMs) }
     val allTransactions by rangeLive.observeAsState(emptyList())
 
-    val baseList = remember(allTransactions, category, type, startDate, endDate) {
+    val baseList = remember(allTransactions, category, type, startDate, endDate, filterByPayer, payerFilter) {
         allTransactions.filter { tx ->
             if (tx.excludeFromStats) return@filter false
             if (tx.type != type) return@filter false
-            if (tx.category != category) return@filter false
+            if (category.isNotBlank() && tx.category != category) return@filter false
+            if (type == 0 && tx.category == "资产互转") return@filter false
+            if (filterByPayer && tx.payerLabel?.trim().orEmpty() != payerFilter) return@filter false
             true
         }.sortedByDescending { it.date }
     }
 
     val subCategories = remember(baseList) {
-        baseList.mapNotNull { it.subCategory?.takeIf { s -> s.isNotBlank() } }.distinct()
+        baseList.mapNotNull { it.subCategory?.trim()?.takeIf { s -> s.isNotBlank() } }.distinct()
     }
-    var selectedSubCat by remember { mutableStateOf<String?>(null) }
 
+    // 二级分类汇总（金额/笔数），含未填写二级分类的归集项
+    val subSummaries = remember(baseList) {
+        baseList.groupBy { subKeyOf(it) }
+            .map { (key, list) ->
+                SubSummary(
+                    key = key,
+                    label = key.ifEmpty { "未设二级分类" },
+                    amount = list.sumOf { effectiveAmount(it) },
+                    count = list.size
+                )
+            }
+            .sortedByDescending { it.amount }
+    }
+
+    var selectedSubCat by remember(initialSubCategory, category, filterByPayer, payerFilter) {
+        mutableStateOf(initialSubCategory.trim().takeIf { it.isNotEmpty() })
+    }
     val filteredList = remember(baseList, selectedSubCat) {
         val sub = selectedSubCat
-        if (sub == null) baseList else baseList.filter { it.subCategory == sub }
+        if (sub == null) baseList else baseList.filter { subKeyOf(it) == sub }
     }
 
-    val totalAmount = remember(filteredList) { filteredList.sumOf { it.amount } }
+    val totalAmount = remember(filteredList) { filteredList.sumOf { effectiveAmount(it) } }
     val avgAmount = remember(filteredList, totalAmount) {
         if (filteredList.isEmpty()) 0.0 else totalAmount / filteredList.size
     }
+
+    val scopeTitle = buildList {
+        if (category.isNotBlank()) add(category)
+        if (filterByPayer) add(payerFilter.ifBlank { "未指定" })
+    }.joinToString(" · ").ifBlank { if (type == 1) "全部收入" else "全部支出" }
 
     val isDark = ThemeConfig.isMiuixEffectiveDark(context)
     val accentColor = if (type == 1) {
@@ -192,7 +234,7 @@ private fun MiuixCategoryListScreen(
     val amountPrefix = if (type == 1) "+" else "-"
 
     MiuixAdaptiveScaffold(
-        title = "$category · $typeLabel",
+        title = "$scopeTitle · $typeLabel",
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
@@ -220,7 +262,7 @@ private fun MiuixCategoryListScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$dateRangeStr · $category",
+                                text = "$dateRangeStr · $scopeTitle",
                                 fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
@@ -247,7 +289,63 @@ private fun MiuixCategoryListScreen(
                 }
             }
 
-            // 2. Sub-category filter chips (when present)
+            // 2. Sub-category breakdown (amount + count, clickable to filter)
+            if (subSummaries.isNotEmpty()) {
+                item {
+                    SmallTitle(text = "二级分类")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            subSummaries.forEachIndexed { idx, item ->
+                                val active = selectedSubCat == item.key
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            com.example.budgetapp.util.HapticUtils.tap(hostView)
+                                            selectedSubCat = if (active) null else item.key
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.label,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (active) MiuixTheme.colorScheme.primary
+                                            else MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "${item.count} 笔",
+                                            fontSize = 11.5.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = String.format(Locale.CHINA, "%s¥%.2f", amountPrefix, item.amount),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentColor
+                                    )
+                                }
+                                if (idx < subSummaries.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Sub-category filter chips (when present)
             if (subCategories.isNotEmpty()) {
                 item {
                     Row(
@@ -278,7 +376,7 @@ private fun MiuixCategoryListScreen(
                 }
             }
 
-            // 3. Transaction list
+            // 4. Transaction list
             item {
                 SmallTitle(text = if (type == 1) "收入明细" else "消费明细")
                 if (filteredList.isEmpty()) {
@@ -290,7 +388,12 @@ private fun MiuixCategoryListScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "该分类下暂无记录",
+                                text = when {
+                                    selectedSubCat != null -> "该二级分类下暂无记录"
+                                    filterByPayer -> "该角色下暂无记录"
+                                    category.isNotBlank() -> "该分类下暂无记录"
+                                    else -> "暂无记录"
+                                },
                                 fontSize = 15.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
@@ -318,6 +421,12 @@ private fun MiuixCategoryListScreen(
         }
     }
 }
+
+private data class SubSummary(val key: String, val label: String, val amount: Double, val count: Int)
+
+private fun subKeyOf(tx: Transaction): String = tx.subCategory?.trim().orEmpty()
+
+private fun effectiveAmount(tx: Transaction): Double = if (tx.type == 0) tx.getEffectiveAmount() else tx.amount
 
 @Composable
 private fun SubCategoryChip(

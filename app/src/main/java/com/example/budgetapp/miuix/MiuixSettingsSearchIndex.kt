@@ -111,6 +111,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoRenewal)
         ),
         SettingsSearchItem(
+            title = "资产提醒",
+            path = "记账管理",
+            keywords = "余额 不足 阈值 定期 到期 通知 提醒 asset reminder",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AssetReminder)
+        ),
+        SettingsSearchItem(
             title = "统计模块设置",
             path = "记账管理",
             keywords = "报表 卡片 隐藏 排序 统计页",

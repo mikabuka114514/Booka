@@ -445,6 +445,11 @@ fun MiuixSettingsScreen(
                                         title = "自动续费设置",
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
+                                    ArrowPreference(
+                                        title = "资产提醒",
+                                        summary = "余额不足与定期存款到期通知",
+                                        onClick = { navState.push(MiuixSettingsRoute.AssetReminder) }
+                                    )
                                 }
                             }
 
@@ -567,6 +572,7 @@ fun MiuixSettingsScreen(
                     onBack = popPage
                 )
                 MiuixSettingsRoute.AutoRenewal -> MiuixAutoRenewalScreen(onBack = popPage)
+                MiuixSettingsRoute.AssetReminder -> MiuixAssetReminderScreen(onBack = popPage)
                 MiuixSettingsRoute.OvertimeSettings -> MiuixOvertimeSettingsPage(onBack = popPage)
                 MiuixSettingsRoute.AiSetting -> MiuixAiSettingScreen(onBack = popPage)
                 is MiuixSettingsRoute.AiModelManager -> MiuixAiModelManagerScreen(

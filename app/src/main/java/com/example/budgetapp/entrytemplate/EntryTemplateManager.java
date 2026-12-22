@@ -59,6 +59,9 @@ public final class EntryTemplateManager {
         tx.assetId = Math.max(0, assetId);
         tx.currencySymbol = currencySymbol == null || currencySymbol.isEmpty() ? "¥" : currencySymbol;
         tx.excludeFromBudget = t.type == 0 && t.excludeFromBudget;
+        // v44：模板预填的位置/付款人透传到账单；空白归一为空串，不改变旧模板语义。
+        tx.location = t.location == null ? "" : t.location.trim();
+        tx.payerLabel = t.payerLabel == null ? "" : t.payerLabel.trim();
         tx.targetObject = "";
         tx.photoPath = "";
         tx.isSettled = true;

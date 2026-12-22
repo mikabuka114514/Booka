@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.ImageView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
+import com.example.budgetapp.miuix.MiuixAccountFundLogActivity
 import com.example.budgetapp.miuix.MiuixAssetEditorActivity
 import com.example.budgetapp.miuix.MiuixAssetTransferActivity
 import com.example.budgetapp.miuix.MiuixDebtLentActivity
@@ -548,6 +550,10 @@ fun MiuixAssetsPage(
                                             MiuixAssetEditorActivity.startForEdit(context, account.id)
                                         }
                                     },
+                                    onFundLogClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        MiuixAccountFundLogActivity.start(context, account.id)
+                                    },
                                     onLongClick = {
                                         if (account.type == 0 || account.type == 1) {
                                             HapticUtils.longPress(hostView)
@@ -738,6 +744,7 @@ private fun AssetAccountCard(
     isDefault: Boolean,
     isCurrencyEnabled: Boolean,
     onClick: () -> Unit,
+    onFundLogClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val symbol = if (!account.currencySymbol.isNullOrEmpty()) account.currencySymbol else "¥"
@@ -767,7 +774,7 @@ private fun AssetAccountCard(
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(0.dp)
     ) {
-        Box(modifier = Modifier.fillMaxWidth().background(containerColor)) {
+        Column(modifier = Modifier.fillMaxWidth().background(containerColor)) {
         if (account.type == 3) {
             val typeStr = if (account.isFixedTerm) "定期" else "活期"
             val interestStr = if (account.isCompoundInterest) "复利" else "单利"
@@ -825,6 +832,12 @@ private fun AssetAccountCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+            AccountFundLogEntry(
+                show = true,
+                hasColoredBg = hasColoredBg,
+                contentColor = contentColor,
+                onClick = onFundLogClick
+            )
         } else {
             val displaySymbol = if (isCurrencyEnabled) symbol else ""
             val amountStr = if (account.type == 4) {
@@ -902,7 +915,40 @@ private fun AssetAccountCard(
                     color = amountColor
                 )
             }
+            AccountFundLogEntry(
+                show = account.type != 4,
+                hasColoredBg = hasColoredBg,
+                contentColor = contentColor,
+                onClick = onFundLogClick
+            )
         }
         }
+    }
+}
+
+@Composable
+private fun AccountFundLogEntry(
+    show: Boolean,
+    hasColoredBg: Boolean,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    if (!show) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 10.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Text(
+            text = "资金明细 ›",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (hasColoredBg) contentColor.copy(alpha = 0.9f) else MiuixTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }

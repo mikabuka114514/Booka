@@ -57,9 +57,10 @@ private data class StatsSectionOption(
 
 private val statsSectionOptions = listOf(
     StatsSectionOption("show_overview", "周期环比概览", "总收支、结余、日均与上周期环比涨跌"),
-    StatsSectionOption("show_trend", "收支趋势", "收入、支出与净收支折线趋势图"),
+    StatsSectionOption("show_trend", "收支趋势", "收入、支出与净收支趋势图（支持折线 / 柱状切换）"),
     StatsSectionOption("show_expense_pie", "支出构成", "各消费分类占比环形图"),
     StatsSectionOption("show_income_pie", "收入构成", "各收入来源占比环形图"),
+    StatsSectionOption("show_roles", "按角色统计", "按付款人/角色汇总支出金额与占比"),
     StatsSectionOption("show_top_expenses", "单笔大额 Top 5", "本周期金额最高的 5 笔支出"),
     StatsSectionOption("show_frequent_places", "高频去处 Top 5", "按备注商户聚合最常光顾的 5 个地方"),
     StatsSectionOption("show_tags", "场景标签专题", "按 #场景标签 跨分类汇总专题支出"),

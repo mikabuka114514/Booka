@@ -172,6 +172,9 @@ public class MyApplication extends Application {
 
         // 【周期记账】初始化WorkManager定时任务
         scheduleRecurringTransactionWorker();
+
+        // 【资产提醒】每日检查余额不足与定期存款到期
+        scheduleAssetReminderWorker();
     }
 
     /**
@@ -195,6 +198,29 @@ public class MyApplication extends Application {
             androidx.work.WorkManager.getInstance(this)
                     .enqueueUniquePeriodicWork(
                             "RecurringTransactionWorker",
+                            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                            workRequest);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void scheduleAssetReminderWorker() {
+        try {
+            androidx.work.Constraints constraints = new androidx.work.Constraints.Builder()
+                    .setRequiresBatteryNotLow(false)
+                    .build();
+
+            androidx.work.PeriodicWorkRequest workRequest =
+                    new androidx.work.PeriodicWorkRequest.Builder(
+                            com.example.budgetapp.service.AssetReminderWorker.class,
+                            1, java.util.concurrent.TimeUnit.DAYS)
+                            .setConstraints(constraints)
+                            .build();
+
+            androidx.work.WorkManager.getInstance(this)
+                    .enqueueUniquePeriodicWork(
+                            com.example.budgetapp.service.AssetReminderWorker.UNIQUE_WORK_NAME,
                             androidx.work.ExistingPeriodicWorkPolicy.KEEP,
                             workRequest);
         } catch (Exception e) {

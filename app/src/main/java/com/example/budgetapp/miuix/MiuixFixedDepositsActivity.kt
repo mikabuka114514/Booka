@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
-import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -61,27 +60,15 @@ class MiuixFixedDepositsActivity : ComponentActivity() {
                 MiuixFixedDepositsScreen(
                     onBack = { finish() },
                     onSettle = { account ->
-                        val interest = (account.expectedReturn - account.amount).coerceAtLeast(0.0)
-                        if (interest > 0.005) {
-                            val tx = Transaction(
-                                System.currentTimeMillis(),
-                                1,
-                                "投资",
-                                interest,
-                                "定期存款到期结息 · ${account.name}",
-                                ""
-                            ).apply {
-                                subCategory = "理财收益"
-                                assetId = account.id
-                                currencySymbol = account.currencySymbol ?: "¥"
-                                isSettled = true
-                                excludeFromBudget = true
+                        // 结息走 ViewModel 事务：幂等查重 + 更新理财账户余额 + 记利息收入一次完成。
+                        viewModel.settleFixedDeposit(account.id) { outcome ->
+                            val message = outcome?.message
+                            if (!message.isNullOrBlank()) {
+                                MiuixToastHelper.showShort(
+                                    this@MiuixFixedDepositsActivity,
+                                    message
+                                )
                             }
-                            viewModel.addTransactionWithAssetSync(tx)
-                            MiuixToastHelper.showShort(
-                                this@MiuixFixedDepositsActivity,
-                                "已提交到期结息，预计利息 ${formatMoney(interest)}"
-                            )
                         }
                     }
                 )
@@ -193,6 +180,12 @@ private fun MiuixFixedDepositsScreen(onBack: () -> Unit, onSettle: (AssetAccount
                                 val due = maturityDate != null && !maturityDate.isAfter(today)
                                 if (due && interest > 0.005) {
                                     TextButton(text = "到期结息", onClick = { onSettle(account) })
+                                } else if (due) {
+                                    Text(
+                                        text = "已结息",
+                                        fontSize = 12.5.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
                                 }
                             }
                         }

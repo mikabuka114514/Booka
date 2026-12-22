@@ -3152,6 +3152,7 @@ public class BackupManager {
             if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
                 for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
                     if (rule == null) continue;
+                    normalizeRecurringRuleV44(rule);
                     rule.id = 0; // 重置ID让数据库自动分配
                     db.recurringRuleDao().insert(rule);
                 }
@@ -3285,6 +3286,7 @@ public class BackupManager {
             if (existing == null) existing = new ArrayList<>();
             for (EntryTemplate tpl : data.entryTemplates) {
                 if (tpl == null) continue;
+                normalizeEntryTemplateV44(tpl);
                 tpl.id = 0;
                 tpl.assetId = remapRestoredAssetId(tpl.assetId, assetIdMap);
                 if (deduplicate && hasEquivalentTemplate(existing, tpl)) continue;
@@ -3454,6 +3456,7 @@ public class BackupManager {
             db.entryTemplateDao().deleteAll();
             for (EntryTemplate tpl : data.entryTemplates) {
                 if (tpl == null) continue;
+                normalizeEntryTemplateV44(tpl);
                 db.entryTemplateDao().insert(tpl);
             }
         }
@@ -3508,6 +3511,17 @@ public class BackupManager {
                 }
             }
         }
+    }
+
+    /** 旧备份没有 v44 位置/付款人字段，Gson 反序列化会得到 null；入库前归一为空串，避免 NOT NULL 约束失败。 */
+    private static void normalizeEntryTemplateV44(EntryTemplate tpl) {
+        if (tpl.location == null) tpl.location = "";
+        if (tpl.payerLabel == null) tpl.payerLabel = "";
+    }
+
+    private static void normalizeRecurringRuleV44(com.example.budgetapp.database.RecurringRule rule) {
+        if (rule.location == null) rule.location = "";
+        if (rule.payerLabel == null) rule.payerLabel = "";
     }
 
     private static boolean hasEquivalentTemplate(List<EntryTemplate> existing, EntryTemplate incoming) {

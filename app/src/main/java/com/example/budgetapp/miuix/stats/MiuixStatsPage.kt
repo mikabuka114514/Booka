@@ -89,10 +89,14 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import com.github.mikephil.charting.charts.BarChart
 import com.github.mikephil.charting.charts.LineChart
 import com.github.mikephil.charting.charts.PieChart
 import com.github.mikephil.charting.components.Legend
 import com.github.mikephil.charting.components.XAxis
+import com.github.mikephil.charting.data.BarData
+import com.github.mikephil.charting.data.BarDataSet
+import com.github.mikephil.charting.data.BarEntry
 import com.github.mikephil.charting.data.Entry
 import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
@@ -185,6 +189,7 @@ fun MiuixStatsPage(
     val showIncomePie = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_income_pie", true) }
     val showTopExpenses = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_top_expenses", true) }
     val showFrequentPlaces = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_frequent_places", true) }
+    val showRoles = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_roles", true) }
     val showHabits = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_habits", true) }
     val showSummary = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_summary", true) }
 
@@ -403,6 +408,7 @@ fun MiuixStatsPage(
                                     showIncomePie = showIncomePie,
                                     showTopExpenses = showTopExpenses,
                                     showFrequentPlaces = showFrequentPlaces,
+                                    showRoles = showRoles,
                                     showHabits = showHabits,
                                     showSummary = showSummary,
                                     bottomClearance = bottomClearance,
@@ -413,6 +419,16 @@ fun MiuixStatsPage(
                                             type,
                                             snap.mode,
                                             snap.periodDate
+                                        )
+                                    },
+                                    onRoleClick = { roleKey ->
+                                        MiuixCategoryListActivity.start(
+                                            context,
+                                            "",
+                                            0,
+                                            snap.mode,
+                                            snap.periodDate,
+                                            payerFilter = roleKey
                                         )
                                     },
                                     onExpenseClick = { tx ->
@@ -554,10 +570,12 @@ private fun StatsPageSections(
     showIncomePie: Boolean,
     showTopExpenses: Boolean,
     showFrequentPlaces: Boolean,
+    showRoles: Boolean = true,
     showHabits: Boolean,
     showSummary: Boolean,
     bottomClearance: Dp,
     onPieSliceClick: (category: String, type: Int) -> Unit,
+    onRoleClick: (roleKey: String) -> Unit = {},
     onExpenseClick: (Transaction) -> Unit
 ) {
     val hasOverview = showOverview && snapshot.overview != null
@@ -566,6 +584,7 @@ private fun StatsPageSections(
     val hasIncomePie = showIncomePie && snapshot.incomePieSlices.isNotEmpty()
     val hasTop = showTopExpenses && snapshot.topExpenses.isNotEmpty()
     val hasPlaces = showFrequentPlaces && snapshot.frequentPlaces.isNotEmpty()
+    val hasRoles = showRoles && snapshot.roleSummaries.isNotEmpty() && snapshot.totalExpense > 0.001
     val hasHabits = showHabits && (
         (snapshot.mode == 0 && snapshot.heatmapDailyExpenses.isNotEmpty()) ||
             (snapshot.mode != 0 && snapshot.timeSlots.isNotEmpty())
@@ -589,7 +608,7 @@ private fun StatsPageSections(
         )
     }
     val hasRecurring = recurringEnabled && recurringCandidates.isNotEmpty()
-    val anyVisible = hasOverview || hasAiInsight || hasRecurring || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasHabits || hasSummary
+    val anyVisible = hasOverview || hasAiInsight || hasRecurring || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasRoles || hasHabits || hasSummary
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -649,6 +668,15 @@ private fun StatsPageSections(
                 )
             }
         }
+        if (hasRoles) {
+            item(key = "sec_roles") {
+                StatsRoleCard(
+                    roles = snapshot.roleSummaries,
+                    totalExpense = snapshot.totalExpense,
+                    onRoleClick = onRoleClick
+                )
+            }
+        }
         if (hasTop) {
             item(key = "sec_top_exp") {
                 StatsTopExpensesCard(
@@ -669,7 +697,10 @@ private fun StatsPageSections(
         }
         if (hasSummary) {
             item(key = "sec_summary") {
-                StatsSummaryCard(snapshot = snapshot)
+                StatsSummaryCard(
+                    snapshot = snapshot,
+                    onCategoryClick = { category, type -> onPieSliceClick(category, type) }
+                )
             }
         }
         if (hasRecurring) {
@@ -793,7 +824,16 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
     val summaryTextArgb = MiuixTheme.colorScheme.onSurfaceVariantSummary.toArgb()
     val dividerArgb = MiuixTheme.colorScheme.dividerLine.toArgb()
     val cardSurfaceArgb = MiuixTheme.colorScheme.surfaceContainer.toArgb()
-    val isDark = ThemeConfig.isMiuixEffectiveDark(LocalContext.current)
+    val context = LocalContext.current
+    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val chartPrefs = remember(context) {
+        context.getSharedPreferences("stats_section_prefs", Context.MODE_PRIVATE)
+    }
+    var chartStyle by remember(context) {
+        mutableStateOf(
+            chartPrefs.getString("trend_chart_style", "line")?.takeIf { it == "bar" } ?: "line"
+        )
+    }
     var selectedX by remember(snapshot) { mutableStateOf<Int?>(null) }
     val neutralHighlightArgb = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f).toArgb()
 
@@ -803,12 +843,40 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
         insideMargin = PaddingValues(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "收支趋势",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "收支趋势",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TrendStylePill(
+                        label = "折线",
+                        selected = chartStyle == "line",
+                        onClick = {
+                            if (chartStyle != "line") {
+                                chartStyle = "line"
+                                chartPrefs.edit().putString("trend_chart_style", "line").apply()
+                            }
+                        }
+                    )
+                    TrendStylePill(
+                        label = "柱状",
+                        selected = chartStyle == "bar",
+                        onClick = {
+                            if (chartStyle != "bar") {
+                                chartStyle = "bar"
+                                chartPrefs.edit().putString("trend_chart_style", "bar").apply()
+                            }
+                        }
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -859,6 +927,90 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                     )
                 }
             }
+            if (chartStyle == "bar") {
+                key("trend_bar") {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        factory = { ctx ->
+                            BarChart(ctx).apply {
+                                description.isEnabled = false
+                                axisRight.isEnabled = false
+                                axisLeft.setDrawAxisLine(false)
+                                axisLeft.enableGridDashedLine(10f, 8f, 0f)
+                                xAxis.position = XAxis.XAxisPosition.BOTTOM
+                                xAxis.granularity = 1f
+                                xAxis.setDrawGridLines(false)
+                                xAxis.setDrawAxisLine(false)
+                                legend.form = Legend.LegendForm.SQUARE
+                                legend.formSize = 8f
+                                legend.xEntrySpace = 14f
+                                extraBottomOffset = 10f
+                                isDragEnabled = false
+                                setScaleEnabled(false)
+                                isHighlightPerDragEnabled = true
+                                marker = null
+                            }
+                        },
+                        update = { chart ->
+                            chart.axisLeft.textColor = summaryTextArgb
+                            chart.axisLeft.gridColor = dividerArgb
+                            chart.xAxis.textColor = summaryTextArgb
+                            chart.legend.textColor = summaryTextArgb
+
+                            val inEntries = ArrayList<BarEntry>()
+                            val outEntries = ArrayList<BarEntry>()
+                            val netEntries = ArrayList<BarEntry>()
+                            for (i in 1..snapshot.maxX) {
+                                val inc = snapshot.incomeSeries[i] ?: 0.0
+                                val exp = snapshot.expenseSeries[i] ?: 0.0
+                                if (snapshot.incomeSeries.containsKey(i)) {
+                                    inEntries.add(BarEntry(i.toFloat(), inc.toFloat()))
+                                }
+                                if (snapshot.expenseSeries.containsKey(i)) {
+                                    outEntries.add(BarEntry(i.toFloat(), exp.toFloat()))
+                                }
+                                if (snapshot.incomeSeries.containsKey(i) || snapshot.expenseSeries.containsKey(i)) {
+                                    netEntries.add(BarEntry(i.toFloat(), (inc - exp).toFloat()))
+                                }
+                            }
+
+                            fun buildBarSet(entries: List<BarEntry>, label: String, color: Int): BarDataSet {
+                                return BarDataSet(entries, label).apply {
+                                    this.color = color
+                                    highLightColor = neutralHighlightArgb
+                                    highLightAlpha = 70
+                                    setDrawValues(false)
+                                }
+                            }
+
+                            val barData = BarData(
+                                buildBarSet(inEntries, "收入", incomeArgb),
+                                buildBarSet(outEntries, "支出", expenseArgb),
+                                buildBarSet(netEntries, "净收支", primaryArgb)
+                            )
+                            barData.barWidth = 0.22f
+                            chart.data = barData
+                            chart.xAxis.axisMinimum = 1f
+                            chart.xAxis.axisMaximum = snapshot.maxX.toFloat()
+                            chart.xAxis.labelCount = if (snapshot.maxX <= 12) snapshot.maxX else 6
+                            chart.xAxis.valueFormatter = trendXFormatter(snapshot)
+                            chart.setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
+                                override fun onValueSelected(e: Entry?, h: Highlight?) {
+                                    selectedX = e?.x?.toInt()
+                                }
+
+                                override fun onNothingSelected() {
+                                    selectedX = null
+                                }
+                            })
+                            chart.invalidate()
+                        }
+                    )
+                }
+            } else {
+                key("trend_line") {
             AndroidView(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -937,17 +1089,7 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                     chart.xAxis.axisMinimum = 1f
                     chart.xAxis.axisMaximum = snapshot.maxX.toFloat()
                     chart.xAxis.labelCount = if (snapshot.maxX <= 12) snapshot.maxX else 6
-                    chart.xAxis.valueFormatter = object : ValueFormatter() {
-                        override fun getFormattedValue(value: Float): String {
-                            val idx = value.toInt()
-                            if (idx < 1 || idx > snapshot.maxX) return ""
-                            val labels = snapshot.customXLabels
-                            if (labels != null) {
-                                return if (idx in 1 until labels.size) labels[idx] else ""
-                            }
-                            return "$idx${snapshot.xSuffix}"
-                        }
-                    }
+                    chart.xAxis.valueFormatter = trendXFormatter(snapshot)
                     chart.setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
                         override fun onValueSelected(e: Entry?, h: Highlight?) {
                             selectedX = e?.x?.toInt()
@@ -959,6 +1101,149 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                     })
                     chart.invalidate()
                 }
+            )
+                }
+            }
+        }
+    }
+}
+
+private fun trendXFormatter(snapshot: StatsSnapshot): ValueFormatter {
+    return object : ValueFormatter() {
+        override fun getFormattedValue(value: Float): String {
+            val idx = value.toInt()
+            if (idx < 1 || idx > snapshot.maxX) return ""
+            val labels = snapshot.customXLabels
+            if (labels != null) {
+                return if (idx in 1 until labels.size) labels[idx] else ""
+            }
+            return "$idx${snapshot.xSuffix}"
+        }
+    }
+}
+
+@Composable
+private fun TrendStylePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val fg = if (selected) MiuixTheme.colorScheme.primary
+    else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = fg
+        )
+    }
+}
+
+@Composable
+private fun StatsRoleCard(
+    roles: List<StatsRoleSummary>,
+    totalExpense: Double,
+    onRoleClick: (String) -> Unit
+) {
+    val expenseColor = FinanceColors.expenseGreen
+    val summaryTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val trackColor = MiuixTheme.colorScheme.surfaceContainerHigh
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "按角色统计",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = String.format(Locale.CHINA, "合计 %.2f 元", totalExpense),
+                    fontSize = 13.sp,
+                    color = summaryTextColor
+                )
+            }
+            roles.forEach { role ->
+                val ratio = ((role.amount / totalExpense).coerceIn(0.0, 1.0)).toFloat()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onRoleClick(role.key) }
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = role.label,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${role.count} 笔",
+                            fontSize = 12.sp,
+                            color = summaryTextColor
+                        )
+                        Text(
+                            text = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
+                            fontSize = 12.sp,
+                            color = summaryTextColor
+                        )
+                        Text(
+                            text = String.format(Locale.CHINA, "%.2f 元", role.amount),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(trackColor)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(ratio)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(expenseColor)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "角色按账单的付款人标签归集；未填写付款人的账单计入「未指定」，各角色金额合计等于本期支出。点击角色查看对应明细。",
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = summaryTextColor
             )
         }
     }
@@ -1401,7 +1686,10 @@ private fun YearHeatmapCanvas(
 }
 
 @Composable
-private fun StatsSummaryCard(snapshot: StatsSnapshot) {
+private fun StatsSummaryCard(
+    snapshot: StatsSnapshot,
+    onCategoryClick: (category: String, type: Int) -> Unit = { _, _ -> }
+) {
     val expenseColor = FinanceColors.expenseGreen
     val incomeColor = FinanceColors.incomeRed
     val trackColor = MiuixTheme.colorScheme.surfaceContainerHigh
@@ -1446,7 +1734,8 @@ private fun StatsSummaryCard(snapshot: StatsSnapshot) {
                             percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
                             ratio = ratio,
                             barColor = expenseColor,
-                            trackColor = trackColor
+                            trackColor = trackColor,
+                            onClick = { onCategoryClick(cat, 0) }
                         )
                     }
                 }
@@ -1487,7 +1776,8 @@ private fun StatsSummaryCard(snapshot: StatsSnapshot) {
                             percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
                             ratio = ratio,
                             barColor = incomeColor,
-                            trackColor = trackColor
+                            trackColor = trackColor,
+                            onClick = { onCategoryClick(cat, 1) }
                         )
                     }
                 }
@@ -1551,9 +1841,16 @@ private fun SummaryCategoryBarRow(
     percentText: String,
     ratio: Float,
     barColor: Color,
-    trackColor: Color
+    trackColor: Color,
+    onClick: (() -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

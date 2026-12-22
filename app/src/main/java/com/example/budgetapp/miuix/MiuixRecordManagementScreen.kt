@@ -106,6 +106,11 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
                         title = "自动续费设置",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AutoRenewal) }
                     )
+                    ArrowPreference(
+                        title = "资产提醒",
+                        summary = "余额不足与定期存款到期通知",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.AssetReminder) }
+                    )
                 }
             }
         }

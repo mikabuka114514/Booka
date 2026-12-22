@@ -1186,6 +1186,8 @@ internal fun MiuixRecurringTransactionScreen(
                         val summary = buildString {
                             append("每 ${rule.periodInterval} $unitLabel · ${rule.triggerTime ?: "00:00"}")
                             if (!accName.isNullOrBlank()) append(" · $accName")
+                            if (!rule.location.isNullOrBlank()) append(" · 位置 ${rule.location}")
+                            if (!rule.payerLabel.isNullOrBlank()) append(" · 付款人 ${rule.payerLabel}")
                             if (!rule.note.isNullOrBlank()) append(" · ${rule.note}")
                         }
                         MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -1261,6 +1263,8 @@ internal fun MiuixRecurringTransactionScreen(
             var unitIdx by remember { mutableIntStateOf(2) }
             var intervalStr by remember { mutableStateOf("1") }
             var noteStr by remember { mutableStateOf("") }
+            var locationStr by remember { mutableStateOf("") }
+            var payerStr by remember { mutableStateOf("") }
             LaunchedEffect(showDialog, editingRule, selectableAssets) {
                 if (showDialog) {
                     val r = editingRule
@@ -1276,6 +1280,8 @@ internal fun MiuixRecurringTransactionScreen(
                     unitIdx = unitKeys.indexOf(r?.periodUnit).let { if (it >= 0) it else 2 }
                     intervalStr = (r?.periodInterval ?: 1).toString()
                     noteStr = r?.note ?: ""
+                    locationStr = r?.location ?: ""
+                    payerStr = r?.payerLabel ?: ""
                 }
             }
 
@@ -1343,6 +1349,20 @@ internal fun MiuixRecurringTransactionScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        TextField(
+                            value = locationStr,
+                            onValueChange = { locationStr = it },
+                            label = "位置 / 门店（选填）",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TextField(
+                            value = payerStr,
+                            onValueChange = { payerStr = it },
+                            label = "付款人 / 角色（选填）",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TextButton(text = "取消", onClick = { showDialog = false }, modifier = Modifier.weight(1f))
                             TextButton(
@@ -1364,6 +1384,8 @@ internal fun MiuixRecurringTransactionScreen(
                                     rule.periodUnit = unitKeys[unitIdx]
                                     rule.periodInterval = (intervalStr.toIntOrNull() ?: 1).coerceAtLeast(1)
                                     rule.note = noteStr.trim()
+                                    rule.location = locationStr.trim()
+                                    rule.payerLabel = payerStr.trim()
                                     AppDatabase.databaseWriteExecutor.execute {
                                         if (editing == null) {
                                             val newId = db.recurringRuleDao().insert(rule)
@@ -1377,6 +1399,8 @@ internal fun MiuixRecurringTransactionScreen(
                                                 tx.amount = rule.amount
                                                 tx.category = rule.category
                                                 tx.type = rule.type
+                                                tx.location = rule.location
+                                                tx.payerLabel = rule.payerLabel
                                                 db.transactionDao().update(tx)
                                             }
                                         }

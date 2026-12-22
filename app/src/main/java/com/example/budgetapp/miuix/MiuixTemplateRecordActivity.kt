@@ -190,6 +190,8 @@ private fun MiuixTemplateRecordScreen(
                             text = listOf(
                                 t.category ?: "",
                                 t.subCategory ?: "",
+                                if (!t.location.isNullOrBlank()) "位置 ${t.location}" else "",
+                                if (!t.payerLabel.isNullOrBlank()) "付款人 ${t.payerLabel}" else "",
                                 if (t.excludeFromBudget && t.type == 0) "不计入预算" else ""
                             ).filter { it.isNotBlank() }.joinToString(" · "),
                             fontSize = 12.5.sp,

@@ -47,6 +47,14 @@ data class StatsOvertimeSummary(
     val estimatedMonthlySalary: Double?
 )
 
+/** 按付款人/角色聚合的支出：key 为原始 payerLabel（空串代表未填写），label 为展示名。 */
+data class StatsRoleSummary(
+    val key: String,
+    val label: String,
+    val amount: Double,
+    val count: Int
+)
+
 data class StatsSnapshot(
     val mode: Int,
     val periodDate: LocalDate,
@@ -71,6 +79,7 @@ data class StatsSnapshot(
     val dailyAvgExpense: Double,
     val topIncomeCategories: List<Pair<String, Double>>,
     val totalIncome: Double,
+    val roleSummaries: List<StatsRoleSummary> = emptyList(),
     val overtime: StatsOvertimeSummary?
 )
 
@@ -141,6 +150,8 @@ object StatsAggregator {
         val expenseSeries = HashMap<Int, Double>()
         val expensePieMap = HashMap<String, Double>()
         val incomePieMap = HashMap<String, Double>()
+        val roleAmounts = HashMap<String, Double>()
+        val roleCounts = HashMap<String, Int>()
 
         var totalExpense = 0.0
         var totalIncome = 0.0
@@ -201,6 +212,11 @@ object StatsAggregator {
                 expenseSeries[index] = (expenseSeries[index] ?: 0.0) + effAmount
                 val cat = t.category ?: "其他"
                 expensePieMap[cat] = (expensePieMap[cat] ?: 0.0) + effAmount
+                // 按角色维度：口径与 totalExpense 完全一致（已排除不计统计/资产互转/未生效），
+                // 空白付款人归入「未指定」，保证各角色金额之和等于期间支出。
+                val roleKey = t.payerLabel?.trim().orEmpty()
+                roleAmounts[roleKey] = (roleAmounts[roleKey] ?: 0.0) + effAmount
+                roleCounts[roleKey] = (roleCounts[roleKey] ?: 0) + 1
 
                 if (effAmount > 0) {
                     expensesForTop.add(t)
@@ -306,6 +322,20 @@ object StatsAggregator {
             .take(3)
             .map { it.key to it.value }
 
+        val roleSummaries = roleAmounts.keys
+            .sortedWith(
+                compareByDescending<String> { roleAmounts[it] ?: 0.0 }
+                    .thenBy { if (it.isEmpty()) "未指定" else it }
+            )
+            .map { key ->
+                StatsRoleSummary(
+                    key = key,
+                    label = if (key.isEmpty()) "未指定" else key,
+                    amount = roleAmounts[key] ?: 0.0,
+                    count = roleCounts[key] ?: 0
+                )
+            }
+
         val overtime = if (!hideOvertime && hasOvertime) {
             StatsOvertimeSummary(
                 totalHours = totalOvertimeHours,
@@ -346,6 +376,7 @@ object StatsAggregator {
             dailyAvgExpense = dailyAvg,
             topIncomeCategories = topIncomeCategories,
             totalIncome = totalIncome,
+            roleSummaries = roleSummaries,
             overtime = overtime
         )
     }

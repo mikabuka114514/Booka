@@ -256,6 +256,13 @@
             android:theme="@style/Theme.BudgetApp" />
 
         <activity
+            android:name=".miuix.MiuixAccountFundLogActivity"
+            android:label="资金明细"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.BudgetApp" />
+
+        <activity
             android:name=".miuix.MiuixSavingPlanActivity"
             android:exported="false"
             android:screenOrientation="portrait"

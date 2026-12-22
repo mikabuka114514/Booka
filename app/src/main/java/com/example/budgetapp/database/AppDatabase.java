@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
         EntryTemplate.class, AssetSnapshot.class, SavingPlan.class, SavingPlanEntry.class,
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
         ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class},
-        version = 43, exportSchema = true)
+        version = 44, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
@@ -599,6 +599,17 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // 43 -> 44：模板与周期规则保存位置/付款人，记账时透传到 Transaction，不改旧数据语义。
+    static final Migration MIGRATION_43_44 = new Migration(43, 44) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE `entry_templates` ADD COLUMN `location` TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE `entry_templates` ADD COLUMN `payerLabel` TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE `recurring_rules` ADD COLUMN `location` TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE `recurring_rules` ADD COLUMN `payerLabel` TEXT NOT NULL DEFAULT ''");
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -652,10 +663,10 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
-                                    MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43
+                                    MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
-                            // 2→43 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            // 2→44 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
                             .fallbackToDestructiveMigrationOnDowngrade()
                             .fallbackToDestructiveMigrationFrom(1)
                             .build();

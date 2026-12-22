@@ -94,4 +94,50 @@ class StatsAggregatorTest {
         )
         assertNull(snap.overtime)
     }
+
+    @Test
+    fun `role summaries total equals period expense and excludes ignored transactions`() {
+        val period = LocalDate.of(2026, 4, 15)
+        val txs = listOf(
+            tx(1, LocalDate.of(2026, 4, 2), 12, 0, "餐饮", 100.0).apply { payerLabel = "我" },
+            tx(2, LocalDate.of(2026, 4, 3), 12, 0, "零食", 40.0).apply { payerLabel = "配偶" },
+            tx(3, LocalDate.of(2026, 4, 4), 12, 0, "购物", 60.0),
+            tx(4, LocalDate.of(2026, 4, 5), 12, 0, "餐饮", 50.0).apply {
+                payerLabel = "我"
+                excludeFromStats = true
+            },
+            tx(5, LocalDate.of(2026, 4, 6), 12, 0, "餐饮", 30.0).apply {
+                payerLabel = "我"
+                reimbursedAmount = 10.0
+            },
+            tx(6, LocalDate.of(2026, 4, 7), 12, 1, "工资", 8000.0).apply { payerLabel = "我" },
+            tx(7, LocalDate.of(2026, 4, 8), 12, 2, "资产互转", 500.0).apply { payerLabel = "我" },
+            tx(8, LocalDate.of(2026, 4, 9), 12, 0, "餐饮", 70.0).apply {
+                payerLabel = "我"
+                isSettled = false
+            }
+        )
+        val snap = StatsAggregator.aggregate(
+            mode = 1,
+            periodDate = period,
+            transactions = txs,
+            prevTransactions = null,
+            hideOvertime = false,
+            monthlyBaseSalary = 0f,
+            today = LocalDate.of(2026, 4, 20),
+            zone = zone
+        )
+        assertEquals(220.0, snap.totalExpense, 0.001)
+        assertEquals(snap.totalExpense, snap.roleSummaries.sumOf { it.amount }, 0.001)
+        val me = snap.roleSummaries.first { it.key == "我" }
+        assertEquals(120.0, me.amount, 0.001)
+        assertEquals(2, me.count)
+        val spouse = snap.roleSummaries.first { it.key == "配偶" }
+        assertEquals(40.0, spouse.amount, 0.001)
+        assertEquals(1, spouse.count)
+        val unset = snap.roleSummaries.first { it.key == "" }
+        assertEquals("未指定", unset.label)
+        assertEquals(60.0, unset.amount, 0.001)
+        assertEquals(1, unset.count)
+    }
 }
