@@ -196,4 +196,32 @@ public class WechatScreenshotRegressionTest {
         assertTrue("群收款页面应被识别为有效账单", bill.isValid());
         assertEquals("应取个人已支付金额 30.00，不能取总金额 240.00", 30.00d, bill.amount, 0.001d);
     }
+
+    /** 用户反馈：微信账单详情「当前状态 已全额退款」应识别为退款，而不是普通购物支出。 */
+    @Test
+    public void wechatFullyRefundedBill_isRecognizedAsRefund() {
+        String[] lines = {
+                "全部账单", "淘宝平台商户", "-4.70",
+                "原价", "￥9.70", "优惠", "共优惠¥5.00",
+                "退款记录", "已退款4.7元", "2026年11月4日 17:55:34",
+                "当前状态", "已全额退款",
+                "支付时间", "2026年11月4日 17:49:05",
+                "商户简称", "淘宝平台商户",
+                "收单机构", "财付通支付科技有限公司",
+                "支付方式", "农业银行储蓄卡(4407)",
+                "交易单号", "4500000394202611041730123456",
+                "商户单号", "20261104174905672",
+                "账单服务", "对订单有疑惑", "在此商户的交易", "申请电子凭证", "本服务由财付通提供"
+        };
+        ParsedBill bill = parse(lines);
+        assertTrue("已退款账单应识别为有效账单", bill.isValid());
+        assertEquals(4.70d, bill.amount, 0.001d);
+        assertEquals("已全额退款应判为退款收入方向", 1, bill.type);
+        assertEquals("已全额退款", bill.matchedState);
+        DecisionEngine.Decision d = DecisionEngine.decide(null, bill, 1_800_000_000_000L);
+        assertEquals(1, d.type);
+        assertEquals("退款", d.category);
+        assertEquals("网购退款", d.subCategory);
+        assertFalse("退款页不得被判为屏蔽", d.blocked);
+    }
 }
