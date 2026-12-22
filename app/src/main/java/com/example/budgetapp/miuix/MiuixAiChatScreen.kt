@@ -833,14 +833,15 @@ private fun AiDraftsMessageBlock(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun AiDraftCard(
+internal fun AiDraftCard(
     index: Int,
     cardItem: AiDraftCardItem,
     assets: List<AssetAccount>,
     allLedgers: List<LedgerEntity>,
     multiLedgerEnabled: Boolean,
     viewModel: FinanceViewModel,
-    onSaved: (TransactionDraft) -> Unit
+    onSaved: (TransactionDraft) -> Unit,
+    sourceLabel: String = "AI对话记账"
 ) {
     val context = LocalContext.current
     val draft = cardItem.draft
@@ -1202,7 +1203,7 @@ private fun AiDraftCard(
                                     viewModel.addTransactionWithAssetSync(draft.toTransaction())
                                     BookkeepingToastHelper.show(
                                         context,
-                                        "AI对话记账",
+                                        sourceLabel,
                                         draft.type,
                                         draft.amount,
                                         draft.category,

@@ -22,9 +22,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="io.github.poorka.booka"
-            android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity">
-            <extra android:name="trigger_voice" android:value="true" />
-        </intent>
+            android:targetClass="com.example.budgetapp.miuix.MiuixVoiceBookkeepingActivity" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
 

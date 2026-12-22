@@ -775,17 +775,9 @@ fun MiuixRecordTabScreen(
                 true
             }
             else -> {
-                if (AiConfig.load(context).isEnabledAndReady) {
-                    HapticUtils.longPress(hostView)
-                    AiChatDialogActivity.launch(context, true)
-                    true
-                } else {
-                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(
-                        context,
-                        "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型，才能使用语音记账。"
-                    )
-                    false
-                }
+                HapticUtils.longPress(hostView)
+                com.example.budgetapp.miuix.MiuixVoiceBookkeepingActivity.start(context)
+                true
             }
         }
     }

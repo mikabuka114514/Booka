@@ -11,6 +11,10 @@
         <package android:name="com.mipay.wallet" />
         <!-- 本地模型：MobiInfer 端侧大模型 App（本地 API 探测 / 跳转） -->
         <package android:name="com.mobiinfer.demo" />
+        <!-- 系统自带语音识别服务（SpeechRecognizer 绑定） -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
@@ -331,6 +335,17 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- AI 语音记账：独立的 MIUIX 底部弹窗，只调用系统语音识别，不再连带打开 AI 记账助手 -->
+        <activity
+            android:name=".miuix.MiuixVoiceBookkeepingActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="${applicationId}.voice_bookkeeping_task"
+            android:theme="@style/Theme.BudgetApp.AutoTrackOverlay"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.ImageViewerActivity"
