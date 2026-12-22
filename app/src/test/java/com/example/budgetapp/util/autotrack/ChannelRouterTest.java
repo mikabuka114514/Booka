@@ -208,4 +208,20 @@ public class ChannelRouterTest {
         assertEquals(1, bill.type);
         assertEquals("收款成功", bill.matchedState);
     }
+
+    @Test
+    public void channelRule_confirmPageWordsAreNotExpenseState() {
+        ChannelRule wechat = ChannelRouter.route("com.tencent.mm", null);
+        assertNotNull(wechat);
+        assertFalse("「确认付款」是确认页字段，不是成功状态词", wechat.isExpenseState("确认付款"));
+        assertFalse("「付款方式」是确认页字段，不是成功状态词", wechat.isExpenseState("付款方式"));
+        assertFalse("「付款方式」不是收入状态词", wechat.isIncomeState("付款方式"));
+    }
+
+    @Test
+    public void parser_confirmPageIsNotBill() {
+        ChannelRule wechat = ChannelRouter.route("com.tencent.mm", null);
+        ParsedBill bill = ParsedBill.Parser.parse(wechat, "确认付款\n¥28.50\n付款方式\n零钱");
+        assertFalse("只有确认页字段、没有成功状态词的页面不应判为有效账单", bill.isValid());
+    }
 }

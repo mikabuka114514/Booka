@@ -1,10 +1,12 @@
 package com.example.budgetapp.util.autotrack;
 
 import android.accessibilityservice.AccessibilityService;
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -83,6 +85,90 @@ public final class AccessibilityRootSelector {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /**
+     * 单个窗口的纯数据快照，用于把多窗口遮挡筛选逻辑与 Android 框架对象解耦，便于 JVM 单测。
+     */
+    public static final class WindowSnapshot {
+        public final int layer;
+        public final boolean targetPackage;
+        public final int left;
+        public final int top;
+        public final int right;
+        public final int bottom;
+
+        public WindowSnapshot(int layer, boolean targetPackage,
+                              int left, int top, int right, int bottom) {
+            this.layer = layer;
+            this.targetPackage = targetPackage;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+    }
+
+    /**
+     * 纯逻辑：根据窗口快照计算位于目标应用窗口之上的其他窗口（遮挡区）屏幕矩形。
+     * 目标应用取所有匹配窗口中 layer 最大者；同包名的上层窗口（如应用自己的弹窗）不算遮挡。
+     */
+    public static List<int[]> computeOverlayRects(List<WindowSnapshot> windows) {
+        List<int[]> out = new ArrayList<>();
+        if (windows == null || windows.isEmpty()) return out;
+        int targetLayer = -1;
+        for (WindowSnapshot w : windows) {
+            if (w == null || !w.targetPackage) continue;
+            targetLayer = Math.max(targetLayer, w.layer);
+        }
+        if (targetLayer < 0) return out;
+        for (WindowSnapshot w : windows) {
+            if (w == null || w.layer <= targetLayer || w.targetPackage) continue;
+            if (w.right > w.left && w.bottom > w.top) {
+                out.add(new int[]{w.left, w.top, w.right, w.bottom});
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 返回位于目标应用窗口之上的其他窗口（悬浮窗/通知条等）屏幕区域，
+     * 供 OCR 兜底剔除遮挡区内的文本行，防止悬浮条文字混入金额。
+     */
+    public static List<Rect> getOverlayExclusionRects(AccessibilityService service, String targetPackage) {
+        List<Rect> rects = new ArrayList<>();
+        if (service == null || targetPackage == null || targetPackage.isEmpty()) return rects;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return rects;
+        try {
+            List<AccessibilityWindowInfo> windows = service.getWindows();
+            if (windows == null || windows.isEmpty()) return rects;
+            List<WindowSnapshot> snapshots = new ArrayList<>();
+            for (AccessibilityWindowInfo win : windows) {
+                if (win == null) continue;
+                boolean targetPkg = false;
+                AccessibilityNodeInfo root = win.getRoot();
+                if (root != null) {
+                    try {
+                        CharSequence pkg = root.getPackageName();
+                        targetPkg = pkg != null && targetPackage.equals(pkg.toString());
+                    } finally {
+                        recycleQuietly(root);
+                    }
+                }
+                Rect bounds = new Rect();
+                try {
+                    win.getBoundsInScreen(bounds);
+                } catch (Throwable ignored) {
+                }
+                snapshots.add(new WindowSnapshot(win.getLayer(), targetPkg,
+                        bounds.left, bounds.top, bounds.right, bounds.bottom));
+            }
+            for (int[] r : computeOverlayRects(snapshots)) {
+                rects.add(new Rect(r[0], r[1], r[2], r[3]));
+            }
+        } catch (Throwable ignored) {
+        }
+        return rects;
     }
 
     static int scoreRoot(AccessibilityNodeInfo root, boolean isActive, boolean isFocused) {

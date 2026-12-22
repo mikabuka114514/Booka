@@ -25,6 +25,8 @@ object OfflineScreenshotRecognizer {
         @JvmField var engineLabel: String = "本地离线识别"
         @JvmField var error: String? = null
         @JvmField var elapsedMs: Long = 0L
+        @JvmField var overlayFiltered: Boolean = false
+        @JvmField var overlayFilteredOutLines: Int = 0
     }
 
     /**
@@ -34,12 +36,28 @@ object OfflineScreenshotRecognizer {
      */
     @JvmStatic
     fun extractTextBlocking(context: Context, bitmap: Bitmap): TextOutcome {
+        return extractTextBlocking(context, bitmap, null, 0, 0)
+    }
+
+    /**
+     * 仅执行离线取字（ML Kit 中文 OCR），并按屏幕坐标遮挡区剔除悬浮窗/通知条文字。
+     *
+     * @param overlayScreenRects 遮挡窗口的屏幕坐标矩形 {left, top, right, bottom}
+     * @param screenW 屏幕宽度（px）
+     * @param screenH 屏幕高度（px）
+     */
+    @JvmStatic
+    fun extractTextBlocking(context: Context, bitmap: Bitmap,
+                            overlayScreenRects: List<IntArray>?,
+                            screenW: Int, screenH: Int): TextOutcome {
         val started = System.currentTimeMillis()
         val outcome = TextOutcome()
         try {
             val appContext = context.applicationContext
-            val legacy = ScreenshotOcrHelper().extract(appContext, bitmap)
+            val legacy = ScreenshotOcrHelper().extract(appContext, bitmap, overlayScreenRects, screenW, screenH)
             outcome.engineLabel = "ML Kit · 离线"
+            outcome.overlayFiltered = legacy.overlayFiltered
+            outcome.overlayFilteredOutLines = legacy.overlayFilteredOutLines
             val text = legacy.rawText
             outcome.rawText = text.trim()
             if (outcome.rawText.isBlank()) {

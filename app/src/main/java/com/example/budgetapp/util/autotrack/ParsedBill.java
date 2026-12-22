@@ -161,7 +161,7 @@ public final class ParsedBill {
          * @param text    页面拼接文本（多行用 \n 分隔）
          */
         public static ParsedBill parse(ChannelRule channel, String text) {
-            return parse(channel, text, null);
+            return parse(channel, text, null, null);
         }
 
         /**
@@ -172,6 +172,19 @@ public final class ParsedBill {
          * @param lines   节点文本行（按阅读顺序），可为 null
          */
         public static ParsedBill parse(ChannelRule channel, String text, java.util.List<String> lines) {
+            return parse(channel, text, lines, null);
+        }
+
+        /**
+         * 解析账单文本（区分页面判定行与字段提取行）。
+         *
+         * @param lines      text + contentDescription 行：用于状态词、强字段标签等页面级判定
+         * @param valueLines 仅 text 行：用于金额/商户/账户/备注/时间等字段提取，避免图标 desc 干扰；
+         *                   为 null 或为空时退回 {@code lines}
+         */
+        public static ParsedBill parse(ChannelRule channel, String text,
+                                       java.util.List<String> lines,
+                                       java.util.List<String> valueLines) {
             ParsedBill bill = new ParsedBill();
             bill.channel = channel;
             bill.rawText = text != null ? text : "";
@@ -221,8 +234,15 @@ public final class ParsedBill {
                 }
             }
 
+            // 字段提取统一使用「仅 text」行（若调用方提供），页面级状态判定仍用含 desc 的行
+            List<String> extractLines = normLines;
+            if (valueLines != null && !valueLines.isEmpty()) {
+                List<String> v = normalizeLines(text, valueLines);
+                if (!v.isEmpty()) extractLines = v;
+            }
+
             // 2. 金额提取：只接受带货币符号/元/金额标签/整行金额特征的数字，不再抓页面上的任意数字
-            AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(normLines);
+            AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(extractLines);
             if (cand != null) {
                 bill.amount = cand.value;
                 bill.amountLineIndex = cand.lineIndex;
@@ -235,7 +255,7 @@ public final class ParsedBill {
 
             // 3. 方向兜底：状态词未命中时，只看金额所在行及相邻行的符号/收支字样
             if (bill.type < 0 && cand != null) {
-                int dir = directionFromAmountContext(normLines, cand);
+                int dir = directionFromAmountContext(extractLines, cand);
                 if (dir >= 0) bill.type = dir;
             }
 
@@ -250,10 +270,10 @@ public final class ParsedBill {
                     if (cand.positiveSign && (noState || neutralState)) {
                         bill.type = 1;
                     } else if (noState && !cand.negativeSign
-                            && strongIncomeNearAmount(normLines, cand.lineIndex)) {
+                            && strongIncomeNearAmount(extractLines, cand.lineIndex)) {
                         bill.type = 1;
                     }
-                } else if (bill.type < 0 && strongIncomeNearAmount(normLines, cand.lineIndex)) {
+                } else if (bill.type < 0 && strongIncomeNearAmount(extractLines, cand.lineIndex)) {
                     bill.type = 1;
                 }
                 // 银行结息/利息存入通知明确属于收入，避免被下方其他卡片或默认策略误判为支出
@@ -265,7 +285,7 @@ public final class ParsedBill {
 
             // 3.1 自身账户互转识别（仅认明确的互转短语，或「转账」+ 收付款账户字段标签）。
             //     已命中状态词时仅当状态词本身是转账/提现语义才允许改成 type = 2。
-            bill.transferEvidence = looksLikeInternalTransfer(normLines);
+            bill.transferEvidence = looksLikeInternalTransfer(extractLines);
             if (bill.transferEvidence) {
                 String st = bill.matchedState == null ? "" : bill.matchedState;
                 if (st.isEmpty() || st.contains("转") || st.contains("提现")) {
@@ -280,8 +300,8 @@ public final class ParsedBill {
             //    微信「商户全称」常是「四川链动万商科技有限公司」「北京京邦达贸易有限公司」等
             //    营业执照主体，而用户一眼认得的是页面上方展示名（链动小铺 / 京东快递），
             //    所以当标签值是公司法人主体且页面有可用标题时，优先展示标题。
-            String merchantFromLabel = LabelValueExtractor.extractMerchant(normLines);
-            String titleMerchant = MerchantRules.extractFromLines(normLines);
+            String merchantFromLabel = LabelValueExtractor.extractMerchant(extractLines);
+            String titleMerchant = MerchantRules.extractFromLines(extractLines);
             if (!merchantFromLabel.isEmpty()) {
                 if (!titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
                         && !titleMerchant.equals(merchantFromLabel)) {
@@ -304,7 +324,7 @@ public final class ParsedBill {
             //    上方的三行标题兜底抓不到时会落到渠道名「微信」；这里补一层提现语义标题。
             if (bill.transferEvidence && (bill.merchant == null || bill.merchant.isEmpty()
                     || (channel != null && bill.merchant.equals(channel.displayName)))) {
-                String withdrawalTitle = extractWithdrawalTitle(normLines);
+                String withdrawalTitle = extractWithdrawalTitle(extractLines);
                 if (!withdrawalTitle.isEmpty()) {
                     bill.merchant = withdrawalTitle;
                 }
@@ -337,14 +357,14 @@ public final class ParsedBill {
 
             // 4.1 账户提取（标签 → 值，或渠道账户词兜底）
             if (channel != null) {
-                bill.account = LabelValueExtractor.extractAccount(normLines, channel);
+                bill.account = LabelValueExtractor.extractAccount(extractLines, channel);
             }
 
             // 4.2 备注提取（转账备注/付款备注等），供摘要与分类共同使用
-            bill.remark = LabelValueExtractor.extractRemark(normLines);
+            bill.remark = LabelValueExtractor.extractRemark(extractLines);
 
             // 5. 时间提取：只认带时间标签的值或完整日期+时分，并拒绝未来日期；同时记录时间精度
-            long[] parsedTime = TimeRules.parseBillTimeWithPrecision(normLines, System.currentTimeMillis());
+            long[] parsedTime = TimeRules.parseBillTimeWithPrecision(extractLines, System.currentTimeMillis());
             bill.time = parsedTime[0];
             bill.timePrecision = (int) parsedTime[1];
 
@@ -436,7 +456,16 @@ public final class ParsedBill {
          */
         public static ParsedBill parse(android.content.Context ctx, ChannelRule channel, String text,
                                        java.util.List<String> lines) {
-            ParsedBill bill = parse(channel, text, lines);
+            return parse(ctx, channel, text, lines, null);
+        }
+
+        /**
+         * 带上下文、页面判定行与字段提取行的解析。
+         */
+        public static ParsedBill parse(android.content.Context ctx, ChannelRule channel, String text,
+                                       java.util.List<String> lines,
+                                       java.util.List<String> valueLines) {
+            ParsedBill bill = parse(channel, text, lines, valueLines);
             if (ctx != null && bill.time <= 0) {
                 TimeRules.ensureTimeExpLoaded(ctx);
                 bill.timeExpHit = TimeRules.findTimeExpMatch(text);

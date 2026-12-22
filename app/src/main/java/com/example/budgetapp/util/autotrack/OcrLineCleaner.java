@@ -34,6 +34,12 @@ public final class OcrLineCleaner {
     /** OCR 误识别的 ¥：位于数字前。出处：附件4 R3.1。 */
     private static final Pattern YEN_BEFORE_NUM = Pattern.compile("^[Y羊半丫*＊](?=\\s*-?\\d)");
 
+    /** 长单号 / 流水号噪点（16 位以上 hex，或 20 位以上纯字母数字）。 */
+    private static final Pattern NOISE_HEX_ID =
+            Pattern.compile("^(?=[0-9a-fA-F]*\\d)[0-9a-fA-F]{16,}$");
+    private static final Pattern NOISE_ALNUM_ID =
+            Pattern.compile("^(?=[0-9a-zA-Z]*\\d)[0-9a-zA-Z]{20,}$");
+
     /** 纯金额行。出处：附件4 R3.1。 */
     private static final Pattern PURE_AMOUNT_LINE =
             Pattern.compile("^(\\d{1,3}(,\\d{3})+|\\d+)\\.\\d{2}$");
@@ -92,6 +98,17 @@ public final class OcrLineCleaner {
                 .replace('S', '5')
                 .replace('s', '5');
         return prefix + normalized;
+    }
+
+    /**
+     * 判断一行是否为长订单号/流水号等噪点串（仅筛选纯 hex/字母数字，不影响中文商户名）。
+     * 要求串内至少含一位数字，避免把长英文商户名/备注（纯字母）误判为单号。
+     */
+    public static boolean isNoiseId(String line) {
+        if (line == null) return true;
+        String s = line.trim();
+        if (s.isEmpty()) return true;
+        return NOISE_HEX_ID.matcher(s).matches() || NOISE_ALNUM_ID.matcher(s).matches();
     }
 
     /**

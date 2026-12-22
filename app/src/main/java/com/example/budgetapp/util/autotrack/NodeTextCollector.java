@@ -24,16 +24,107 @@ public final class NodeTextCollector {
     }
 
     /**
-     * 采集整棵树的文本行。
+     * 采集整棵树的文本行（同时包含 text 与 contentDescription，适合页面类型判定）。
      */
     public static List<String> collect(AccessibilityNodeInfo root) {
-        List<String> lines = new ArrayList<>();
-        if (root == null) return lines;
-        collectInto(root, lines, 0);
-        return lines;
+        return collectBoth(root).allLines;
     }
 
-    private static void collectInto(AccessibilityNodeInfo node, List<String> out, int depth) {
+    /**
+     * 仅采集节点的 text（不含 contentDescription），适合金额/字段提取，
+     * 避免图标的 contentDescription 干扰数值或商户名匹配。
+     */
+    public static List<String> collectTextOnly(AccessibilityNodeInfo root) {
+        return collectBoth(root).textOnlyLines;
+    }
+
+    /** 一次遍历同时产出「text+desc」与「仅 text」两份行列表，避免重复遍历大节点树。 */
+    public static final class CollectedLines {
+        public final List<String> allLines;
+        public final List<String> textOnlyLines;
+
+        CollectedLines(List<String> allLines, List<String> textOnlyLines) {
+            this.allLines = allLines;
+            this.textOnlyLines = textOnlyLines;
+        }
+    }
+
+    /**
+     * 单次有界 DFS 同时采集两份文本行：
+     * <ul>
+     *   <li>{@code allLines}：text + contentDescription，用于页面类型/列表页判定与状态词；</li>
+     *   <li>{@code textOnlyLines}：仅 text，用于金额/商户/账户等字段提取，避免图标描述干扰。</li>
+     * </ul>
+     */
+    public static CollectedLines collectBoth(AccessibilityNodeInfo root) {
+        List<String> all = new ArrayList<>();
+        List<String> textOnly = new ArrayList<>();
+        if (root == null) return new CollectedLines(all, textOnly);
+        collectInto(root, all, textOnly, 0, true);
+        return new CollectedLines(all, textOnly);
+    }
+
+    /**
+     * 有界判断节点树是否存在任意非空可读文本（含 text 或 contentDescription）。
+     * 用于识别微信 8.0.81+ 等「有子节点但全树无文本」的场景，以便切到 OCR 兜底。
+     */
+    public static boolean hasReadableText(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        int[] visited = new int[]{0};
+        return hasReadableTextInto(root, 0, visited);
+    }
+
+    private static boolean hasReadableTextInto(AccessibilityNodeInfo node, int depth, int[] visited) {
+        if (node == null || depth > 30 || visited[0] >= 300) return false;
+        visited[0]++;
+        try {
+            CharSequence t = node.getText();
+            if (t != null && t.toString().trim().length() > 0) return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            CharSequence d = node.getContentDescription();
+            if (d != null && d.toString().trim().length() > 0) return true;
+        } catch (Throwable ignored) {
+        }
+        int count;
+        try {
+            count = node.getChildCount();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        for (int i = 0; i < count && visited[0] < 300; i++) {
+            AccessibilityNodeInfo child;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (child == null || child.equals(node)) {
+                if (child != null && android.os.Build.VERSION.SDK_INT < 33) {
+                    try {
+                        child.recycle();
+                    } catch (Exception ignored) {
+                    }
+                }
+                continue;
+            }
+            try {
+                if (hasReadableTextInto(child, depth + 1, visited)) return true;
+            } finally {
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    try {
+                        child.recycle();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void collectInto(AccessibilityNodeInfo node, List<String> out,
+                                    List<String> textOnlyOut, int depth, boolean includeDesc) {
         if (node == null || out.size() >= MAX_NODES || depth > 40) return;
 
         // 只采纳「对用户可见」的节点文本：抖音等 App 的 ViewPager/列表会预加载屏外页面，
@@ -49,18 +140,22 @@ public final class NodeTextCollector {
             try {
                 CharSequence text = node.getText();
                 if (text != null) {
-                    addLine(out, text.toString());
+                    String s = text.toString();
+                    addLine(out, s);
+                    if (textOnlyOut != null) addLine(textOnlyOut, s);
                 }
             } catch (Throwable ignored) {
                 // 窗口切换瞬间节点可能失效，跳过该字段继续采集
             }
-            try {
-                CharSequence desc = node.getContentDescription();
-                if (desc != null) {
-                    addLine(out, desc.toString());
+            if (includeDesc) {
+                try {
+                    CharSequence desc = node.getContentDescription();
+                    if (desc != null) {
+                        addLine(out, desc.toString());
+                    }
+                } catch (Throwable ignored) {
+                    // 同上
                 }
-            } catch (Throwable ignored) {
-                // 同上
             }
         }
 
@@ -80,8 +175,18 @@ public final class NodeTextCollector {
                 continue;
             }
             if (child == null) continue;
+            if (child.equals(node)) {
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    try {
+                        child.recycle();
+                    } catch (Exception ignored) {
+                        // 忽略
+                    }
+                }
+                continue;
+            }
             try {
-                collectInto(child, out, depth + 1);
+                collectInto(child, out, textOnlyOut, depth + 1, includeDesc);
             } catch (Throwable ignored) {
                 // 子节点遍历异常局部跳过
             } finally {

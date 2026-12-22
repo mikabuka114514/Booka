@@ -101,7 +101,7 @@ public final class LabelValueExtractor {
             // 取其后第一个非空、且本身不是标签的行
             for (int j = i + 1; j < lines.size() && j <= i + 3; j++) {
                 String value = normalize(lines.get(j));
-                if (value.isEmpty()) continue;
+                if (value.isEmpty() || OcrLineCleaner.isNoiseId(value)) continue;
                 if (isPureLabel(value, labels)) break; // 连续两个标签，说明该标签没有值
                 if (value.length() > MAX_VALUE_LEN) break;
                 return value;

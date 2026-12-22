@@ -1,9 +1,11 @@
 package com.example.budgetapp.ai;
 
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.content.Context;
 
 import com.example.budgetapp.pack.FeaturePackManager;
+import com.example.budgetapp.util.autotrack.OcrOverlayFilter;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
@@ -11,6 +13,8 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,13 +29,59 @@ public class ScreenshotOcrHelper {
     };
 
     public OcrExtractResult extract(Context context, Bitmap bitmap) throws Exception {
+        return extract(context, bitmap, null, 0, 0);
+    }
+
+    /**
+     * 带遮挡区过滤的 OCR 取字。
+     *
+     * @param overlayScreenRects 位于目标应用窗口之上的其他窗口（悬浮窗/通知条）屏幕坐标矩形，
+     *                           每个元素为 {left, top, right, bottom}；中心点落入这些区域的 OCR 行会被剔除
+     * @param screenW            屏幕宽度（px），用于把屏幕坐标换算到位图坐标
+     * @param screenH            屏幕高度（px）
+     */
+    public OcrExtractResult extract(Context context, Bitmap bitmap,
+                                    List<int[]> overlayScreenRects,
+                                    int screenW, int screenH) throws Exception {
         FeaturePackManager.requireOcrRuntime(context);
         // OCR 前裁掉系统状态栏，避免时间/网速/VPN/电量等状态栏文字混入识别结果
         Bitmap ocrBitmap = OcrScreenCropper.cropStatusBar(context, bitmap);
         TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         try {
             Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
-            String rawText = text.getText() == null ? "" : text.getText().trim();
+            int cropTop = Math.max(0, bitmap.getHeight() - ocrBitmap.getHeight());
+            List<OcrLineBox> boxes = collectLineBoxes(text);
+            List<int[]> bmpRects = OcrOverlayFilter.mapScreenRectsToBitmap(
+                    overlayScreenRects, screenW, screenH,
+                    ocrBitmap.getWidth(), ocrBitmap.getHeight(), cropTop);
+            List<OcrLineBox> kept = new ArrayList<>();
+            boolean filteredAny = false;
+            for (OcrLineBox box : boxes) {
+                if (OcrOverlayFilter.isCenterInAnyRect(box.left, box.top, box.right, box.bottom, bmpRects)) {
+                    filteredAny = true;
+                    continue;
+                }
+                kept.add(box);
+            }
+            int totalNonEmpty = countNonEmptyLines(boxes);
+            int keptNonEmpty = countNonEmptyLines(kept);
+            // 安全阀：遮挡矩形异常（如坐标缩放错误）时剔除比例可能过高，此时放弃过滤回退整页文本
+            boolean applyFilter = filteredAny
+                    && OcrOverlayFilter.shouldApplyOverlayFilter(totalNonEmpty, keptNonEmpty);
+            int filteredOut = applyFilter ? Math.max(0, totalNonEmpty - keptNonEmpty) : 0;
+            List<OcrLineBox> finalBoxes = applyFilter ? kept : boxes;
+            String rawText;
+            if (!finalBoxes.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (OcrLineBox box : finalBoxes) {
+                    if (box.text == null || box.text.trim().isEmpty()) continue;
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(box.text.trim());
+                }
+                rawText = sb.toString().trim();
+            } else {
+                rawText = text.getText() == null ? "" : text.getText().trim();
+            }
             String normalizedText = normalizeText(rawText);
             double amountCandidate = findAmountCandidate(normalizedText);
             boolean hasAmount = amountCandidate > 0d;
@@ -45,7 +95,10 @@ public class ScreenshotOcrHelper {
                     confidenceHint,
                     amountCandidate,
                     hasTradeKeyword,
-                    hasIncomeKeyword
+                    hasIncomeKeyword,
+                    boxes,
+                    applyFilter,
+                    filteredOut
             );
         } finally {
             recognizer.close();
@@ -56,6 +109,40 @@ public class ScreenshotOcrHelper {
                 }
             }
         }
+    }
+
+    /** 把 ML Kit 识别结果摊平成带位图坐标的行列表（坐标相对传入的 OCR 位图）。 */
+    private List<OcrLineBox> collectLineBoxes(Text text) {
+        List<OcrLineBox> boxes = new ArrayList<>();
+        if (text == null) return boxes;
+        try {
+            for (Text.TextBlock block : text.getTextBlocks()) {
+                if (block == null) continue;
+                for (Text.Line line : block.getLines()) {
+                    if (line == null) continue;
+                    String t = line.getText();
+                    if (t == null || t.trim().isEmpty()) continue;
+                    Rect r = line.getBoundingBox();
+                    if (r != null) {
+                        boxes.add(new OcrLineBox(t, r.left, r.top, r.right, r.bottom));
+                    } else {
+                        boxes.add(new OcrLineBox(t, 0, 0, 0, 0));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return boxes;
+    }
+
+    /** 统计非空文本行数量（用于遮挡过滤安全阀与观测日志）。 */
+    private int countNonEmptyLines(List<OcrLineBox> boxes) {
+        int n = 0;
+        if (boxes == null) return 0;
+        for (OcrLineBox box : boxes) {
+            if (box != null && box.text != null && !box.text.trim().isEmpty()) n++;
+        }
+        return n;
     }
 
     private String normalizeText(String rawText) {

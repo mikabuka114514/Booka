@@ -48,6 +48,14 @@ public class LabelValueExtractorTest {
     }
 
     @Test
+    public void extract_skipsNoiseIdBetweenLabelAndValue() {
+        // 标签与真实值之间夹着订单号/流水号噪点时应跳过噪点继续取值
+        List<String> lines = Arrays.asList(
+                "收款方", "0123456789abcdef0123", "益禾堂");
+        assertEquals("益禾堂", LabelValueExtractor.extract(lines, labels("收款方")));
+    }
+
+    @Test
     public void extract_respectsMaxDistance() {
         // 标签后超过 3 行的值不应被采纳（避免跨区块误配）
         List<String> lines = Arrays.asList(

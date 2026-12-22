@@ -218,7 +218,11 @@ public final class ScreenOcrFallback {
         }
 
         try {
-            requestScreenshot(service, channel, packageName, key, callback);
+            // 在请求线程（主线程）抓取遮挡窗口矩形与屏幕尺寸，供截屏回调里剔除悬浮窗/通知条文字。
+            List<int[]> overlayRects = collectOverlayRects(service, packageName);
+            int[] screenSize = resolveScreenSize(service);
+            requestScreenshot(service, channel, packageName, key, callback,
+                    overlayRects, screenSize[0], screenSize[1]);
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "发起无障碍截屏失败，跳过 OCR 兜底", t);
@@ -230,12 +234,47 @@ public final class ScreenOcrFallback {
         }
     }
 
+    private static List<int[]> collectOverlayRects(AccessibilityService service, String packageName) {
+        List<int[]> out = new ArrayList<>();
+        if (service == null || packageName == null || packageName.isEmpty()) return out;
+        try {
+            List<android.graphics.Rect> rects =
+                    AccessibilityRootSelector.getOverlayExclusionRects(service, packageName);
+            if (rects != null) {
+                for (android.graphics.Rect r : rects) {
+                    if (r != null && !r.isEmpty()) {
+                        out.add(new int[]{r.left, r.top, r.right, r.bottom});
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static int[] resolveScreenSize(AccessibilityService service) {
+        try {
+            if (service != null && service.getResources() != null
+                    && service.getResources().getDisplayMetrics() != null) {
+                android.util.DisplayMetrics dm = service.getResources().getDisplayMetrics();
+                if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                    return new int[]{dm.widthPixels, dm.heightPixels};
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new int[]{0, 0};
+    }
+
     @TargetApi(Build.VERSION_CODES.R)
     private static void requestScreenshot(final AccessibilityService service,
                                           final ChannelRule channel,
                                           final String packageName,
                                           final String pageKey,
-                                          final Callback callback) {
+                                          final Callback callback,
+                                          final List<int[]> overlayRects,
+                                          final int screenW,
+                                          final int screenH) {
         service.takeScreenshot(Display.DEFAULT_DISPLAY, EXECUTOR,
                 new AccessibilityService.TakeScreenshotCallback() {
                     @Override
@@ -273,16 +312,22 @@ public final class ScreenOcrFallback {
 
                             Context appContext = service.getApplicationContext();
                             OfflineScreenshotRecognizer.TextOutcome textOutcome =
-                                    OfflineScreenshotRecognizer.extractTextBlocking(appContext, bitmap);
+                                    OfflineScreenshotRecognizer.extractTextBlocking(
+                                            appContext, bitmap, overlayRects, screenW, screenH);
                             if (textOutcome == null || textOutcome.rawText == null
                                     || textOutcome.rawText.trim().isEmpty()) {
-                                markFailure(pageKey);
+                                // 空结果不记 30s 失败退避：页面可能仍在渲染/节点保护刚生效，只保留 8s 同页冷却
+                                markSoftFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底未提取到文字"
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
                                 toastIfManual(service, pageKey, "截图未识别到文字");
                                 return;
                             }
+                            logIfEnabled(service, packageName, "OCR 兜底取字完成：遮挡过滤="
+                                    + (textOutcome.overlayFiltered ? "生效" : "未生效")
+                                    + "，剔除行数=" + textOutcome.overlayFilteredOutLines
+                                    + "，剩余字符=" + textOutcome.rawText.length());
                             String normalizedOcrText = com.example.budgetapp.recognition.RecognitionRulePack
                                     .normalizeOcrConfusables(textOutcome.rawText);
                             List<String> rawLines = splitLines(normalizedOcrText);
@@ -345,6 +390,12 @@ public final class ScreenOcrFallback {
                         releaseInFlight();
                     }
                 });
+    }
+
+    /** 软失败：不记 30s 失败退避，仅依赖请求时写入的同页冷却（8s）。 */
+    private static void markSoftFailure(String pageKey) {
+        String k = pageKey == null ? "" : pageKey;
+        Log.d(TAG, "OCR 兜底软失败（不记 30s 退避）：" + k);
     }
 
     private static void markFailure(String pageKey) {
@@ -432,6 +483,8 @@ public final class ScreenOcrFallback {
             if (cleanedLines.size() >= MAX_OCR_LINES || sb.length() >= MAX_OCR_CHARS) break;
             String cleaned = OcrLineCleaner.cleanLine(line);
             if (cleaned.isEmpty()) continue;
+            // 订单号/流水号等长串噪点不进入账单解析，避免被当成金额或商户
+            if (OcrLineCleaner.isNoiseId(cleaned)) continue;
             int remain = MAX_OCR_CHARS - sb.length();
             if (remain <= 0) break;
             if (cleaned.length() > remain) cleaned = cleaned.substring(0, remain);

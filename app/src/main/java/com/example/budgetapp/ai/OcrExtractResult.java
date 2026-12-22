@@ -1,5 +1,6 @@
 package com.example.budgetapp.ai;
 
+import java.util.List;
 import java.util.Locale;
 
 public class OcrExtractResult {
@@ -10,6 +11,12 @@ public class OcrExtractResult {
     public final double amountCandidate;
     public final boolean hasTradeKeyword;
     public final boolean hasIncomeKeyword;
+    /** OCR 行级结果（含位图坐标），可能为 null；供遮挡过滤/调试使用。 */
+    public final List<OcrLineBox> lineBoxes;
+    /** 是否实际应用了悬浮窗/通知条遮挡过滤（安全阀判定为异常时为 false）。 */
+    public final boolean overlayFiltered;
+    /** 被遮挡过滤剔除的行数（仅用于观测日志，未应用过滤时为 0）。 */
+    public final int overlayFilteredOutLines;
 
     public OcrExtractResult(
             String rawText,
@@ -20,6 +27,36 @@ public class OcrExtractResult {
             boolean hasTradeKeyword,
             boolean hasIncomeKeyword
     ) {
+        this(rawText, normalizedText, hasAmount, confidenceHint, amountCandidate,
+                hasTradeKeyword, hasIncomeKeyword, null, false, 0);
+    }
+
+    public OcrExtractResult(
+            String rawText,
+            String normalizedText,
+            boolean hasAmount,
+            String confidenceHint,
+            double amountCandidate,
+            boolean hasTradeKeyword,
+            boolean hasIncomeKeyword,
+            List<OcrLineBox> lineBoxes
+    ) {
+        this(rawText, normalizedText, hasAmount, confidenceHint, amountCandidate,
+                hasTradeKeyword, hasIncomeKeyword, lineBoxes, false, 0);
+    }
+
+    public OcrExtractResult(
+            String rawText,
+            String normalizedText,
+            boolean hasAmount,
+            String confidenceHint,
+            double amountCandidate,
+            boolean hasTradeKeyword,
+            boolean hasIncomeKeyword,
+            List<OcrLineBox> lineBoxes,
+            boolean overlayFiltered,
+            int overlayFilteredOutLines
+    ) {
         this.rawText = rawText;
         this.normalizedText = normalizedText;
         this.hasAmount = hasAmount;
@@ -27,6 +64,9 @@ public class OcrExtractResult {
         this.amountCandidate = amountCandidate;
         this.hasTradeKeyword = hasTradeKeyword;
         this.hasIncomeKeyword = hasIncomeKeyword;
+        this.lineBoxes = lineBoxes;
+        this.overlayFiltered = overlayFiltered;
+        this.overlayFilteredOutLines = overlayFilteredOutLines;
     }
 
     public boolean hasText() {

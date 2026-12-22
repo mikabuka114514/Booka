@@ -657,6 +657,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 lastScanClassName = "";
             }
             // A-06：微信验证弹窗过渡检测只在窗口切换事件上执行，且内部遍历有深度/节点上限。
+            // 该方法在 onAccessibilityEvent 内同步执行、不持有事件对象，无需拷贝快照；
+            // 若后续改为异步处理，应在投递异步任务前再拷贝事件。
             if ("com.tencent.mm".equals(packageName) && !isWindowShowing) {
                 try {
                     detectWeChatVerifyTransitionFromEvent(event);
@@ -685,6 +687,11 @@ public class SelectToSpeakService extends AccessibilityService {
      * <p>用于放宽 onAccessibilityEvent 的白名单拦截，使新增渠道在不开启日志时也能收到事件。
      * 规则出处：各渠道包名原串见 base1_report.md R7 与 base4_report.md R2–R15。</p>
      */
+    // 注意：不在 serviceInfo.packageNames 中写死精确包名列表。
+    // ChannelRegistry 对 com.kuaishou.* / com.ccb.* / me.ele.* 依赖前缀兜底，
+    // Android 系统层 packageNames 不支持通配符或黑名单，写入后会直接拦掉未知子包。
+    // 由 onAccessibilityEvent 入口的 isWhitelistedPackage() 统一做精确+前缀拦截。
+
     private static boolean isTargetAppForPackage(String packageName) {
         if (packageName == null || packageName.isEmpty()) return false;
         return com.example.budgetapp.util.autotrack.ChannelRegistry.isRegisteredPackage(packageName);
@@ -866,7 +873,9 @@ public class SelectToSpeakService extends AccessibilityService {
             }
             int tabCount = (hasWeChat ? 1 : 0) + (hasContacts ? 1 : 0)
                     + (hasDiscover ? 1 : 0) + (hasMe ? 1 : 0);
-            if (tabCount >= 3 || (tabCount >= 2 && hasListChrome)) {
+            // 主界面需四个 Tab 齐全，或至少 2 个 Tab + 列表页特征词（刷新瞬态）；
+            // 避免把只含「微信/通讯录/我」的普通聊天页误判为主界面。
+            if (tabCount >= 4 || (tabCount >= 2 && hasListChrome)) {
                 return true;
             }
         }
@@ -881,11 +890,13 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.autotrack.ChannelRouter.route(packageName, lastScanClassName);
         if (channel == null) return false;
 
-        // 2. 采集节点文本（含 contentDescription），并按 OCR 清洗规则归一
-        //    同时保留行列表，供「标签 → 值」配对提取真实商户名/账户名。
-        //    只遍历一次节点树，再用同一批行生成清洗文本，避免大页面重复遍历。
-        java.util.List<String> rawLines = com.example.budgetapp.util.autotrack.NodeTextCollector
-                .collect(rootNode);
+        // 2. 采集节点文本：一次遍历同时得到「text+desc」与「仅 text」两份行列表
+        //    - rawLines（含 contentDescription）：用于列表页/状态词等页面级判定
+        //    - valueLines（仅 text）：用于金额/商户/账户等字段提取，避免图标 desc 干扰
+        com.example.budgetapp.util.autotrack.NodeTextCollector.CollectedLines collected =
+                com.example.budgetapp.util.autotrack.NodeTextCollector.collectBoth(rootNode);
+        java.util.List<String> rawLines = collected.allLines;
+        java.util.List<String> valueLines = collected.textOnlyLines;
         // 微信支付公众号消息流（底部菜单含「我的账单 / 支付服务 / 优惠 / 切换到发消息」）或
         // 微信主界面聊天列表（底部 Tab 含「微信 / 通讯录 / 发现 / 我」）只用于浏览历史消息/会话摘要，
         // 直接吞掉本次扫描，避免误弹确认窗或继续走 OCR / scanAndAnalyze。
@@ -899,7 +910,24 @@ public class SelectToSpeakService extends AccessibilityService {
         //    传 lines 以启用「标签 → 值」配对（附件4 各 action 类的核心提取方式）
         if (text != null && !text.isEmpty()) {
             com.example.budgetapp.util.autotrack.ParsedBill bill =
-                    com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(this, channel, text, rawLines);
+                    com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                            this, channel, text, rawLines, valueLines);
+            // 安全阀：部分 WebView/自绘控件只在 contentDescription 提供文本，仅 text 行解析失败时
+            // 回退用含 desc 的完整行重解析一次，避免 valueLines 分离导致识别率回退。
+            boolean valueLinesDiffer = valueLines != null && !valueLines.isEmpty()
+                    && !valueLines.equals(rawLines);
+            if (valueLinesDiffer && !(bill.isValid() && bill.hasBillEvidence())) {
+                com.example.budgetapp.util.autotrack.ParsedBill fallback =
+                        com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                                this, channel, text, rawLines, null);
+                if (fallback.isValid() && fallback.hasBillEvidence()) {
+                    bill = fallback;
+                    if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                        com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                                "统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功");
+                    }
+                }
+            }
             if (bill.isValid() && bill.hasBillEvidence()) {
                 String multilineText = String.join("\n", rawLines);
                 return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText);
@@ -912,9 +940,29 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         // 4. 节点文本缺失或解析失败：先做短时渐进重试（300/600/900ms），避免页面动画未完成就提前截屏 OCR。
+        //    微信 8.0.81+ 页面节点被保护时「有子节点但全树无 text/desc」：
+        //    保留一次 300ms 短重试防「页面加载中误判」，仍无可读文本再转截屏 OCR，避免白等 1.8s。
         final String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
         final String pageKey = packageName + "|" + capturedClassName;
-        if ((text == null || text.isEmpty()) && scheduleNodeRetryIfEligible(pageKey)) {
+        boolean wechatUnreadable = false;
+        if ((text == null || text.isEmpty()) && "com.tencent.mm".equals(packageName)) {
+            int childCount = 0;
+            try {
+                childCount = rootNode.getChildCount();
+            } catch (Throwable ignored) {
+            }
+            wechatUnreadable = childCount > 0
+                    && !com.example.budgetapp.util.autotrack.NodeTextCollector.hasReadableText(rootNode);
+        }
+        if (wechatUnreadable) {
+            if (scheduleWeChatUnreadableRetryIfEligible(pageKey)) {
+                return true;
+            }
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                        "统一管道：微信页面有子节点但无可读文本（疑似节点保护，短重试后仍无文本），转 OCR 兜底");
+            }
+        } else if ((text == null || text.isEmpty()) && scheduleNodeRetryIfEligible(pageKey)) {
             return true;
         }
 
@@ -986,6 +1034,26 @@ public class SelectToSpeakService extends AccessibilityService {
     private String lastNodeRetryPageKey = "";
     private int nodeRetryCount = 0;
     private long lastNodeRetryAt = 0L;
+
+    /** 微信「有子节点但无可读文本」时只允许一次 300ms 短重试，避免加载中页面被误判后提前 OCR。 */
+    private static final long WECHAT_UNREADABLE_RETRY_DELAY_MS = 300L;
+    private String lastWeChatUnreadablePageKey = "";
+    private int weChatUnreadableRetryCount = 0;
+
+    private boolean scheduleWeChatUnreadableRetryIfEligible(String pageKey) {
+        if (pageKey == null) pageKey = "";
+        if (!pageKey.equals(lastWeChatUnreadablePageKey)) {
+            lastWeChatUnreadablePageKey = pageKey;
+            weChatUnreadableRetryCount = 0;
+        }
+        if (weChatUnreadableRetryCount >= 1) {
+            return false;
+        }
+        weChatUnreadableRetryCount++;
+        handler.removeCallbacks(scanRunnable);
+        handler.postDelayed(scanRunnable, WECHAT_UNREADABLE_RETRY_DELAY_MS);
+        return true;
+    }
 
     /** 对 nodeChars=0 的同一页面按 300/600/900ms 渐进重试，超过 3 次后才转入 OCR 兜底。 */
     private boolean scheduleNodeRetryIfEligible(String pageKey) {
@@ -1243,7 +1311,11 @@ public class SelectToSpeakService extends AccessibilityService {
 
         // 用与统一管道相同的行级金额候选：只认带货币符号/元/金额标签/整行金额特征的数字，
         // 不再用宽松正则取全屏第一个数字（会抓到件数、年份、直播间价格等）。
-        List<String> lines = com.example.budgetapp.util.autotrack.NodeTextCollector.collect(root);
+        // 仅用节点 text（不含 contentDescription），避免图标描述里的数字被当成金额。
+        List<String> lines = com.example.budgetapp.util.autotrack.NodeTextCollector.collectTextOnly(root);
+        if (lines.isEmpty()) {
+            lines = com.example.budgetapp.util.autotrack.NodeTextCollector.collect(root);
+        }
         if (lines.isEmpty()) return;
         com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate cand =
                 com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(lines);

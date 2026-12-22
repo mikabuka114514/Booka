@@ -163,4 +163,45 @@ public class MerchantAndOcrTest {
         assertTrue(ScreenOcrFallback.needsFallback("支付成功"));
         assertFalse(ScreenOcrFallback.needsFallback("支付成功 ¥28.50 收款方：益禾堂"));
     }
+
+    @Test
+    public void ocr_isNoiseId_boundaryCases() {
+        // 空值 / 空白视为噪点
+        assertTrue(OcrLineCleaner.isNoiseId(null));
+        assertTrue(OcrLineCleaner.isNoiseId(""));
+        assertTrue(OcrLineCleaner.isNoiseId("   "));
+
+        // 16 位 hex 边界：15 位放行，16 位/17 位拦截（大小写均拦截）
+        assertFalse(OcrLineCleaner.isNoiseId("0123456789abcde"));
+        assertTrue(OcrLineCleaner.isNoiseId("0123456789abcdef"));
+        assertTrue(OcrLineCleaner.isNoiseId("0123456789ABCDEF"));
+        assertTrue(OcrLineCleaner.isNoiseId("  0123456789abcdef0  "));
+
+        // 20 位纯字母数字边界：19 位放行（非 hex），20 位/21 位拦截
+        assertFalse(OcrLineCleaner.isNoiseId("1234567890abcdefghi"));
+        assertTrue(OcrLineCleaner.isNoiseId("1234567890abcdefghij"));
+        assertTrue(OcrLineCleaner.isNoiseId("ORDER2026122212345678"));
+
+        // 纯字母串（无数字）不是订单号/流水号，避免误杀长英文商户名/备注
+        assertFalse(OcrLineCleaner.isNoiseId("ABCDEFGHIJKLMNOPQRST"));
+        assertFalse(OcrLineCleaner.isNoiseId("DEADBEEFCAFEBABE"));
+        assertTrue(OcrLineCleaner.isNoiseId("ABCDEFGHIJKLMNOPQRST1"));
+
+        // 中文商户名与带符号正常文本放行
+        assertFalse(OcrLineCleaner.isNoiseId("益禾堂"));
+        assertFalse(OcrLineCleaner.isNoiseId("Starbucks Coffee 2026"));
+        assertFalse(OcrLineCleaner.isNoiseId("¥28.50"));
+    }
+
+    @Test
+    public void screenOcrFallback_skipsNoiseIdLinesBeforeParse() {
+        ChannelRule channel = new ChannelRule.Builder("test-channel", "测试渠道")
+                .category("购物")
+                .expense("支付成功")
+                .build();
+        ParsedBill bill = ScreenOcrFallback.parseOcrLines(channel, Arrays.asList(
+                "支付成功", "订单号", "0123456789abcdef0123", "¥28.50", "收款方", "益禾堂"));
+        assertTrue(bill.isValid());
+        assertEquals(28.50, bill.amount, 0.001);
+    }
 }

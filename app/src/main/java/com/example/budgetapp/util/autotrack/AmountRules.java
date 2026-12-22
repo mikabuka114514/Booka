@@ -306,6 +306,8 @@ public final class AmountRules {
             if (line == null) continue;
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
+            // 长订单号/流水号（16+ hex 或 20+ 字母数字且含数字）不参与金额候选
+            if (OcrLineCleaner.isNoiseId(trimmed)) continue;
 
             // 先遮蔽日期/时间与长数字串，避免其中的数字参与金额匹配
             String masked = TIME_FRAGMENT.matcher(trimmed).replaceAll(" ");
