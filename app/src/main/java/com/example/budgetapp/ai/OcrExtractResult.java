@@ -17,6 +17,10 @@ public class OcrExtractResult {
     public final boolean overlayFiltered;
     /** 被遮挡过滤剔除的行数（仅用于观测日志，未应用过滤时为 0）。 */
     public final int overlayFilteredOutLines;
+    /** 重叠法比中心点法多剔除的行数（仅观测，当前过滤仍以中心点法为准）。 */
+    public final int overlayOverlapMore;
+    /** 中心点法比重叠法多剔除的行数（仅观测）。 */
+    public final int overlayOverlapLess;
 
     public OcrExtractResult(
             String rawText,
@@ -28,7 +32,7 @@ public class OcrExtractResult {
             boolean hasIncomeKeyword
     ) {
         this(rawText, normalizedText, hasAmount, confidenceHint, amountCandidate,
-                hasTradeKeyword, hasIncomeKeyword, null, false, 0);
+                hasTradeKeyword, hasIncomeKeyword, null, false, 0, 0, 0);
     }
 
     public OcrExtractResult(
@@ -42,7 +46,7 @@ public class OcrExtractResult {
             List<OcrLineBox> lineBoxes
     ) {
         this(rawText, normalizedText, hasAmount, confidenceHint, amountCandidate,
-                hasTradeKeyword, hasIncomeKeyword, lineBoxes, false, 0);
+                hasTradeKeyword, hasIncomeKeyword, lineBoxes, false, 0, 0, 0);
     }
 
     public OcrExtractResult(
@@ -57,6 +61,25 @@ public class OcrExtractResult {
             boolean overlayFiltered,
             int overlayFilteredOutLines
     ) {
+        this(rawText, normalizedText, hasAmount, confidenceHint, amountCandidate,
+                hasTradeKeyword, hasIncomeKeyword, lineBoxes, overlayFiltered,
+                overlayFilteredOutLines, 0, 0);
+    }
+
+    public OcrExtractResult(
+            String rawText,
+            String normalizedText,
+            boolean hasAmount,
+            String confidenceHint,
+            double amountCandidate,
+            boolean hasTradeKeyword,
+            boolean hasIncomeKeyword,
+            List<OcrLineBox> lineBoxes,
+            boolean overlayFiltered,
+            int overlayFilteredOutLines,
+            int overlayOverlapMore,
+            int overlayOverlapLess
+    ) {
         this.rawText = rawText;
         this.normalizedText = normalizedText;
         this.hasAmount = hasAmount;
@@ -67,6 +90,8 @@ public class OcrExtractResult {
         this.lineBoxes = lineBoxes;
         this.overlayFiltered = overlayFiltered;
         this.overlayFilteredOutLines = overlayFilteredOutLines;
+        this.overlayOverlapMore = overlayOverlapMore;
+        this.overlayOverlapLess = overlayOverlapLess;
     }
 
     public boolean hasText() {

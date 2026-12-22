@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -17,23 +16,59 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 自动记账诊断统计（仅本机 SharedPreferences，不上传、不记录金额/商户/页面原文）。
  *
  * <p>按应用包名汇总：扫描次数、解析成功/失败、valueLines 回退次数与成功次数、
  * OCR 触发/成功/失败、遮挡过滤生效次数与剔除行数、确认弹窗/自动入账/拒绝原因；
- * 同时保留「最近一次扫描」快照，供设置页诊断面板展示与一键复制脱敏摘要。</p>
+ * 同时保留「最近一次扫描」快照与「最近一分钟事件/扫描频率」，供设置页诊断面板展示与一键复制脱敏摘要。</p>
+ *
+ * <p>性能：计数先聚合在内存，最多延迟 {@link #FLUSH_DELAY_MS} 合并落盘一次，
+ * 避免高频页面每次扫描多次整包 JSON 序列化/写盘；进程被杀最多丢失最后 1.5s 计数。</p>
  */
 public final class AutoTrackDiagnostics {
 
     private static final String PREFS = "autotrack_diagnostics";
     private static final String KEY_CHANNELS = "channels_json";
     private static final String KEY_LAST_SCAN = "last_scan_json";
+    private static final String KEY_RATE = "rate_json";
+    private static final String KEY_FIRST_MS = "first_ms";
+    private static final String KEY_ENABLED = "enabled";
     private static final int MAX_CHANNELS = 30;
     private static final int MAX_REJECT_KEYS_PER_CHANNEL = 12;
     private static final int MAX_REASON_LEN = 40;
+    private static final long FLUSH_DELAY_MS = 1500L;
+    /** 超过该时长未活跃的渠道在下次加载时自动清理，避免陈旧数据长期干扰判断。 */
+    public static final long INACTIVE_TTL_MS = 14L * 24L * 60L * 60L * 1000L;
+    /** 与 accessibility_service_config.xml 中 notificationTimeout 保持一致，仅用于摘要展示。 */
+    public static final int NOTIFICATION_TIMEOUT_MS = 100;
+
     private static final Object LOCK = new Object();
+    private static final ScheduledExecutorService FLUSHER =
+            Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "autotrack-diag-flush");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    private static Context sAppCtx;
+    private static Map<String, ChannelStats> sChannels;
+    private static LastScan sLastScan;
+    private static RateStats sRate;
+    private static long sFirstRecordMs;
+    private static boolean sEnabled = true;
+    private static boolean sLoaded;
+    private static boolean sDirty;
+    private static ScheduledFuture<?> sFlushFuture;
 
     private AutoTrackDiagnostics() {
     }
@@ -52,9 +87,14 @@ public final class AutoTrackDiagnostics {
         public int ocrFail;
         public int overlayApplied;
         public int overlayFilteredLines;
+        /** 重叠法比中心点法多剔除的行数（中心点保留但行框 50%+ 被遮挡）。 */
+        public int overlayDiffMore;
+        /** 中心点法比重叠法多剔除的行数（中心点落入遮挡但行框重叠不足 50%）。 */
+        public int overlayDiffLess;
         public int confirmPopup;
         public int autoPosted;
         public int rejectCount;
+        public long lastActiveMs;
         public final Map<String, Integer> rejectReasons = new LinkedHashMap<>();
 
         public void addReject(String action, String reason) {
@@ -64,6 +104,29 @@ public final class AutoTrackDiagnostics {
             if (rejectReasons.containsKey(key) || rejectReasons.size() < MAX_REJECT_KEYS_PER_CHANNEL) {
                 rejectReasons.put(key, rejectReasons.containsKey(key) ? rejectReasons.get(key) + 1 : 1);
             }
+        }
+
+        public ChannelStats copy() {
+            ChannelStats c = new ChannelStats();
+            c.pkg = pkg;
+            c.scans = scans;
+            c.parseSuccess = parseSuccess;
+            c.parseFail = parseFail;
+            c.fallbackTriggered = fallbackTriggered;
+            c.fallbackSuccess = fallbackSuccess;
+            c.ocrTriggered = ocrTriggered;
+            c.ocrSuccess = ocrSuccess;
+            c.ocrFail = ocrFail;
+            c.overlayApplied = overlayApplied;
+            c.overlayFilteredLines = overlayFilteredLines;
+            c.overlayDiffMore = overlayDiffMore;
+            c.overlayDiffLess = overlayDiffLess;
+            c.confirmPopup = confirmPopup;
+            c.autoPosted = autoPosted;
+            c.rejectCount = rejectCount;
+            c.lastActiveMs = lastActiveMs;
+            c.rejectReasons.putAll(rejectReasons);
+            return c;
         }
     }
 
@@ -80,15 +143,55 @@ public final class AutoTrackDiagnostics {
         public boolean overlayApplied;
         public int overlayFilteredLines;
         public String rejectReason = "";
+
+        public LastScan copy() {
+            LastScan l = new LastScan();
+            l.timeMs = timeMs;
+            l.pkg = pkg;
+            l.rootChars = rootChars;
+            l.lineCount = lineCount;
+            l.parseOk = parseOk;
+            l.fallbackTriggered = fallbackTriggered;
+            l.fallbackSuccess = fallbackSuccess;
+            l.ocrTriggered = ocrTriggered;
+            l.overlayApplied = overlayApplied;
+            l.overlayFilteredLines = overlayFilteredLines;
+            l.rejectReason = rejectReason;
+            return l;
+        }
+    }
+
+    /** 最近一分钟的无障碍事件回调数与实际扫描次数（用于对比 notificationTimeout 配置）。 */
+    public static final class RateStats {
+        public int eventsPerMinute;
+        public int scansPerMinute;
+        public long windowEndMs;
+
+        public RateStats copy() {
+            RateStats r = new RateStats();
+            r.eventsPerMinute = eventsPerMinute;
+            r.scansPerMinute = scansPerMinute;
+            r.windowEndMs = windowEndMs;
+            return r;
+        }
     }
 
     public static final class Snapshot {
         public final LastScan lastScan;
         public final List<ChannelStats> channels;
+        public final RateStats rate;
+        public final long firstRecordMs;
 
         public Snapshot(LastScan lastScan, List<ChannelStats> channels) {
+            this(lastScan, channels, new RateStats(), 0L);
+        }
+
+        public Snapshot(LastScan lastScan, List<ChannelStats> channels,
+                        RateStats rate, long firstRecordMs) {
             this.lastScan = lastScan == null ? new LastScan() : lastScan;
             this.channels = channels == null ? Collections.emptyList() : channels;
+            this.rate = rate == null ? new RateStats() : rate;
+            this.firstRecordMs = firstRecordMs;
         }
     }
 
@@ -103,155 +206,244 @@ public final class AutoTrackDiagnostics {
         return s;
     }
 
+    /** 纯逻辑：清理超过 {@link #INACTIVE_TTL_MS} 未活跃的渠道（lastActiveMs<=0 的旧数据保留）。 */
+    public static void pruneInactive(Map<String, ChannelStats> channels, long nowMs) {
+        if (channels == null || channels.isEmpty()) return;
+        Iterator<Map.Entry<String, ChannelStats>> it = channels.entrySet().iterator();
+        while (it.hasNext()) {
+            ChannelStats c = it.next().getValue();
+            if (c == null) {
+                it.remove();
+                continue;
+            }
+            if (c.lastActiveMs > 0L && nowMs - c.lastActiveMs > INACTIVE_TTL_MS) {
+                it.remove();
+            }
+        }
+    }
+
+    // ==================== 开关 ====================
+
+    public static boolean isEnabled(Context ctx) {
+        if (ctx == null) return false;
+        synchronized (LOCK) {
+            ensureLoaded(ctx);
+            return sEnabled;
+        }
+    }
+
+    public static void setEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            ensureLoaded(ctx);
+            sEnabled = enabled;
+            try {
+                prefs(ctx).edit().putBoolean(KEY_ENABLED, enabled).apply();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     // ==================== 记录入口 ====================
 
     public static void beginScan(Context ctx, String pkg, int rootChars, int lineCount) {
-        if (ctx == null || pkg == null || pkg.isEmpty()) return;
-        try {
-            synchronized (LOCK) {
-                SharedPreferences sp = prefs(ctx);
-                JSONObject channels = loadChannels(sp);
-                ChannelStats c = getOrCreate(channels, pkg);
-                c.scans++;
-                channels.put(pkg, channelToJson(c));
-                sp.edit().putString(KEY_CHANNELS, channels.toString()).apply();
-
-                LastScan last = new LastScan();
-                last.timeMs = System.currentTimeMillis();
-                last.pkg = pkg;
-                last.rootChars = Math.max(0, rootChars);
-                last.lineCount = Math.max(0, lineCount);
-                sp.edit().putString(KEY_LAST_SCAN, lastScanToJson(last).toString()).apply();
-            }
-        } catch (Throwable ignored) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
+            c.scans++;
+            LastScan last = new LastScan();
+            last.timeMs = System.currentTimeMillis();
+            last.pkg = p;
+            last.rootChars = Math.max(0, rootChars);
+            last.lineCount = Math.max(0, lineCount);
+            sLastScan = last;
+            markDirty();
         }
     }
 
     public static void recordParseResult(Context ctx, String pkg, boolean success) {
-        update(ctx, pkg, (c, last, samePkg) -> {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
             if (success) c.parseSuccess++;
             else c.parseFail++;
-            if (samePkg) last.parseOk = success ? 1 : 0;
-        });
+            if (p.equals(sLastScan.pkg)) sLastScan.parseOk = success ? 1 : 0;
+            markDirty();
+        }
     }
 
     public static void recordValueLinesFallback(Context ctx, String pkg, boolean success) {
-        update(ctx, pkg, (c, last, samePkg) -> {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
             c.fallbackTriggered++;
             if (success) c.fallbackSuccess++;
-            if (samePkg) {
-                last.fallbackTriggered = true;
-                last.fallbackSuccess = success;
+            if (p.equals(sLastScan.pkg)) {
+                sLastScan.fallbackTriggered = true;
+                sLastScan.fallbackSuccess = success;
             }
-        });
+            markDirty();
+        }
     }
 
     public static void recordOcrTriggered(Context ctx, String pkg) {
-        update(ctx, pkg, (c, last, samePkg) -> {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
             c.ocrTriggered++;
-            if (samePkg) last.ocrTriggered = true;
-        });
+            if (p.equals(sLastScan.pkg)) sLastScan.ocrTriggered = true;
+            markDirty();
+        }
     }
 
     public static void recordOcrResult(Context ctx, String pkg, boolean success) {
-        update(ctx, pkg, (c, last, samePkg) -> {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
             if (success) c.ocrSuccess++;
             else c.ocrFail++;
-        });
+            markDirty();
+        }
     }
 
     public static void recordOcrOverlay(Context ctx, String pkg, boolean applied, int filteredLines) {
-        update(ctx, pkg, (c, last, samePkg) -> {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
             if (applied) {
                 c.overlayApplied++;
                 if (filteredLines > 0) c.overlayFilteredLines += filteredLines;
             }
-            if (samePkg) {
-                last.overlayApplied = applied;
-                last.overlayFilteredLines = applied ? Math.max(0, filteredLines) : 0;
+            if (p.equals(sLastScan.pkg)) {
+                sLastScan.overlayApplied = applied;
+                sLastScan.overlayFilteredLines = applied ? Math.max(0, filteredLines) : 0;
             }
-        });
-    }
-
-    public static void recordOutcome(Context ctx, String pkg, String action, String reason) {
-        update(ctx, pkg, (c, last, samePkg) -> {
-            String act = action == null ? "" : action.trim();
-            if ("CONFIRM_POPUP".equals(act)) {
-                c.confirmPopup++;
-                return;
-            }
-            if ("AUTO_POSTED".equals(act)) {
-                c.autoPosted++;
-                return;
-            }
-            c.addReject(act, reason);
-            if (samePkg) last.rejectReason = (act.isEmpty() ? "REJECT" : act) + "：" + sanitizeReason(reason);
-        });
-    }
-
-    private interface Mutation {
-        void apply(ChannelStats stats, LastScan last, boolean samePkg);
-    }
-
-    private static void update(Context ctx, String pkg, Mutation mutation) {
-        if (ctx == null || pkg == null || pkg.isEmpty() || mutation == null) return;
-        try {
-            synchronized (LOCK) {
-                SharedPreferences sp = prefs(ctx);
-                JSONObject channels = loadChannels(sp);
-                ChannelStats c = getOrCreate(channels, pkg);
-                LastScan last = loadLastScan(sp);
-                boolean samePkg = pkg.equals(last.pkg);
-                mutation.apply(c, last, samePkg);
-                channels.put(pkg, channelToJson(c));
-                SharedPreferences.Editor editor = sp.edit()
-                        .putString(KEY_CHANNELS, channels.toString());
-                if (samePkg) {
-                    editor.putString(KEY_LAST_SCAN, lastScanToJson(last).toString());
-                }
-                editor.apply();
-            }
-        } catch (Throwable ignored) {
+            markDirty();
         }
     }
 
-    // ==================== 读取 / 清空 ====================
+    /** 记录「中心点法」与「行框重叠 50% 法」的判定差异（当前仍以中心点法为准，先观测再切换）。 */
+    public static void recordOverlayMethodDiff(Context ctx, String pkg, int overlapMore, int overlapLess) {
+        if (ctx == null || (overlapMore <= 0 && overlapLess <= 0)) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
+            if (overlapMore > 0) c.overlayDiffMore += overlapMore;
+            if (overlapLess > 0) c.overlayDiffLess += overlapLess;
+            markDirty();
+        }
+    }
+
+    public static void recordOutcome(Context ctx, String pkg, String action, String reason) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
+            String act = action == null ? "" : action.trim();
+            if ("CONFIRM_POPUP".equals(act)) {
+                c.confirmPopup++;
+            } else if ("AUTO_POSTED".equals(act)) {
+                c.autoPosted++;
+            } else {
+                c.addReject(act, reason);
+                if (p.equals(sLastScan.pkg)) {
+                    sLastScan.rejectReason = (act.isEmpty() ? "REJECT" : act) + "：" + sanitizeReason(reason);
+                }
+            }
+            markDirty();
+        }
+    }
+
+    public static void recordMinuteRate(Context ctx, int events, int scans) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            sRate = new RateStats();
+            sRate.eventsPerMinute = Math.max(0, events);
+            sRate.scansPerMinute = Math.max(0, scans);
+            sRate.windowEndMs = System.currentTimeMillis();
+            markDirty();
+        }
+    }
+
+    // ==================== 读取 / 清空 / 落盘 ====================
 
     public static Snapshot snapshot(Context ctx) {
         if (ctx == null) return new Snapshot(new LastScan(), Collections.emptyList());
-        try {
-            synchronized (LOCK) {
-                SharedPreferences sp = prefs(ctx);
-                LastScan last = loadLastScan(sp);
-                JSONObject channelsObj = loadChannels(sp);
-                List<ChannelStats> list = new ArrayList<>();
-                Iterator<String> it = channelsObj.keys();
-                while (it.hasNext()) {
-                    String key = it.next();
-                    JSONObject o = channelsObj.optJSONObject(key);
-                    if (o != null) list.add(channelFromJson(key, o));
-                }
-                Collections.sort(list, new Comparator<ChannelStats>() {
-                    @Override
-                    public int compare(ChannelStats a, ChannelStats b) {
-                        int byScan = Integer.compare(b.scans + b.ocrTriggered, a.scans + a.ocrTriggered);
-                        return byScan != 0 ? byScan : a.pkg.compareTo(b.pkg);
-                    }
-                });
-                return new Snapshot(last, list);
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) {
+                return new Snapshot(new LastScan(), Collections.emptyList());
             }
-        } catch (Throwable t) {
-            return new Snapshot(new LastScan(), Collections.emptyList());
+            List<ChannelStats> list = new ArrayList<>();
+            for (ChannelStats c : sChannels.values()) {
+                if (c != null) list.add(c.copy());
+            }
+            Collections.sort(list, new Comparator<ChannelStats>() {
+                @Override
+                public int compare(ChannelStats a, ChannelStats b) {
+                    int byScan = Integer.compare(b.scans + b.ocrTriggered, a.scans + a.ocrTriggered);
+                    return byScan != 0 ? byScan : a.pkg.compareTo(b.pkg);
+                }
+            });
+            return new Snapshot(sLastScan == null ? new LastScan() : sLastScan.copy(),
+                    list, sRate == null ? new RateStats() : sRate.copy(), sFirstRecordMs);
+        }
+    }
+
+    /** 立即把内存中的脏数据落盘（退出/清空前调用；平时由后台定时合并落盘）。 */
+    public static void flushNow(Context ctx) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            cancelFlush();
+            if (sDirty) {
+                writeAll(ctx);
+                sDirty = false;
+            }
         }
     }
 
     public static void clear(Context ctx) {
         if (ctx == null) return;
-        try {
-            synchronized (LOCK) {
-                prefs(ctx).edit().remove(KEY_CHANNELS).remove(KEY_LAST_SCAN).apply();
+        synchronized (LOCK) {
+            ensureLoaded(ctx);
+            cancelFlush();
+            sChannels = new LinkedHashMap<>();
+            sLastScan = new LastScan();
+            sRate = new RateStats();
+            sFirstRecordMs = 0L;
+            sDirty = false;
+            try {
+                prefs(ctx).edit()
+                        .remove(KEY_CHANNELS)
+                        .remove(KEY_LAST_SCAN)
+                        .remove(KEY_RATE)
+                        .remove(KEY_FIRST_MS)
+                        .apply();
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
         }
     }
 
@@ -279,9 +471,20 @@ public final class AutoTrackDiagnostics {
 
     public static String formatSummary(boolean serviceRunning, boolean systemEnabled,
                                        Snapshot snapshot, long nowMs) {
+        return formatSummary(serviceRunning, systemEnabled, snapshot, nowMs, null, 0);
+    }
+
+    public static String formatSummary(boolean serviceRunning, boolean systemEnabled,
+                                       Snapshot snapshot, long nowMs,
+                                       String appVersion, int sdkInt) {
         StringBuilder sb = new StringBuilder();
         sb.append("自动记账诊断摘要（仅本机统计，不含金额/商户/页面原文）\n");
         sb.append("生成时间：").append(formatTime(nowMs)).append("\n");
+        if ((appVersion != null && !appVersion.isEmpty()) || sdkInt > 0) {
+            sb.append("版本：").append(appVersion == null || appVersion.isEmpty() ? "-" : appVersion)
+                    .append(" / Android API ").append(sdkInt)
+                    .append(" / notificationTimeout=").append(NOTIFICATION_TIMEOUT_MS).append("ms\n");
+        }
         sb.append("无障碍服务：").append(serviceRunning ? "运行中" : "未运行")
                 .append("；系统无障碍开关：").append(systemEnabled ? "已启用" : "未启用").append("\n");
         LastScan last = snapshot == null ? null : snapshot.lastScan;
@@ -308,6 +511,17 @@ public final class AutoTrackDiagnostics {
             }
             sb.append("\n");
         }
+        if (snapshot != null) {
+            if (snapshot.firstRecordMs > 0L) {
+                sb.append("统计起始：").append(formatTime(snapshot.firstRecordMs)).append("\n");
+            }
+            RateStats rate = snapshot.rate;
+            if (rate != null && rate.windowEndMs > 0L) {
+                sb.append("最近一分钟：事件 ").append(rate.eventsPerMinute)
+                        .append(" / 扫描 ").append(rate.scansPerMinute)
+                        .append("（截至 ").append(formatTime(rate.windowEndMs)).append("）\n");
+            }
+        }
         List<ChannelStats> channels = snapshot == null ? Collections.emptyList() : snapshot.channels;
         if (channels.isEmpty()) {
             sb.append("按渠道统计：暂无数据\n");
@@ -316,16 +530,27 @@ public final class AutoTrackDiagnostics {
         sb.append("按渠道统计：\n");
         for (ChannelStats c : channels) {
             if (c == null) continue;
+            int parseAttempts = c.parseSuccess + c.parseFail;
             sb.append("- ").append(c.pkg)
                     .append("：扫描 ").append(c.scans)
-                    .append("，解析 ").append(c.parseSuccess).append("/").append(c.parseFail)
-                    .append("，valueLines 回退 ").append(c.fallbackTriggered)
-                    .append("(成功 ").append(c.fallbackSuccess).append(")")
-                    .append("，OCR 触发 ").append(c.ocrTriggered)
+                    .append("，解析 ").append(c.parseSuccess).append("/").append(c.parseFail);
+            if (parseAttempts > 0) {
+                sb.append("（成功率 ").append(percent(c.parseSuccess, parseAttempts)).append("）");
+            }
+            sb.append("，valueLines 回退 ").append(c.fallbackTriggered)
+                    .append("(成功 ").append(c.fallbackSuccess).append(")");
+            if (c.scans > 0) {
+                sb.append("（触发率 ").append(percent(c.fallbackTriggered, c.scans)).append("）");
+            }
+            sb.append("，OCR 触发 ").append(c.ocrTriggered)
                     .append("(成功 ").append(c.ocrSuccess).append("/失败 ").append(c.ocrFail).append(")")
                     .append("，遮挡过滤 ").append(c.overlayApplied)
-                    .append(" 次(剔除 ").append(c.overlayFilteredLines).append(" 行)")
-                    .append("，确认弹窗 ").append(c.confirmPopup)
+                    .append(" 次(剔除 ").append(c.overlayFilteredLines).append(" 行)");
+            if (c.overlayDiffMore > 0 || c.overlayDiffLess > 0) {
+                sb.append("，中心点/重叠法差异 多剔 ").append(c.overlayDiffMore)
+                        .append("/少剔 ").append(c.overlayDiffLess);
+            }
+            sb.append("，确认弹窗 ").append(c.confirmPopup)
                     .append("，自动入账 ").append(c.autoPosted)
                     .append("，拒绝 ").append(c.rejectCount);
             if (!c.rejectReasons.isEmpty()) {
@@ -343,6 +568,11 @@ public final class AutoTrackDiagnostics {
         return sb.toString();
     }
 
+    private static String percent(int num, int den) {
+        if (den <= 0) return "--";
+        return String.format(Locale.CHINA, "%.0f%%", num * 100.0d / den);
+    }
+
     public static String formatTime(long ms) {
         if (ms <= 0L) return "-";
         try {
@@ -352,42 +582,158 @@ public final class AutoTrackDiagnostics {
         }
     }
 
-    // ==================== 持久化（org.json） ====================
+    // ==================== 内部：加载 / 落盘 / 定时合并 ====================
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    private static JSONObject loadChannels(SharedPreferences sp) {
-        try {
-            String raw = sp.getString(KEY_CHANNELS, "");
-            if (raw != null && !raw.isEmpty()) return new JSONObject(raw);
-        } catch (Throwable ignored) {
-        }
-        return new JSONObject();
+    private static String normalizePkg(String pkg) {
+        if (pkg == null) return "unknown";
+        String p = pkg.trim();
+        if (p.isEmpty()) return "unknown";
+        return p.length() > 80 ? p.substring(0, 80) : p;
     }
 
-    private static ChannelStats getOrCreate(JSONObject channels, String pkg) {
+    private static boolean ensureLoaded(Context ctx) {
+        if (sLoaded) return sEnabled;
+        sAppCtx = ctx.getApplicationContext();
+        SharedPreferences sp = prefs(sAppCtx);
         try {
-            JSONObject o = channels.optJSONObject(pkg);
-            if (o == null) {
-                if (channels.length() >= MAX_CHANNELS) {
-                    // 超上限时淘汰首个键，避免无限增长
-                    Iterator<String> it = channels.keys();
-                    if (it.hasNext()) channels.remove(it.next());
+            sEnabled = sp.getBoolean(KEY_ENABLED, true);
+            sFirstRecordMs = sp.getLong(KEY_FIRST_MS, 0L);
+            sChannels = new LinkedHashMap<>();
+            JSONObject co = parseJsonObject(sp.getString(KEY_CHANNELS, ""));
+            if (co != null) {
+                Iterator<String> it = co.keys();
+                while (it.hasNext()) {
+                    String key = it.next();
+                    JSONObject o = co.optJSONObject(key);
+                    if (o != null) sChannels.put(key, channelFromJson(key, o));
                 }
-                o = new JSONObject();
-                channels.put(pkg, o);
             }
-            return channelFromJson(pkg, o);
+            pruneInactive(sChannels, System.currentTimeMillis());
+            sLastScan = lastScanFromJson(sp.getString(KEY_LAST_SCAN, ""));
+            sRate = rateFromJson(sp.getString(KEY_RATE, ""));
         } catch (Throwable ignored) {
-            return new ChannelStats();
+            if (sChannels == null) sChannels = new LinkedHashMap<>();
+            if (sLastScan == null) sLastScan = new LastScan();
+            if (sRate == null) sRate = new RateStats();
+        }
+        sLoaded = true;
+        return sEnabled;
+    }
+
+    private static ChannelStats getOrCreate(String pkg) {
+        if (sChannels == null) sChannels = new LinkedHashMap<>();
+        ChannelStats c = sChannels.get(pkg);
+        if (c == null) {
+            if (sChannels.size() >= MAX_CHANNELS) {
+                Iterator<String> it = sChannels.keySet().iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            c = new ChannelStats();
+            c.pkg = pkg;
+            sChannels.put(pkg, c);
+        }
+        return c;
+    }
+
+    private static void touch(ChannelStats c) {
+        long now = System.currentTimeMillis();
+        if (c != null) c.lastActiveMs = now;
+        if (sFirstRecordMs <= 0L) sFirstRecordMs = now;
+    }
+
+    private static void markDirty() {
+        sDirty = true;
+        if (sFlushFuture == null || sFlushFuture.isDone()) {
+            try {
+                sFlushFuture = FLUSHER.schedule(new Runnable() {
+                    @Override
+                    public void run() {
+                        synchronized (LOCK) {
+                            if (sDirty && sAppCtx != null) {
+                                writeAll(sAppCtx);
+                                sDirty = false;
+                            }
+                            sFlushFuture = null;
+                        }
+                    }
+                }, FLUSH_DELAY_MS, TimeUnit.MILLISECONDS);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
-    private static ChannelStats channelFromJson(String pkg, JSONObject o) {
+    private static void cancelFlush() {
+        if (sFlushFuture != null) {
+            try {
+                sFlushFuture.cancel(false);
+            } catch (Throwable ignored) {
+            }
+            sFlushFuture = null;
+        }
+    }
+
+    private static void writeAll(Context ctx) {
+        try {
+            JSONObject channels = new JSONObject();
+            if (sChannels != null) {
+                for (Map.Entry<String, ChannelStats> e : sChannels.entrySet()) {
+                    if (e.getValue() == null) continue;
+                    channels.put(e.getKey(), channelToJson(e.getValue()));
+                }
+            }
+            prefs(ctx).edit()
+                    .putString(KEY_CHANNELS, channels.toString())
+                    .putString(KEY_LAST_SCAN, lastScanToJson(sLastScan).toString())
+                    .putString(KEY_RATE, rateToJson(sRate).toString())
+                    .putLong(KEY_FIRST_MS, sFirstRecordMs)
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ==================== 编解码（包内可见，供 JVM 单测） ====================
+
+    static JSONObject channelToJson(ChannelStats c) {
+        JSONObject o = new JSONObject();
+        try {
+            if (c == null) return o;
+            o.put("scans", c.scans);
+            o.put("ps", c.parseSuccess);
+            o.put("pf", c.parseFail);
+            o.put("fbt", c.fallbackTriggered);
+            o.put("fbs", c.fallbackSuccess);
+            o.put("ocrt", c.ocrTriggered);
+            o.put("ocrs", c.ocrSuccess);
+            o.put("ocrf", c.ocrFail);
+            o.put("ova", c.overlayApplied);
+            o.put("ovl", c.overlayFilteredLines);
+            o.put("odm", c.overlayDiffMore);
+            o.put("odl", c.overlayDiffLess);
+            o.put("cp", c.confirmPopup);
+            o.put("ap", c.autoPosted);
+            o.put("rc", c.rejectCount);
+            o.put("la", c.lastActiveMs);
+            JSONObject rj = new JSONObject();
+            for (Map.Entry<String, Integer> e : c.rejectReasons.entrySet()) {
+                rj.put(e.getKey(), e.getValue() == null ? 0 : e.getValue());
+            }
+            o.put("rj", rj);
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
+    static ChannelStats channelFromJson(String pkg, JSONObject o) {
         ChannelStats c = new ChannelStats();
-        c.pkg = pkg;
+        c.pkg = pkg == null ? "" : pkg;
+        if (o == null) return c;
         c.scans = o.optInt("scans", 0);
         c.parseSuccess = o.optInt("ps", 0);
         c.parseFail = o.optInt("pf", 0);
@@ -398,9 +744,12 @@ public final class AutoTrackDiagnostics {
         c.ocrFail = o.optInt("ocrf", 0);
         c.overlayApplied = o.optInt("ova", 0);
         c.overlayFilteredLines = o.optInt("ovl", 0);
+        c.overlayDiffMore = o.optInt("odm", 0);
+        c.overlayDiffLess = o.optInt("odl", 0);
         c.confirmPopup = o.optInt("cp", 0);
         c.autoPosted = o.optInt("ap", 0);
         c.rejectCount = o.optInt("rc", 0);
+        c.lastActiveMs = o.optLong("la", 0L);
         JSONObject rj = o.optJSONObject("rj");
         if (rj != null) {
             Iterator<String> it = rj.keys();
@@ -412,38 +761,31 @@ public final class AutoTrackDiagnostics {
         return c;
     }
 
-    private static JSONObject channelToJson(ChannelStats c) {
+    static JSONObject lastScanToJson(LastScan last) {
         JSONObject o = new JSONObject();
         try {
-            o.put("scans", c.scans);
-            o.put("ps", c.parseSuccess);
-            o.put("pf", c.parseFail);
-            o.put("fbt", c.fallbackTriggered);
-            o.put("fbs", c.fallbackSuccess);
-            o.put("ocrt", c.ocrTriggered);
-            o.put("ocrs", c.ocrSuccess);
-            o.put("ocrf", c.ocrFail);
-            o.put("ova", c.overlayApplied);
-            o.put("ovl", c.overlayFilteredLines);
-            o.put("cp", c.confirmPopup);
-            o.put("ap", c.autoPosted);
-            o.put("rc", c.rejectCount);
-            JSONObject rj = new JSONObject();
-            for (Map.Entry<String, Integer> e : c.rejectReasons.entrySet()) {
-                rj.put(e.getKey(), e.getValue() == null ? 0 : e.getValue());
-            }
-            o.put("rj", rj);
+            if (last == null) return o;
+            o.put("t", last.timeMs);
+            o.put("pkg", last.pkg == null ? "" : last.pkg);
+            o.put("rc", last.rootChars);
+            o.put("lc", last.lineCount);
+            o.put("po", last.parseOk);
+            o.put("fb", last.fallbackTriggered);
+            o.put("fbs", last.fallbackSuccess);
+            o.put("ocrt", last.ocrTriggered);
+            o.put("ova", last.overlayApplied);
+            o.put("ovl", last.overlayFilteredLines);
+            o.put("rj", last.rejectReason == null ? "" : last.rejectReason);
         } catch (Throwable ignored) {
         }
         return o;
     }
 
-    private static LastScan loadLastScan(SharedPreferences sp) {
+    static LastScan lastScanFromJson(String raw) {
         LastScan last = new LastScan();
         try {
-            String raw = sp.getString(KEY_LAST_SCAN, "");
-            if (raw == null || raw.isEmpty()) return last;
-            JSONObject o = new JSONObject(raw);
+            JSONObject o = parseJsonObject(raw);
+            if (o == null) return last;
             last.timeMs = o.optLong("t", 0L);
             last.pkg = o.optString("pkg", "");
             last.rootChars = o.optInt("rc", 0);
@@ -460,22 +802,36 @@ public final class AutoTrackDiagnostics {
         return last;
     }
 
-    private static JSONObject lastScanToJson(LastScan last) {
+    static JSONObject rateToJson(RateStats r) {
         JSONObject o = new JSONObject();
         try {
-            o.put("t", last.timeMs);
-            o.put("pkg", last.pkg == null ? "" : last.pkg);
-            o.put("rc", last.rootChars);
-            o.put("lc", last.lineCount);
-            o.put("po", last.parseOk);
-            o.put("fb", last.fallbackTriggered);
-            o.put("fbs", last.fallbackSuccess);
-            o.put("ocrt", last.ocrTriggered);
-            o.put("ova", last.overlayApplied);
-            o.put("ovl", last.overlayFilteredLines);
-            o.put("rj", last.rejectReason == null ? "" : last.rejectReason);
+            if (r == null) return o;
+            o.put("e", r.eventsPerMinute);
+            o.put("s", r.scansPerMinute);
+            o.put("t", r.windowEndMs);
         } catch (Throwable ignored) {
         }
         return o;
+    }
+
+    static RateStats rateFromJson(String raw) {
+        RateStats r = new RateStats();
+        try {
+            JSONObject o = parseJsonObject(raw);
+            if (o == null) return r;
+            r.eventsPerMinute = o.optInt("e", 0);
+            r.scansPerMinute = o.optInt("s", 0);
+            r.windowEndMs = o.optLong("t", 0L);
+        } catch (Throwable ignored) {
+        }
+        return r;
+    }
+
+    private static JSONObject parseJsonObject(String raw) {
+        try {
+            if (raw != null && !raw.isEmpty()) return new JSONObject(raw);
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 }

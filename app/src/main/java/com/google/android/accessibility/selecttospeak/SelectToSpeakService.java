@@ -127,6 +127,42 @@ public class SelectToSpeakService extends AccessibilityService {
     private static final long MIN_SCAN_INTERVAL_MS = 180L;
     private long lastScanStartTime = 0L;
 
+    /** 最近一分钟窗口内的事件回调数与实际扫描次数（仅用于诊断统计，无额外存储）。 */
+    private static final long RATE_WINDOW_MS = 60_000L;
+    private final java.util.concurrent.atomic.AtomicInteger eventCountMinute =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger scanCountMinute =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private long rateWindowStartMs = 0L;
+
+    private void countEventForRate() {
+        eventCountMinute.incrementAndGet();
+        maybeFlushRate(false);
+    }
+
+    private void countScanForRate() {
+        scanCountMinute.incrementAndGet();
+        maybeFlushRate(false);
+    }
+
+    private void maybeFlushRate(boolean force) {
+        long now = SystemClock.elapsedRealtime();
+        if (rateWindowStartMs <= 0L) {
+            rateWindowStartMs = now;
+            return;
+        }
+        if (!force && now - rateWindowStartMs < RATE_WINDOW_MS) return;
+        int ev = eventCountMinute.getAndSet(0);
+        int sc = scanCountMinute.getAndSet(0);
+        rateWindowStartMs = now;
+        if (ev > 0 || sc > 0) {
+            try {
+                com.example.budgetapp.metrics.AutoTrackDiagnostics.recordMinuteRate(this, ev, sc);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** 渠道专属 Parser 注册表（懒初始化，见 buildParserRegistry）。 */
     private com.example.budgetapp.util.autotrack.ParserRegistry<AccessibilityNodeInfo> parserRegistry;
 
@@ -216,6 +252,7 @@ public class SelectToSpeakService extends AccessibilityService {
         public void run() {
             scanPending = false;
             lastScanStartTime = SystemClock.elapsedRealtime();
+            countScanForRate();
             try {
                 if (config != null && !config.isEnabled()) return;
 
@@ -632,6 +669,9 @@ public class SelectToSpeakService extends AccessibilityService {
 
         if (config == null) config = new AssistantConfig(this);
         if (!config.isEnabled()) return;
+
+        // 诊断统计：只统计通过白名单与开关后真正被处理的事件回调数
+        countEventForRate();
 
         if (isWindowShowing) {
             boolean actuallyActive = isConfirmActivityVisible
@@ -1132,6 +1172,8 @@ public class SelectToSpeakService extends AccessibilityService {
         // 账单列表/汇总页（一屏多笔交易）不是单笔账单，直接跳过。
         if (com.example.budgetapp.util.autotrack.ParsedBill.isBillListPage(bill.rawText)) {
             Log.d(TAG, sourceLabel + "：账单列表/汇总页，不做单笔记账");
+            com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOutcome(
+                    this, packageName, "SKIPPED", "账单列表页");
             return true;
         }
 
@@ -1143,6 +1185,8 @@ public class SelectToSpeakService extends AccessibilityService {
         String promptSig = buildPromptSignature(packageName, bill.amount, bill.type, effectiveSourceText);
         if (isSamePagePromptSuppressed(this, promptSig, nowElapsed)) {
             Log.d(TAG, sourceLabel + "：同一页面已在 10 分钟抑制窗口内处理过，跳过重复记账");
+            com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOutcome(
+                    this, packageName, "SKIPPED", "同页抑制");
             return true;
         }
 
@@ -5172,6 +5216,11 @@ public class SelectToSpeakService extends AccessibilityService {
 
     @Override public void onDestroy() {
         sInstance = null;
+        try {
+            maybeFlushRate(true);
+            com.example.budgetapp.metrics.AutoTrackDiagnostics.flushNow(this);
+        } catch (Throwable ignored) {
+        }
         resetRuntimeState();
         super.onDestroy();
     }

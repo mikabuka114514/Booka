@@ -27,6 +27,8 @@ object OfflineScreenshotRecognizer {
         @JvmField var elapsedMs: Long = 0L
         @JvmField var overlayFiltered: Boolean = false
         @JvmField var overlayFilteredOutLines: Int = 0
+        @JvmField var overlayOverlapMore: Int = 0
+        @JvmField var overlayOverlapLess: Int = 0
     }
 
     /**
@@ -58,6 +60,8 @@ object OfflineScreenshotRecognizer {
             outcome.engineLabel = "ML Kit · 离线"
             outcome.overlayFiltered = legacy.overlayFiltered
             outcome.overlayFilteredOutLines = legacy.overlayFilteredOutLines
+            outcome.overlayOverlapMore = legacy.overlayOverlapMore
+            outcome.overlayOverlapLess = legacy.overlayOverlapLess
             val text = legacy.rawText
             outcome.rawText = text.trim()
             if (outcome.rawText.isBlank()) {

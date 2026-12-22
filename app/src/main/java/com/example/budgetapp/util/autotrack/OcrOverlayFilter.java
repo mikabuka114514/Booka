@@ -69,6 +69,32 @@ public final class OcrOverlayFilter {
     }
 
     /**
+     * 行框与任一遮挡矩形的最大重叠比例（交集面积 / 行框面积），0~1。
+     * 用于对比「中心点法」与「行框重叠 50% 法」的差异。
+     */
+    public static float maxIntersectionRatio(int left, int top, int right, int bottom,
+                                             List<int[]> rects) {
+        long area = (long) Math.max(0, right - left) * Math.max(0, bottom - top);
+        if (area <= 0L || rects == null || rects.isEmpty()) return 0f;
+        float best = 0f;
+        for (int[] r : rects) {
+            if (r == null || r.length < 4) continue;
+            int iw = Math.max(0, Math.min(right, r[2]) - Math.max(left, r[0]));
+            int ih = Math.max(0, Math.min(bottom, r[3]) - Math.max(top, r[1]));
+            if (iw <= 0 || ih <= 0) continue;
+            float ratio = (iw * (float) ih) / (float) area;
+            if (ratio > best) best = ratio;
+        }
+        return best;
+    }
+
+    /** 行框是否至少 50% 面积被遮挡矩形覆盖（候选替代判定，先观测差异再决定是否启用）。 */
+    public static boolean isMostlyCovered(int left, int top, int right, int bottom,
+                                          List<int[]> rects) {
+        return maxIntersectionRatio(left, top, right, bottom, rects) >= 0.5f;
+    }
+
+    /**
      * 遮挡过滤安全阀：剔除后至少保留 30% 的非空行且不能清空整页，
      * 否则视为遮挡矩形/坐标换算异常，放弃过滤回退未过滤文本，避免误杀整页导致失败退避。
      */

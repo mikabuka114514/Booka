@@ -324,6 +324,12 @@ public final class ScreenOcrFallback {
                                         appContext, packageName,
                                         textOutcome != null && textOutcome.overlayFiltered,
                                         textOutcome == null ? 0 : textOutcome.overlayFilteredOutLines);
+                                if (textOutcome != null) {
+                                    com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOverlayMethodDiff(
+                                            appContext, packageName,
+                                            textOutcome.overlayOverlapMore,
+                                            textOutcome.overlayOverlapLess);
+                                }
                             } catch (Throwable ignored) {
                             }
                             if (textOutcome == null || textOutcome.rawText == null

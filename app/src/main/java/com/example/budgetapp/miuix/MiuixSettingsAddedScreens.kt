@@ -306,17 +306,46 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
 @Composable
 internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     var refresh by remember { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var enabled by remember { mutableStateOf(AutoTrackDiagnostics.isEnabled(context)) }
     val snapshot = remember(refresh) { AutoTrackDiagnostics.snapshot(context) }
     val serviceRunning = remember(refresh) {
         com.google.android.accessibility.selecttospeak.SelectToSpeakService.isRunning()
     }
     val systemEnabled = remember(refresh) { AutoTrackDiagnostics.isAutoTrackServiceEnabled(context) }
-    val summary = remember(refresh, serviceRunning, systemEnabled) {
-        AutoTrackDiagnostics.formatSummary(serviceRunning, systemEnabled, snapshot, System.currentTimeMillis())
+    val appVersion = remember {
+        try {
+            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode
+            else {
+                @Suppress("DEPRECATION")
+                pi.versionCode.toLong()
+            }
+            "${pi.versionName ?: "-"}($code)"
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+    val sdkInt = android.os.Build.VERSION.SDK_INT
+    val summary = remember(refresh, serviceRunning, systemEnabled, appVersion) {
+        AutoTrackDiagnostics.formatSummary(
+            serviceRunning, systemEnabled, snapshot, System.currentTimeMillis(), appVersion, sdkInt
+        )
     }
     val last = snapshot.lastScan
+    fun pct(num: Int, den: Int): String =
+        if (den <= 0) "--" else "${Math.round(num * 100.0 / den)}%"
+    fun appLabel(pkg: String): String {
+        if (pkg.isNullOrEmpty() || pkg == "unknown") return pkg
+        return try {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Throwable) {
+            pkg
+        }
+    }
 
     MiuixAdaptiveScaffold(title = "无障碍诊断", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
@@ -339,11 +368,15 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                     ) {
                         MetricRow("无障碍服务进程", if (serviceRunning) "运行中" else "未运行")
                         MetricRow("系统无障碍开关", if (systemEnabled) "已启用" else "未启用")
-                        Text(
-                            text = "仅在本机按应用包名计数，不记录金额、商户、备注与页面原文，也不会上传。",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        MiuixSwitchPreference(
+                            title = "记录诊断统计",
+                            summary = "仅本机按应用包名计数，不记录金额/商户/页面原文；关闭后不再记录新数据",
+                            checked = enabled,
+                            onCheckedChange = { checked ->
+                                enabled = checked
+                                AutoTrackDiagnostics.setEnabled(context, checked)
+                                refresh++
+                            }
                         )
                     }
                 }
@@ -357,7 +390,13 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MetricRow("时间", if (last.timeMs > 0L) AutoTrackDiagnostics.formatTime(last.timeMs) else "暂无记录")
-                        MetricRow("应用", if (last.pkg.isNullOrEmpty()) "-" else last.pkg)
+                        MetricRow(
+                            "应用",
+                            if (last.pkg.isNullOrEmpty()) "-" else {
+                                val label = appLabel(last.pkg)
+                                if (label == last.pkg) last.pkg else "$label（${last.pkg}）"
+                            }
+                        )
                         MetricRow("root 文本", "${last.rootChars} 字符 / ${last.lineCount} 行")
                         MetricRow(
                             "解析结果",
@@ -380,6 +419,17 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                             "最近拒绝原因",
                             if (last.rejectReason.isNullOrEmpty()) "无" else last.rejectReason
                         )
+                        HorizontalDivider()
+                        MetricRow(
+                            "统计起始",
+                            if (snapshot.firstRecordMs > 0L) AutoTrackDiagnostics.formatTime(snapshot.firstRecordMs) else "暂无"
+                        )
+                        MetricRow(
+                            "最近一分钟（事件 / 扫描）",
+                            if (snapshot.rate.windowEndMs > 0L)
+                                "${snapshot.rate.eventsPerMinute} / ${snapshot.rate.scansPerMinute}"
+                            else "暂无数据"
+                        )
                     }
                 }
             }
@@ -401,19 +451,20 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                             snapshot.channels.forEachIndexed { index, c ->
                                 if (index > 0) HorizontalDivider()
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val label = appLabel(c.pkg)
                                     Text(
-                                        text = c.pkg,
+                                        text = if (label == c.pkg) c.pkg else "$label（${c.pkg}）",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MiuixTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "扫描 ${c.scans} · 解析成功 ${c.parseSuccess} / 失败 ${c.parseFail}",
+                                        text = "扫描 ${c.scans} · 解析成功 ${c.parseSuccess} / 失败 ${c.parseFail}（成功率 ${pct(c.parseSuccess, c.parseSuccess + c.parseFail)}）",
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     Text(
-                                        text = "valueLines 回退 ${c.fallbackTriggered}（成功 ${c.fallbackSuccess}）· OCR 触发 ${c.ocrTriggered}（成功 ${c.ocrSuccess} / 失败 ${c.ocrFail}）",
+                                        text = "valueLines 回退 ${c.fallbackTriggered}（成功 ${c.fallbackSuccess}，触发率 ${pct(c.fallbackTriggered, c.scans)}）· OCR 触发 ${c.ocrTriggered}（成功 ${c.ocrSuccess} / 失败 ${c.ocrFail}）",
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
@@ -422,6 +473,13 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
+                                    if (c.overlayDiffMore > 0 || c.overlayDiffLess > 0) {
+                                        Text(
+                                            text = "中心点/重叠法差异：多剔 ${c.overlayDiffMore} 行 / 少剔 ${c.overlayDiffLess} 行",
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
                                     if (c.rejectReasons.isNotEmpty()) {
                                         val reasons = c.rejectReasons.entries.joinToString("；") {
                                             "${it.key}×${it.value}"
@@ -444,6 +502,15 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                     text = "刷新",
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = { refresh++ },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                TextButton(
+                    text = "查看运行日志",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackLog) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }

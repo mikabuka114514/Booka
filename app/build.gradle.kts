@@ -195,6 +195,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.constraintlayout)
     testImplementation(libs.junit)
+    // 仅测试 classpath：让诊断统计的 org.json 编解码可在 JVM 单测中验证（Android 运行时自带 org.json）
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
 

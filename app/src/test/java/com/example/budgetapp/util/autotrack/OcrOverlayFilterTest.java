@@ -75,4 +75,20 @@ public class OcrOverlayFilterTest {
         // 全部保留 → 允许
         assertTrue(OcrOverlayFilter.shouldApplyOverlayFilter(5, 5));
     }
+
+    @Test
+    public void maxIntersectionRatio_computesOverlapAndMostlyCoveredThreshold() {
+        List<int[]> rects = Collections.singletonList(new int[]{100, 100, 200, 200});
+        // 行框 100,100-200,200 完全重叠 → 1.0
+        assertEquals(1.0f, OcrOverlayFilter.maxIntersectionRatio(100, 100, 200, 200, rects), 0.001f);
+        // 行框 100,100-300,200：交集 100x100 / 200x100 = 0.5 → 恰好 50% 覆盖
+        assertEquals(0.5f, OcrOverlayFilter.maxIntersectionRatio(100, 100, 300, 200, rects), 0.001f);
+        assertTrue(OcrOverlayFilter.isMostlyCovered(100, 100, 300, 200, rects));
+        // 行框 100,100-400,200：交集 100/300 ≈ 0.333 → 未达 50%
+        assertEquals(1f / 3f, OcrOverlayFilter.maxIntersectionRatio(100, 100, 400, 200, rects), 0.01f);
+        assertFalse(OcrOverlayFilter.isMostlyCovered(100, 100, 400, 200, rects));
+        // 不相交 → 0
+        assertEquals(0f, OcrOverlayFilter.maxIntersectionRatio(0, 0, 50, 50, rects), 0.001f);
+        assertEquals(0f, OcrOverlayFilter.maxIntersectionRatio(0, 0, 10, 10, null), 0.001f);
+    }
 }

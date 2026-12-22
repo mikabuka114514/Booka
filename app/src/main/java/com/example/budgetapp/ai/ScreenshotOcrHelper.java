@@ -56,8 +56,16 @@ public class ScreenshotOcrHelper {
                     ocrBitmap.getWidth(), ocrBitmap.getHeight(), cropTop);
             List<OcrLineBox> kept = new ArrayList<>();
             boolean filteredAny = false;
+            int overlapMore = 0;
+            int overlapLess = 0;
             for (OcrLineBox box : boxes) {
-                if (OcrOverlayFilter.isCenterInAnyRect(box.left, box.top, box.right, box.bottom, bmpRects)) {
+                boolean centerCovered = OcrOverlayFilter.isCenterInAnyRect(
+                        box.left, box.top, box.right, box.bottom, bmpRects);
+                boolean overlapCovered = OcrOverlayFilter.isMostlyCovered(
+                        box.left, box.top, box.right, box.bottom, bmpRects);
+                if (overlapCovered && !centerCovered) overlapMore++;
+                else if (centerCovered && !overlapCovered) overlapLess++;
+                if (centerCovered) {
                     filteredAny = true;
                     continue;
                 }
@@ -98,7 +106,9 @@ public class ScreenshotOcrHelper {
                     hasIncomeKeyword,
                     boxes,
                     applyFilter,
-                    filteredOut
+                    filteredOut,
+                    overlapMore,
+                    overlapLess
             );
         } finally {
             recognizer.close();
