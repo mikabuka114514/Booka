@@ -336,7 +336,8 @@ public class AutoTrackLogManager {
         addEntryInternal(new LogEntry(time, pkg, msg, normalizeLevel(level), module, tag), false);
     }
 
-    private static boolean isVendorNoiseLine(String tag, String msg) {
+    /** 包内可见便于单元测试直接校验噪声过滤规则。 */
+    static boolean isVendorNoiseLine(String tag, String msg) {
         String t = tag != null ? tag.trim() : "";
         String m = msg != null ? msg : "";
         // MIUI contentcatcher（传送门/内容识别）反射隐藏字段被拒后，SettingTrigger 打印的堆栈
@@ -345,6 +346,15 @@ public class AutoTrackLogManager {
         if (m.startsWith("hiddenapi: Accessing hidden field Lmiui/contentcatcher")) return true;
         if (m.contains("Lmiui/contentcatcher/InterceptorProxy")) return true;
         if (m.contains("miui.contentcatcher")) return true;
+        // HyperOS 智能拖拽（dev.dragshare.catcher）在应用进程里反射 View$ListenerInfo，
+        // Android 17 hiddenapi 拒绝后打印的日志（tag 是截断的进程名，只能按消息过滤）
+        if (m.contains("Ldev/dragshare/catcher")) return true;
+        // HyperOS 背景模糊 / RenderInspector / Skia 图形管线的调试噪声
+        if (m.startsWith("backgroundBlur prePrepareTree")) return true;
+        if ("RenderInspector".equals(t) && m.startsWith("QueueBuffer time out")) return true;
+        if ("SKIA".equals(t) && m.contains("CreateGraphicsPipeline shader cache missed")) return true;
+        // Jetpack Compose 无障碍代理在系统无障碍先取子节点再取父节点时的已知无害告警
+        if ("AccessibilityDelegate".equals(t) && m.startsWith("Drawing order is not available")) return true;
         // 系统 QoS 设置线程优先级失败
         if ("XQos".equals(t)) return true;
         if (m.startsWith("XQos:")) return true;

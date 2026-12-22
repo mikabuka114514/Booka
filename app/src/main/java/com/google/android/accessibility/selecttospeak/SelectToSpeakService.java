@@ -8,6 +8,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -322,11 +324,26 @@ public class SelectToSpeakService extends AccessibilityService {
         }
     };
 
-    /** 系统界面/选择器包名：不属于用户业务 App，跳过自动扫描与日志抓取。 */
+    /**
+     * 系统界面 / 选择器 / 桌面 Launcher 包名：不属于业务 App，跳过自动扫描与日志抓取。
+     * 桌面快捷方式菜单（长按图标的「智能记账 / 语音记账 / 模板记账 / 手动记账」等）不含账单信息，
+     * 扫描它只会产生无意义节点日志，并在本应用 Compose 页面切换时触发 Compose 无障碍代理的
+     * “Drawing order is not available” 噪声。
+     */
     private static final Set<String> SKIP_SYSTEM_PACKAGES = new HashSet<>(Arrays.asList(
             "com.android.systemui",
             "com.android.intentresolver",
-            "android"
+            "android",
+            "com.miui.home",
+            "com.android.launcher",
+            "com.android.launcher3",
+            "com.google.android.apps.nexuslauncher",
+            "com.huawei.android.launcher",
+            "com.hihonor.android.launcher",
+            "com.oppo.launcher",
+            "com.coloros.launcher",
+            "com.vivo.launcher",
+            "com.sec.android.app.launcher"
     ));
 
     /** 页面节点树快照日志的节流与截断上限，避免重复刷新刷屏与单条日志过大。 */
@@ -1338,6 +1355,14 @@ public class SelectToSpeakService extends AccessibilityService {
         if (pkg.equals("com.aliyun.tongyi")) return "通义千问";
         if (pkg.equals("com.unionpay")) return "云闪付";
         if (pkg.equals("com.ss.android.ugc.lifeservices")) return "抖省省";
+        // 未列出的第三方应用优先取系统桌面/应用名，取不到再退回旧兜底文案
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo appInfo = pm.getApplicationInfo(packageName, 0);
+            CharSequence label = pm.getApplicationLabel(appInfo);
+            if (label != null && label.length() > 0) return label.toString();
+        } catch (Throwable ignored) {
+        }
         return "自动记账";
     }
 
