@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -160,6 +161,14 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
     var mobiInferProbeUrl by remember { mutableStateOf(MobiInferClient.DEFAULT_BASE_URL) }
     var showMobiInferPicker by remember { mutableStateOf(false) }
 
+    // 通用服务商：拉取 /models 后弹窗点选模型
+    var fetchingProviderModels by remember { mutableStateOf(false) }
+    var providerModelsStatus by remember { mutableStateOf("") }
+    var providerModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var providerModelTab by remember { mutableIntStateOf(0) }
+    var providerModelSearch by remember { mutableStateOf("") }
+    var showProviderModelPicker by remember { mutableStateOf(false) }
+
     fun applyMobiInferModel(model: MobiInferClient.ModelInfo, url: String) {
         val prevTextUrl = textBaseUrl
         val prevTextKey = textApiKey
@@ -224,6 +233,68 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
             } else {
                 mobiInferStatus = "已连接 · 检测到 ${models.size} 个模型"
                 showMobiInferPicker = true
+            }
+        }
+    }
+
+    fun providerEndpointForTab(tab: Int): Pair<String, String> {
+        fun pick(vararg values: String): String =
+            values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        return when (tab) {
+            0 -> pick(textBaseUrl, baseUrl) to pick(textApiKey, apiKey)
+            1 -> pick(visionBaseUrl, textBaseUrl, baseUrl) to pick(visionApiKey, textApiKey, apiKey)
+            else -> pick(audioBaseUrl, textBaseUrl, baseUrl) to pick(audioApiKey, textApiKey, apiKey)
+        }
+    }
+
+    fun applyProviderModel(tab: Int, model: String) {
+        when (tab) {
+            0 -> textModel = model
+            1 -> visionModel = model
+            else -> audioModel = model
+        }
+    }
+
+    fun fetchProviderModels() {
+        if (fetchingProviderModels) return
+        val tab = selectedModelTab
+        val (fetchBaseUrl, fetchApiKey) = providerEndpointForTab(tab)
+        if (fetchBaseUrl.isBlank()) {
+            providerModelsStatus = "请先填写 Base URL"
+            MiuixToastHelper.showLong(context, "请先填写 Base URL")
+            return
+        }
+        fetchingProviderModels = true
+        providerModelsStatus = "正在拉取模型列表…"
+        aiSettingScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.example.budgetapp.ai.AiAccountingClient().fetchModels(fetchBaseUrl, fetchApiKey)
+                }
+            }
+            fetchingProviderModels = false
+            val models = outcome.getOrNull()
+            if (models == null) {
+                val reason = outcome.exceptionOrNull()?.message ?: "拉取失败"
+                providerModelsStatus = "拉取失败：$reason"
+                MiuixToastHelper.showLong(context, "拉取模型失败：$reason")
+                return@launch
+            }
+            if (models.isEmpty()) {
+                providerModelsStatus = "接口未返回可用模型"
+                MiuixToastHelper.showLong(context, "接口未返回可用模型，请检查服务商是否支持 /models")
+                return@launch
+            }
+            providerModels = models
+            providerModelTab = tab
+            providerModelSearch = ""
+            if (models.size == 1) {
+                applyProviderModel(tab, models[0])
+                providerModelsStatus = "已填入模型：${models[0]}"
+                MiuixToastHelper.showShort(context, "已填入模型：${models[0]}")
+            } else {
+                providerModelsStatus = "已拉取 ${models.size} 个模型"
+                showProviderModelPicker = true
             }
         }
     }
@@ -315,23 +386,35 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                     SmallTitle(text = "常见服务商预设")
                     val presets = listOf(
                         Triple("选择预设（点击自动填入地址与模型）", "", ""),
-                        Triple("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
-                        Triple("阿里百炼 (通义千问)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
-                        Triple("DeepSeek", "https://api.deepseek.com", "deepseek-chat"),
-                        Triple("Kimi (月之暗面)", "https://api.moonshot.cn/v1", "moonshot-v1-8k"),
-                        Triple("MiMo (小米)", "https://api.xiaomimimo.com/v1", "mimo-v2-flash"),
-                        Triple("MiniMax", "https://api.minimaxi.com/v1", "MiniMax-Text-01"),
-                        Triple("硅基流动 (SiliconFlow)", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3"),
-                        Triple("阶跃星辰 (StepFun)", "https://api.stepfun.com/v1", "step-2-mini"),
-                        Triple("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
-                        Triple("火山引擎 (豆包)", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k-250115"),
-                        Triple("腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbo"),
-                        Triple("百度千帆", "https://qianfan.baidubce.com/v2", "ernie-4.5-turbo-32k"),
-                        Triple("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
-                        Triple("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
-                        Triple("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-                        Triple("xAI (Grok)", "https://api.x.ai/v1", "grok-2-latest"),
+                        Triple("OpenAI", "https://api.openai.com/v1", "gpt-5.4-mini"),
+                        Triple("阿里百炼 (通义千问)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.7-plus"),
+                        Triple("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
+                        Triple("Kimi (月之暗面)", "https://api.moonshot.cn/v1", "kimi-k3.1-pro"),
+                        Triple("MiMo (小米)", "https://api.xiaomimimo.com/v1", "mimo-v2.6-flash"),
+                        Triple("MiniMax", "https://api.minimax.cn/v1", "MiniMax-M4"),
+                        Triple("硅基流动 (SiliconFlow)", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V4.1-Flash"),
+                        Triple("魔搭社区 (ModelScope)", "https://api-inference.modelscope.cn/v1", "Qwen/Qwen3.8-27B"),
+                        Triple("阶跃星辰 (StepFun)", "https://api.stepfun.com/v1", "step-5"),
+                        Triple("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-5.4"),
+                        Triple("火山引擎 (豆包)", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-2-turbo-261215"),
+                        Triple("腾讯混元 (TokenHub)", "https://tokenhub.tencentmaas.com/v1", "hy4-flash"),
+                        Triple("百度千帆", "https://qianfan.baidubce.com/v2", "ernie-5.1"),
+                        Triple("讯飞星火", "https://spark-api-open.xf-yun.com/v1", "4.0Ultra"),
+                        Triple("零一万物 (Yi)", "https://api.lingyiwanwu.com/v1", "yi-lightning"),
+                        Triple("百川智能", "https://api.baichuan-ai.com/v1", "Baichuan4-Turbo"),
+                        Triple("商汤日日新 (SenseNova)", "https://token.sensenova.cn/v1", "sensenova-6.7-flash-lite"),
+                        Triple("无问芯穹 (GenStudio)", "https://cloud.infini-ai.com/maas/v1", "deepseek-v4.1-flash-1017"),
+                        Triple("优云智算 (UModelVerse)", "https://api.modelverse.cn/v1", "deepseek-v4.1-flash"),
+                        Triple("PPIO 派欧云", "https://api.ppio.com/openai/v1", "deepseek/deepseek-v4.1-flash"),
+                        Triple("模力方舟 (Gitee AI)", "https://ai.gitee.com/v1", "DeepSeek-V4-Flash"),
+                        Triple("AiHubMix", "https://aihubmix.com/v1", "auto"),
+                        Triple("302.AI", "https://api.302.ai/v1", "deepseek-v4.1-flash-1214"),
+                        Triple("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash"),
+                        Triple("OpenRouter", "https://openrouter.ai/api/v1", "openrouter/auto"),
+                        Triple("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
+                        Triple("xAI (Grok)", "https://api.x.ai/v1", "grok-4.7"),
                         Triple("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest"),
+                        Triple("DeepInfra", "https://api.deepinfra.com/v1/openai", "deepseek-ai/DeepSeek-V4.1-Flash"),
                         Triple("Ollama (本地)", "http://localhost:11434/v1", "qwen2.5:7b"),
                         Triple("LM Studio (本地)", "http://localhost:1234/v1", "local-model"),
                         Triple("MobiInfer (手机端 · 本地)", MobiInferClient.DEFAULT_BASE_URL, "")
@@ -537,6 +620,20 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                 }
                             }
 
+                            TextButton(
+                                text = if (fetchingProviderModels) "正在拉取模型列表…" else "拉取服务商模型列表",
+                                onClick = { fetchProviderModels() },
+                                enabled = !fetchingProviderModels,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (providerModelsStatus.isNotBlank()) {
+                                Text(
+                                    text = providerModelsStatus,
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -726,6 +823,77 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                 TextButton(
                     text = "取消",
                     onClick = { showMobiInferPicker = false },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+    val providerPickerCurrentModel = when (providerModelTab) {
+        0 -> textModel
+        1 -> visionModel
+        else -> audioModel
+    }
+    WindowDialog(
+        show = showProviderModelPicker,
+        title = when (providerModelTab) {
+            1 -> "选择视觉模型"
+            2 -> "选择音频模型"
+            else -> "选择文本模型"
+        },
+        summary = "共 ${providerModels.size} 个模型，点击即可填入",
+        onDismissRequest = { showProviderModelPicker = false }
+    ) {
+        val filteredModels = remember(providerModels, providerModelSearch) {
+            val query = providerModelSearch.trim()
+            if (query.isEmpty()) {
+                providerModels
+            } else {
+                providerModels.filter { it.contains(query, ignoreCase = true) }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (providerModels.size > 8) {
+                TextField(
+                    value = providerModelSearch,
+                    onValueChange = { providerModelSearch = it },
+                    label = "搜索模型（共 ${providerModels.size} 个）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (filteredModels.isEmpty()) {
+                Text(
+                    text = "没有匹配的模型",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filteredModels) { model ->
+                        ArrowPreference(
+                            title = model,
+                            summary = if (model == providerPickerCurrentModel) "当前模型" else "",
+                            onClick = {
+                                applyProviderModel(providerModelTab, model)
+                                showProviderModelPicker = false
+                                MiuixToastHelper.showShort(context, "已填入模型：$model")
+                            }
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showProviderModelPicker = false },
                     modifier = Modifier.weight(1f)
                 )
             }

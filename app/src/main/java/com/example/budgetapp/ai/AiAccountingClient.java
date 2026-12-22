@@ -574,7 +574,7 @@ public class AiAccountingClient {
         return resolveUrlWithBase(config.baseUrl, endpoint);
     }
 
-    private String resolveUrlWithBase(String baseUrl, String endpoint) throws Exception {
+    static String resolveUrlWithBase(String baseUrl, String endpoint) throws Exception {
         String raw = baseUrl == null ? "" : baseUrl.trim();
         if (raw.isEmpty()) {
             throw new IOException("请先填写 Base URL。");
@@ -588,19 +588,21 @@ public class AiAccountingClient {
         while (path.endsWith("/")) {
             path = path.substring(0, path.length() - 1);
         }
-        String normalizedPath;
         if (path.endsWith("/chat/completions")) {
-            normalizedPath = path.substring(0, path.length() - "/chat/completions".length()) + endpoint;
+            path = path.substring(0, path.length() - "/chat/completions".length());
         } else if (path.endsWith("/audio/transcriptions")) {
-            normalizedPath = path.substring(0, path.length() - "/audio/transcriptions".length()) + endpoint;
-        } else if (path.endsWith("/v1")) {
-            normalizedPath = path + endpoint;
-        } else if (path.contains("/v1/")) {
-            normalizedPath = path;
-        } else if (path.isEmpty()) {
+            path = path.substring(0, path.length() - "/audio/transcriptions".length());
+        } else if (path.endsWith("/models")) {
+            path = path.substring(0, path.length() - "/models".length());
+        }
+        String normalizedPath;
+        if (path.isEmpty()) {
+            // 只填域名时沿用 OpenAI 默认的 /v1 约定
             normalizedPath = "/v1" + endpoint;
         } else {
-            normalizedPath = path + "/v1" + endpoint;
+            // 服务商前缀可能已经是 /api/v3、/v2、/compatible-mode/v1、/v1beta/openai 等，
+            // 直接拼接接口路径，不能额外插入 /v1（否则火山方舟、智谱、千帆、Gemini、OpenRouter 等会 404）
+            normalizedPath = path + endpoint;
         }
         URI normalizedUri = new URI(
                 uri.getScheme(),
@@ -928,22 +930,11 @@ public class AiAccountingClient {
     }
 
     static String buildModelsEndpoint(String rawBaseUrl) {
-        if (rawBaseUrl == null || rawBaseUrl.trim().isEmpty()) {
-            throw new IllegalArgumentException("Base URL 不能为空");
+        try {
+            return resolveUrlWithBase(rawBaseUrl, "/models");
+        } catch (Exception e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
         }
-        String url = rawBaseUrl.trim();
-        while (url.endsWith("/")) {
-            url = url.substring(0, url.length() - 1);
-        }
-        if (url.endsWith("/chat/completions")) {
-            url = url.substring(0, url.length() - "/chat/completions".length());
-        } else if (url.endsWith("/completions")) {
-            url = url.substring(0, url.length() - "/completions".length());
-        }
-        if (url.endsWith("/models")) {
-            return url;
-        }
-        return url + "/models";
     }
 
     static List<String> parseModelIds(String jsonBody) throws Exception {
