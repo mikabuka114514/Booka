@@ -219,3 +219,4 @@ gradlew clean
   - 单元测试：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`
 - 在受限沙箱环境下访问 `D:\DevCache\gradle` 可能报拒绝访问；需要时使用 `BypassSandbox: true` 运行 Gradle。
 - 正式签名配置文件 `keystore.properties` 与 `booka-release.jks`（alias: `booka`）已在 `.gitignore` 中忽略：**禁止提交到 git，禁止在日志或回复中打印/保存密码**。
+- 版本亮点 `app/src/main/assets/release_highlights.json`：发布工作流在打包前自动执行 `.github/scripts/sync_release_highlights.py <tag> release_notes.md` 补齐当前版本条目（已有手写条目优先保留），并在同步 README/官网时一并提交回仓库；本地想提前生成条目可在仓库根目录运行 `python .github/scripts/sync_release_highlights.py v4.2.4 [release_notes.md]`。`ReleaseHighlightsTest` 会校验内置文件包含当前 `versionName`。
