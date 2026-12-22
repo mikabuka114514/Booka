@@ -639,7 +639,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                 if (!checkingUpdate) {
                                     checkingUpdate = true
                                     updateScope.launch {
-                                        updateResult = UpdateChecker.check(versionName.trimStart('v', 'V'))
+                                        updateResult = UpdateChecker.check(versionName.trimStart('v', 'V'), force = true)
                                         checkingUpdate = false
                                         showUpdateDialog = true
                                     }

@@ -101,6 +101,17 @@ class ReleaseHighlightsTest {
         assertNotNull("release_highlights.json not found in test working dir", file)
         val parsed = ReleaseHighlightRules.parse(file!!.readText())
         assertTrue(parsed.isNotEmpty())
-        assertNotNull(ReleaseHighlightRules.findForVersion(parsed, "4.2.2", "android"))
+
+        // 版本号以 app/build.gradle.kts 的 versionName 为准，避免升级版本时忘记同步内置亮点。
+        val gradleFile = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
+            .firstOrNull { it.exists() }
+        assertNotNull("build.gradle.kts not found in test working dir", gradleFile)
+        val versionName = Regex("versionName\\s*=\\s*\"([^\"]+)\"")
+            .find(gradleFile!!.readText())?.groupValues?.get(1)
+        assertNotNull("versionName not found in build.gradle.kts", versionName)
+        assertNotNull(
+            "bundled release_highlights.json has no entry for current version $versionName",
+            ReleaseHighlightRules.findForVersion(parsed, versionName!!, "android")
+        )
     }
 }

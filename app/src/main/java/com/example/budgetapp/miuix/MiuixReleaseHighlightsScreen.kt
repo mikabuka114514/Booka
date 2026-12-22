@@ -206,7 +206,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                             }
                             checkingUpdate = true
                             scope.launch {
-                                updateResult = UpdateChecker.check(versionName)
+                                updateResult = UpdateChecker.check(versionName, force = true)
                                 checkingUpdate = false
                                 showUpdateDialog = true
                             }

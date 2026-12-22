@@ -3,6 +3,8 @@ package com.example.budgetapp.util
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -47,6 +49,10 @@ object UpdateChecker {
 
     private const val TIMEOUT_MS = 8_000
     private const val NOTES_MAX_CHARS = 1200
+    /** 成功结果缓存有效期：自动检查、版本亮点拉取与手动检查在短时间内共享同一次网络结果。 */
+    private const val RELEASES_CACHE_TTL_MS = 60_000L
+    /** 全部更新源失败后的冷却时间，避免并发调用反复重跑「2 镜像 + 直连 × API/ATOM」6 个地址。 */
+    private const val FAILURE_BACKOFF_MS = 15_000L
 
     private val VERSION_RE = Regex("^[vV]?(\\d+(?:\\.\\d+){1,3}(?:-[0-9A-Za-z.]+)?)$")
     private val ENTRY_RE = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
@@ -84,35 +90,39 @@ object UpdateChecker {
         val title: String = "",
     )
 
+    private data class ReleasesCache(
+        val releases: List<ReleaseInfo>,
+        val fetchedAtMs: Long,
+    )
+
+    /** 单飞锁：自动检查、版本亮点拉取与手动检查并发触发时，只允许一轮网络请求在跑。 */
+    private val releasesLock = Mutex()
+
+    @Volatile
+    private var releasesCache: ReleasesCache? = null
+
+    @Volatile
+    private var lastFailureAtMs: Long = 0L
+
+    @Volatile
+    private var lastFailureDetail: String = ""
+
     /**
      * 拉取最新正式版并与 [currentVersion] 比较。
      * 失败不抛异常，统一返回 [Result.Failed]，[Result.Failed.message] 可直接展示。
+     * 默认复用 60 秒内的成功缓存 / 15 秒内的失败冷却；用户手动点「检查更新」时传 [force] = true 穿透。
      */
-    suspend fun check(currentVersion: String): Result = withContext(Dispatchers.IO) {
+    suspend fun check(currentVersion: String, force: Boolean = false): Result = withContext(Dispatchers.IO) {
         val current = normalizeVersion(currentVersion)
-        val failures = mutableListOf<String>()
-
-        // 1. GitHub Releases API（加速线路优先，直连兜底）。
         try {
-            val info = fetchReleaseFrom(GitHubSource.API)
-            if (info != null) return@withContext compare(current, info)
-            failures += "API：没有找到应用版本发布"
+            val releases = fetchReleasesWithCache(force)
+            val info = pickLatest(releases)
+            if (info != null) compare(current, info) else Result.Failed("没有找到应用版本发布")
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
-            Log.w(TAG, "api update check failed: ${t.message}")
-            failures += "API：${t.message ?: t.javaClass.simpleName}"
+            Result.Failed(t.message ?: t.javaClass.simpleName)
         }
-
-        // 2. Releases Atom 订阅。
-        try {
-            val info = fetchReleaseFrom(GitHubSource.ATOM)
-            if (info != null) return@withContext compare(current, info)
-            failures += "Releases：没有找到应用版本发布"
-        } catch (t: Throwable) {
-            Log.w(TAG, "atom update check failed: ${t.message}")
-            failures += "Releases：${t.message ?: t.javaClass.simpleName}"
-        }
-
-        Result.Failed(failures.joinToString("；"))
     }
 
     /**
@@ -122,31 +132,71 @@ object UpdateChecker {
     suspend fun fetchReleaseDetails(version: String): ReleaseDetails? = withContext(Dispatchers.IO) {
         val target = normalizeVersion(version)
         if (target.isEmpty()) return@withContext null
-        for (source in GitHubSource.values()) {
-            try {
-                val info = fetchReleasesFrom(source).firstOrNull { it.version == target }
-                if (info != null) {
-                    return@withContext ReleaseDetails(
-                        version = target,
-                        title = info.title,
-                        notes = clampNotes(info.notes),
-                        releaseUrl = info.releaseUrl
-                    )
-                }
-            } catch (ce: kotlinx.coroutines.CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Log.w(TAG, "fetch release details failed via $source: ${t.message}")
-            }
+        try {
+            val info = fetchReleasesWithCache().firstOrNull { it.version == target }
+                ?: return@withContext null
+            ReleaseDetails(
+                version = target,
+                title = info.title,
+                notes = clampNotes(info.notes),
+                releaseUrl = info.releaseUrl
+            )
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.w(TAG, "fetch release details failed via API/ATOM: ${t.message}")
+            null
         }
-        null
     }
 
     private enum class GitHubSource { API, ATOM }
 
-    /** 每个更新源依次尝试加速线路 + 官方直连，首个成功解析的即返回。 */
-    private fun fetchReleaseFrom(source: GitHubSource): ReleaseInfo? =
-        pickLatest(fetchReleasesFrom(source))
+    /**
+     * 依次尝试 GitHub Releases API 与 Releases Atom 订阅（每个源内部按加速线路 → 官方直连）。
+     * 结果带 60 秒成功缓存与 15 秒失败冷却，并发调用在 [releasesLock] 上排队并复用同一轮结果，
+     * 避免上一次失败触发的多入口重复请求风暴（6 个地址 × 每次调用）。
+     */
+    private suspend fun fetchReleasesWithCache(force: Boolean = false): List<ReleaseInfo> =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val cached = releasesCache
+            if (!force && cached != null && now - cached.fetchedAtMs in 0 until RELEASES_CACHE_TTL_MS) {
+                return@withContext cached.releases
+            }
+            releasesLock.withLock {
+                val lockedNow = System.currentTimeMillis()
+                val lockedCache = releasesCache
+                if (!force && lockedCache != null && lockedNow - lockedCache.fetchedAtMs in 0 until RELEASES_CACHE_TTL_MS) {
+                    return@withLock lockedCache.releases
+                }
+                if (!force && lastFailureAtMs > 0L && lockedNow - lastFailureAtMs in 0 until FAILURE_BACKOFF_MS) {
+                    throw IllegalStateException(lastFailureDetail.ifBlank { "刚刚检查更新失败，请稍后再试" })
+                }
+                val failures = mutableListOf<String>()
+                for (source in GitHubSource.values()) {
+                    val label = if (source == GitHubSource.API) "API" else "Releases"
+                    try {
+                        val releases = fetchReleasesFrom(source)
+                        if (releases.isNotEmpty()) {
+                            releasesCache = ReleasesCache(releases, System.currentTimeMillis())
+                            lastFailureAtMs = 0L
+                            lastFailureDetail = ""
+                            return@withLock releases
+                        }
+                        failures += "$label：没有找到应用版本发布"
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "${source.name.lowercase()} update check failed: ${t.message}")
+                        failures += "$label：${t.message ?: t.javaClass.simpleName}"
+                    }
+                }
+                val detail = failures.joinToString("；")
+                lastFailureAtMs = System.currentTimeMillis()
+                lastFailureDetail = detail
+                throw IllegalStateException(detail)
+            }
+        }
 
     private fun fetchReleasesFrom(source: GitHubSource): List<ReleaseInfo> {
         var lastError: Throwable? = null
