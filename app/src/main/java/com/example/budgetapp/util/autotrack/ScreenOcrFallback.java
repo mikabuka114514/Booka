@@ -67,6 +67,12 @@ public final class ScreenOcrFallback {
     private static final int MAX_TRACKED_PAGES = 16;
     private static boolean sInFlight = false;
     private static long sInFlightSince = 0L;
+    /**
+     * 同一时刻只有一次截屏 OCR。若 OCR 进行中又有页面处理器（如支付宝支付成功页）请求兜底，
+     * 直接合并返回 true 会让后来的调用方拿不到成功/失败回调，失去无障碍回退机会；
+     * 这里记录被合并的回调，OCR 出结果或失败时一并通知。
+     */
+    private static final java.util.List<Callback> sInFlightWaiters = new java.util.ArrayList<>();
     private static long sLastRequestTime = 0L;
     /** 按 pageKey 记录最近一次请求时间（有界），避免在两个非账单页之间来回切换时互相覆盖冷却槽位。 */
     private static final java.util.LinkedHashMap<String, Long> sPageTimes =
@@ -120,8 +126,9 @@ public final class ScreenOcrFallback {
         void onResult(ParsedBill bill, String engineLabel, long elapsedMs);
 
         /**
-         * 本次 OCR 已实际执行（截屏成功）但未产出可用账单时回调（可选）。
-         * 节流/同页冷却/失败退避导致的合并请求不会触发该回调。
+         * 本次 OCR 实际执行但未产出可用账单时回调（可选）。
+         * 与正在进行的 OCR 合并的请求（同一次截屏）会收到该回调，以便回退无障碍解析；
+         * 节流/同页冷却/失败退避导致的短路请求不会触发该回调。
          */
         default void onFailure(String reason) {
         }
@@ -183,13 +190,16 @@ public final class ScreenOcrFallback {
         }
         String key = pageKey == null ? "" : pageKey;
         long now = SystemClock.elapsedRealtime();
+        java.util.List<Callback> expiredWaiters = null;
         synchronized (LOCK) {
             if (sInFlight) {
                 // 超时自愈：系统截屏回调偶发丢失时不让 sInFlight 永久卡死
                 if (sInFlightSince <= 0L || now - sInFlightSince >= IN_FLIGHT_TIMEOUT_MS) {
                     Log.w(TAG, "OCR 兜底占位超时，自动复位后重试");
                     sInFlight = false;
+                    expiredWaiters = drainWaitersLocked();
                 } else {
+                    sInFlightWaiters.add(callback);
                     Log.d(TAG, "OCR 兜底已在进行中，合并本次请求");
                     return true;
                 }
@@ -221,6 +231,11 @@ public final class ScreenOcrFallback {
             sInFlightSince = now;
             sLastRequestTime = now;
             if (!key.isEmpty()) sPageTimes.put(key, now);
+        }
+        if (expiredWaiters != null) {
+            for (Callback waiter : expiredWaiters) {
+                notifyFailure(waiter, "OCR 兜底超时，未返回结果");
+            }
         }
 
         try {
@@ -300,7 +315,7 @@ public final class ScreenOcrFallback {
                                     Log.w(TAG, "截屏结果没有 HardwareBuffer");
                                     markFailure(pageKey);
                                     toastIfManual(service, pageKey, "截屏失败，请重试");
-                                    notifyFailure(callback, "截屏结果没有 HardwareBuffer");
+                                    notifyFailureAll(callback, "截屏结果没有 HardwareBuffer");
                                     return;
                                 }
                                 Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
@@ -319,7 +334,7 @@ public final class ScreenOcrFallback {
                                 Log.w(TAG, "截屏结果无法转换为 Bitmap");
                                 markFailure(pageKey);
                                 toastIfManual(service, pageKey, "截屏失败，请重试");
-                                notifyFailure(callback, "截屏结果无法转换为 Bitmap");
+                                notifyFailureAll(callback, "截屏结果无法转换为 Bitmap");
                                 return;
                             }
 
@@ -353,7 +368,7 @@ public final class ScreenOcrFallback {
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
                                 toastIfManual(service, pageKey, "截图未识别到文字");
-                                notifyFailure(callback, "OCR 未提取到文字");
+                                notifyFailureAll(callback, "OCR 未提取到文字");
                                 return;
                             }
                             logIfEnabled(service, packageName, "OCR 兜底取字完成：遮挡过滤="
@@ -367,7 +382,7 @@ public final class ScreenOcrFallback {
                                 markFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底命中敏感页，已中止");
                                 toastIfManual(service, pageKey, "当前为敏感页面，已中止识别");
-                                notifyFailure(callback, "OCR 命中敏感页");
+                                notifyFailureAll(callback, "OCR 命中敏感页");
                                 return;
                             }
                             ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
@@ -381,7 +396,7 @@ public final class ScreenOcrFallback {
                                 logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
                                         + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "未识别出有效账单");
-                                notifyFailure(callback, "OCR 未解析出有效账单");
+                                notifyFailureAll(callback, "OCR 未解析出有效账单");
                                 return;
                             }
                             // 只认带有账单页证据（状态词/字段标签/账户词/互转）的 OCR 结果，
@@ -405,7 +420,7 @@ public final class ScreenOcrFallback {
                                         + " noise=" + (channel != null && channel.hasNoiseKeyword(bill.rawText))
                                         + "）：" + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "当前页面未检测到账单特征");
-                                notifyFailure(callback, "OCR 结果缺少账单页特征");
+                                notifyFailureAll(callback, "OCR 结果缺少账单页特征");
                                 return;
                             }
                             long elapsed = SystemClock.elapsedRealtime() - started;
@@ -417,12 +432,12 @@ public final class ScreenOcrFallback {
                             Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
                                     + " amount=" + bill.amount + " state=" + bill.matchedState
                                     + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms");
-                            callback.onResult(bill, textOutcome.engineLabel, elapsed);
+                            notifyResultAll(callback, bill, textOutcome.engineLabel, elapsed);
                         } catch (Throwable t) {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);
                             markFailure(pageKey);
                             toastIfManual(service, pageKey, "截图识别失败，请重试");
-                            notifyFailure(callback, "OCR 处理异常");
+                            notifyFailureAll(callback, "OCR 处理异常");
                         } finally {
                             if (bitmap != null) {
                                 try {
@@ -440,7 +455,7 @@ public final class ScreenOcrFallback {
                         // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
                         markFailure(pageKey);
                         logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
-                        notifyFailure(callback, "无障碍截屏失败 errorCode=" + errorCode);
+                        notifyFailureAll(callback, "无障碍截屏失败 errorCode=" + errorCode);
                         releaseInFlight();
                     }
                 });
@@ -484,9 +499,32 @@ public final class ScreenOcrFallback {
     }
 
     private static void releaseInFlight() {
+        java.util.List<Callback> leftovers = null;
         synchronized (LOCK) {
             sInFlight = false;
             sInFlightSince = 0L;
+            if (!sInFlightWaiters.isEmpty()) {
+                leftovers = drainWaitersLocked();
+            }
+        }
+        if (leftovers != null) {
+            for (Callback waiter : leftovers) {
+                notifyFailure(waiter, "OCR 兜底已结束但未返回结果");
+            }
+        }
+    }
+
+    /** 取出并清空被合并的等待回调；调用方须持有 LOCK。 */
+    private static java.util.List<Callback> drainWaitersLocked() {
+        if (sInFlightWaiters.isEmpty()) return null;
+        java.util.List<Callback> waiters = new java.util.ArrayList<>(sInFlightWaiters);
+        sInFlightWaiters.clear();
+        return waiters;
+    }
+
+    private static java.util.List<Callback> drainWaiters() {
+        synchronized (LOCK) {
+            return drainWaitersLocked();
         }
     }
 
@@ -497,6 +535,31 @@ public final class ScreenOcrFallback {
             callback.onFailure(reason);
         } catch (Throwable t) {
             Log.w(TAG, "OCR 兜底失败回调异常", t);
+        }
+    }
+
+    /** 通知主回调与被合并的等待回调：本次 OCR 未产出可用账单。 */
+    private static void notifyFailureAll(Callback primary, String reason) {
+        java.util.List<Callback> waiters = drainWaiters();
+        notifyFailure(primary, reason);
+        if (waiters != null) {
+            for (Callback waiter : waiters) {
+                notifyFailure(waiter, reason);
+            }
+        }
+    }
+
+    /** 通知本次 OCR 的发起回调：成功产出账单。合并进来的等待方不重复消费成功结果，避免重复弹窗/记账。 */
+    private static void notifyResultAll(Callback primary, ParsedBill bill,
+                                        String engineLabel, long elapsedMs) {
+        // 成功结果只交给发起本次 OCR 的回调；清空等待队列，后续 releaseInFlight 不会再补发失败。
+        drainWaiters();
+        if (primary != null) {
+            try {
+                primary.onResult(bill, engineLabel, elapsedMs);
+            } catch (Throwable t) {
+                Log.w(TAG, "OCR 兜底成功回调异常", t);
+            }
         }
     }
 
@@ -549,6 +612,8 @@ public final class ScreenOcrFallback {
             if (cleaned.isEmpty()) continue;
             // 订单号/流水号等长串噪点不进入账单解析，避免被当成金额或商户
             if (OcrLineCleaner.isNoiseId(cleaned)) continue;
+            // 支付结果页营销活动/红包券广告行不进入账单解析，避免广告金额干扰主金额
+            if (OcrLineCleaner.isPromoCouponLine(cleaned)) continue;
             int remain = MAX_OCR_CHARS - sb.length();
             if (remain <= 0) break;
             if (cleaned.length() > remain) cleaned = cleaned.substring(0, remain);

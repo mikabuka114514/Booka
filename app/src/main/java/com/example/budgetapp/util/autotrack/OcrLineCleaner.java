@@ -112,6 +112,23 @@ public final class OcrLineCleaner {
     }
 
     /**
+     * 判断一行是否为支付结果页里的营销活动/待领券广告行（如「1.12元 碰一下支付红包 仅限今日碰一下支付可用 已领取」）。
+     * 采用窄特征组合匹配，避免误伤真实的微信/支付宝收发红包。
+     */
+    public static boolean isPromoCouponLine(String line) {
+        if (line == null || line.isEmpty()) return false;
+        String s = line.trim();
+        if (s.contains("碰一下支付红包")) return true;
+        boolean hasPromoRedPacket = s.contains("支付红包");
+        if (hasPromoRedPacket && (s.contains("仅限") || s.contains("可用")
+                || s.contains("已领取") || s.contains("立即领")
+                || s.contains("去使用") || s.contains("去兑换"))) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * 判断一行是否「纯金额行」，用于按行定位主金额。
      * 出处：附件4 R3.1。
      */
