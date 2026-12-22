@@ -302,6 +302,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 //（旧分支含商户名提取与 showConfirmWindow 确认弹窗）。
                 // 统一管道改为在旧分支全部未命中后、scanAndAnalyze 之前执行，见下方。
 
+                // ======= 自定义无障碍规则集（用户规则最高优先）=======
+                if (tryCustomA11yRules(rootNode, packageName, true)) {
+                    logHitSource(packageName, "自定义规则集(用户)");
+                    return;
+                }
+
                 // ======= 渠道专属 Parser 注册表（声明式，顺序即优先级）=======
                 // 注册顺序与旧版 if 分支完全一致：支付宝 → 微信 → 拼多多 → 抖音 → 美团 → 京东 →
                 // 通义千问 → 云闪付 → 抖省省。新增渠道只在 buildParserRegistry() 追加一项。
@@ -320,9 +326,9 @@ public class SelectToSpeakService extends AccessibilityService {
                     return;
                 }
 
-                // ======= 自定义无障碍规则集（兜底，不遮蔽渠道 Parser 与统一管道）=======
-                if (tryCustomA11yRules(rootNode, packageName)) {
-                    logHitSource(packageName, "自定义规则集");
+                // ======= 内置无障碍规则集（兜底，不遮蔽渠道 Parser 与统一管道）=======
+                if (tryCustomA11yRules(rootNode, packageName, false)) {
+                    logHitSource(packageName, "内置规则集(兜底)");
                     return;
                 }
 
@@ -379,15 +385,24 @@ public class SelectToSpeakService extends AccessibilityService {
 
     private final java.util.Map<String, Long> customRuleCooldowns = new java.util.HashMap<>();
 
-    private boolean tryCustomA11yRules(AccessibilityNodeInfo rootNode, String packageName) {
+    private boolean tryCustomA11yRules(AccessibilityNodeInfo rootNode, String packageName, boolean userRulesOnly) {
         if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
         try {
             if (!com.example.budgetapp.a11y.A11yRuleRepository.isRuleEngineEnabled(this)) {
                 return false;
             }
-            List<com.example.budgetapp.a11y.A11yRule> rules =
+            List<com.example.budgetapp.a11y.A11yRule> allRules =
                     com.example.budgetapp.a11y.A11yRuleRepository.loadRules(this);
-            if (rules == null || rules.isEmpty()) return false;
+            if (allRules == null || allRules.isEmpty()) return false;
+            List<com.example.budgetapp.a11y.A11yRule> rules = new ArrayList<>();
+            for (com.example.budgetapp.a11y.A11yRule rule : allRules) {
+                if (rule == null) continue;
+                boolean isUserRule = !rule.isBuiltIn();
+                if (userRulesOnly ? isUserRule : !isUserRule) {
+                    rules.add(rule);
+                }
+            }
+            if (rules.isEmpty()) return false;
 
             String appName = getAppNameReadable(packageName);
             String activityName = lastScanClassName != null ? lastScanClassName : "";
