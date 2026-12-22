@@ -381,7 +381,7 @@ private fun MiuixA11yRuleManagerRoot(
                     showExportDialog = false
                     val json = A11yRuleRepository.exportRuleSetJson(context)
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("柏芸记账_无障碍规则集", json))
+                    cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_无障碍规则集", json))
                     Toast.makeText(context, "已复制 ${rules.size} 条规则到剪贴板", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -391,7 +391,7 @@ private fun MiuixA11yRuleManagerRoot(
                 onClick = {
                     showExportDialog = false
                     val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
-                    exportFileLauncher.launch("柏芸记账_无障碍规则集_$ts.json")
+                    exportFileLauncher.launch("布卡记账_无障碍规则集_$ts.json")
                 },
                 modifier = Modifier.fillMaxWidth()
             )

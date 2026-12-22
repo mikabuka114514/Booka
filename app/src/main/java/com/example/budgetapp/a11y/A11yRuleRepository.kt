@@ -527,7 +527,7 @@ object A11yRuleRepository {
         try {
             val file = File(appCtx.filesDir, RULES_FILE_NAME)
             val json = A11yRuleSet(
-                name = "柏芸记账无障碍规则集",
+                name = "布卡记账无障碍规则集",
                 version = 1,
                 updatedAt = System.currentTimeMillis(),
                 rules = rules

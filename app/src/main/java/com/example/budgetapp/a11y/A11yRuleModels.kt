@@ -162,7 +162,7 @@ data class A11yRule(
  * 可导入导出的无障碍规则集。
  */
 data class A11yRuleSet(
-    val name: String = "柏芸记账无障碍规则集",
+    val name: String = "布卡记账无障碍规则集",
     val version: Int = 1,
     val author: String = "柏芸记账",
     val updatedAt: Long = System.currentTimeMillis(),

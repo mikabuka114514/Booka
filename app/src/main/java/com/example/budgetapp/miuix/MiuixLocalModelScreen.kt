@@ -199,10 +199,15 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                         TextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = "API 密钥（MobiInfer 未设置鉴权保持默认即可）",
+                            label = "API 密钥",
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "MobiInfer 未设置鉴权保持默认即可",
+                            fontSize = 11.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         Text(
                             text = "状态：$status",
@@ -218,7 +223,7 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                                 text = if (probing) "检测中…" else "检测并拉取模型",
                                 onClick = { probe() },
                                 enabled = !probing,
-                                modifier = Modifier.weight(1.3f),
+                                modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary()
                             )
                             TextButton(
