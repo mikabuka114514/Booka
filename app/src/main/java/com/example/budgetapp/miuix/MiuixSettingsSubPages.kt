@@ -218,7 +218,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
             "未知"
         }
     }
-    // 「检查更新」只在用户主动点击时联网；状态与结果弹窗都留在关于页内。
+    // 关于页的「检查更新」始终由用户主动点击触发；自动检测由设置中的开关控制。
     val updateScope = rememberCoroutineScope()
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
@@ -700,7 +700,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
 // 2.1 检查更新结果弹窗
 // =====================================================================
 @Composable
-private fun UpdateResultDialog(
+internal fun UpdateResultDialog(
     show: Boolean,
     result: UpdateChecker.Result?,
     onDismiss: () -> Unit,

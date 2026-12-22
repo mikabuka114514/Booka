@@ -1,7 +1,9 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.budgetapp.R
 import com.example.budgetapp.miuix.assets.AssetsTabState
 import com.example.budgetapp.miuix.assets.MiuixAssetsPage
@@ -47,7 +53,12 @@ import com.example.budgetapp.miuix.stats.MiuixStatsPage
 import com.example.budgetapp.miuix.stats.StatsTabState
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.LedgerManager
+import com.example.budgetapp.util.ReleaseHighlightsManager
+import com.example.budgetapp.util.UpdateAutoCheck
+import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -194,11 +205,45 @@ private fun MiuixMainShell(
         if (navHeightPx > 0) navHeightPx.toDp() + 8.dp else navInset.toDp() + 92.dp
     }
 
+    val currentVersionName = remember { UpdateChecker.localVersionName(context) }
+    // 升级后首次进入首页：读取本地版本亮点并更新“上次运行版本”（首次安装只记录、不弹窗）。
+    var pendingReleaseHighlight by remember {
+        mutableStateOf(
+            ReleaseHighlightsManager.takePendingAfterUpgrade(context, currentVersionName)
+        )
+    }
+    var autoCheckResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
+    var showAutoCheckDialog by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(lifecycleOwner, context) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (pendingReleaseHighlight == null && UpdateAutoCheck.shouldAutoCheck(context)) {
+                UpdateAutoCheck.markChecked(context)
+                val result = try {
+                    if (currentVersionName.isBlank()) null else UpdateChecker.check(currentVersionName)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    null
+                }
+                if (result is UpdateChecker.Result.UpdateAvailable) {
+                    autoCheckResult = result
+                    showAutoCheckDialog = true
+                }
+            }
+            awaitCancellation()
+        }
+    }
+
     BudgetMiuixTheme {
         val bgColor = MiuixTheme.colorScheme.background
         val rootBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
 
-        CompositionLocalProvider(LocalMiuixInRootScaffold provides true) {
+        CompositionLocalProvider(
+            LocalMiuixBackdrop provides rootBackdrop,
+            LocalMiuixInRootScaffold provides true
+        ) {
             Scaffold(containerColor = bgColor) { _ ->
                 Box(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -268,6 +313,24 @@ private fun MiuixMainShell(
                 )
             }
             }
+
+            ReleaseHighlightsDialog(
+                show = pendingReleaseHighlight != null,
+                highlight = pendingReleaseHighlight,
+                onDismiss = { pendingReleaseHighlight = null }
+            )
+            UpdateResultDialog(
+                show = showAutoCheckDialog,
+                result = autoCheckResult,
+                onDismiss = { showAutoCheckDialog = false },
+                onOpenRelease = { url ->
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: Exception) {
+                        MiuixToastHelper.showShort(context, "无法打开浏览器")
+                    }
+                }
+            )
         }
     }
 }

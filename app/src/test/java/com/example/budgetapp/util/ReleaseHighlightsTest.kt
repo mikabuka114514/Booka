@@ -1,0 +1,84 @@
+package com.example.budgetapp.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class ReleaseHighlightsTest {
+
+    @Test
+    fun parseKeepsItemsAndMatchesAndroidCurrentVersion() {
+        val json = """
+            {
+              "releases": [
+                {
+                  "version": "4.2.2",
+                  "platform": "android",
+                  "title": "4.2.2 版本亮点",
+                  "summary": "概览",
+                  "items": [" 第一条 ", "", "第二条"]
+                },
+                {
+                  "version": "4.2.2",
+                  "platform": "ios",
+                  "title": "iOS 日志",
+                  "items": ["不应命中 Android"]
+                },
+                {
+                  "version": "4.2.1",
+                  "platform": "all",
+                  "title": "旧版本"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = ReleaseHighlightRules.parse(json)
+        assertEquals(3, parsed.size)
+        val current = ReleaseHighlightRules.findForVersion(parsed, "v4.2.2", "android")
+        assertNotNull(current)
+        assertEquals("4.2.2 版本亮点", current!!.title)
+        assertEquals(listOf("第一条", "第二条"), current.items)
+
+        val legacy = ReleaseHighlightRules.findForVersion(parsed, "4.2.1", "android")
+        assertNotNull(legacy)
+        assertNull(ReleaseHighlightRules.findForVersion(parsed, "9.9.9", "android"))
+    }
+
+    @Test
+    fun parseToleratesMalformedOrEmptyJson() {
+        assertTrue(ReleaseHighlightRules.parse("").isEmpty())
+        assertTrue(ReleaseHighlightRules.parse("not json").isEmpty())
+        assertTrue(ReleaseHighlightRules.parse("{}").isEmpty())
+        assertNull(ReleaseHighlightRules.findForVersion(emptyList(), "4.2.2"))
+    }
+
+    @Test
+    fun upgradePromptOnlyWhenCurrentVersionIsNewer() {
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade(null, "4.2.2"))
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade("", "4.2.2"))
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade("4.2.2", "4.2.2"))
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade("v4.2.2", "4.2.2"))
+        assertTrue(ReleaseHighlightRules.shouldPromptAfterUpgrade("4.2.1", "4.2.2"))
+        assertTrue(ReleaseHighlightRules.shouldPromptAfterUpgrade("v4.2.1", "4.2.2"))
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade("4.2.3", "4.2.2"))
+        assertFalse(ReleaseHighlightRules.shouldPromptAfterUpgrade("4.2.2", ""))
+    }
+
+    @Test
+    fun bundledAssetFileParsesAndContainsCurrentVersion() {
+        val candidates = listOf(
+            File("src/main/assets/release_highlights.json"),
+            File("app/src/main/assets/release_highlights.json")
+        )
+        val file = candidates.firstOrNull { it.exists() }
+        assertNotNull("release_highlights.json not found in test working dir", file)
+        val parsed = ReleaseHighlightRules.parse(file!!.readText())
+        assertTrue(parsed.isNotEmpty())
+        assertNotNull(ReleaseHighlightRules.findForVersion(parsed, "4.2.2", "android"))
+    }
+}

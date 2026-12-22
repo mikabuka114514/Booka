@@ -296,6 +296,12 @@ object MiuixSettingsSearchIndex {
 
         // 关于
         SettingsSearchItem(
+            title = "版本更新",
+            path = "关于",
+            keywords = "版本 更新 亮点 更新日志 自动检测 新版本 update release",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.ReleaseHighlights)
+        ),
+        SettingsSearchItem(
             title = "关于",
             path = "关于",
             keywords = "版本 更新 开源 协议 隐私政策",

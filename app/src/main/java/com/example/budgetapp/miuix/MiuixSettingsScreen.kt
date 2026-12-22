@@ -544,6 +544,11 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "关于")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        title = "版本更新",
+                                        summary = "查看版本亮点与自动检测更新",
+                                        onClick = { navState.push(MiuixSettingsRoute.ReleaseHighlights) }
+                                    )
+                                    ArrowPreference(
                                         title = "关于",
                                         onClick = { navState.push(MiuixSettingsRoute.About) }
                                     )
@@ -610,6 +615,7 @@ fun MiuixSettingsScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+                MiuixSettingsRoute.ReleaseHighlights -> MiuixReleaseHighlightsScreen(onBack = popPage)
                 MiuixSettingsRoute.UserNotice -> MiuixUserNoticeScreen(onBack = popPage)
                 MiuixSettingsRoute.PrivacyPolicy -> MiuixPrivacyPolicyScreen(onBack = popPage)
                 MiuixSettingsRoute.OpenSourceLicense -> MiuixOpenSourceLicenseScreen(onBack = popPage)

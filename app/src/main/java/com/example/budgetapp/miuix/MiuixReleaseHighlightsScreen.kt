@@ -1,0 +1,280 @@
+package com.example.budgetapp.miuix
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.budgetapp.util.ReleaseHighlight
+import com.example.budgetapp.util.ReleaseHighlightsManager
+import com.example.budgetapp.util.UpdateAutoCheck
+import com.example.budgetapp.util.UpdateChecker
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 版本亮点与自动检测更新设置页：
+ * - 展示当前版本及本地 release_highlights.json 中对应版本的更新日志；
+ * - 「自动检测更新」默认关闭，开启后回到应用首页时按每天最多一次后台检查；
+ * - 保留手动「立即检查更新」，复用关于页的下载/安装结果弹窗。
+ */
+@Composable
+internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val versionName = remember { UpdateChecker.localVersionName(context) }
+    val highlight = remember(versionName) {
+        if (versionName.isBlank()) null else ReleaseHighlightsManager.loadCurrent(context, versionName)
+    }
+    var autoCheckEnabled by remember { mutableStateOf(UpdateAutoCheck.isEnabled(context)) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    MiuixAdaptiveScaffold(title = "版本更新", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "当前版本")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (versionName.isBlank()) "布卡记账 · 未知版本" else "布卡记账 v$versionName",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = highlight?.title?.takeIf { it.isNotBlank() } ?: "暂无更新日志",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "本次更新")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    if (highlight == null || (highlight.summary.isBlank() && highlight.items.isEmpty())) {
+                        Text(
+                            text = "暂无更新日志",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (highlight.summary.isNotBlank()) {
+                                Text(
+                                    text = highlight.summary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                            }
+                            highlight.items.forEach { item ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "•",
+                                        fontSize = 14.sp,
+                                        lineHeight = 21.sp,
+                                        color = MiuixTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = item,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 21.sp,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "更新检测")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixSwitchPreference(
+                        title = "自动检测更新",
+                        summary = "打开应用时在后台检查新版本，每天最多一次；发现新版本时弹窗提示，不会自动下载或安装",
+                        checked = autoCheckEnabled,
+                        onCheckedChange = { checked ->
+                            autoCheckEnabled = checked
+                            UpdateAutoCheck.setEnabled(context, checked)
+                            MiuixToastHelper.showShort(
+                                context,
+                                if (checked) "已开启自动检测更新" else "已关闭自动检测更新"
+                            )
+                        }
+                    )
+                    ArrowPreference(
+                        title = "立即检查更新",
+                        summary = if (checkingUpdate) "正在检查更新…" else "手动检查 GitHub Releases",
+                        onClick = {
+                            if (checkingUpdate) return@ArrowPreference
+                            if (versionName.isBlank()) {
+                                MiuixToastHelper.showShort(context, "无法读取当前版本号")
+                                return@ArrowPreference
+                            }
+                            checkingUpdate = true
+                            scope.launch {
+                                updateResult = UpdateChecker.check(versionName)
+                                checkingUpdate = false
+                                showUpdateDialog = true
+                            }
+                        }
+                    )
+                }
+            }
+
+            item {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "自动检测仅在开启后联网访问 GitHub Releases；关闭后只会在你手动点击「检查更新」时联网。版本亮点与更新日志来自应用内置文件，不依赖网络。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    UpdateResultDialog(
+        show = showUpdateDialog,
+        result = updateResult,
+        onDismiss = { showUpdateDialog = false },
+        onOpenRelease = { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                MiuixToastHelper.showShort(context, "无法打开浏览器")
+            }
+        }
+    )
+}
+
+/** 升级后首次启动显示的本地版本亮点弹窗；也由「版本更新」页手动查看。 */
+@Composable
+internal fun ReleaseHighlightsDialog(
+    show: Boolean,
+    highlight: ReleaseHighlight?,
+    onDismiss: () -> Unit
+) {
+    if (!show || highlight == null) return
+    WindowDialog(
+        show = show,
+        title = highlight.title.ifBlank { "版本亮点" },
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (highlight.summary.isNotBlank()) {
+                Text(
+                    text = highlight.summary,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+            val hasItems = highlight.items.isNotEmpty()
+            if (hasItems) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    highlight.items.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "•",
+                                fontSize = 13.5.sp,
+                                lineHeight = 21.sp,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = item,
+                                fontSize = 13.5.sp,
+                                lineHeight = 21.sp,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            } else if (highlight.summary.isBlank()) {
+                Text(
+                    text = "暂无更新日志",
+                    fontSize = 13.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+            TextButton(
+                text = "知道了",
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

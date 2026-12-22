@@ -80,6 +80,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.PhotoBackup> { content(it as T) }
         entry<MiuixSettingsRoute.SecuritySettings> { content(it as T) }
         entry<MiuixSettingsRoute.About> { content(it as T) }
+        entry<MiuixSettingsRoute.ReleaseHighlights> { content(it as T) }
         entry<MiuixSettingsRoute.UserNotice> { content(it as T) }
         entry<MiuixSettingsRoute.PrivacyPolicy> { content(it as T) }
         entry<MiuixSettingsRoute.OpenSourceLicense> { content(it as T) }
@@ -122,6 +123,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object PhotoBackup : MiuixSettingsRoute
     data object SecuritySettings : MiuixSettingsRoute
     data object About : MiuixSettingsRoute
+    data object ReleaseHighlights : MiuixSettingsRoute
     data object UserNotice : MiuixSettingsRoute
     data object PrivacyPolicy : MiuixSettingsRoute
     data object OpenSourceLicense : MiuixSettingsRoute
