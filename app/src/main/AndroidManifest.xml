@@ -503,6 +503,10 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".util.RecordUndoReceiver"
+            android:exported="false" />
+
         <!-- 银行短信自动记账通道（默认关闭，需用户在设置中开启并授予短信权限）。
              规则依据：apk_analysis/work/base2_report.md R9/R26。 -->
         <receiver

@@ -44,7 +44,7 @@ public final class SuperIslandNotifier {
     private static final String KEY_MODE = "super_island_reminder_mode";
     private static final String CHANNEL_ID = "record_reminder";
     private static final String CHANNEL_ID_FLOATING = "record_reminder_floating";
-    private static final int NOTIFICATION_ID = 0x7A11;
+    static final int NOTIFICATION_ID = 0x7A11;
     private static final String PIC_KEY = "miui.focus.pic_logo";
     private static final String ACTION_KEY = "miui.focus.action_open";
     private static final String ISLAND_URI = "content://miui.statusbar.notification.public";
@@ -145,6 +145,19 @@ public final class SuperIslandNotifier {
 
         if (useFloatingChannel) {
             builder.setPriority(Notification.PRIORITY_HIGH);
+        }
+
+        if (transaction.id > 0) {
+            Intent undoIntent = new Intent(context, RecordUndoReceiver.class)
+                    .setAction(RecordUndoReceiver.ACTION_UNDO_RECORD)
+                    .putExtra(RecordUndoReceiver.EXTRA_TX_ID, transaction.id);
+            PendingIntent undoPendingIntent = PendingIntent.getBroadcast(
+                    context, transaction.id, undoIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.ic_stat_booka),
+                    "撤销",
+                    undoPendingIntent).build());
         }
 
         boolean islandShown = false;
