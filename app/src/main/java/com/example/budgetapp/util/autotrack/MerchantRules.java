@@ -1,5 +1,7 @@
 package com.example.budgetapp.util.autotrack;
 
+import com.example.budgetapp.recognition.RecognitionRulePack;
+
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,6 +51,13 @@ public final class MerchantRules {
     private static final Pattern AMOUNT_SYMBOL = Pattern.compile(
             "[¥￥]\\s*[+\\-−]?\\s*\\d|[+\\-−]\\s*[¥￥]?\\s*\\d[\\d,]*\\.\\d{1,2}");
 
+    /**
+     * 行尾金额（OCR 同一视觉行常把左侧商户名和右侧原价/实付价拼成一行，
+     * 如「浈江区禧邻安便利店（个体工商户） ¥ 6.00」）。
+     */
+    private static final Pattern TRAILING_AMOUNT = Pattern.compile(
+            "\\s*[+\\-−]?\\s*[¥￥]\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*元?\\s*$");
+
     /** 日期时间行（不能当作商户名）。 */
     private static final Pattern DATE_TIME = Pattern.compile(
             "\\d{4}[-/年.]\\d{1,2}[-/月.]\\d{1,2}|\\d{1,2}:\\d{2}");
@@ -69,7 +78,8 @@ public final class MerchantRules {
             "原价", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减", "服务费", "手续费",
             "订单", "备注", "全部", "返回", "管理", "首页", "消息", "我的", "服务", "会员", "交易服务",
             "成功", "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
-            "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐"
+            "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐",
+            "森林能量", "蚂蚁森林"
     };
 
     private MerchantRules() {
@@ -140,20 +150,25 @@ public final class MerchantRules {
             if (!cleaned.isEmpty()) return cleaned;
         }
         // 微信小程序交易详情页（如拼多多）常把商户名放在金额正下方一行：
-        // 「交易详情」→「-12.70」→「拼多多」→「原价」，上方被噪声过滤时补看紧邻下一行。
-        if (next < lines.size()) {
-            String cleaned = titleCandidate(lines.get(next));
+        // 「交易详情」→「-12.70」→「拼多多」→「原价」，上方被噪声过滤时向下补看。
+        // 支付宝支付成功页在实付大字与商户行之间夹着「获得森林能量 20g」等噪声，
+        // 只多看一行会漏掉真正的商户，因此向下最多扫 4 行（噪声由 titleCandidate 过滤）。
+        for (int i = next; i < lines.size() && i <= amountLineIndex + 4; i++) {
+            String cleaned = titleCandidate(lines.get(i));
             if (!cleaned.isEmpty()) return cleaned;
         }
         return "";
     }
 
-    /** 校验并清洗单个「金额上方标题」候选；不合格返回空串。 */
+    /** 校验并清洗单个「金额附近标题」候选；不合格返回空串。 */
     private static String titleCandidate(String raw) {
         if (raw == null) return "";
-        String cleaned = MerchantNameFilter.sanitize(raw);
+        // OCR 同一行左右两列会拼成「商户名 ¥6.00」，先剥掉行尾金额再校验主体。
+        String withoutTrailingAmount = TRAILING_AMOUNT.matcher(raw.trim()).replaceFirst("").trim();
+        String cleaned = MerchantNameFilter.sanitize(withoutTrailingAmount);
         if (cleaned.length() < 2 || cleaned.length() > 24) return "";
         if (MerchantNameFilter.isUiLabel(cleaned) || MerchantNameFilter.isChannelName(cleaned)) return "";
+        if (RecognitionRulePack.isOcrUiNoise(cleaned)) return "";
         if (DATE_TIME.matcher(cleaned).find()) return "";
         if (AMOUNT_LINE.matcher(cleaned).matches() || AMOUNT_SYMBOL.matcher(cleaned).find()) return "";
         if (cleaned.contains("¥") || cleaned.contains("￥")) return "";

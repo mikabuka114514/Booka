@@ -154,7 +154,9 @@ public final class RecognitionRulePack {
     private static final String[] OCR_UI_NOISE_PREFIXES = {
             "当前页面未检测到账单特征", "未识别出有效账单", "上滑或轻触展开", "上滑或轻触",
             "支付服务上滑", "支付奖励", "已领取", "已解锁", "使用记账本",
-            "为您推荐", "为你推荐", "本活动最终解释权", "活动时间"
+            "为您推荐", "为你推荐", "本活动最终解释权", "活动时间",
+            // 支付宝支付成功页金额下方的绿色能量球文案，不能当商户名
+            "获得森林能量", "森林能量", "蚂蚁森林"
     };
 
     private static final List<Pattern> PROMO_LINE_PATTERNS = Collections.unmodifiableList(Arrays.asList(

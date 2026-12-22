@@ -118,6 +118,13 @@ public final class ScreenOcrFallback {
     /** OCR 结果回调。始终在后台线程调用，调用方需自行切回主线程。 */
     public interface Callback {
         void onResult(ParsedBill bill, String engineLabel, long elapsedMs);
+
+        /**
+         * 本次 OCR 已实际执行（截屏成功）但未产出可用账单时回调（可选）。
+         * 节流/同页冷却/失败退避导致的合并请求不会触发该回调。
+         */
+        default void onFailure(String reason) {
+        }
     }
 
     /**
@@ -293,6 +300,7 @@ public final class ScreenOcrFallback {
                                     Log.w(TAG, "截屏结果没有 HardwareBuffer");
                                     markFailure(pageKey);
                                     toastIfManual(service, pageKey, "截屏失败，请重试");
+                                    notifyFailure(callback, "截屏结果没有 HardwareBuffer");
                                     return;
                                 }
                                 Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
@@ -311,6 +319,7 @@ public final class ScreenOcrFallback {
                                 Log.w(TAG, "截屏结果无法转换为 Bitmap");
                                 markFailure(pageKey);
                                 toastIfManual(service, pageKey, "截屏失败，请重试");
+                                notifyFailure(callback, "截屏结果无法转换为 Bitmap");
                                 return;
                             }
 
@@ -344,6 +353,7 @@ public final class ScreenOcrFallback {
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
                                 toastIfManual(service, pageKey, "截图未识别到文字");
+                                notifyFailure(callback, "OCR 未提取到文字");
                                 return;
                             }
                             logIfEnabled(service, packageName, "OCR 兜底取字完成：遮挡过滤="
@@ -357,6 +367,7 @@ public final class ScreenOcrFallback {
                                 markFailure(pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底命中敏感页，已中止");
                                 toastIfManual(service, pageKey, "当前为敏感页面，已中止识别");
+                                notifyFailure(callback, "OCR 命中敏感页");
                                 return;
                             }
                             ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
@@ -370,6 +381,7 @@ public final class ScreenOcrFallback {
                                 logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
                                         + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "未识别出有效账单");
+                                notifyFailure(callback, "OCR 未解析出有效账单");
                                 return;
                             }
                             // 只认带有账单页证据（状态词/字段标签/账户词/互转）的 OCR 结果，
@@ -393,6 +405,7 @@ public final class ScreenOcrFallback {
                                         + " noise=" + (channel != null && channel.hasNoiseKeyword(bill.rawText))
                                         + "）：" + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "当前页面未检测到账单特征");
+                                notifyFailure(callback, "OCR 结果缺少账单页特征");
                                 return;
                             }
                             long elapsed = SystemClock.elapsedRealtime() - started;
@@ -409,6 +422,7 @@ public final class ScreenOcrFallback {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);
                             markFailure(pageKey);
                             toastIfManual(service, pageKey, "截图识别失败，请重试");
+                            notifyFailure(callback, "OCR 处理异常");
                         } finally {
                             if (bitmap != null) {
                                 try {
@@ -426,6 +440,7 @@ public final class ScreenOcrFallback {
                         // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
                         markFailure(pageKey);
                         logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
+                        notifyFailure(callback, "无障碍截屏失败 errorCode=" + errorCode);
                         releaseInFlight();
                     }
                 });
@@ -472,6 +487,16 @@ public final class ScreenOcrFallback {
         synchronized (LOCK) {
             sInFlight = false;
             sInFlightSince = 0L;
+        }
+    }
+
+    /** 通知调用方本次 OCR 实际执行但未产出可用账单（供需要回退旧解析路径的调用方使用）。 */
+    private static void notifyFailure(Callback callback, String reason) {
+        if (callback == null) return;
+        try {
+            callback.onFailure(reason);
+        } catch (Throwable t) {
+            Log.w(TAG, "OCR 兜底失败回调异常", t);
         }
     }
 

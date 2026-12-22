@@ -3655,6 +3655,7 @@ public class SelectToSpeakService extends AccessibilityService {
         String paymentMethod = "";
         double amount = -1;
         int moneyNodeCount = 0;
+        int amountNodeIndex = -1;
 
         for (int i = 0; i < allNodes.size(); i++) {
             AccessibilityNodeInfo node = allNodes.get(i);
@@ -3691,6 +3692,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (explicitMoney && normalizedAmt.matches("^\\d+(\\.\\d{1,2})?$")) {
                     try {
                         amount = Double.parseDouble(normalizedAmt);
+                        amountNodeIndex = i;
 
                         // 【核心修复】：没有“收款方”标签时，商户名紧跟在纯数字金额的后面
                         for (int j = i + 1; j < allNodes.size(); j++) {
@@ -3746,6 +3748,37 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
+        // 支付宝新版支付成功页把商户名放在金额上方（如「浈江区禧邻安便利店（个体工商户）」在
+        // 「¥ 6.00」之上），只向后找会抓不到商户并退化成「支付宝支付」。此时向上回看最多 3 个节点，
+        // 用与统一管道一致的商户名清洗/UI 噪声过滤挑出候选。
+        if (payeeName.isEmpty() && amountNodeIndex > 0) {
+            int floor = Math.max(0, amountNodeIndex - 3);
+            for (int k = amountNodeIndex - 1; k >= floor; k--) {
+                try {
+                    AccessibilityNodeInfo prevNode = allNodes.get(k);
+                    String prevText = prevNode.getText() != null ? prevNode.getText().toString().trim() : "";
+                    String prevDesc = prevNode.getContentDescription() != null ? prevNode.getContentDescription().toString().trim() : "";
+                    String prevContent = !prevText.isEmpty() ? prevText : prevDesc;
+                    if (prevContent.isEmpty()
+                            || prevContent.contains("¥") || prevContent.contains("￥")
+                            || prevContent.startsWith("-") || prevContent.startsWith("+")
+                            || prevContent.matches(".*\\d.*")) {
+                        continue;
+                    }
+                    String cleanedPayee = com.example.budgetapp.util.autotrack.MerchantNameFilter
+                            .sanitize(prevContent);
+                    if (cleanedPayee.length() < 2) continue;
+                    if (com.example.budgetapp.util.autotrack.MerchantNameFilter
+                            .isChannelName(cleanedPayee)) continue;
+                    if (com.example.budgetapp.recognition.RecognitionRulePack
+                            .isOcrUiNoise(cleanedPayee)) continue;
+                    payeeName = cleanedPayee;
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
         // 判定：识别到支付成功且金额合法（A-07：整行状态词 + 明确金额 + 排除多金额汇总页）
         if (isPaySuccess && amount > 0 && moneyNodeCount <= 4) {
             long now = System.currentTimeMillis();
@@ -3768,7 +3801,12 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 智能分类：转账页默认为“转账”，带有餐饮相关字眼的自动判定为"餐饮"
             String defaultCategory = isTransferSuccess ? "转账" : "购物";
-            if (!isTransferSuccess && (finalPayee.contains("麻辣烫") || finalPayee.contains("店") || finalPayee.contains("餐饮") || finalPayee.contains("吃") || finalPayee.contains("食") || finalPayee.contains("外卖"))) {
+            // 注意：不能用裸「店」判断餐饮——便利店/药店/书店也会被误判成餐饮。
+            if (!isTransferSuccess && (finalPayee.contains("麻辣烫") || finalPayee.contains("餐饮")
+                    || finalPayee.contains("饭店") || finalPayee.contains("餐馆") || finalPayee.contains("餐厅")
+                    || finalPayee.contains("小吃") || finalPayee.contains("面馆") || finalPayee.contains("食堂")
+                    || finalPayee.contains("咖啡") || finalPayee.contains("奶茶") || finalPayee.contains("茶饮")
+                    || finalPayee.contains("吃") || finalPayee.contains("食") || finalPayee.contains("外卖"))) {
                 defaultCategory = "餐饮";
             }
 
@@ -3778,13 +3816,111 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 触发记账弹窗 (type: 0 代表支出)
             final String finalCategory = defaultCategory;
-            long finalTimestamp = now;
-            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
+            final int finalAutoAssetId = autoAssetId;
+            final long finalTimestamp = now;
+            final AccessibilityNodeInfo snapshotRoot = root;
+            final String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
 
+            // 支付宝支付成功页的大字实付金额、立减券和付款方式常由自绘/受保护控件渲染，
+            // 无障碍节点里可能只有商户右侧的原价（如 ¥6.00），会把实付 3.22 记成 6.00。
+            // 优先用截屏 OCR 补全整页文本并重新解析；OCR 不可用或识别失败时再回退
+            // 旧的无障碍解析结果，保证仍能弹出确认窗。
+            final com.example.budgetapp.util.autotrack.ChannelRule alipayChannel = findAlipayChannelRule();
+            if (alipayChannel != null) {
+                boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                        this, alipayChannel, "com.eg.android.AlipayGphone",
+                        "com.eg.android.AlipayGphone|" + capturedClassName,
+                        new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
+                            @Override
+                            public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                                 String engineLabel, long elapsedMs) {
+                                handler.post(() -> {
+                                    if (config == null || !config.isEnabled() || isWindowShowing) return;
+                                    String currentPackage = "";
+                                    try {
+                                        AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
+                                        if (currentRoot != null) {
+                                            String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                                    .detectSensitiveNode(currentRoot);
+                                            if (sensitiveReason != null) {
+                                                logOcrFallback("com.eg.android.AlipayGphone",
+                                                        "支付宝支付成功页 OCR 结果到达时页面已敏感（"
+                                                                + sensitiveReason + "），丢弃");
+                                                return;
+                                            }
+                                            if (currentRoot.getPackageName() != null) {
+                                                currentPackage = currentRoot.getPackageName().toString();
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)) {
+                                        logOcrFallback("com.eg.android.AlipayGphone",
+                                                "支付宝支付成功页 OCR 结果到达时页面已切换（当前="
+                                                        + currentPackage + "），丢弃");
+                                        return;
+                                    }
+                                    String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
+                                    if (!capturedClassName.isEmpty() && !currentClassName.isEmpty()
+                                            && !capturedClassName.equals(currentClassName)) {
+                                        logOcrFallback("com.eg.android.AlipayGphone",
+                                                "支付宝支付成功页 OCR 结果到达时 Activity 已切换（当前="
+                                                        + currentClassName + "），丢弃");
+                                        return;
+                                    }
+                                    logOcrFallback("com.eg.android.AlipayGphone",
+                                            "支付宝支付成功页 OCR 兜底（" + engineLabel + "，" + elapsedMs
+                                                    + "ms）：" + bill.amount + " 元 / " + bill.merchant);
+                                    deliverUnifiedBill(alipayChannel, "com.eg.android.AlipayGphone", bill,
+                                            "a11y_ocr_confirm", "支付宝支付成功·OCR兜底", bill.rawText);
+                                });
+                            }
+
+                            @Override
+                            public void onFailure(String reason) {
+                                handler.post(() -> {
+                                    if (config == null || !config.isEnabled() || isWindowShowing) return;
+                                    String currentPackage = "";
+                                    try {
+                                        AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
+                                        if (currentRoot != null) {
+                                            if (com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                                    .detectSensitiveNode(currentRoot) != null) return;
+                                            if (currentRoot.getPackageName() != null) {
+                                                currentPackage = currentRoot.getPackageName().toString();
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)) return;
+                                    logOcrFallback("com.eg.android.AlipayGphone",
+                                            "支付宝支付成功页 OCR 失败（" + reason + "），回退无障碍解析");
+                                    postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier,
+                                            finalAutoAssetId, "¥", finalTimestamp, snapshotRoot);
+                                });
+                            }
+                        });
+                if (ocrTakenOver) return true;
+            }
+
+            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, finalAutoAssetId,
+                    "¥", finalTimestamp, snapshotRoot);
             return true;
         }
 
         return false;
+    }
+
+    /** 查找支付宝渠道规则（用于支付成功页 OCR 兜底按统一管道重新解析）。 */
+    private static com.example.budgetapp.util.autotrack.ChannelRule findAlipayChannelRule() {
+        java.util.List<com.example.budgetapp.util.autotrack.ChannelRule> rules =
+                com.example.budgetapp.util.autotrack.ChannelRegistry.forPackage("com.eg.android.AlipayGphone");
+        if (rules != null) {
+            for (com.example.budgetapp.util.autotrack.ChannelRule r : rules) {
+                if (r != null && "alipay".equals(r.id)) return r;
+            }
+        }
+        return null;
     }
     /**
      * 【专版专杀】专门适配拼多多“多多钱包”支付密码弹窗页面

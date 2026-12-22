@@ -181,7 +181,9 @@ public final class AmountRules {
             String bare = prev.trim().replaceAll("[:：]+$", "").trim();
             if (bare.isEmpty()) continue;
             for (String label : DISCOUNT_ONLY_LABELS) {
-                if (bare.equals(label)) return true;
+                // 上一行不必整行等于标签：OCR 常把「到店支付立减券」等带前缀的优惠行
+                // 与右侧负号金额拆成上下两行，也要按优惠上下文降权。
+                if (bare.equals(label) || bare.contains(label)) return true;
             }
             break; // 只看紧邻的上一行，避免把更靠上的「优惠说明」误套到主金额上
         }
