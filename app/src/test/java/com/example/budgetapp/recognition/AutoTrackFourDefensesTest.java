@@ -225,6 +225,40 @@ public class AutoTrackFourDefensesTest {
         assertFixed(t, "水票 订水", null, "居住生活/水费饮水");
     }
 
+    @Test
+    public void weChatMainTabListHandlesPartialRefresh() {
+        java.util.List<String> partialList = java.util.Arrays.asList(
+                "微信", "通讯录", "搜索", "更多功能", "正在加载…", "微信支付", "周日", "已支付¥12.00");
+        assertTrue("刷新瞬态只有部分底部Tab+列表特征词也应拦截",
+                com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                        .isWeChatMainTabList("com.tencent.mm", partialList));
+
+        java.util.List<String> payResult = java.util.Arrays.asList(
+                "支付成功", "¥12.00", "完成", "收款方", "示例商店");
+        assertFalse("正常支付结果页不应被会话列表规则拦截",
+                com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                        .isWeChatMainTabList("com.tencent.mm", payResult));
+    }
+
+    @Test
+    public void bankInterestNoticeParsesAsIncomeWithoutIconPrefix() {
+        java.util.List<String> lines = java.util.Arrays.asList(
+                "动账提醒",
+                "回活期账户结息通知",
+                "您尾号为4085的储蓄账户结息交易提醒：",
+                "收入",
+                "¥ +0.08",
+                "交易币种：人民币",
+                "交易时间：2026/12/21",
+                "交易摘要：利息存入");
+        com.example.budgetapp.util.autotrack.ParsedBill bill =
+                com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                        null, null, String.join("\n", lines), lines);
+        assertEquals("结息通知应识别为收入", 1, bill.type);
+        assertEquals(0.08, bill.amount, 0.001);
+        assertFalse("不应保留OCR误识别的前导「回」字", bill.merchant.startsWith("回"));
+    }
+
     private static void assertFixed(long t, String text, String ignored, String expectedTarget) {
         LocalAutoTrackRulePack.Result r = LocalAutoTrackRulePack.evaluate(text, 0, 30.0, t);
         assertNotNull(text, r);

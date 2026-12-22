@@ -256,6 +256,11 @@ public final class ParsedBill {
                 } else if (bill.type < 0 && strongIncomeNearAmount(normLines, cand.lineIndex)) {
                     bill.type = 1;
                 }
+                // 银行结息/利息存入通知明确属于收入，避免被下方其他卡片或默认策略误判为支出
+                if (bill.type != 1 && !cand.negativeSign
+                        && (text.contains("结息通知") || text.contains("利息存入") || text.contains("结息交易提醒"))) {
+                    bill.type = 1;
+                }
             }
 
             // 3.1 自身账户互转识别（仅认明确的互转短语，或「转账」+ 收付款账户字段标签）。
@@ -319,6 +324,15 @@ public final class ParsedBill {
                 } catch (Throwable ignored) {
                     // 剥离失败保留原始商户名
                 }
+            }
+            // 清洗银行动账通知卡片左侧图标被 OCR 误认出的前导「回」字
+            if (bill.merchant != null && bill.merchant.startsWith("回")
+                    && (bill.merchant.contains("结息通知")
+                        || bill.merchant.contains("账户变动")
+                        || bill.merchant.contains("动账提醒")
+                        || bill.merchant.contains("活期账户")
+                        || bill.merchant.contains("储蓄账户"))) {
+                bill.merchant = bill.merchant.substring(1).trim();
             }
 
             // 4.1 账户提取（标签 → 值，或渠道账户词兜底）

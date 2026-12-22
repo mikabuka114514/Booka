@@ -848,6 +848,7 @@ public class SelectToSpeakService extends AccessibilityService {
         boolean hasContacts = false;
         boolean hasDiscover = false;
         boolean hasMe = false;
+        boolean hasListChrome = false;
         for (String line : rawLines) {
             if (line == null) continue;
             String t = line.trim();
@@ -859,8 +860,13 @@ public class SelectToSpeakService extends AccessibilityService {
                 hasDiscover = true;
             } else if ("我".equals(t)) {
                 hasMe = true;
+            } else if ("正在加载…".equals(t) || "正在加载...".equals(t)
+                    || "更多功能".equals(t) || "搜索".equals(t)) {
+                hasListChrome = true;
             }
-            if (hasWeChat && hasContacts && hasDiscover && hasMe) {
+            int tabCount = (hasWeChat ? 1 : 0) + (hasContacts ? 1 : 0)
+                    + (hasDiscover ? 1 : 0) + (hasMe ? 1 : 0);
+            if (tabCount >= 3 || (tabCount >= 2 && hasListChrome)) {
                 return true;
             }
         }
