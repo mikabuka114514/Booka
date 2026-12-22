@@ -74,6 +74,57 @@ object ReleaseHighlightRules {
         }
     }
 
+    /** 返回满足 previousVersion < v <= currentVersion 的所有版本（按版本号降序）。 */
+    fun findSinceVersion(
+        releases: List<ReleaseHighlight>,
+        previousVersion: String?,
+        currentVersion: String,
+        platform: String = "android"
+    ): List<ReleaseHighlight> {
+        val current = normalizeVersion(currentVersion)
+        if (current.isEmpty()) return emptyList()
+        val previous = normalizeVersion(previousVersion ?: return emptyList())
+        if (previous.isEmpty()) return emptyList()
+        val normalizedPlatform = platform.trim().lowercase()
+        return releases
+            .filter { release ->
+                val matchesPlatform = release.platform.isEmpty() ||
+                    release.platform == "all" ||
+                    release.platform == normalizedPlatform
+                matchesPlatform &&
+                    UpdateChecker.compareVersion(release.version, previous) > 0 &&
+                    UpdateChecker.compareVersion(release.version, current) <= 0
+            }
+            .distinctBy { it.version }
+            .sortedWith { a, b -> UpdateChecker.compareVersion(b.version, a.version) }
+    }
+
+    /** 将跨版本升级的多个版本亮点合并为一个可展示的弹窗对象（降序）。 */
+    fun mergeForUpgrade(
+        highlights: List<ReleaseHighlight>,
+        currentVersion: String
+    ): ReleaseHighlight? {
+        if (highlights.isEmpty()) return null
+        if (highlights.size == 1) return highlights.first()
+        val current = normalizeVersion(currentVersion).ifEmpty { highlights.first().version }
+        val mergedItems = ArrayList<String>()
+        for (h in highlights) {
+            if (h.summary.isNotBlank()) {
+                mergedItems += "【v${h.version}】${h.summary}"
+            }
+            for (item in h.items) {
+                mergedItems += "【v${h.version}】$item"
+            }
+        }
+        return ReleaseHighlight(
+            version = current,
+            platform = "android",
+            title = "v$current 更新日志",
+            summary = "已合并自旧版本以来的 ${highlights.size} 个版本更新：",
+            items = mergedItems
+        )
+    }
+
     /** 仅当当前版本确实高于上次运行版本（升级）时才提示；首次安装或降级不提示。 */
     fun shouldPromptAfterUpgrade(previousVersion: String?, currentVersion: String): Boolean {
         val current = normalizeVersion(currentVersion)
@@ -151,21 +202,46 @@ object ReleaseHighlightsManager {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 只读取应用内置 release_highlights.json。 */
-    fun loadCurrent(context: Context, version: String): ReleaseHighlight? {
+    /** 读取应用内置 release_highlights.json 中的全部 Android 适用版本（按版本号降序）。 */
+    fun loadAll(context: Context): List<ReleaseHighlight> {
         return try {
             val json = context.applicationContext.assets
                 .open(ReleaseHighlightRules.ASSET_FILE_NAME)
                 .bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
-            ReleaseHighlightRules.findForVersion(
-                ReleaseHighlightRules.parse(json),
-                version,
-                platform = "android"
-            )
+            ReleaseHighlightRules.parse(json)
+                .filter { release ->
+                    release.platform.isEmpty() ||
+                        release.platform == "all" ||
+                        release.platform == "android"
+                }
+                .distinctBy { it.version }
+                .sortedWith { a, b -> UpdateChecker.compareVersion(b.version, a.version) }
         } catch (_: Throwable) {
-            null
+            emptyList()
         }
+    }
+
+    /** 读取 previousVersion < v <= currentVersion 之间的版本亮点（降序）。 */
+    fun loadSince(
+        context: Context,
+        previousVersion: String?,
+        currentVersion: String
+    ): List<ReleaseHighlight> =
+        ReleaseHighlightRules.findSinceVersion(
+            loadAll(context),
+            previousVersion,
+            currentVersion,
+            platform = "android"
+        )
+
+    /** 只读取应用内置 release_highlights.json。 */
+    fun loadCurrent(context: Context, version: String): ReleaseHighlight? {
+        return ReleaseHighlightRules.findForVersion(
+            loadAll(context),
+            version,
+            platform = "android"
+        )
     }
 
     /** 优先内置文件，其次本地缓存的 GitHub Release 说明。 */
@@ -235,9 +311,14 @@ object ReleaseHighlightsManager {
         if (!ReleaseHighlightRules.shouldPromptAfterUpgrade(previous, current)) {
             return UpgradeHighlightResult.None
         }
-        val local = loadLocalOrCached(context, current)
-        return if (local != null) {
-            UpgradeHighlightResult.Available(local)
+        val localRange = loadSince(context, previous, current)
+        val merged = if (localRange.size > 1) {
+            ReleaseHighlightRules.mergeForUpgrade(localRange, current)
+        } else {
+            localRange.firstOrNull() ?: loadCached(context, current)
+        }
+        return if (merged != null) {
+            UpgradeHighlightResult.Available(merged)
         } else {
             UpgradeHighlightResult.NeedsFetch(current)
         }

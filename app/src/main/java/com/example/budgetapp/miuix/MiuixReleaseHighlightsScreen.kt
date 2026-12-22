@@ -50,6 +50,10 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
     val localHighlight = remember(versionName) {
         if (versionName.isBlank()) null else ReleaseHighlightsManager.loadLocalOrCached(context, versionName)
     }
+    val historyHighlights = remember(versionName) {
+        val current = versionName.trim().removePrefix("v").removePrefix("V").substringBefore('-').trim()
+        ReleaseHighlightsManager.loadAll(context).filter { it.version != current }
+    }
     var highlight by remember(versionName) { mutableStateOf(localHighlight) }
     var loadingHighlights by remember(versionName) { mutableStateOf(false) }
     var autoCheckEnabled by remember { mutableStateOf(UpdateAutoCheck.isEnabled(context)) }
@@ -172,6 +176,58 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                         lineHeight = 21.sp,
                                         color = MiuixTheme.colorScheme.onSurface
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (historyHighlights.isNotEmpty()) {
+                item {
+                    SmallTitle(text = "历史版本")
+                }
+                historyHighlights.forEach { historyItem ->
+                    item(key = "history_${historyItem.version}") {
+                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = historyItem.title.ifBlank { "${historyItem.version} 版本亮点" },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                if (historyItem.summary.isNotBlank()) {
+                                    Text(
+                                        text = historyItem.summary,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 20.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                                historyItem.items.forEach { line ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "•",
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 20.sp,
+                                            color = MiuixTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = line,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 20.sp,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }

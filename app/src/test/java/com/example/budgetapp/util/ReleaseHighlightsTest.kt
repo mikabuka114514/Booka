@@ -114,4 +114,27 @@ class ReleaseHighlightsTest {
             ReleaseHighlightRules.findForVersion(parsed, versionName!!, "android")
         )
     }
+
+    @Test
+    fun findSinceVersionReturnsIntermediateVersionsInDescendingOrder() {
+        val releases = listOf(
+            ReleaseHighlight("4.2.3", "android", "4.2.3", "", listOf("a")),
+            ReleaseHighlight("4.3.0", "android", "4.3.0", "", listOf("d")),
+            ReleaseHighlight("4.2.5", "all", "4.2.5", "", listOf("c")),
+            ReleaseHighlight("4.2.4", "android", "4.2.4", "", listOf("b")),
+            ReleaseHighlight("4.2.4", "ios", "4.2.4 ios", "", listOf("x")),
+            ReleaseHighlight("4.2.2", "android", "4.2.2", "", listOf("old"))
+        )
+
+        val range = ReleaseHighlightRules.findSinceVersion(releases, "4.2.2", "4.3.0", "android")
+        assertEquals(listOf("4.3.0", "4.2.5", "4.2.4", "4.2.3"), range.map { it.version })
+        assertTrue(ReleaseHighlightRules.findSinceVersion(releases, "4.3.0", "4.3.0", "android").isEmpty())
+        assertTrue(ReleaseHighlightRules.findSinceVersion(releases, null, "4.3.0", "android").isEmpty())
+
+        val merged = ReleaseHighlightRules.mergeForUpgrade(range, "4.3.0")
+        assertNotNull(merged)
+        assertEquals("v4.3.0 更新日志", merged!!.title)
+        assertTrue(merged.items.any { it.startsWith("【v4.3.0】") })
+        assertTrue(merged.items.any { it.startsWith("【v4.2.3】") })
+    }
 }
