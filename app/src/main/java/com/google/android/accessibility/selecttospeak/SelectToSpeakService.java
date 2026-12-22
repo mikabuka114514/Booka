@@ -306,16 +306,25 @@ public class SelectToSpeakService extends AccessibilityService {
                 // 注册顺序与旧版 if 分支完全一致：支付宝 → 微信 → 拼多多 → 抖音 → 美团 → 京东 →
                 // 通义千问 → 云闪付 → 抖省省。新增渠道只在 buildParserRegistry() 追加一项。
                 if (parserRegistry == null) parserRegistry = buildParserRegistry();
-                if (parserRegistry.dispatch(rootNode, packageName)) return;
+                if (parserRegistry.dispatch(rootNode, packageName)) {
+                    logHitSource(packageName, "渠道 Parser");
+                    return;
+                }
 
                 // ======= 统一规则管道 =======
                 // 只在旧分支全部未命中后执行，避免遮蔽已有优化（见上方说明）。
                 // 依据：apk_analysis/自动记账规则汇总报告.md 第三节「触发→路由→解析→决策→落库」。
                 // 渠道规则逐字取自四份反编译报告的「已确认」项，见 util/autotrack/ChannelRegistry。
-                if (tryUnifiedPipeline(rootNode, packageName)) return;
+                if (tryUnifiedPipeline(rootNode, packageName)) {
+                    logHitSource(packageName, "统一管道");
+                    return;
+                }
 
                 // ======= 自定义无障碍规则集（兜底，不遮蔽渠道 Parser 与统一管道）=======
-                if (tryCustomA11yRules(rootNode, packageName)) return;
+                if (tryCustomA11yRules(rootNode, packageName)) {
+                    logHitSource(packageName, "自定义规则集");
+                    return;
+                }
 
                 scanAndAnalyze(rootNode, packageName);
             } catch (Exception e) {
@@ -323,6 +332,17 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
     };
+
+    private void logHitSource(String packageName, String source) {
+        if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+            com.example.budgetapp.util.AutoTrackLogManager.addAppLog(
+                    com.example.budgetapp.util.AutoTrackLogManager.LEVEL_INFO,
+                    com.example.budgetapp.util.AutoTrackLogManager.MODULE_A11Y,
+                    packageName,
+                    "命中来源：" + source
+            );
+        }
+    }
 
     /**
      * 系统界面 / 选择器 / 桌面 Launcher 包名：不属于业务 App，跳过自动扫描与日志抓取。
