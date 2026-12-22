@@ -76,6 +76,8 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.autotrack.SmsBillParser
 import com.example.budgetapp.vector.VectorConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import com.example.budgetapp.hyperai.HyperAiConfig
+import com.example.budgetapp.hyperai.HyperAiOcrEngine
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -967,6 +969,16 @@ private fun MiuixAssistantManagerScreen(
     var xiaoAiAutoBk by remember { mutableStateOf(XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) }
     var xiaoAiFallbackAi by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiEnabled(context)) }
     var xiaoAiFallbackSilent by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiSilent(context)) }
+    var hyperAiEnabled by remember { mutableStateOf(HyperAiConfig.isEnabled(context)) }
+    val hyperAiStatus = remember(hyperAiEnabled, packTick) {
+        when {
+            !hyperAiEnabled -> "已关闭，识图走 PP-OCRv6 / ML Kit"
+            HyperAiOcrEngine.isAvailable() ->
+                "系统 OCR 桥接已就绪 · " + HyperAiConfig.getOcrSummary(context)
+            else -> "未检测到桥接：需在 LSPosed 勾选 com.xiaomi.aicr 并重启该应用 · " +
+                HyperAiConfig.getOcrSummary(context)
+        }
+    }
     var shizukuEnabled by remember { mutableStateOf(assistantSp.getBoolean("shizuku_keep_alive_enabled", false)) }
     val shizukuStatus = remember(shizukuEnabled) {
         when {
@@ -1165,6 +1177,15 @@ private fun MiuixAssistantManagerScreen(
                                 )
                             }
                         }
+                        SwitchPreference(
+                            title = "澎湃 AI 系统识图",
+                            summary = hyperAiStatus,
+                            checked = hyperAiEnabled,
+                            onCheckedChange = {
+                                hyperAiEnabled = it
+                                HyperAiConfig.setEnabled(context, it)
+                            }
+                        )
                         SwitchPreference(
                             title = "Shizuku 无障碍保活",
                             summary = shizukuStatus,

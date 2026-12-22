@@ -4,6 +4,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 
+import com.example.budgetapp.hyperai.HyperAiConfig;
 import com.example.budgetapp.xiaoai.XiaoAiHookConfig;
 
 import java.lang.reflect.Method;
@@ -39,6 +40,11 @@ public class XposedEntry extends XposedModule {
 
         if (XiaoAiHookConfig.TARGET_WALLET_PKG.equals(packageName)) {
             WalletHook.init(this, classLoader);
+            return;
+        }
+
+        if (HyperAiConfig.TARGET_AICR_PKG.equals(packageName)) {
+            AicrHook.init(this, classLoader);
         }
     }
 

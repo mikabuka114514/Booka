@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.util.Log;
 
+import com.example.budgetapp.hyperai.HyperAiConfig;
+import com.example.budgetapp.hyperai.HyperAiOcrEngine;
 import com.example.budgetapp.pack.FeaturePackManager;
 import com.example.budgetapp.util.autotrack.OcrOverlayFilter;
 import com.google.android.gms.tasks.Tasks;
@@ -25,6 +27,7 @@ import java.util.regex.Pattern;
  */
 public class ScreenshotOcrHelper {
     private static final String TAG = "ScreenshotOcrHelper";
+    public static final String ENGINE_HYPERAI = "澎湃 AI · 系统";
     public static final String ENGINE_PPOCR = "PP-OCRv6 Small · 离线";
     public static final String ENGINE_MLKIT = "ML Kit · 离线";
     private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?:[¥￥]\\s*)?(\\d{1,6}(?:\\.\\d{1,2})?)");
@@ -51,6 +54,8 @@ public class ScreenshotOcrHelper {
                                     List<int[]> overlayScreenRects,
                                     int screenW, int screenH) throws Exception {
         if (bitmap == null) throw new IllegalArgumentException("bitmap == null");
+        long startedMs = System.currentTimeMillis();
+        String hyperError = "";
         // 自动记账截屏可能来自 HardwareBuffer；OCR 管线统一转成软件 ARGB_8888 位图再处理。
         Bitmap sourceBitmap = bitmap;
         if (bitmap.getConfig() == Bitmap.Config.HARDWARE) {
@@ -66,43 +71,63 @@ public class ScreenshotOcrHelper {
             List<OcrLineBox> boxes = null;
             String engineLabel = ENGINE_MLKIT;
             boolean onnxSuccess = false;
+            boolean hyperSuccess = false;
 
-            if (FeaturePackManager.isInstalled(context, FeaturePackManager.Pack.OCR)) {
+            // 第一优先级：LSPosed 桥接的 com.xiaomi.aicr 系统 OCR（AiCrCoreService / IVisionService V2）
+            if (HyperAiConfig.isEnabled(context) && HyperAiOcrEngine.isAvailable()) {
                 try {
-                    List<OcrLineBox> onnxBoxes = OnnxOcrEngine.getInstance(context).recognize(ocrBitmap);
-                    if (onnxBoxes != null && !onnxBoxes.isEmpty()) {
-                        boxes = onnxBoxes;
-                        onnxSuccess = true;
-                        engineLabel = ENGINE_PPOCR;
+                    List<OcrLineBox> hyperBoxes = HyperAiOcrEngine.recognize(context, ocrBitmap);
+                    if (hyperBoxes != null && !hyperBoxes.isEmpty() && countTextChars(hyperBoxes) >= 4) {
+                        boxes = hyperBoxes;
+                        hyperSuccess = true;
+                        engineLabel = ENGINE_HYPERAI;
+                    } else {
+                        hyperError = HyperAiOcrEngine.getLastError();
                     }
                 } catch (Throwable t) {
-                    Log.w(TAG, "PP-OCRv6 small failed, fallback to ML Kit: " + t.getClass().getSimpleName());
+                    hyperError = t.getClass().getSimpleName();
+                    Log.w(TAG, "HyperAI OCR failed, fallback to local engines: " + t.getClass().getSimpleName());
                 }
             }
 
-            // 低置信度、结果过短、或没有 v2 组件包时，走 ML Kit 兜底（旧 ocr-pack-v1 也仍可使用）。
-            if (!onnxSuccess || shouldFallbackToMlkit(boxes)) {
-                try {
-                    FeaturePackManager.requireLegacyMlkitRuntime(context);
-                    recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
-                    Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
-                    List<OcrLineBox> legacyBoxes = collectLineBoxes(text);
-                    if (!onnxSuccess) {
-                        boxes = legacyBoxes;
-                        engineLabel = ENGINE_MLKIT;
-                    } else if (shouldReplaceOnnxWithLegacy(boxes, legacyBoxes)) {
-                        boxes = legacyBoxes;
-                        engineLabel = ENGINE_MLKIT;
-                    } else {
-                        engineLabel = ENGINE_PPOCR;
+            if (!hyperSuccess) {
+                if (FeaturePackManager.isInstalled(context, FeaturePackManager.Pack.OCR)) {
+                    try {
+                        List<OcrLineBox> onnxBoxes = OnnxOcrEngine.getInstance(context).recognize(ocrBitmap);
+                        if (onnxBoxes != null && !onnxBoxes.isEmpty()) {
+                            boxes = onnxBoxes;
+                            onnxSuccess = true;
+                            engineLabel = ENGINE_PPOCR;
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "PP-OCRv6 small failed, fallback to ML Kit: " + t.getClass().getSimpleName());
                     }
-                } catch (Throwable legacyError) {
-                    if (onnxSuccess) {
-                        Log.w(TAG, "ML Kit fallback failed, keep PP-OCRv6 result: "
-                                + legacyError.getClass().getSimpleName());
-                        engineLabel = ENGINE_PPOCR;
-                    } else {
-                        throw legacyError;
+                }
+
+                // 低置信度、结果过短、或没有 v2 组件包时，走 ML Kit 兜底（旧 ocr-pack-v1 也仍可使用）。
+                if (!onnxSuccess || shouldFallbackToMlkit(boxes)) {
+                    try {
+                        FeaturePackManager.requireLegacyMlkitRuntime(context);
+                        recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+                        Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
+                        List<OcrLineBox> legacyBoxes = collectLineBoxes(text);
+                        if (!onnxSuccess) {
+                            boxes = legacyBoxes;
+                            engineLabel = ENGINE_MLKIT;
+                        } else if (shouldReplaceOnnxWithLegacy(boxes, legacyBoxes)) {
+                            boxes = legacyBoxes;
+                            engineLabel = ENGINE_MLKIT;
+                        } else {
+                            engineLabel = ENGINE_PPOCR;
+                        }
+                    } catch (Throwable legacyError) {
+                        if (onnxSuccess) {
+                            Log.w(TAG, "ML Kit fallback failed, keep PP-OCRv6 result: "
+                                    + legacyError.getClass().getSimpleName());
+                            engineLabel = ENGINE_PPOCR;
+                        } else {
+                            throw legacyError;
+                        }
                     }
                 }
             }
@@ -164,6 +189,9 @@ public class ScreenshotOcrHelper {
                     overlapLess
             );
             result.engineLabel = engineLabel;
+            HyperAiConfig.recordOcrResult(context, engineLabel,
+                    countNonEmptyLines(finalBoxes), System.currentTimeMillis() - startedMs,
+                    hyperSuccess ? "" : hyperError);
             return result;
         } finally {
             if (recognizer != null) {
