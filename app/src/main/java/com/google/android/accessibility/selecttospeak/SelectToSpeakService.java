@@ -364,8 +364,9 @@ public class SelectToSpeakService extends AccessibilityService {
 
     /** 页面节点树快照日志的节流与截断上限，避免重复刷新刷屏与单条日志过大。 */
     private static final long DUPLICATE_SNAPSHOT_WINDOW_MS = 1500L;
-    private static final int MAX_LOG_TREE_DEPTH = 30;
-    private static final int MAX_LOG_TREE_NODES = 800;
+    /** 与 SensitivePageGuard 的 64 层 / 2500 节点预算对齐，避免深层微信小程序页面在日志里被提前截断。 */
+    private static final int MAX_LOG_TREE_DEPTH = 64;
+    private static final int MAX_LOG_TREE_NODES = 1200;
     private static final int MAX_LOG_TREE_INDENT_LEVEL = 10;
     private static final int MAX_LOG_NODE_TEXT_LENGTH = 200;
     private String lastLoggedTreePkg = "";

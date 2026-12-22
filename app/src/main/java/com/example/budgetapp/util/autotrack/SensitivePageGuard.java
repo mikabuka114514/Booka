@@ -18,9 +18,13 @@ import java.util.Locale;
  */
 public final class SensitivePageGuard {
 
-    /** 单次检测的最大节点数与深度，避免在大页面上做无界遍历。 */
-    private static final int MAX_NODES = 800;
-    private static final int MAX_DEPTH = 32;
+    /**
+     * 单次检测的最大节点数与深度，避免在大页面上做无界遍历。
+     * 微信小程序等 XWeb/WebView 页面的节点树常见为「节点多 + 层级深」（实测点单页在 800 节点 / 32 层就触顶），
+     * 预算放宽到 2500 节点 / 64 层，既保证能扫完这类页面，又维持有界遍历与 fail-closed 中止语义。
+     */
+    private static final int MAX_NODES = 2500;
+    private static final int MAX_DEPTH = 64;
 
     /** 命中任一短语即视为敏感页（支付密码 / 验证码 / 生物验证 / 绑卡输入）。 */
     private static final String[] SENSITIVE_PHRASES = new String[]{
@@ -97,22 +101,32 @@ public final class SensitivePageGuard {
     public static String detectSensitiveNode(android.view.accessibility.AccessibilityNodeInfo root) {
         if (root == null) return null;
         int[] counter = new int[]{0};
-        boolean[] truncated = new boolean[]{false};
-        String hit = detectRecursive(root, 0, counter, truncated);
+        boolean[] nodeOverflow = new boolean[]{false};
+        boolean[] depthOverflow = new boolean[]{false};
+        String hit = detectRecursive(root, 0, counter, nodeOverflow, depthOverflow);
         if (hit != null) return hit;
         // 节点数/深度触顶说明扫描不完整：按规范「窗口无法完整读取」保守中止（fail-closed），
-        // 不得当成干净页面放行给解析器。
-        if (truncated[0]) {
-            return "页面节点超出安全扫描上限(" + MAX_NODES + "节点/" + MAX_DEPTH + "层)";
+        // 不得当成干净页面放行给解析器；同时把触顶原因写清楚，方便日志区分是节点数还是层级超限。
+        if (nodeOverflow[0] || depthOverflow[0]) {
+            StringBuilder reason = new StringBuilder("页面节点超出安全扫描上限(");
+            if (nodeOverflow[0]) reason.append("超过").append(MAX_NODES).append("节点");
+            if (nodeOverflow[0] && depthOverflow[0]) reason.append("/");
+            if (depthOverflow[0]) reason.append("超过").append(MAX_DEPTH).append("层");
+            return reason.append(")").toString();
         }
         return null;
     }
 
     private static String detectRecursive(
-            android.view.accessibility.AccessibilityNodeInfo node, int depth, int[] counter, boolean[] truncated) {
+            android.view.accessibility.AccessibilityNodeInfo node, int depth, int[] counter,
+            boolean[] nodeOverflow, boolean[] depthOverflow) {
         if (node == null) return null;
-        if (depth > MAX_DEPTH || counter[0] >= MAX_NODES) {
-            truncated[0] = true;
+        if (depth > MAX_DEPTH) {
+            depthOverflow[0] = true;
+            return null;
+        }
+        if (counter[0] >= MAX_NODES) {
+            nodeOverflow[0] = true;
             return null;
         }
         counter[0]++;
@@ -158,7 +172,7 @@ public final class SensitivePageGuard {
         }
         for (int i = 0; i < count; i++) {
             if (counter[0] >= MAX_NODES) {
-                truncated[0] = true;
+                nodeOverflow[0] = true;
                 return null;
             }
             android.view.accessibility.AccessibilityNodeInfo child;
@@ -169,7 +183,7 @@ public final class SensitivePageGuard {
             }
             if (child == null) continue;
             try {
-                String childHit = detectRecursive(child, depth + 1, counter, truncated);
+                String childHit = detectRecursive(child, depth + 1, counter, nodeOverflow, depthOverflow);
                 if (childHit != null) return childHit;
             } finally {
                 if (android.os.Build.VERSION.SDK_INT < 33) {

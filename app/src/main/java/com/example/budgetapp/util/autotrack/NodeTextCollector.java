@@ -17,6 +17,10 @@ public final class NodeTextCollector {
 
     /** 单次采集的最大节点数，防止超大页面拖慢主线程。 */
     private static final int MAX_NODES = 400;
+    /** 最大遍历深度：与 SensitivePageGuard 的 64 层预算对齐，避免深层微信小程序页面文本被截断。 */
+    private static final int MAX_DEPTH = 64;
+    /** 可读文本探测的访问节点上限（只用于判断是否存在任意文本，远小于整树扫描预算）。 */
+    private static final int MAX_PROBE_NODES = 800;
     /** 单行最大长度，过滤广告类超长文本。 */
     private static final int MAX_LINE_LEN = 200;
 
@@ -75,7 +79,7 @@ public final class NodeTextCollector {
     }
 
     private static boolean hasReadableTextInto(AccessibilityNodeInfo node, int depth, int[] visited) {
-        if (node == null || depth > 30 || visited[0] >= 300) return false;
+        if (node == null || depth > MAX_DEPTH || visited[0] >= MAX_PROBE_NODES) return false;
         visited[0]++;
         try {
             CharSequence t = node.getText();
@@ -93,7 +97,7 @@ public final class NodeTextCollector {
         } catch (Throwable ignored) {
             return false;
         }
-        for (int i = 0; i < count && visited[0] < 300; i++) {
+        for (int i = 0; i < count && visited[0] < MAX_PROBE_NODES; i++) {
             AccessibilityNodeInfo child;
             try {
                 child = node.getChild(i);
@@ -125,7 +129,7 @@ public final class NodeTextCollector {
 
     private static void collectInto(AccessibilityNodeInfo node, List<String> out,
                                     List<String> textOnlyOut, int depth, boolean includeDesc) {
-        if (node == null || out.size() >= MAX_NODES || depth > 40) return;
+        if (node == null || out.size() >= MAX_NODES || depth > MAX_DEPTH) return;
 
         // 只采纳「对用户可见」的节点文本：抖音等 App 的 ViewPager/列表会预加载屏外页面，
         // 不可见节点里的「支付方式」「退款成功」等文字会把视频流/直播页误判成账单页。
