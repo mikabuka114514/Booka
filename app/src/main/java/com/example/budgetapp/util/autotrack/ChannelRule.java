@@ -300,6 +300,9 @@ public final class ChannelRule {
                 || first == '·' || first == '-' || first == '¥' || first == '￥' || first == '+' || first == '−';
         // 状态词后面只能跟金额/标点：不含中文/字母
         if (!containsCjkOrLetter(suffix)) return true;
+        // 截屏 OCR 常把支付成功页顶部的「支付成功」和同一水平线的「完成」按钮识别成一行，
+        // 如「支付成功 完成」。仅放行纯顶部操作按钮词，避免把「支付成功通知」这类预览文案当成状态行。
+        if (STATE_TRAILING_ACTION_WORDS.matcher(suffix).matches()) return true;
         // 少数真实页面把状态和说明拼在一行，如「支付成功，金额28.50元」：行内带金额且不含疑问语气词
         if (startsWithPunct && containsAmountMark(suffix) && line.length() <= 36
                 && !suffix.contains("吗") && !suffix.contains("？") && !suffix.contains("?")) {
@@ -326,6 +329,12 @@ public final class ChannelRule {
 
     private static final java.util.regex.Pattern DIGIT_AMOUNT =
             java.util.regex.Pattern.compile("\\d+(?:\\.\\d{1,2})?");
+
+    /** 支付结果页顶部常见的无信息量操作按钮词（OCR 与状态词同行时放行）。 */
+    private static final java.util.regex.Pattern STATE_TRAILING_ACTION_WORDS =
+            java.util.regex.Pattern.compile(
+                    "^(?:完成|关闭|返回|回首页|返回首页|查看账单|账单详情|查看详情|知道了|确定|好的)"
+                            + "(?:\\s+(?:完成|关闭|返回|回首页|返回首页|查看账单|账单详情|查看详情|知道了|确定|好的))*$");
 
     private static boolean containsAmountMark(String s) {
         if (s == null) return false;
