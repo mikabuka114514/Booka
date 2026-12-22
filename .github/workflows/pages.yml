@@ -40,6 +40,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: "./website"
+      # 上传完成后 Artifact 元数据存在短暂延迟，直接部署偶尔会报 “Found 0 artifact(s)”
+      - name: Wait for artifact indexing
+        run: sleep 10
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
