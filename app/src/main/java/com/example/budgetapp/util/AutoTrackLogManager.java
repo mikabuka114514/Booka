@@ -418,8 +418,16 @@ public class AutoTrackLogManager {
         return level;
     }
 
+    private static boolean isAccessibilityPageDump(String message) {
+        return message != null && message.contains("[自动记账] 页面刷新");
+    }
+
     private static String inferLevelFromMessage(String message) {
         if (message == null) return LEVEL_INFO;
+        // 无障碍页面刷新日志包含第三方应用屏幕原文，不能按正文关键词误判级别
+        if (isAccessibilityPageDump(message)) {
+            return LEVEL_INFO;
+        }
         // 节点文本不足转 OCR 兜底属于正常降级流程，不计入报错
         if (message.contains("转 OCR 兜底")) {
             return LEVEL_INFO;
@@ -436,6 +444,10 @@ public class AutoTrackLogManager {
     }
 
     private static String inferModuleFromPackageOrTag(String packageName, String tag, String msg) {
+        // 无障碍页面刷新日志固定归类为「无障碍」，避免屏幕原文误触发其他模块标签
+        if (isAccessibilityPageDump(msg)) {
+            return MODULE_A11Y;
+        }
         String combined = ((tag != null ? tag : "") + " " + (msg != null ? msg : "")).toLowerCase(Locale.ROOT);
         if (combined.contains("uncaughtexception") || combined.contains("androidruntime") || combined.contains("fatal exception")) {
             return MODULE_CRASH;
