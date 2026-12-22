@@ -219,6 +219,7 @@ private fun MiuixMainShell(
     }
     var autoCheckResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
     var showAutoCheckDialog by remember { mutableStateOf(false) }
+    var pendingAutoCheckDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(pendingUpgradeFetchVersion) {
@@ -237,14 +238,22 @@ private fun MiuixMainShell(
         }
     }
 
+    // 升级亮点弹窗关闭或远程拉取结束后，再展示延后的自动更新提示。
+    LaunchedEffect(pendingAutoCheckDialog, pendingReleaseHighlight, pendingUpgradeFetchVersion) {
+        if (
+            pendingAutoCheckDialog &&
+            pendingReleaseHighlight == null &&
+            pendingUpgradeFetchVersion == null
+        ) {
+            pendingAutoCheckDialog = false
+            showAutoCheckDialog = true
+        }
+    }
+
     LaunchedEffect(lifecycleOwner, context) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (
-                pendingReleaseHighlight == null &&
-                pendingUpgradeFetchVersion == null &&
-                UpdateAutoCheck.shouldAutoCheck(context)
-            ) {
-                UpdateAutoCheck.markChecked(context)
+            // 开启「自动检测更新」后，每次打开或回到应用前台都检查一次。
+            if (UpdateAutoCheck.isEnabled(context)) {
                 val result = try {
                     if (currentVersionName.isBlank()) null else UpdateChecker.check(currentVersionName)
                 } catch (ce: CancellationException) {
@@ -254,7 +263,11 @@ private fun MiuixMainShell(
                 }
                 if (result is UpdateChecker.Result.UpdateAvailable) {
                     autoCheckResult = result
-                    showAutoCheckDialog = true
+                    if (pendingReleaseHighlight == null && pendingUpgradeFetchVersion == null) {
+                        showAutoCheckDialog = true
+                    } else {
+                        pendingAutoCheckDialog = true
+                    }
                 }
             }
             awaitCancellation()

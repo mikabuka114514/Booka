@@ -40,7 +40,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 版本亮点与自动检测更新设置页：
  * - 展示当前版本及本地 release_highlights.json 中对应版本的更新日志；
- * - 「自动检测更新」默认关闭，开启后回到应用首页时按每天最多一次后台检查；
+ * - 「自动检测更新」默认关闭，开启后每次打开应用或回到前台都会在后台检查；
  * - 保留手动「立即检查更新」，复用关于页的下载/安装结果弹窗。
  */
 @Composable
@@ -184,7 +184,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixSwitchPreference(
                         title = "自动检测更新",
-                        summary = "打开应用时在后台检查新版本，每天最多一次；发现新版本时弹窗提示，不会自动下载或安装",
+                        summary = "每次打开应用时在后台检查新版本；发现新版本时弹窗提示，不会自动下载或安装",
                         checked = autoCheckEnabled,
                         onCheckedChange = { checked ->
                             autoCheckEnabled = checked
@@ -218,7 +218,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
             item {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "自动检测仅在开启后联网访问 GitHub Releases；关闭后只会在你手动点击「检查更新」时联网。版本亮点优先读取应用内置文件，缺失时会自动从 GitHub Releases 获取并缓存；离线时仍可查看已缓存内容。",
+                        text = "自动检测仅在开启后联网访问 GitHub Releases，每次打开应用或回到前台都会检查；关闭后只会在你手动点击「检查更新」时联网。版本亮点优先读取应用内置文件，缺失时会自动从 GitHub Releases 获取并缓存；离线时仍可查看已缓存内容。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
