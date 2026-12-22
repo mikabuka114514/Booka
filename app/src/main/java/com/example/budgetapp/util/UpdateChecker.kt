@@ -5,7 +5,6 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -16,11 +15,12 @@ import java.net.URLDecoder
  * 关于页的「检查更新」只在用户主动点击时联网，不做开机自检、不轮询、不自动下载安装。
  * 设置中的「自动检测更新」开关默认关闭；开启后应用启动时在后台检查新版本
  * （由 [UpdateAutoCheck] 节流为每天最多一次），发现新版本仅弹窗提示。
- * 依次尝试以下更新源，任一成功即返回：
+ * 依次尝试以下两个 GitHub 官方来源，任一成功即返回：
  * 1. GitHub Releases API（经 GitHub 加速线路优先，直连兜底）；
- * 2. Releases Atom 订阅（不经 API，不受 API 限流影响）；
- * 3. 仓库根目录的 `update.json`（raw / jsDelivr 同源兜底）。
+ * 2. Releases Atom 订阅（不经 API，不受 API 限流影响）。
  *
+ * 版本号完全以 GitHub Releases 中的正式发布为准，不再读取仓库里的静态 update.json 或 build.gradle.kts，
+ * 避免静态文件过期导致误判「已是最新」或把未发布的开发版本当成正式更新。
  * 所有 GitHub 请求都配置了加速前缀（[GITHUB_MIRROR_PREFIXES]），
  * 国内直连 github.com / api.github.com 受限或触发限流时自动走镜像。
  */
@@ -44,16 +44,11 @@ object UpdateChecker {
 
     private const val API_RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=20"
     private const val ATOM_URL = "$RELEASES_URL.atom"
-    private const val UPDATE_JSON_RAW = "https://raw.githubusercontent.com/$REPO/dev/main/update.json"
-    private const val UPDATE_JSON_JSDELIVR = "https://cdn.jsdelivr.net/gh/$REPO@dev/main/update.json"
-    private const val GRADLE_RAW = "https://raw.githubusercontent.com/$REPO/dev/main/app/build.gradle.kts"
-    private const val GRADLE_JSDELIVR = "https://cdn.jsdelivr.net/gh/$REPO@dev/main/app/build.gradle.kts"
 
     private const val TIMEOUT_MS = 8_000
     private const val NOTES_MAX_CHARS = 1200
 
     private val VERSION_RE = Regex("^[vV]?(\\d+(?:\\.\\d+){1,3}(?:-[0-9A-Za-z.]+)?)$")
-    private val GRADLE_VERSION_RE = Regex("versionName\\s*=\\s*\"([^\"]+)\"")
     private val ENTRY_RE = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
     private val LINK_HREF_RE = Regex("<link[^>]*href=\"([^\"]+)\"")
     private val TAG_RE = Regex("/releases/tag/([^/?#]+)")
@@ -107,30 +102,10 @@ object UpdateChecker {
             failures += "Releases：${t.message ?: t.javaClass.simpleName}"
         }
 
-        // 3. update.json 静态清单兜底。
-        try {
-            val info = fetchReleaseFrom(GitHubSource.UPDATE_JSON)
-            if (info != null) return@withContext compare(current, info)
-            failures += "update.json：没有版本字段"
-        } catch (t: Throwable) {
-            Log.w(TAG, "update.json check failed: ${t.message}")
-            failures += "update.json：${t.message ?: t.javaClass.simpleName}"
-        }
-
-        // 4. 主分支 build.gradle.kts 的 versionName 兜底（仓库还没放 update.json 时也能给出结果）。
-        try {
-            val info = fetchReleaseFrom(GitHubSource.GRADLE)
-            if (info != null) return@withContext compare(current, info)
-            failures += "build.gradle.kts：没有 versionName"
-        } catch (t: Throwable) {
-            Log.w(TAG, "gradle version check failed: ${t.message}")
-            failures += "build.gradle.kts：${t.message ?: t.javaClass.simpleName}"
-        }
-
         Result.Failed(failures.joinToString("；"))
     }
 
-    private enum class GitHubSource { API, ATOM, UPDATE_JSON, GRADLE }
+    private enum class GitHubSource { API, ATOM }
 
     /** 每个更新源依次尝试加速线路 + 官方直连，首个成功解析的即返回。 */
     private fun fetchReleaseFrom(source: GitHubSource): ReleaseInfo? {
@@ -141,8 +116,6 @@ object UpdateChecker {
                 val info = when (source) {
                     GitHubSource.API -> parseApiReleases(body)
                     GitHubSource.ATOM -> parseAtomReleases(body)
-                    GitHubSource.UPDATE_JSON -> parseUpdateJson(body)
-                    GitHubSource.GRADLE -> parseGradleVersion(body)
                 }
                 if (info != null) {
                     Log.i(TAG, "update check succeeded via $url")
@@ -161,17 +134,10 @@ object UpdateChecker {
         val direct = when (source) {
             GitHubSource.API -> API_RELEASES_URL
             GitHubSource.ATOM -> ATOM_URL
-            GitHubSource.UPDATE_JSON -> UPDATE_JSON_RAW
-            GitHubSource.GRADLE -> GRADLE_RAW
         }
         val mirrored = GITHUB_MIRROR_PREFIXES.map { it + direct }
-        val extra = when (source) {
-            GitHubSource.UPDATE_JSON -> listOf(UPDATE_JSON_JSDELIVR)
-            GitHubSource.GRADLE -> listOf(GRADLE_JSDELIVR)
-            else -> emptyList()
-        }
-        // 加速线路优先，官方地址最后兜底。
-        return mirrored + direct + extra
+        // 加速线路优先，官方 GitHub 地址最后兜底。
+        return mirrored + direct
     }
 
     private fun parseApiReleases(body: String): ReleaseInfo? {
@@ -220,20 +186,6 @@ object UpdateChecker {
             releases += ReleaseInfo(version, "https://github.com/$REPO/releases/tag/$rawTag", notes)
         }
         return pickLatest(releases)
-    }
-
-    private fun parseUpdateJson(body: String): ReleaseInfo? {
-        val obj = JSONObject(body)
-        val version = versionFromTag(obj.optString("version", "").trim()) ?: return null
-        val url = obj.optString("url", "").trim().ifBlank { RELEASES_URL }
-        val apkUrl = obj.optString("apkUrl", "").trim().takeIf { it.isNotEmpty() }
-        return ReleaseInfo(version, url, obj.optString("notes", "").trim(), apkUrl)
-    }
-
-    private fun parseGradleVersion(body: String): ReleaseInfo? {
-        val raw = GRADLE_VERSION_RE.find(body)?.groupValues?.get(1) ?: return null
-        val version = normalizeVersion(raw)
-        return ReleaseInfo(version, RELEASES_URL, "")
     }
 
     /** 只在正式版里挑版本号最大的；预发布后缀不主动推给用户。 */
