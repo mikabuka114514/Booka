@@ -143,6 +143,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AiSetting)
         ),
         SettingsSearchItem(
+            title = "本地模型（MobiInfer）",
+            path = "记账与 AI",
+            keywords = "拉取模型 本地模型 端侧 mobiinfer local model 手机",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.LocalModel)
+        ),
+        SettingsSearchItem(
             title = "模型预设管理",
             path = "记账与 AI",
             keywords = "模型 预设 api preset openai deepseek gemini",

@@ -324,6 +324,11 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
                                     )
                                     ArrowPreference(
+                                        title = "本地模型（MobiInfer）",
+                                        summary = "检测并拉取手机端已加载的本地模型",
+                                        onClick = { navState.push(MiuixSettingsRoute.LocalModel) }
+                                    )
+                                    ArrowPreference(
                                         title = "模型预设管理",
                                         summary = "管理 AI 模型与 API 预设",
                                         onClick = { navState.push(MiuixSettingsRoute.AiModelManager()) }
@@ -580,6 +585,7 @@ fun MiuixSettingsScreen(
                 MiuixSettingsRoute.AssetReminder -> MiuixAssetReminderScreen(onBack = popPage)
                 MiuixSettingsRoute.OvertimeSettings -> MiuixOvertimeSettingsPage(onBack = popPage)
                 MiuixSettingsRoute.AiSetting -> MiuixAiSettingScreen(onBack = popPage)
+                MiuixSettingsRoute.LocalModel -> MiuixLocalModelScreen(onBack = popPage)
                 is MiuixSettingsRoute.AiModelManager -> MiuixAiModelManagerScreen(
                     modelType = route.modelType,
                     onBack = popPage

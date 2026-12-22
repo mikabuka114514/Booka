@@ -66,6 +66,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.AssetReminder> { content(it as T) }
         entry<MiuixSettingsRoute.OvertimeSettings> { content(it as T) }
         entry<MiuixSettingsRoute.AiSetting> { content(it as T) }
+        entry<MiuixSettingsRoute.LocalModel> { content(it as T) }
         entry<MiuixSettingsRoute.AiModelManager> { content(it as T) }
         entry<MiuixSettingsRoute.AiCategoryRule> { content(it as T) }
         entry<MiuixSettingsRoute.AiGuide> { content(it as T) }
@@ -109,6 +110,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object AssetReminder : MiuixSettingsRoute
     data object OvertimeSettings : MiuixSettingsRoute
     data object AiSetting : MiuixSettingsRoute
+    data object LocalModel : MiuixSettingsRoute
     data class AiModelManager(val modelType: String = "") : MiuixSettingsRoute
     data object AiCategoryRule : MiuixSettingsRoute
     data object AiGuide : MiuixSettingsRoute
