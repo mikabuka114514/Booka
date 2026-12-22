@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import com.example.budgetapp.util.ReleaseHighlight
 import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateAutoCheck
 import com.example.budgetapp.util.UpdateChecker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -45,14 +47,34 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val versionName = remember { UpdateChecker.localVersionName(context) }
-    val highlight = remember(versionName) {
-        if (versionName.isBlank()) null else ReleaseHighlightsManager.loadCurrent(context, versionName)
+    val localHighlight = remember(versionName) {
+        if (versionName.isBlank()) null else ReleaseHighlightsManager.loadLocalOrCached(context, versionName)
     }
+    var highlight by remember(versionName) { mutableStateOf(localHighlight) }
+    var loadingHighlights by remember(versionName) { mutableStateOf(false) }
     var autoCheckEnabled by remember { mutableStateOf(UpdateAutoCheck.isEnabled(context)) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // 内置日志没有当前版本时，自动从 GitHub Releases 拉取对应版本的说明并缓存。
+    LaunchedEffect(versionName) {
+        if (localHighlight == null && versionName.isNotBlank()) {
+            loadingHighlights = true
+            val details = try {
+                UpdateChecker.fetchReleaseDetails(versionName)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+            if (details != null) {
+                highlight = ReleaseHighlightsManager.cacheFromReleaseDetails(context, details)
+            }
+            loadingHighlights = false
+        }
+    }
 
     MiuixAdaptiveScaffold(title = "版本更新", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
@@ -81,8 +103,13 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface
                         )
+                        val currentHighlight = highlight
                         Text(
-                            text = highlight?.title?.takeIf { it.isNotBlank() } ?: "暂无更新日志",
+                            text = when {
+                                loadingHighlights -> "正在从 GitHub 获取更新日志…"
+                                currentHighlight?.title?.isNotBlank() == true -> currentHighlight.title
+                                else -> "暂无更新日志"
+                            },
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -94,7 +121,17 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
             item {
                 SmallTitle(text = "本次更新")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    if (highlight == null || (highlight.summary.isBlank() && highlight.items.isEmpty())) {
+                    val currentHighlight = highlight
+                    if (loadingHighlights) {
+                        Text(
+                            text = "正在从 GitHub 获取更新日志…",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    } else if (currentHighlight == null || (currentHighlight.summary.isBlank() && currentHighlight.items.isEmpty())) {
                         Text(
                             text = "暂无更新日志",
                             fontSize = 14.sp,
@@ -110,15 +147,15 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (highlight.summary.isNotBlank()) {
+                            if (currentHighlight.summary.isNotBlank()) {
                                 Text(
-                                    text = highlight.summary,
+                                    text = currentHighlight.summary,
                                     fontSize = 14.sp,
                                     lineHeight = 21.sp,
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
                             }
-                            highlight.items.forEach { item ->
+                            currentHighlight.items.forEach { item ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -181,7 +218,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
             item {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "自动检测仅在开启后联网访问 GitHub Releases；关闭后只会在你手动点击「检查更新」时联网。版本亮点与更新日志来自应用内置文件，不依赖网络。",
+                        text = "自动检测仅在开启后联网访问 GitHub Releases；关闭后只会在你手动点击「检查更新」时联网。版本亮点优先读取应用内置文件，缺失时会自动从 GitHub Releases 获取并缓存；离线时仍可查看已缓存内容。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

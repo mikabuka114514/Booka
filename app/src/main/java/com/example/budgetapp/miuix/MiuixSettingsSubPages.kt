@@ -84,6 +84,8 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.MonthlyBudget
 import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.ReleaseHighlightRules
+import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.util.UpdateDownloader
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -713,6 +715,20 @@ internal fun UpdateResultDialog(
     var progress by remember(result) { mutableStateOf<UpdateDownloader.Progress?>(null) }
     var downloadError by remember(result) { mutableStateOf<String?>(null) }
     var downloadJob by remember(result) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    // 发现新版本时顺手把 Release 说明缓存为版本亮点，安装升级后首次启动可直接自动展示。
+    LaunchedEffect(result) {
+        val available = result as? UpdateChecker.Result.UpdateAvailable ?: return@LaunchedEffect
+        if (available.notes.isBlank()) return@LaunchedEffect
+        val highlight = ReleaseHighlightRules.fromReleaseNotes(
+            available.latestVersion,
+            "$available.latestVersion 版本亮点",
+            available.notes
+        )
+        if (highlight != null) {
+            ReleaseHighlightsManager.cacheHighlight(context, highlight)
+        }
+    }
 
     val title: String
     val body: String

@@ -56,6 +56,7 @@ import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateAutoCheck
 import com.example.budgetapp.util.UpdateChecker
+import com.example.budgetapp.util.UpgradeHighlightResult
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -206,19 +207,43 @@ private fun MiuixMainShell(
     }
 
     val currentVersionName = remember { UpdateChecker.localVersionName(context) }
-    // 升级后首次进入首页：读取本地版本亮点并更新“上次运行版本”（首次安装只记录、不弹窗）。
+    // 升级后首次进入首页：优先内置/缓存亮点；缺失时异步从 GitHub Releases 获取（首次安装只记录、不弹窗）。
+    val upgradeResolution = remember {
+        ReleaseHighlightsManager.resolveUpgradeOnLaunch(context, currentVersionName)
+    }
     var pendingReleaseHighlight by remember {
-        mutableStateOf(
-            ReleaseHighlightsManager.takePendingAfterUpgrade(context, currentVersionName)
-        )
+        mutableStateOf((upgradeResolution as? UpgradeHighlightResult.Available)?.highlight)
+    }
+    var pendingUpgradeFetchVersion by remember {
+        mutableStateOf((upgradeResolution as? UpgradeHighlightResult.NeedsFetch)?.version)
     }
     var autoCheckResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
     var showAutoCheckDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    LaunchedEffect(pendingUpgradeFetchVersion) {
+        val version = pendingUpgradeFetchVersion ?: return@LaunchedEffect
+        val details = try {
+            UpdateChecker.fetchReleaseDetails(version)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+        pendingUpgradeFetchVersion = null
+        if (details != null) {
+            val highlight = ReleaseHighlightsManager.cacheFromReleaseDetails(context, details)
+            if (highlight != null) pendingReleaseHighlight = highlight
+        }
+    }
+
     LaunchedEffect(lifecycleOwner, context) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (pendingReleaseHighlight == null && UpdateAutoCheck.shouldAutoCheck(context)) {
+            if (
+                pendingReleaseHighlight == null &&
+                pendingUpgradeFetchVersion == null &&
+                UpdateAutoCheck.shouldAutoCheck(context)
+            ) {
                 UpdateAutoCheck.markChecked(context)
                 val result = try {
                     if (currentVersionName.isBlank()) null else UpdateChecker.check(currentVersionName)

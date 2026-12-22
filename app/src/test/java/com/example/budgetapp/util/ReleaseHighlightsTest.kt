@@ -70,6 +70,28 @@ class ReleaseHighlightsTest {
     }
 
     @Test
+    fun releaseNotesConvertToDisplayItems() {
+        val notes = """
+            ## 新功能
+            - **账户资金明细**：支持按时间查看余额变化。
+            1. 修复 [导入问题](https://example.com/issue/1)
+            完整对比：[4.2.2...4.3.0](https://example.com/compare)
+            ---
+        """.trimIndent()
+
+        val highlight = ReleaseHighlightRules.fromReleaseNotes("v4.3.0", "v4.3.0", notes)
+        assertNotNull(highlight)
+        assertEquals("4.3.0", highlight!!.version)
+        assertEquals("4.3.0 版本亮点", highlight.title)
+        assertEquals(
+            listOf("新功能", "账户资金明细：支持按时间查看余额变化。", "修复 导入问题"),
+            highlight.items
+        )
+        assertNull(ReleaseHighlightRules.fromReleaseNotes("4.3.0", "", "   \n---"))
+        assertNull(ReleaseHighlightRules.fromReleaseNotes("", "标题", "- 内容"))
+    }
+
+    @Test
     fun bundledAssetFileParsesAndContainsCurrentVersion() {
         val candidates = listOf(
             File("src/main/assets/release_highlights.json"),

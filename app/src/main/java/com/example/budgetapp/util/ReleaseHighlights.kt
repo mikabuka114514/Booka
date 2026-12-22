@@ -1,9 +1,10 @@
 package com.example.budgetapp.util
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** 本地静态版本亮点（来自 assets/release_highlights.json）。 */
+/** 本地静态或 GitHub Release 缓存生成的版本亮点。 */
 data class ReleaseHighlight(
     val version: String,
     val platform: String,
@@ -11,6 +12,13 @@ data class ReleaseHighlight(
     val summary: String,
     val items: List<String>
 )
+
+/** 升级后首次启动的版本亮点解析结果。 */
+sealed interface UpgradeHighlightResult {
+    data object None : UpgradeHighlightResult
+    data class Available(val highlight: ReleaseHighlight) : UpgradeHighlightResult
+    data class NeedsFetch(val version: String) : UpgradeHighlightResult
+}
 
 /** 纯规则：解析、匹配当前版本与判断升级后是否需要首次提示。 */
 object ReleaseHighlightRules {
@@ -75,19 +83,75 @@ object ReleaseHighlightRules {
         return UpdateChecker.compareVersion(current, previous) > 0
     }
 
+    /**
+     * 把 GitHub Release 的 Markdown 更新说明转成应用内亮点条目，
+     * 用于本地 release_highlights.json 没有对应版本时自动展示。
+     */
+    fun fromReleaseNotes(version: String, title: String, notes: String): ReleaseHighlight? {
+        val normalized = normalizeVersion(version)
+        if (normalized.isEmpty()) return null
+        val items = notes.lineSequence()
+            .mapNotNull { cleanNoteLine(it) }
+            .distinct()
+            .take(12)
+            .map { line -> if (line.length > 160) line.take(160).trimEnd() + "…" else line }
+            .toList()
+        if (items.isEmpty()) return null
+        val trimmedTitle = title.trim()
+        val displayTitle = if (
+            trimmedTitle.isEmpty() ||
+            trimmedTitle.equals("v$normalized", ignoreCase = true) ||
+            trimmedTitle == normalized
+        ) {
+            "$normalized 版本亮点"
+        } else {
+            trimmedTitle
+        }
+        return ReleaseHighlight(
+            version = normalized,
+            platform = "android",
+            title = displayTitle,
+            summary = "",
+            items = items
+        )
+    }
+
+    private fun cleanNoteLine(raw: String): String? {
+        var line = raw.trim()
+        if (line.isEmpty()) return null
+        line = line.replace(Regex("^#{1,6}\\s+"), "")
+        line = line.replace(Regex("^[-*+]\\s+"), "")
+        line = line.replace(Regex("^\\d+[.)]\\s+"), "")
+        line = line.replace(Regex("!\\[[^]]*]\\([^)]*\\)"), "")
+        line = line.replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        line = line.trim()
+        if (line.isEmpty() || line == "---" || line == "*" || line == "-") return null
+        if (line.startsWith("```")) return null
+        if (line.startsWith("完整对比")) return null
+        return line
+    }
+
     internal fun normalizeVersion(version: String): String =
         version.trim().removePrefix("v").removePrefix("V").substringBefore('-').trim()
 }
 
 /**
- * 读取本地版本亮点，并记录上次运行版本。
- * 首次安装只记录版本不弹窗；升级后首次启动返回当前版本亮点（若有），由首页弹一次窗。
+ * 版本亮点读写与缓存：
+ * - 优先读取 assets/release_highlights.json（离线可用）；
+ * - 缺失时读取上次更新弹窗或在线获取后缓存的 GitHub Release 说明；
+ * - 仍缺失则标记 NeedsFetch，由界面自动向 GitHub Releases 拉取。
  */
 object ReleaseHighlightsManager {
 
     private const val PREFS_NAME = "release_highlights_prefs"
     private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
+    private const val CACHE_KEY_PREFIX = "cached_highlight_"
 
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** 只读取应用内置 release_highlights.json。 */
     fun loadCurrent(context: Context, version: String): ReleaseHighlight? {
         return try {
             val json = context.applicationContext.assets
@@ -104,20 +168,78 @@ object ReleaseHighlightsManager {
         }
     }
 
+    /** 优先内置文件，其次本地缓存的 GitHub Release 说明。 */
+    fun loadLocalOrCached(context: Context, version: String): ReleaseHighlight? =
+        loadCurrent(context, version) ?: loadCached(context, version)
+
+    fun loadCached(context: Context, version: String): ReleaseHighlight? {
+        val normalized = ReleaseHighlightRules.normalizeVersion(version)
+        if (normalized.isEmpty()) return null
+        val json = prefs(context).getString(CACHE_KEY_PREFIX + normalized, null) ?: return null
+        return try {
+            val obj = JSONObject(json)
+            val items = ArrayList<String>()
+            val array = obj.optJSONArray("items")
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optString(i, "").trim()
+                    if (item.isNotEmpty()) items += item
+                }
+            }
+            ReleaseHighlight(
+                version = normalized,
+                platform = "android",
+                title = obj.optString("title", "").trim(),
+                summary = obj.optString("summary", "").trim(),
+                items = items
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun cacheHighlight(context: Context, highlight: ReleaseHighlight) {
+        val normalized = ReleaseHighlightRules.normalizeVersion(highlight.version)
+        if (normalized.isEmpty()) return
+        val obj = JSONObject()
+            .put("version", normalized)
+            .put("title", highlight.title)
+            .put("summary", highlight.summary)
+            .put("items", JSONArray(highlight.items))
+        prefs(context).edit().putString(CACHE_KEY_PREFIX + normalized, obj.toString()).apply()
+    }
+
+    /** 把 GitHub Release 说明转成版本亮点并缓存；说明为空时返回 null。 */
+    fun cacheFromReleaseDetails(context: Context, details: UpdateChecker.ReleaseDetails): ReleaseHighlight? {
+        val highlight = ReleaseHighlightRules.fromReleaseNotes(
+            details.version,
+            details.title,
+            details.notes
+        ) ?: return null
+        cacheHighlight(context, highlight)
+        return highlight
+    }
+
     /**
      * 检查并更新上次运行版本：
-     * - 无记录：首次安装，记录当前版本并返回 null；
-     * - 相同或降级：不弹窗；
-     * - 升级：记录当前版本并返回当前版本亮点（没有对应日志则返回 null）。
+     * - 首次安装 / 相同 / 降级：None；
+     * - 升级且本地文件或缓存有亮点：Available；
+     * - 升级但本地没有：NeedsFetch，由首页异步向 GitHub Releases 获取。
      */
-    fun takePendingAfterUpgrade(context: Context, currentVersion: String): ReleaseHighlight? {
+    fun resolveUpgradeOnLaunch(context: Context, currentVersion: String): UpgradeHighlightResult {
         val current = ReleaseHighlightRules.normalizeVersion(currentVersion)
-        if (current.isEmpty()) return null
-        val prefs = context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val previous = prefs.getString(KEY_LAST_SEEN_VERSION, null)
-        prefs.edit().putString(KEY_LAST_SEEN_VERSION, current).apply()
-        if (!ReleaseHighlightRules.shouldPromptAfterUpgrade(previous, current)) return null
-        return loadCurrent(context, current)
+        if (current.isEmpty()) return UpgradeHighlightResult.None
+        val sharedPrefs = prefs(context)
+        val previous = sharedPrefs.getString(KEY_LAST_SEEN_VERSION, null)
+        sharedPrefs.edit().putString(KEY_LAST_SEEN_VERSION, current).apply()
+        if (!ReleaseHighlightRules.shouldPromptAfterUpgrade(previous, current)) {
+            return UpgradeHighlightResult.None
+        }
+        val local = loadLocalOrCached(context, current)
+        return if (local != null) {
+            UpgradeHighlightResult.Available(local)
+        } else {
+            UpgradeHighlightResult.NeedsFetch(current)
+        }
     }
 }

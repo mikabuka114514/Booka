@@ -50,6 +50,7 @@ object UpdateChecker {
 
     private val VERSION_RE = Regex("^[vV]?(\\d+(?:\\.\\d+){1,3}(?:-[0-9A-Za-z.]+)?)$")
     private val ENTRY_RE = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
+    private val ENTRY_TITLE_RE = Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
     private val LINK_HREF_RE = Regex("<link[^>]*href=\"([^\"]+)\"")
     private val TAG_RE = Regex("/releases/tag/([^/?#]+)")
     private val CONTENT_RE = Regex("<content[^>]*>(.*?)</content>", RegexOption.DOT_MATCHES_ALL)
@@ -67,11 +68,20 @@ object UpdateChecker {
         data class Failed(val message: String) : Result
     }
 
+    /** 指定版本的 GitHub Release 说明（用于自动展示版本亮点）。 */
+    data class ReleaseDetails(
+        val version: String,
+        val title: String,
+        val notes: String,
+        val releaseUrl: String,
+    )
+
     private data class ReleaseInfo(
         val version: String,
         val releaseUrl: String,
         val notes: String,
         val apkUrl: String? = null,
+        val title: String = "",
     )
 
     /**
@@ -105,23 +115,55 @@ object UpdateChecker {
         Result.Failed(failures.joinToString("；"))
     }
 
+    /**
+     * 按版本号从 GitHub Releases 获取对应版本的说明，供「版本更新」页与升级亮点缓存使用。
+     * 本地内置日志缺失时作为自动兜底；拿不到时返回 null，不抛异常。
+     */
+    suspend fun fetchReleaseDetails(version: String): ReleaseDetails? = withContext(Dispatchers.IO) {
+        val target = normalizeVersion(version)
+        if (target.isEmpty()) return@withContext null
+        for (source in GitHubSource.values()) {
+            try {
+                val info = fetchReleasesFrom(source).firstOrNull { it.version == target }
+                if (info != null) {
+                    return@withContext ReleaseDetails(
+                        version = target,
+                        title = info.title,
+                        notes = clampNotes(info.notes),
+                        releaseUrl = info.releaseUrl
+                    )
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "fetch release details failed via $source: ${t.message}")
+            }
+        }
+        null
+    }
+
     private enum class GitHubSource { API, ATOM }
 
     /** 每个更新源依次尝试加速线路 + 官方直连，首个成功解析的即返回。 */
-    private fun fetchReleaseFrom(source: GitHubSource): ReleaseInfo? {
+    private fun fetchReleaseFrom(source: GitHubSource): ReleaseInfo? =
+        pickLatest(fetchReleasesFrom(source))
+
+    private fun fetchReleasesFrom(source: GitHubSource): List<ReleaseInfo> {
         var lastError: Throwable? = null
         for (url in candidateUrls(source)) {
             try {
                 val body = fetch(url)
-                val info = when (source) {
+                val releases = when (source) {
                     GitHubSource.API -> parseApiReleases(body)
                     GitHubSource.ATOM -> parseAtomReleases(body)
                 }
-                if (info != null) {
+                if (releases.isNotEmpty()) {
                     Log.i(TAG, "update check succeeded via $url")
-                    return info
+                    return releases
                 }
                 lastError = IllegalStateException("没有找到应用版本发布")
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 Log.w(TAG, "update check attempt failed: $url (${t.message})")
                 lastError = t
@@ -140,7 +182,7 @@ object UpdateChecker {
         return mirrored + direct
     }
 
-    private fun parseApiReleases(body: String): ReleaseInfo? {
+    private fun parseApiReleases(body: String): List<ReleaseInfo> {
         val releases = mutableListOf<ReleaseInfo>()
         val array = JSONArray(body)
         for (i in 0 until array.length()) {
@@ -150,9 +192,15 @@ object UpdateChecker {
             val version = versionFromTag(tag) ?: continue
             val url = obj.optString("html_url", "").trim().ifBlank { "$RELEASES_URL/tag/$tag" }
             val apkUrl = pickApkAssetUrl(obj.optJSONArray("assets"))
-            releases += ReleaseInfo(version, url, obj.optString("body", "").trim(), apkUrl)
+            releases += ReleaseInfo(
+                version = version,
+                releaseUrl = url,
+                notes = obj.optString("body", "").trim(),
+                apkUrl = apkUrl,
+                title = obj.optString("name", "").trim()
+            )
         }
-        return pickLatest(releases)
+        return releases
     }
 
     /** 从 GitHub Release assets 中挑出最合适的 APK 下载直链。 */
@@ -173,7 +221,7 @@ object UpdateChecker {
         return releaseApk ?: firstApk
     }
 
-    private fun parseAtomReleases(xml: String): ReleaseInfo? {
+    private fun parseAtomReleases(xml: String): List<ReleaseInfo> {
         val releases = mutableListOf<ReleaseInfo>()
         for (entry in ENTRY_RE.findAll(xml)) {
             val block = entry.groupValues[1]
@@ -183,9 +231,16 @@ object UpdateChecker {
             val version = versionFromTag(tag) ?: continue
             val content = CONTENT_RE.find(block)?.groupValues?.get(1).orEmpty()
             val notes = stripHtml(decodeXmlEntities(content)).trim()
-            releases += ReleaseInfo(version, "https://github.com/$REPO/releases/tag/$rawTag", notes)
+            val rawTitle = ENTRY_TITLE_RE.find(block)?.groupValues?.get(1).orEmpty()
+            val title = stripHtml(decodeXmlEntities(rawTitle)).trim()
+            releases += ReleaseInfo(
+                version = version,
+                releaseUrl = "https://github.com/$REPO/releases/tag/$rawTag",
+                notes = notes,
+                title = title
+            )
         }
-        return pickLatest(releases)
+        return releases
     }
 
     /** 只在正式版里挑版本号最大的；预发布后缀不主动推给用户。 */
