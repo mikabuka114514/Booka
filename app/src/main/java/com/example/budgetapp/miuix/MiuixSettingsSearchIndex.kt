@@ -198,6 +198,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AccuracyMetrics)
         ),
         SettingsSearchItem(
+            title = "无障碍诊断",
+            path = "记账与 AI",
+            keywords = "无障碍 诊断 自检 解析 失败 统计 OCR 遮挡 valueLines",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrackDiagnostics)
+        ),
+        SettingsSearchItem(
             title = "记账成功提醒",
             path = "记账与 AI",
             keywords = "提醒 通知 超级岛 小米超级岛 island",

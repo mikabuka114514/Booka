@@ -511,6 +511,12 @@ public class SelectToSpeakService extends AccessibilityService {
 
     private static volatile java.lang.ref.WeakReference<SelectToSpeakService> sInstance;
 
+    /** 无障碍自动记账服务当前是否已连接（供设置页诊断面板展示）。 */
+    public static boolean isRunning() {
+        java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
+        return ref != null && ref.get() != null;
+    }
+
     public static boolean requestManualScreenshotScan() {
         java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
         SelectToSpeakService service = ref != null ? ref.get() : null;
@@ -905,6 +911,8 @@ public class SelectToSpeakService extends AccessibilityService {
         }
         String text = com.example.budgetapp.util.autotrack.NodeTextCollector
                 .joinCleaned(rawLines);
+        com.example.budgetapp.metrics.AutoTrackDiagnostics.beginScan(
+                this, packageName, text == null ? 0 : text.length(), rawLines.size());
 
         // 3. 解析：状态词判方向、金额、商户、时间（带 Context 以启用 TimeExp 全量正则兜底）
         //    传 lines 以启用「标签 → 值」配对（附件4 各 action 类的核心提取方式）
@@ -920,7 +928,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.autotrack.ParsedBill fallback =
                         com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
                                 this, channel, text, rawLines, null);
-                if (fallback.isValid() && fallback.hasBillEvidence()) {
+                boolean fallbackOk = fallback.isValid() && fallback.hasBillEvidence();
+                com.example.budgetapp.metrics.AutoTrackDiagnostics
+                        .recordValueLinesFallback(this, packageName, fallbackOk);
+                if (fallbackOk) {
                     bill = fallback;
                     if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                         com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
@@ -929,6 +940,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             }
             if (bill.isValid() && bill.hasBillEvidence()) {
+                com.example.budgetapp.metrics.AutoTrackDiagnostics
+                        .recordParseResult(this, packageName, true);
                 String multilineText = String.join("\n", rawLines);
                 return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText);
             }
@@ -937,6 +950,8 @@ public class SelectToSpeakService extends AccessibilityService {
             if (!channel.hasBillSignal(text)) {
                 return false;
             }
+            com.example.budgetapp.metrics.AutoTrackDiagnostics
+                    .recordParseResult(this, packageName, false);
         }
 
         // 4. 节点文本缺失或解析失败：先做短时渐进重试（300/600/900ms），避免页面动画未完成就提前截屏 OCR。
@@ -1148,6 +1163,8 @@ public class SelectToSpeakService extends AccessibilityService {
             if (results == null || results.isEmpty()) return;
             for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
                 if (r == null) continue;
+                com.example.budgetapp.metrics.AutoTrackDiagnostics
+                        .recordOutcome(SelectToSpeakService.this, packageName, r.action, r.reason);
                 if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
                     com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
                             finalSourceLabel + " → " + r.action + "（" + r.reason + "）"
@@ -1577,6 +1594,8 @@ public class SelectToSpeakService extends AccessibilityService {
             if (results == null) return;
             for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
                 if (r == null) continue;
+                com.example.budgetapp.metrics.AutoTrackDiagnostics
+                        .recordOutcome(SelectToSpeakService.this, finalPackage, r.action, r.reason);
                 if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
                     String logTag = finalPackage.isEmpty() ? TAG : finalPackage;
                     com.example.budgetapp.util.AutoTrackLogManager.addLog(logTag,

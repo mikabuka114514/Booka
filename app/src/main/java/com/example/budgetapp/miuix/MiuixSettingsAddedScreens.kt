@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.BackupManager
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.metrics.AutoTrackAccuracyMetrics
+import com.example.budgetapp.metrics.AutoTrackDiagnostics
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -290,6 +291,208 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                     refresh++
                     showClearConfirm = false
                     MiuixToastHelper.showShort(context, "已清空本地度量")
+                },
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+// =====================================================================
+// 无障碍诊断（AutoTrackDiagnostics 的只读展示与脱敏摘要导出）
+// =====================================================================
+
+@Composable
+internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val snapshot = remember(refresh) { AutoTrackDiagnostics.snapshot(context) }
+    val serviceRunning = remember(refresh) {
+        com.google.android.accessibility.selecttospeak.SelectToSpeakService.isRunning()
+    }
+    val systemEnabled = remember(refresh) { AutoTrackDiagnostics.isAutoTrackServiceEnabled(context) }
+    val summary = remember(refresh, serviceRunning, systemEnabled) {
+        AutoTrackDiagnostics.formatSummary(serviceRunning, systemEnabled, snapshot, System.currentTimeMillis())
+    }
+    val last = snapshot.lastScan
+
+    MiuixAdaptiveScaffold(title = "无障碍诊断", onBack = onBack) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                SmallTitle(text = "服务状态")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MetricRow("无障碍服务进程", if (serviceRunning) "运行中" else "未运行")
+                        MetricRow("系统无障碍开关", if (systemEnabled) "已启用" else "未启用")
+                        Text(
+                            text = "仅在本机按应用包名计数，不记录金额、商户、备注与页面原文，也不会上传。",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "最近一次扫描")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MetricRow("时间", if (last.timeMs > 0L) AutoTrackDiagnostics.formatTime(last.timeMs) else "暂无记录")
+                        MetricRow("应用", if (last.pkg.isNullOrEmpty()) "-" else last.pkg)
+                        MetricRow("root 文本", "${last.rootChars} 字符 / ${last.lineCount} 行")
+                        MetricRow(
+                            "解析结果",
+                            when (last.parseOk) {
+                                1 -> "成功"
+                                0 -> "失败"
+                                else -> "未解析"
+                            }
+                        )
+                        MetricRow(
+                            "valueLines 回退",
+                            if (!last.fallbackTriggered) "未触发" else if (last.fallbackSuccess) "触发且成功" else "触发但失败"
+                        )
+                        MetricRow("OCR 兜底", if (last.ocrTriggered) "已触发" else "未触发")
+                        MetricRow(
+                            "遮挡过滤",
+                            if (last.overlayApplied) "生效（剔除 ${last.overlayFilteredLines} 行）" else "未生效"
+                        )
+                        MetricRow(
+                            "最近拒绝原因",
+                            if (last.rejectReason.isNullOrEmpty()) "无" else last.rejectReason
+                        )
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "按渠道统计")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (snapshot.channels.isEmpty()) {
+                            Text(
+                                text = "暂无统计数据，触发一次自动记账扫描后再查看。",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        } else {
+                            snapshot.channels.forEachIndexed { index, c ->
+                                if (index > 0) HorizontalDivider()
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = c.pkg,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "扫描 ${c.scans} · 解析成功 ${c.parseSuccess} / 失败 ${c.parseFail}",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Text(
+                                        text = "valueLines 回退 ${c.fallbackTriggered}（成功 ${c.fallbackSuccess}）· OCR 触发 ${c.ocrTriggered}（成功 ${c.ocrSuccess} / 失败 ${c.ocrFail}）",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Text(
+                                        text = "遮挡过滤 ${c.overlayApplied} 次（剔除 ${c.overlayFilteredLines} 行）· 弹窗 ${c.confirmPopup} · 自动入账 ${c.autoPosted} · 拒绝 ${c.rejectCount}",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    if (c.rejectReasons.isNotEmpty()) {
+                                        val reasons = c.rejectReasons.entries.joinToString("；") {
+                                            "${it.key}×${it.value}"
+                                        }
+                                        Text(
+                                            text = "拒绝原因：$reasons",
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                TextButton(
+                    text = "刷新",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { refresh++ },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                TextButton(
+                    text = "复制脱敏摘要",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("自动记账诊断摘要", summary))
+                        MiuixToastHelper.showShort(context, "已复制脱敏摘要")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                TextButton(
+                    text = "清空统计",
+                    onClick = { showClearConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    WindowDialog(
+        show = showClearConfirm,
+        title = "清空诊断统计",
+        summary = "删除本机全部按渠道诊断计数与最近扫描快照，不影响账单与日志。",
+        onDismissRequest = { showClearConfirm = false }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TextButton(
+                text = "取消",
+                onClick = { showClearConfirm = false },
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                text = "清空",
+                onClick = {
+                    AutoTrackDiagnostics.clear(context)
+                    refresh++
+                    showClearConfirm = false
+                    MiuixToastHelper.showShort(context, "已清空诊断统计")
                 },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f)

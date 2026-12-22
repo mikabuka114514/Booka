@@ -115,6 +115,16 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            item {
+                SmallTitle(text = "诊断")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "无障碍诊断",
+                        summary = "服务状态、最近扫描、按渠道统计（仅本机，可复制脱敏摘要）",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackDiagnostics) }
+                    )
+                }
+            }
         }
     }
 }

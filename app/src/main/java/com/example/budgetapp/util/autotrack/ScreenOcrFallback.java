@@ -221,6 +221,11 @@ public final class ScreenOcrFallback {
             // 在请求线程（主线程）抓取遮挡窗口矩形与屏幕尺寸，供截屏回调里剔除悬浮窗/通知条文字。
             List<int[]> overlayRects = collectOverlayRects(service, packageName);
             int[] screenSize = resolveScreenSize(service);
+            try {
+                com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrTriggered(
+                        service.getApplicationContext(), packageName);
+            } catch (Throwable ignored) {
+            }
             requestScreenshot(service, channel, packageName, key, callback,
                     overlayRects, screenSize[0], screenSize[1]);
             return true;
@@ -314,10 +319,22 @@ public final class ScreenOcrFallback {
                             OfflineScreenshotRecognizer.TextOutcome textOutcome =
                                     OfflineScreenshotRecognizer.extractTextBlocking(
                                             appContext, bitmap, overlayRects, screenW, screenH);
+                            try {
+                                com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrOverlay(
+                                        appContext, packageName,
+                                        textOutcome != null && textOutcome.overlayFiltered,
+                                        textOutcome == null ? 0 : textOutcome.overlayFilteredOutLines);
+                            } catch (Throwable ignored) {
+                            }
                             if (textOutcome == null || textOutcome.rawText == null
                                     || textOutcome.rawText.trim().isEmpty()) {
                                 // 空结果不记 30s 失败退避：页面可能仍在渲染/节点保护刚生效，只保留 8s 同页冷却
                                 markSoftFailure(pageKey);
+                                try {
+                                    com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
+                                            appContext, packageName, false);
+                                } catch (Throwable ignored) {
+                                }
                                 logIfEnabled(service, packageName, "OCR 兜底未提取到文字"
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
@@ -340,6 +357,11 @@ public final class ScreenOcrFallback {
                             ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
                             if (bill == null || !bill.isValid()) {
                                 markFailure(pageKey);
+                                try {
+                                    com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
+                                            appContext, packageName, false);
+                                } catch (Throwable ignored) {
+                                }
                                 logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
                                         + textOutcome.rawText.replace('\n', '|'));
                                 toastIfManual(service, pageKey, "未识别出有效账单");
@@ -349,6 +371,11 @@ public final class ScreenOcrFallback {
                             // 拒绝视频字幕、聊天内容里的零散数字。
                             if (!bill.hasBillEvidence()) {
                                 markFailure(pageKey);
+                                try {
+                                    com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
+                                            appContext, packageName, false);
+                                } catch (Throwable ignored) {
+                                }
                                 logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略（amt="
                                         + bill.amount + " amtIdx=" + bill.amountLineIndex
                                         + " state=" + bill.matchedState + " stateIdx=" + bill.stateLineIndex
@@ -362,6 +389,11 @@ public final class ScreenOcrFallback {
                                 return;
                             }
                             long elapsed = SystemClock.elapsedRealtime() - started;
+                            try {
+                                com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
+                                        appContext, packageName, true);
+                            } catch (Throwable ignored) {
+                            }
                             Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
                                     + " amount=" + bill.amount + " state=" + bill.matchedState
                                     + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms");
