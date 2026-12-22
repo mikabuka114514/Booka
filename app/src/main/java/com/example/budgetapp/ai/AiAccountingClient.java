@@ -181,7 +181,7 @@ public class AiAccountingClient {
                 config.visionModel,
                 config.getEffectiveVisionBaseUrl(),
                 config.getEffectiveVisionApiKey(),
-                buildSystemPrompt(context),
+                buildSystemPrompt(context, true),
                 new JSONObject().put("role", "user").put("content", content)
         );
         return parseDrafts(context, reply);
@@ -617,6 +617,10 @@ public class AiAccountingClient {
     }
 
     public String buildSystemPrompt(Context context) {
+        return buildSystemPrompt(context, false);
+    }
+
+    public String buildSystemPrompt(Context context, boolean includeVisionRules) {
         StringBuilder builder = new StringBuilder();
         
         // Part 1: 静态规则（用户可编辑部分）
@@ -629,6 +633,9 @@ public class AiAccountingClient {
             staticPrompt = PromptTemplate.buildEditableTemplate();
         }
         builder.append(staticPrompt);
+        if (includeVisionRules) {
+            builder.append(PromptTemplate.buildVisionRules());
+        }
         
         // Part 2: 动态内容（自动生成，对所有提示词都添加）
         java.text.SimpleDateFormat sdf =

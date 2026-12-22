@@ -131,6 +131,19 @@ public final class FeaturePackManager {
                         new PackFile("lib/arm64-v8a/libmlkit_google_ocr_pipeline.so", 11_064_544L,
                                 "fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646")
                 }
+        ),
+        PRESET_HEAD(
+                "preset_head",
+                "预训练分类头",
+                "冷启动轻量 MLP 分类头（只读兜底，绝不覆盖本地已学习的向量库与自定义规则）",
+                "preset-head-pack-v1.zip",
+                438_055L,
+                "8fad9ca007867d2e75cbdd23c05587aa6e55ffe595131c1c30e942b3e7f30f62",
+                1,
+                new PackFile[]{
+                        new PackFile("models/preset_head_v1.bin", 477_017L,
+                                "92aaf7de3acf505ae337cda565718730d6f445a783e4f7465f5588769a42fc6c")
+                }
         );
 
         public final String id;

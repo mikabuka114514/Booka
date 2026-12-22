@@ -484,29 +484,65 @@ private fun MiuixRecordEditorScreen(
             viewModel.updateTransactionWithAssetSync(existingTx, newTx)
             MiuixToastHelper.showShort(context, "已更新账单")
         } else {
-            val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
-                val itemName = bigItemNameText.trim()
-                    .ifEmpty { remarkText.trim() }
-                    .ifEmpty { selectedSubCategory.ifBlank { finalCategory } }
-                com.example.budgetapp.database.BigItem(
-                    itemName,
-                    finalCategory,
-                    amount,
-                    timestampMillis,
-                    if (amortizeEnabled) newTx.amortizeMonths else 0
-                ).apply {
-                    this.subCategory = selectedSubCategory
-                    this.note = remarkText.trim()
+            val doInsert: () -> Unit = {
+                val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
+                    val itemName = bigItemNameText.trim()
+                        .ifEmpty { remarkText.trim() }
+                        .ifEmpty { selectedSubCategory.ifBlank { finalCategory } }
+                    com.example.budgetapp.database.BigItem(
+                        itemName,
+                        finalCategory,
+                        amount,
+                        timestampMillis,
+                        if (amortizeEnabled) newTx.amortizeMonths else 0
+                    ).apply {
+                        this.subCategory = selectedSubCategory
+                        this.note = remarkText.trim()
+                    }
+                } else null
+                if (optionalBigItem != null) {
+                    viewModel.addTransactionWithAssetSyncAndBigItem(newTx, optionalBigItem)
+                } else {
+                    viewModel.addTransactionWithAssetSync(newTx)
                 }
-            } else null
-            if (optionalBigItem != null) {
-                viewModel.addTransactionWithAssetSyncAndBigItem(newTx, optionalBigItem)
-            } else {
-                viewModel.addTransactionWithAssetSync(newTx)
+                com.example.budgetapp.util.BookkeepingToastHelper.show(
+                    context, "手动记账", newTx.type, newTx.amount, newTx.category, newTx.subCategory, newTx.remark
+                )
+                onFinish()
             }
-            com.example.budgetapp.util.BookkeepingToastHelper.show(
-                context, "手动记账", newTx.type, newTx.amount, newTx.category, newTx.subCategory, newTx.remark
-            )
+            if ((txType == 0 || txType == 1) && amount > 0.004 &&
+                com.example.budgetapp.util.TransactionDedupEngine.isDedupEnabled(context)
+            ) {
+                val windowMs = 5L * 60_000L
+                val appCtx = context.applicationContext
+                com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute {
+                    val dupes = com.example.budgetapp.database.AppDatabase.getDatabase(appCtx)
+                        .transactionDao()
+                        .findPotentialDuplicatesSync(
+                            txType,
+                            amount,
+                            timestampMillis - windowMs,
+                            timestampMillis + windowMs
+                        )
+                        .orEmpty()
+                    Handler(Looper.getMainLooper()).post {
+                        if (dupes.isNotEmpty()) {
+                            val typeLabel = if (txType == 1) "收入" else "支出"
+                            android.app.AlertDialog.Builder(context)
+                                .setTitle("检测到疑似重复账单")
+                                .setMessage("5 分钟内已有 ${dupes.size} 笔相同金额（$typeLabel ¥%.2f）的记录，仍要继续保存吗？".format(amount))
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("仍要保存") { _, _ -> doInsert() }
+                                .show()
+                        } else {
+                            doInsert()
+                        }
+                    }
+                }
+                return
+            }
+            doInsert()
+            return
         }
         onFinish()
     }
