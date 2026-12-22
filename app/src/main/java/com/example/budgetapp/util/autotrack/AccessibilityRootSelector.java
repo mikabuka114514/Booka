@@ -8,14 +8,14 @@ import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 多窗口无障碍根节点优选器。
  *
  * <p>在分屏、小窗、HyperOS 悬浮层/弹窗叠加场景下，{@link AccessibilityService#getRootInActiveWindow()}
- * 可能返回空窗口、系统栏或非目标应用的遮罩层。此类遍历 {@code getWindows()}，
- * 优先选择包名匹配目标白名单、且文本节点最丰富的窗口根节点；失败时安全回退到 active window。</p>
+ * 可能返回空窗口、系统栏或非前台应用的遮罩层。此类遍历 {@code getWindows()}，
+ * 优先选择文本节点最丰富的应用窗口根节点（不限制应用包名，任意 App 均可被选中）；
+ * 失败时安全回退到 active window。</p>
  */
 public final class AccessibilityRootSelector {
 
@@ -28,15 +28,13 @@ public final class AccessibilityRootSelector {
     /**
      * 为自动记账扫描挑选最佳窗口根节点。
      *
-     * @param service        当前无障碍服务
-     * @param selfPackage    本应用包名（将被排除）
-     * @param allowedPackages 白名单包名集合；为空时不额外限制非本应用包名
+     * @param service     当前无障碍服务
+     * @param selfPackage 本应用包名（将被排除）
      * @return 最合适的根节点，找不到时返回 {@code null}
      */
     public static AccessibilityNodeInfo pickBestRoot(
             AccessibilityService service,
-            String selfPackage,
-            Set<String> allowedPackages) {
+            String selfPackage) {
         if (service == null) return null;
 
         AccessibilityNodeInfo bestRoot = null;
@@ -54,10 +52,6 @@ public final class AccessibilityRootSelector {
 
                         String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
                         if (pkg.isEmpty() || pkg.equals(selfPackage)) {
-                            recycleQuietly(root);
-                            continue;
-                        }
-                        if (allowedPackages != null && !allowedPackages.isEmpty() && !allowedPackages.contains(pkg)) {
                             recycleQuietly(root);
                             continue;
                         }

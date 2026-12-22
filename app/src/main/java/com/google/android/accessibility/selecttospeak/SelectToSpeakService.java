@@ -93,36 +93,6 @@ public class SelectToSpeakService extends AccessibilityService {
     // 更新金额匹配正则：捕获金额前的1-3位非数字符号
     private final Pattern amountWithSymbolPattern = Pattern.compile("([^0-9\\s]{1,3})?\\s*([0-9,]+(\\.\\d{1,2})?)");
 
-    // 🌟 新增：定义允许无障碍服务运行的目标应用包名白名单
-    private static final Set<String> TARGET_PACKAGES = new HashSet<>(Arrays.asList(
-            "com.eg.android.AlipayGphone",       // 支付宝
-            "com.tencent.mm",                    // 微信
-            "com.xunmeng.pinduoduo",             // 拼多多
-            "com.ss.android.ugc.aweme",          // 抖音
-            "com.ss.android.ugc.aweme.lite",     // 抖音极速版
-            "com.jingdong.app.mall",             // 京东
-            "com.aliyun.tongyi",                 // 通义千问
-            "com.unionpay",                      // 云闪付
-            "com.ss.android.ugc.lifeservices",   // 抖省省
-            // ===== 以下为自动记账规则落地新增的渠道（见 util/autotrack/ChannelRegistry）=====
-            "com.jd.jrapp",                      // 京东金融
-            "com.sankuai.meituan",               // 美团
-            "com.dianping.v1",                   // 大众点评
-            "com.taobao.taobao",                 // 淘宝
-            "com.tmall.wireless",                // 天猫
-            "com.alibaba.wireless",              // 阿里巴巴
-            "com.taobao.idlefish",               // 闲鱼
-            "me.ele",                            // 饿了么
-            "com.wudaokou.hippo",                // 盒马
-            "com.kuaishou",                      // 快手
-            "com.yxcorp.gifshow",                // 快手（旧包名）
-            "com.xingin.xhs",                    // 小红书
-            "com.huawei.wallet",                 // 华为支付
-            "com.ccb",                           // 建行生活
-            "cn.gov.pbc.dcep",                   // 数字人民币
-            "com.mybank.android.phone"           // 网商银行
-    ));
-
     // 内部类，用于同时记录数值和识别到的符号
     private static final long MIN_SCAN_INTERVAL_MS = 180L;
     private long lastScanStartTime = 0L;
@@ -257,52 +227,47 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (config != null && !config.isEnabled()) return;
 
                 AccessibilityNodeInfo rootNode = com.example.budgetapp.util.autotrack.AccessibilityRootSelector
-                        .pickBestRoot(SelectToSpeakService.this, getPackageName(), TARGET_PACKAGES);
+                        .pickBestRoot(SelectToSpeakService.this, getPackageName());
                 if (rootNode == null) return;
 
                 String packageName = rootNode.getPackageName() != null ? rootNode.getPackageName().toString() : "";
 
-                // A-01：只处理白名单应用且排除本应用；否则不进入日志抓取/敏感检查/任何 Parser。
+                // A-01：排除本应用、空包名与系统界面；不再限制应用包名白名单，
+                // 任何应用（包括未注册渠道的银行 App）都进入统一解析/通用解析。
                 if (packageName.isEmpty() || getPackageName().equals(packageName)
-                        || !isWhitelistedPackage(packageName)) {
+                        || SKIP_SYSTEM_PACKAGES.contains(packageName)) {
                     return;
                 }
 
                 // ======= 全局节点树日志捕获 =======
-                // 只有在日志页面的“开启抓取”被打开时才会进行记录；只抓白名单应用、排除本应用，
+                // 只有在日志页面的“开启抓取”被打开时才会进行记录；覆盖所有应用（系统界面除外），
                 // 且节点文本在写入前统一经 LogRedactor 脱敏。
-                if (packageName != null && !packageName.isEmpty() && !packageName.equals(getPackageName())
-                        && isWhitelistedPackage(packageName)
-                        && !LOG_CAPTURE_SKIP_PACKAGES.contains(packageName)) {
-                    // 传入 this 作为上下文去读取本地状态
-                    if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
-                        // 先加载历史日志，再写入本次抓取，避免旧日志顺序错乱
-                        com.example.budgetapp.util.AutoTrackLogManager.loadLogsIfNeeded(SelectToSpeakService.this);
-                        String appName = getAppNameReadable(packageName);
-                        logNodeTreeSnapshot(rootNode, packageName, appName);
-                        com.example.budgetapp.util.AutoTrackLogManager.saveLogsToDisk(SelectToSpeakService.this);
-                    }
+                if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
+                    // 先加载历史日志，再写入本次抓取，避免旧日志顺序错乱
+                    com.example.budgetapp.util.AutoTrackLogManager.loadLogsIfNeeded(SelectToSpeakService.this);
+                    String appName = getAppNameReadable(packageName);
+                    logNodeTreeSnapshot(rootNode, packageName, appName);
+                    com.example.budgetapp.util.AutoTrackLogManager.saveLogsToDisk(SelectToSpeakService.this);
                 }
                 // =====================================
 
                 // ======= 敏感页硬中止 =======
                 // 密码 / 验证码 / 安全键盘 / 可编辑输入框页面：不进入任何页面处理器，也不触发 OCR。
-                if (isWhitelistedPackage(packageName)) {
-                    String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
-                            .detectSensitiveNode(rootNode);
-                    if (sensitiveReason != null) {
-                        // 进入密码 / 验证码 / 输入框等支付入口页 = 新的支付访问开始
-                        try {
-                            com.example.budgetapp.util.autotrack.PaymentVisitTracker
-                                    .markEntryPageSeen(packageName, System.currentTimeMillis());
-                        } catch (Throwable ignored) {
-                        }
-                        if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
-                            com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                                    "敏感页面，已中止识别（" + sensitiveReason + "）");
-                        }
-                        return;
+                // 覆盖所有应用，避免银行 App 等未注册渠道绕过敏感页保护。
+                String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                        .detectSensitiveNode(rootNode);
+                if (sensitiveReason != null) {
+                    // 进入密码 / 验证码 / 输入框等支付入口页 = 新的支付访问开始
+                    try {
+                        com.example.budgetapp.util.autotrack.PaymentVisitTracker
+                                .markEntryPageSeen(packageName, System.currentTimeMillis());
+                    } catch (Throwable ignored) {
                     }
+                    if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
+                        com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                                "敏感页面，已中止识别（" + sensitiveReason + "）");
+                    }
+                    return;
                 }
 
                 // A-06：微信付款方式缓存移到敏感守卫之后、节流扫描内部执行（每 180ms 最多一次），
@@ -357,7 +322,9 @@ public class SelectToSpeakService extends AccessibilityService {
         }
     };
 
-    private static final Set<String> LOG_CAPTURE_SKIP_PACKAGES = new HashSet<>(Arrays.asList(
+    /** 系统界面/选择器包名：不属于用户业务 App，跳过自动扫描与日志抓取。 */
+    private static final Set<String> SKIP_SYSTEM_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.android.systemui",
             "com.android.intentresolver",
             "android"
     ));
@@ -663,15 +630,15 @@ public class SelectToSpeakService extends AccessibilityService {
             return;
         }
 
-        // 1. 严格的包名白名单拦截：无论日志抓取开关是否开启，都不监听白名单之外的应用。
-        if (!isWhitelistedPackage(packageName)) {
+        // 1.1 系统界面 / 选择器不属于业务 App，跳过（不是应用白名单，所有第三方 App 都监听）
+        if (SKIP_SYSTEM_PACKAGES.contains(packageName)) {
             return;
         }
 
         if (config == null) config = new AssistantConfig(this);
         if (!config.isEnabled()) return;
 
-        // 诊断统计：只统计通过白名单与开关后真正被处理的事件回调数
+        // 诊断统计：只统计通过开关后真正被处理的事件回调数
         countEventForRate();
 
         if (isWindowShowing) {
@@ -728,32 +695,8 @@ public class SelectToSpeakService extends AccessibilityService {
 
     // ==================== 统一规则管道 ====================
 
-    /**
-     * 判断包名是否属于新渠道表（{@link com.example.budgetapp.util.autotrack.ChannelRegistry}）覆盖的应用。
-     *
-     * <p>用于放宽 onAccessibilityEvent 的白名单拦截，使新增渠道在不开启日志时也能收到事件。
-     * 规则出处：各渠道包名原串见 base1_report.md R7 与 base4_report.md R2–R15。</p>
-     */
-    // 注意：不在 serviceInfo.packageNames 中写死精确包名列表。
-    // ChannelRegistry 对 com.kuaishou.* / com.ccb.* / me.ele.* 依赖前缀兜底，
-    // Android 系统层 packageNames 不支持通配符或黑名单，写入后会直接拦掉未知子包。
-    // 由 onAccessibilityEvent 入口的 isWhitelistedPackage() 统一做精确+前缀拦截。
-
-    private static boolean isTargetAppForPackage(String packageName) {
-        if (packageName == null || packageName.isEmpty()) return false;
-        return com.example.budgetapp.util.autotrack.ChannelRegistry.isRegisteredPackage(packageName);
-    }
-
-    /**
-     * 是否属于允许监听的精确白名单应用。
-     *
-     * <p>规范：只允许 {@link #TARGET_PACKAGES} 的精确包名或 {@link ChannelRegistry}
-     * 已注册渠道（含其子包前缀），禁止使用 {@code contains("meituan")} 这类模糊匹配。</p>
-     */
-    static boolean isWhitelistedPackage(String packageName) {
-        if (packageName == null || packageName.isEmpty()) return false;
-        return TARGET_PACKAGES.contains(packageName) || isTargetAppForPackage(packageName);
-    }
+    // 不在 serviceInfo.packageNames 中写死包名列表，也不在 onAccessibilityEvent 里做包名白名单拦截：
+    // 任意应用（含未注册 ChannelRegistry 的银行 App）都进入统一解析/通用规则；注册渠道只用于提供更精准的解析规则。
 
     /**
      * 最近一次无障碍事件的窗口类名（Activity）。
@@ -932,10 +875,11 @@ public class SelectToSpeakService extends AccessibilityService {
     private boolean tryUnifiedPipeline(AccessibilityNodeInfo rootNode, String packageName) {
         if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
 
-        // 1. 路由：按包名 + Activity 类名选出渠道规则（V8：改为从事件取类名，不再只靠包名）
+        // 1. 路由：按包名 + Activity 类名选出渠道规则（V8：改为从事件取类名，不再只靠包名）。
+        //    未注册渠道（如农行/建行等银行 App）返回 null，不按包名白名单拦截，
+        //    继续以 channel=null 进入通用解析（银行交易详情规则）与 OCR 兜底。
         com.example.budgetapp.util.autotrack.ChannelRule channel =
                 com.example.budgetapp.util.autotrack.ChannelRouter.route(packageName, lastScanClassName);
-        if (channel == null) return false;
 
         // 2. 采集节点文本：一次遍历同时得到「text+desc」与「仅 text」两份行列表
         //    - rawLines（含 contentDescription）：用于列表页/状态词等页面级判定
@@ -986,10 +930,22 @@ public class SelectToSpeakService extends AccessibilityService {
                 String multilineText = String.join("\n", rawLines);
                 return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText);
             }
-            // 页面有可读文本却没有任何渠道状态词/字段标签：不是账单页（如抖音视频流），
+            // 页面有可读文本却没有任何账单特征：不是账单页（如抖音视频流），
             // 不进入截屏 OCR，避免把视频画面里的数字误当成账单。
-            if (!channel.hasBillSignal(text)) {
-                return false;
+            if (channel != null) {
+                if (!channel.hasBillSignal(text)) {
+                    return false;
+                }
+            } else {
+                // 未注册渠道（如银行 App）的通用路径：节点文本里已有「收支详情 / 交易详情」
+                // 标题或交易字段线索，但金额/方向未解析完整时，允许进入 OCR 兜底补全。
+                java.util.List<String> hintLines =
+                        (valueLines != null && !valueLines.isEmpty()) ? valueLines : rawLines;
+                com.example.budgetapp.util.autotrack.BankDetailRules.Evidence hint =
+                        com.example.budgetapp.util.autotrack.BankDetailRules.detect(hintLines);
+                if (!com.example.budgetapp.util.autotrack.BankDetailRules.hasOcrFallbackHint(hint)) {
+                    return false;
+                }
             }
             com.example.budgetapp.metrics.AutoTrackDiagnostics
                     .recordParseResult(this, packageName, false);
@@ -1283,6 +1239,21 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     private void scanAndAnalyze(AccessibilityNodeInfo node, String currentPackageName) {
+        if (node == null || currentPackageName == null || currentPackageName.isEmpty()) return;
+        // 已注册渠道统一走 ChannelRegistry 规则管道，不再进入旧关键词兜底。
+        if (com.example.budgetapp.util.autotrack.ChannelRegistry
+                .isRegisteredPackage(currentPackageName)) {
+            return;
+        }
+        // 未注册渠道只有用户显式配置了自定义关键词时才需要遍历旧兜底，避免对所有 App 做无效全树扫描。
+        Set<String> expenseKeywords = KeywordManager.getKeywords(
+                this, currentPackageName, KeywordManager.TYPE_EXPENSE);
+        Set<String> incomeKeywords = KeywordManager.getKeywords(
+                this, currentPackageName, KeywordManager.TYPE_INCOME);
+        if ((expenseKeywords == null || expenseKeywords.isEmpty())
+                && (incomeKeywords == null || incomeKeywords.isEmpty())) {
+            return;
+        }
         scanAndAnalyzeBounded(node, currentPackageName, 0, new int[]{0});
     }
 
@@ -1350,6 +1321,8 @@ public class SelectToSpeakService extends AccessibilityService {
 
     private String getAppNameReadable(String packageName) {
         if (packageName == null) return "自动记账";
+        String bankName = com.example.budgetapp.util.autotrack.BankAppCatalog.displayName(packageName);
+        if (bankName != null) return bankName;
         String pkg = packageName.toLowerCase();
         if (pkg.contains("tencent.mm")) return "微信";
         if (pkg.contains("alipay")) return "支付宝";

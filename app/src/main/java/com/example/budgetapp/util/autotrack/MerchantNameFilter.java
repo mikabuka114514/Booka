@@ -42,6 +42,9 @@ public final class MerchantNameFilter {
     /** 6 位以上连续数字（手机号、QQ、单号、验证码等）。 */
     private static final Pattern LONG_DIGITS = Pattern.compile("\\d{6,}");
 
+    /** 遮蔽后的银行卡号/账号（如 1630****8620、6217****4085），不能当商户名。 */
+    private static final Pattern MASKED_ACCOUNT = Pattern.compile("^\\d{2,6}\\*{2,}\\d{2,6}$");
+
     /** 网址 / 链接。 */
     private static final Pattern URL = Pattern.compile(
             "(?i)https?://|www\\.|[a-z0-9-]+\\.(com|cn|net|org|cc|top|vip)(/|\\b)");
@@ -132,6 +135,7 @@ public final class MerchantNameFilter {
         if (UUID_LIKE.matcher(s).find()) return true;
         if (HEX_LONG_ID.matcher(s).matches()) return true;
         if (LONG_DIGITS.matcher(s).find()) return true;
+        if (MASKED_ACCOUNT.matcher(s.replace(" ", "").replace('＊', '*')).matches()) return true;
         if (URL.matcher(s).find()) return true;
         if (PHONE.matcher(s).find()) return true;
         if (MULTI_CLAUSE.matcher(s).find()) return true;

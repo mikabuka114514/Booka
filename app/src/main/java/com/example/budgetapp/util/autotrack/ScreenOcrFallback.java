@@ -385,6 +385,8 @@ public final class ScreenOcrFallback {
                                         + bill.amount + " amtIdx=" + bill.amountLineIndex
                                         + " state=" + bill.matchedState + " stateIdx=" + bill.stateLineIndex
                                         + " strong=" + bill.strongFieldLabelCount
+                                        + " bank=" + bill.bankDetailCoreLabelCount + "/" + bill.bankDetailLabelCount
+                                        + " bankTitle=" + bill.bankDetailTitle
                                         + " label=" + bill.matchedLabel
                                         + " exp=" + bill.amountExplicit
                                         + " list=" + ParsedBill.isBillListPage(bill.rawText)

@@ -32,6 +32,14 @@ public final class ParsedBill {
     public String matchedFieldLabel = "";
     /** 命中的强字段标签去重数量。 */
     public int strongFieldLabelCount = 0;
+    /** 无渠道规则（如银行 App 手动截图 OCR）时命中的银行详情强字段数（对方户名/交易摘要/交易时间等）。 */
+    public int bankDetailCoreLabelCount = 0;
+    /** 无渠道规则时命中的银行详情字段总数（含余额/交易类型等辅助字段）。 */
+    public int bankDetailLabelCount = 0;
+    /** 是否命中「收支详情 / 交易详情」等银行详情页标题。 */
+    public boolean bankDetailTitle = false;
+    /** 命中的首个银行详情字段标签（供日志排查）。 */
+    public String matchedBankDetailLabel = "";
     /** 主金额所在行号（-1 表示未识别）。 */
     public int amountLineIndex = -1;
     /** 主金额是否带明确金额特征（货币符号 / 元 / 金额标签 / 显式正负号）。 */
@@ -65,7 +73,9 @@ public final class ParsedBill {
      *       紧邻状态行（≤2 行）；</li>
      *   <li>没有状态词时：至少 2 个强字段标签（时间/金额/账户/支付方式/商户/单号/详情等），
      *       或 1 个真实商户标签配对 + 至少 1 个强字段标签；</li>
-     *   <li>或命中明确的本人账户互转特征。</li>
+     *   <li>或命中明确的本人账户互转特征；</li>
+     *   <li>或无渠道规则（如农行/建行等银行 App 手动截图 OCR）时命中银行交易详情页特征
+     *       （收支详情标题 / 交易时间 / 对方户名 / 对方账户 / 交易摘要 / 余额等字段）。</li>
      * </ul>
      *
      * <p>注意：仅凭「页面标题」猜测出来的 matchedLabel 不再算账单证据；
@@ -87,8 +97,20 @@ public final class ParsedBill {
         }
 
         if (transferEvidence) return true;
+        if (channel == null && isBankDetailBill()) return true;
         if ("标签配对".equals(matchedLabel) && strongFieldLabelCount >= 1) return true;
         return strongFieldLabelCount >= 2;
+    }
+
+    /** 是否具备银行交易详情页证据（仅用于未注册渠道的 OCR 兜底，如农行/建行手动截图记账）。 */
+    private boolean isBankDetailBill() {
+        if (amount <= 0 || type < 0) return false;
+        BankDetailRules.Evidence evidence = new BankDetailRules.Evidence();
+        evidence.title = bankDetailTitle;
+        evidence.coreCount = bankDetailCoreLabelCount;
+        evidence.supportCount = Math.max(0, bankDetailLabelCount - bankDetailCoreLabelCount);
+        evidence.firstLabel = matchedBankDetailLabel;
+        return BankDetailRules.isBankDetailEvidence(evidence);
     }
 
     /** 交易行日期：微信「12月17日9点49分」、支付宝「12月17日 09:49」「12-17 09:49」。必须是行首，避免把「2026年12月13日」这类详情页时间当成列表行。 */
@@ -241,6 +263,20 @@ public final class ParsedBill {
                 if (!v.isEmpty()) extractLines = v;
             }
 
+            // 1.5 银行 App（农行/建行等未注册渠道）交易详情页的通用字段证据：
+            //     「收支详情 + 交易时间/对方户名/对方账户/交易摘要/交易附言/余额」。
+            BankDetailRules.Evidence bankEvidence = null;
+            if (channel == null) {
+                bankEvidence = BankDetailRules.detect(extractLines);
+                bill.bankDetailTitle = bankEvidence.title;
+                bill.bankDetailCoreLabelCount = bankEvidence.coreCount;
+                bill.bankDetailLabelCount = bankEvidence.totalCount();
+                bill.matchedBankDetailLabel = bankEvidence.firstLabel;
+                if (bill.matchedFieldLabel.isEmpty() && !bankEvidence.firstLabel.isEmpty()) {
+                    bill.matchedFieldLabel = bankEvidence.firstLabel;
+                }
+            }
+
             // 2. 金额提取：只接受带货币符号/元/金额标签/整行金额特征的数字，不再抓页面上的任意数字
             AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(extractLines);
             if (cand != null) {
@@ -256,6 +292,12 @@ public final class ParsedBill {
             // 3. 方向兜底：状态词未命中时，只看金额所在行及相邻行的符号/收支字样
             if (bill.type < 0 && cand != null) {
                 int dir = directionFromAmountContext(extractLines, cand);
+                if (dir >= 0) bill.type = dir;
+            }
+            // 3.05 银行详情页主金额无正负号时，用「交易类型：支出/收入」字段兜底判定方向
+            if (bill.type < 0 && channel == null && bankEvidence != null
+                    && BankDetailRules.isBankDetailEvidence(bankEvidence)) {
+                int dir = BankDetailRules.directionFromTypeFields(extractLines);
                 if (dir >= 0) bill.type = dir;
             }
 
@@ -303,7 +345,11 @@ public final class ParsedBill {
             String merchantFromLabel = LabelValueExtractor.extractMerchant(extractLines);
             String titleMerchant = MerchantRules.extractFromLines(extractLines);
             if (!merchantFromLabel.isEmpty()) {
-                if (!titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
+                // 银行「收支详情」页金额上方的大标题常是交易摘要/收支类型（如「钱包快付消费」
+                // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准，
+                // 避免把「钱包快付消费」当商户再被「钱包」关键词误分到箱包配饰。
+                boolean bankDetailPreferLabel = channel == null && bill.bankDetailTitle;
+                if (!bankDetailPreferLabel && !titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
                         && !titleMerchant.equals(merchantFromLabel)) {
                     bill.merchant = titleMerchant;
                 } else {
