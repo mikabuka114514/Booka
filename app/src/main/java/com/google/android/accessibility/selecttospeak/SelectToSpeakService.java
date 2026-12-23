@@ -2285,6 +2285,7 @@ public class SelectToSpeakService extends AccessibilityService {
             confirmState.fingerprintShort = fp.shortKey;
             confirmState.fingerprintOrderId = fp.orderId;
             confirmState.fingerprintCounterparty = fp.counterparty;
+            confirmState.fingerprintTimePrecision = item.fingerprintTimePrecision;
             confirmState.fingerprintReservedAt = System.currentTimeMillis();
         } catch (Throwable ignored) {
         }
