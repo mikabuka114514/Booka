@@ -177,7 +177,7 @@ public class ChannelRouterTest {
         assertTrue("应解析成功", bill.isValid());
         assertEquals(66.00d, bill.amount, 0.001d);
         assertEquals("应判为收入", 1, bill.type);
-        assertEquals("微信", bill.merchant);
+        assertEquals("缺少明确商户字段时不以支付应用名代替商户", "", bill.merchant);
         assertTrue("应解析出时间", bill.time > 0);
     }
 
