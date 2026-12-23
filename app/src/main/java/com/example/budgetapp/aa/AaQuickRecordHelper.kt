@@ -77,6 +77,7 @@ object AaQuickRecordHelper {
      * 必须在后台线程调用。
      */
     @JvmStatic
+    @kotlin.jvm.JvmOverloads
     fun insertQuickAaExpenseSync(
         context: Context,
         ledgerId: Long,
@@ -85,7 +86,8 @@ object AaQuickRecordHelper {
         subCategory: String?,
         titleOrNote: String?,
         remark: String?,
-        expenseDateMillis: Long
+        expenseDateMillis: Long,
+        fingerprint: com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint? = null
     ): QuickAaInsertResult? {
         if (ledgerId <= 0L || amountYuan <= 0.0) return null
         val appCtx = context.applicationContext
@@ -145,8 +147,21 @@ object AaQuickRecordHelper {
             this.subCategory = cleanSub
         }
 
-        db.aaLedgerDao().upsertExpense(entity)
-        AaSyncEngine.enqueueExpenseChangeAndPush(appCtx, ledgerId, entity)
+        // Keep the AA expense and the cross-source idempotency key in one Room commit.
+        db.runInTransaction {
+            db.aaLedgerDao().upsertExpense(entity)
+            if (fingerprint != null) {
+                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.recordInDatabase(
+                    db, fingerprint, System.currentTimeMillis(), 0
+                )
+            }
+        }
+        // Cloud sync is a post-commit side effect and must not turn a committed expense into a save failure.
+        try {
+            AaSyncEngine.enqueueExpenseChangeAndPush(appCtx, ledgerId, entity)
+        } catch (syncError: Throwable) {
+            android.util.Log.w("AaQuickRecord", "AA cloud sync enqueue failed after local commit", syncError)
+        }
 
         return QuickAaInsertResult(
             ledgerName = ledger.name?.trim()?.ifEmpty { "AA账本" } ?: "AA账本",
