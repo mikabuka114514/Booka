@@ -115,6 +115,26 @@ public class TransactionAmountResolverTest {
     }
 
     @Test
+    public void genericTransactionSuccessUsesDirectionToClassifyAmount() {
+        NormalizedTransaction.AmountBreakdown expense =
+                TransactionAmountResolver.resolve(
+                        Arrays.asList("交易成功", "-12.00"),
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+        assertTrue(expense.hasActualPaid());
+        assertEquals(1200L, expense.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown income =
+                TransactionAmountResolver.resolve(
+                        Arrays.asList("交易成功", "+12.00"),
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.INCOME);
+        assertTrue(income.hasActualReceived());
+        assertEquals(1200L, income.actualReceived.getMinorUnits());
+        assertNull(income.actualPaid);
+    }
+
+    @Test
     public void discountOnlyLinesNeverBecomePaid() {
         List<String> lines = Arrays.asList(
                 "立减券 -2.78元",
