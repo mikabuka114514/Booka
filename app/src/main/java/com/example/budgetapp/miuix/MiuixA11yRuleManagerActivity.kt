@@ -711,8 +711,8 @@ private fun MiuixA11yRuleEditorScreen(
                         )
                         OverlayDropdownPreference(
                             title = "触发方式",
-                            items = listOf("跟随全局", "强制弹窗确认", "强制静默入库"),
-                            selectedIndex = triggerMode.coerceIn(0, 2),
+                            items = listOf("跟随全局", "强制弹窗确认"),
+                            selectedIndex = triggerMode.coerceIn(0, 1),
                             onSelectedIndexChange = { triggerMode = it }
                         )
                         Column(
