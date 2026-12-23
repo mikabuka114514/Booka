@@ -335,6 +335,43 @@ public final class ParsedBill {
                 }
             }
 
+            // 3.2 终态与金额语义收口：待支付页不能因为出现“应付”就生成交易候选；
+            // 成功的普通收支必须有唯一、明确的实付/实收金额，冲突时金额保持未知。
+            NormalizedTransaction.Status semanticStatus =
+                    TransactionStatusResolver.resolve(normLines.toArray(new String[0]));
+            if (semanticStatus == NormalizedTransaction.Status.PENDING
+                    || semanticStatus == NormalizedTransaction.Status.PROCESSING
+                    || semanticStatus == NormalizedTransaction.Status.FAILED
+                    || semanticStatus == NormalizedTransaction.Status.CANCELLED
+                    || semanticStatus == NormalizedTransaction.Status.REFUND_PENDING) {
+                bill.amount = -1d;
+                bill.amountLineIndex = -1;
+                bill.amountExplicit = false;
+                bill.amountPositiveSign = false;
+                bill.amountNegativeSign = false;
+            } else if (semanticStatus == NormalizedTransaction.Status.SUCCESS
+                    && (bill.type == 0 || bill.type == 1) && !bill.transferEvidence) {
+                NormalizedTransaction.AmountBreakdown semanticAmounts =
+                        TransactionAmountResolver.resolve(
+                                extractLines,
+                                semanticStatus,
+                                bill.type == 1
+                                        ? NormalizedTransaction.Direction.INCOME
+                                        : NormalizedTransaction.Direction.EXPENSE);
+                NormalizedTransaction.Money settled = bill.type == 1
+                        ? semanticAmounts.actualReceived : semanticAmounts.actualPaid;
+                if (semanticAmounts.conflict || settled == null) {
+                    bill.amount = -1d;
+                    bill.amountLineIndex = -1;
+                    bill.amountExplicit = false;
+                    bill.amountPositiveSign = false;
+                    bill.amountNegativeSign = false;
+                } else {
+                    bill.amount = Double.parseDouble(settled.toMajorString());
+                    bill.amountExplicit = true;
+                }
+            }
+
             // 4. 商户提取（三层优先级）：
             //    a) 标签 → 值配对（真实商户名，如「商户全称：益禾堂」）
             //    b) 金额上方紧邻标题兜底（如微信账单详情页的「链动小铺」）
