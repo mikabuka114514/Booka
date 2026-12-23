@@ -457,6 +457,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (!value.isEmpty()) amountLines.add(value);
             }
             int ruleType = match.getTxType();
+            if (ruleType < 0 || ruleType > 2) {
+                Log.i(TAG, "用户自定义规则未能确定收支方向，交由后续解析器处理");
+                return false;
+            }
             com.example.budgetapp.util.autotrack.NormalizedTransaction.Status ruleStatus =
                     com.example.budgetapp.util.autotrack.TransactionStatusResolver
                             .resolve(amountLines.toArray(new String[0]));
@@ -503,11 +507,6 @@ public class SelectToSpeakService extends AccessibilityService {
                     return false;
                 }
                 finalAmount = primaryAmount.value;
-            }
-
-            if (ruleType < 0 || ruleType > 2) {
-                Log.i(TAG, "用户自定义规则未能确定收支方向，交由后续解析器处理");
-                return false;
             }
 
             String cooldownKey = match.getRule().getId() + "|"
