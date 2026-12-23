@@ -402,6 +402,10 @@ public final class ParsedBill {
                         || titleMerchant.contains(productTitle))) {
                 titleMerchant = "";
             }
+            if (isSameFieldValue(merchantFromLabel, acquirerName)
+                    || isSameFieldValue(merchantFromLabel, paymentInstrument)) merchantFromLabel = "";
+            if (isSameFieldValue(storeName, acquirerName)
+                    || isSameFieldValue(storeName, paymentInstrument)) storeName = "";
             if (!merchantFromLabel.isEmpty()) {
                 // 银行「收支详情」页金额上方的大标题常是交易摘要/收支类型（如「钱包快付消费」
                 // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准。
@@ -485,9 +489,7 @@ public final class ParsedBill {
 
         private static boolean isSameFieldValue(String candidate, String fieldValue) {
             if (candidate == null || fieldValue == null) return false;
-            String a = candidate.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
-            String b = fieldValue.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
-            return !a.isEmpty() && a.equals(b);
+            return MerchantNameFilter.matchesAuxiliaryIdentity(candidate, fieldValue);
         }
 
         /** 把 text / lines 统一拆成去空白的行列表（兼容多行节点文本）。 */
