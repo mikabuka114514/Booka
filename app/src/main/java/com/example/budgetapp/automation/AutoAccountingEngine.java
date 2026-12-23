@@ -608,7 +608,10 @@ public final class AutoAccountingEngine {
                 String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawLines));
                 String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawLines));
                 if (MerchantNameFilter.isChannelName(titleMerchant)
-                        || (!isBlank(productTitle) && productTitle.equals(titleMerchant))) {
+                        || (!isBlank(productTitle) && !isBlank(titleMerchant)
+                        && (productTitle.equals(titleMerchant)
+                            || productTitle.contains(titleMerchant)
+                            || titleMerchant.contains(productTitle)))) {
                     titleMerchant = "";
                 }
                 if (!isBlank(labelMerchant)
