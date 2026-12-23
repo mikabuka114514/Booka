@@ -2196,43 +2196,52 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         // Another channel may have reported the same payment while the first confirmation
-        // was visible. The parser releases its temporary reservation before showing the sheet,
-        // so re-check the persistent ledger fingerprints immediately before presenting queued work.
-        try {
-            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fp =
-                    buildConfirmFingerprint(entry.item.fingerprintExact,
-                            entry.item.fingerprintShort,
-                            entry.item.fingerprintOrderId,
-                            entry.item.fingerprintCounterparty,
-                            entry.item.amount,
-                            entry.item.type,
-                            entry.item.note != null ? entry.item.note : "",
-                            entry.item.assetId,
-                            entry.item.transactionTime,
-                            entry.item.sourceText != null ? entry.item.sourceText : "");
-            if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore.isDuplicate(
-                    appContext, fp, System.currentTimeMillis())) {
-                Log.i(TAG, "待确认队列中的交易已由其他渠道入账，跳过重复确认");
-                synchronized (PENDING_CONFIRM_LOCK) {
-                    if (entry.key.equals(activeConfirmPromptSignature)) {
-                        activeConfirmPromptSignature = "";
-                        activeConfirmItem = null;
-                        isWindowShowing = false;
-                    }
-                }
-                persistConfirmationRecovery();
-                scheduleNextPendingConfirmation();
-                return;
+        // was visible. Check both the compatibility preference ledger and the durable Room
+        // fingerprint table on a worker thread; never perform a Room query from this handler.
+        final com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fp =
+                buildConfirmFingerprint(entry.item.fingerprintExact,
+                        entry.item.fingerprintShort,
+                        entry.item.fingerprintOrderId,
+                        entry.item.fingerprintCounterparty,
+                        entry.item.amount,
+                        entry.item.type,
+                        entry.item.note != null ? entry.item.note : "",
+                        entry.item.assetId,
+                        entry.item.transactionTime,
+                        entry.item.sourceText != null ? entry.item.sourceText : "");
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+            boolean duplicate = false;
+            try {
+                long now = System.currentTimeMillis();
+                duplicate = com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                        .isDuplicate(appContext, fp, now)
+                        || com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                        .isPersistedDuplicate(appContext, fp, now);
+            } catch (Throwable t) {
+                Log.w(TAG, "queued confirmation fingerprint recheck failed; keep item for user review", t);
             }
-        } catch (Throwable t) {
-            Log.w(TAG, "queued confirmation fingerprint recheck failed; keep item for user review", t);
-        }
-
-        long nowElapsed = SystemClock.elapsedRealtime();
-        // The queue key is the same-page prompt signature. Persist it only when this item is
-        // actually presented, not when it is initially enqueued.
-        rememberPromptSignature(appContext, entry.key, nowElapsed);
-        presentConfirmPopup(appContext, entry.item, entry.key);
+            final boolean shouldDrop = duplicate;
+            CONFIRM_QUEUE_HANDLER.post(() -> {
+                if (shouldDrop) {
+                    Log.i(TAG, "待确认队列中的交易已由其他渠道入账，跳过重复确认");
+                    synchronized (PENDING_CONFIRM_LOCK) {
+                        if (entry.key.equals(activeConfirmPromptSignature)) {
+                            activeConfirmPromptSignature = "";
+                            activeConfirmItem = null;
+                            isWindowShowing = false;
+                        }
+                    }
+                    persistConfirmationRecovery();
+                    scheduleNextPendingConfirmation();
+                    return;
+                }
+                long nowElapsed = SystemClock.elapsedRealtime();
+                // The queue key is the same-page prompt signature. Persist it only when this item
+                // is actually presented, not when it is initially enqueued.
+                rememberPromptSignature(appContext, entry.key, nowElapsed);
+                presentConfirmPopup(appContext, entry.item, entry.key);
+            });
+        });
     }
 
     private static void presentConfirmPopup(
