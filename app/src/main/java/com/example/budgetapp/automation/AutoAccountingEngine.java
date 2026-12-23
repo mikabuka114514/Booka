@@ -1000,7 +1000,7 @@ public final class AutoAccountingEngine {
                 fp = TransactionFingerprintStore.buildWithIdentifiers(
                         item.amount, item.type, item.merchant, item.summary, "", item.assetId,
                         item.transactionTime,
-                        p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        item.fingerprintTimePrecision,
                         orderId, transactionId, item.currencySymbol);
                 if (req.skipShortFingerprint) {
                     fp = new TransactionFingerprintStore.Fingerprint(
