@@ -156,8 +156,14 @@ public final class TransactionAmountResolver {
         if (containsAny(context, SUBSIDY_WORDS)) return NormalizedTransaction.AmountRole.PLATFORM_SUBSIDY;
         if (containsAny(context, DISCOUNT_WORDS)) return NormalizedTransaction.AmountRole.DISCOUNT;
         if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
-        if (containsAny(context, RECEIVED_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
-        if (containsAny(context, PAID_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+        if (containsAny(context, RECEIVED_WORDS)
+                || (direction == NormalizedTransaction.Direction.INCOME && context.contains("收入"))) {
+            return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
+        }
+        if (containsAny(context, PAID_WORDS)
+                || (direction == NormalizedTransaction.Direction.EXPENSE && context.contains("支出"))) {
+            return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+        }
         if (containsAny(context, GENERIC_SETTLED_WORDS)) {
             return direction == NormalizedTransaction.Direction.INCOME
                     ? NormalizedTransaction.AmountRole.ACTUAL_RECEIVED
