@@ -147,3 +147,8 @@ These are implementation-level changes only. Test/build execution and per-device
 ## 10. Unknown transaction status review
 
 Realtime candidates whose normalized status remains `UNKNOWN` can still be shown for explicit human verification when direction and a usable settlement amount are present. The confirmation now displays a status warning and marks the candidate for review; it does not promote the event to `SUCCESS`. Known pending/processing/failed/cancelled/refund-pending states remain blocked. User-defined accessibility-rule amount warnings are appended to the status warning rather than replacing it. This change has not been compiled or exercised on-device.
+
+
+## 11. Persistent confirmation warning
+
+The unknown-status and amount-evidence warnings are now rendered inside the confirmation sheet, not only as a Toast. The warning string is copied into the active UI state and the encrypted recovery draft, restored after minimize/cold restart, and cleared on a new session or final dismissal. No build, tests or device replay were run.
