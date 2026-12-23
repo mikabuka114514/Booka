@@ -384,7 +384,11 @@ public final class ParsedBill {
             String productTitle = LabelValueExtractor.extractProductTitle(extractLines);
             String titleMerchant = MerchantRules.extractFromLines(extractLines);
             // 通用标题兜底若与显式商品名称相同，说明它是商品标题而不是商户。
-            if (!productTitle.isEmpty() && productTitle.equals(titleMerchant)) {
+            if (!productTitle.isEmpty()
+                    && (!titleMerchant.isEmpty())
+                    && (productTitle.equals(titleMerchant)
+                        || productTitle.contains(titleMerchant)
+                        || titleMerchant.contains(productTitle))) {
                 titleMerchant = "";
             }
             if (!merchantFromLabel.isEmpty()) {
