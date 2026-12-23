@@ -2727,12 +2727,24 @@ public class SelectToSpeakService extends AccessibilityService {
                 onSaved, onFailed, onCommitted);
     }
 
-    /** 保留确认项指定的目标账本 ID，并在成功回调之前提交持久化去重指纹。 */
+    /** 保留旧转账调用签名；未传 Room 指纹时仍支持默认行为。 */
     public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
                                               String remark, long transactionTime, String currencySymbol,
                                               boolean excludeFromBudget, boolean excludeFromStats, String tags,
                                               long ledgerId, Runnable onSaved, Runnable onFailed,
                                               Runnable onCommitted) {
+        saveTransferToDatabase(context, amount, fromAssetId, toAssetId, remark, transactionTime,
+                currencySymbol, excludeFromBudget, excludeFromStats, tags, ledgerId,
+                onSaved, onFailed, onCommitted, null);
+    }
+
+    /** 转账双边余额、交易记录和去重指纹在同一 Room 事务中提交。 */
+    public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
+                                              String remark, long transactionTime, String currencySymbol,
+                                              boolean excludeFromBudget, boolean excludeFromStats, String tags,
+                                              long ledgerId, Runnable onSaved, Runnable onFailed,
+                                              Runnable onCommitted,
+                                              com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2772,6 +2784,10 @@ public class SelectToSpeakService extends AccessibilityService {
                     long newId = db.transactionDao().insertAndReturnId(t);
                     if (newId > 0L && newId <= Integer.MAX_VALUE) t.id = (int) newId;
                     savedHolder[0] = t;
+                    if (fingerprint != null) {
+                        com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id);
+                    }
                 });
 
                 Transaction saved = savedHolder[0];
