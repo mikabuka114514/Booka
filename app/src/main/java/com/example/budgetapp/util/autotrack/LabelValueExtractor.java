@@ -60,7 +60,7 @@ public final class LabelValueExtractor {
 
     /** 商品名称/商品说明只代表交易商品或摘要，不可自动升级为商户。 */
     private static final String[] PRODUCT_TITLE_LABELS = {
-            "商品名称", "商品说明", "商品标题", "产品名称", "项目名称"
+            "商品名称", "商品标题", "产品名称", "项目名称"
     };
 
     /** 相邻字段标签清单：取“标签→值”时遇到这些标签必须停止，不能把下一个标签当成值。 */
