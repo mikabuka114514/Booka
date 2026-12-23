@@ -55,7 +55,7 @@ A user rule can no longer pre-empt a dedicated or generic channel parser. When a
 - The selector amount is compared with the engine's final amount; a difference is explicitly marked for manual review.
 - An empty remark remains empty; the app name is not fabricated as merchant or purchase description.
 
-`A11yRule` still serializes a `triggerMode` field and legacy `TRIGGER_FORCE_SILENT` constant. The live rule path intentionally ignores silent mode and remains confirmation-only. The UI/model flag should be deprecated or removed in a dedicated compatibility change so it cannot be misinterpreted by a future caller.
+`A11yRule` still serializes `triggerMode` for v1 JSON compatibility. The editor UI exposes only “跟随全局” and “强制弹窗确认”; the legacy `TRIGGER_FORCE_SILENT` constant is annotated deprecated, and `normalizeRealtimeTriggerMode(2)` migrates the old silent value to forced popup on import. The live path always uses `realtime=true` regardless of the serialized mode. Keep the compatibility mapping until old user rule exports can safely be migrated.
 
 The unified core is now shared by user-rule fallback results, but channel parsers still emit `ParsedBill` and classification/persistence still consume `TransactionDraft`; this is not yet a fully canonical-only persistence migration.
 
