@@ -574,6 +574,33 @@ public class SelectToSpeakService extends AccessibilityService {
         return ref != null && ref.get() != null;
     }
 
+    /**
+     * 快捷截屏 OCR 专用：返回当前主应用窗口之上的遮挡矩形（屏幕坐标）。
+     * 快捷截屏没有前台包名与无障碍请求上下文，借主无障碍服务的窗口列表剔除小窗/悬浮窗文字，
+     * 避免把闲鱼小窗等商品价格误识别成账单金额。
+     */
+    public static List<int[]> getCurrentScreenOverlayRects() {
+        java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
+        SelectToSpeakService service = ref != null ? ref.get() : null;
+        if (service == null) return java.util.Collections.emptyList();
+        try {
+            List<android.graphics.Rect> rects =
+                    com.example.budgetapp.util.autotrack.AccessibilityRootSelector
+                            .getOverlayExclusionRectsForPrimaryApp(service, service.getPackageName());
+            List<int[]> out = new ArrayList<>();
+            if (rects != null) {
+                for (android.graphics.Rect r : rects) {
+                    if (r != null && !r.isEmpty()) {
+                        out.add(new int[]{r.left, r.top, r.right, r.bottom});
+                    }
+                }
+            }
+            return out;
+        } catch (Throwable ignored) {
+            return java.util.Collections.emptyList();
+        }
+    }
+
     public static boolean requestManualScreenshotScan() {
         java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
         SelectToSpeakService service = ref != null ? ref.get() : null;

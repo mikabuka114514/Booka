@@ -169,10 +169,27 @@ public final class AutoAccountingEngine {
                 try {
                     bmp = BitmapFactory.decodeByteArray(req.imageBytes, 0, req.imageBytes.length);
                     if (bmp != null) {
+                        List<int[]> overlayRects = null;
+                        int screenW = 0;
+                        int screenH = 0;
+                        if (SOURCE_CAMERA_CAPTURE.equals(req.sourceKind)) {
+                            // 快捷截屏没有前台包名：借主无障碍服务的窗口列表剔除小窗/悬浮窗文字，
+                            // 避免闲鱼小窗等商品价格被 OCR 当成账单金额。
+                            overlayRects = SelectToSpeakService.getCurrentScreenOverlayRects();
+                            screenW = bmp.getWidth();
+                            screenH = bmp.getHeight();
+                        }
                         OfflineScreenshotRecognizer.TextOutcome ocr =
-                                OfflineScreenshotRecognizer.extractTextBlocking(app, bmp);
+                                OfflineScreenshotRecognizer.extractTextBlocking(app, bmp,
+                                        overlayRects, screenW, screenH);
                         raw = ocr.rawText == null ? "" : ocr.rawText.trim();
                         if (TextUtils.isEmpty(raw) && !TextUtils.isEmpty(ocr.error)) aiError = ocr.error;
+                        if (SOURCE_CAMERA_CAPTURE.equals(req.sourceKind)) {
+                            log(app, "快捷截屏 OCR 取字：遮挡过滤="
+                                    + (ocr.overlayFiltered ? "生效" : "未生效")
+                                    + "，剔除行数=" + ocr.overlayFilteredOutLines
+                                    + "，剩余字符=" + raw.length());
+                        }
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "OCR failed", t);

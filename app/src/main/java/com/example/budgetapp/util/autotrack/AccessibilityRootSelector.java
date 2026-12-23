@@ -87,6 +87,9 @@ public final class AccessibilityRootSelector {
     public static final class WindowSnapshot {
         public final int layer;
         public final boolean targetPackage;
+        public final String packageName;
+        public final int type;
+        public final boolean active;
         public final int left;
         public final int top;
         public final int right;
@@ -94,8 +97,29 @@ public final class AccessibilityRootSelector {
 
         public WindowSnapshot(int layer, boolean targetPackage,
                               int left, int top, int right, int bottom) {
+            this(layer, targetPackage, "", 0, false, left, top, right, bottom);
+        }
+
+        public WindowSnapshot(int layer, String packageName, int type, boolean active,
+                              int left, int top, int right, int bottom) {
+            this.layer = layer;
+            this.targetPackage = false;
+            this.packageName = packageName == null ? "" : packageName;
+            this.type = type;
+            this.active = active;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+
+        private WindowSnapshot(int layer, boolean targetPackage, String packageName, int type,
+                               boolean active, int left, int top, int right, int bottom) {
             this.layer = layer;
             this.targetPackage = targetPackage;
+            this.packageName = packageName == null ? "" : packageName;
+            this.type = type;
+            this.active = active;
             this.left = left;
             this.top = top;
             this.right = right;
@@ -123,6 +147,82 @@ public final class AccessibilityRootSelector {
             }
         }
         return out;
+    }
+
+    /**
+     * 纯逻辑：不知道目标应用包名时（如快捷截屏），从当前窗口里选出面积最大的非本应用应用窗口作为主窗口，
+     * 再把位于其上的其他窗口（小窗/悬浮窗/系统栏）算作遮挡区。
+     * 小窗里的商品价格（如闲鱼小窗的「¥0.01 2人小刀价」）会被 OCR 误当成账单金额。
+     */
+    public static List<int[]> computeOverlayRectsForPrimaryApp(List<WindowSnapshot> windows,
+                                                                 String selfPackage) {
+        List<int[]> out = new ArrayList<>();
+        if (windows == null || windows.isEmpty()) return out;
+        WindowSnapshot primary = null;
+        long primaryArea = -1L;
+        for (WindowSnapshot w : windows) {
+            if (w == null) continue;
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            if (w.packageName == null || w.packageName.isEmpty()) continue;
+            if (selfPackage != null && !selfPackage.isEmpty() && selfPackage.equals(w.packageName)) continue;
+            long area = (long) Math.max(0, w.right - w.left) * Math.max(0, w.bottom - w.top);
+            if (area <= 0L) continue;
+            if (primary == null || area > primaryArea
+                    || (area == primaryArea && w.active && !primary.active)) {
+                primary = w;
+                primaryArea = area;
+            }
+        }
+        if (primary == null) return out;
+        List<WindowSnapshot> marked = new ArrayList<>(windows.size());
+        for (WindowSnapshot w : windows) {
+            if (w == null) continue;
+            boolean target = primary.packageName.equals(w.packageName)
+                    && w.type == AccessibilityWindowInfo.TYPE_APPLICATION;
+            marked.add(new WindowSnapshot(w.layer, target, w.left, w.top, w.right, w.bottom));
+        }
+        return computeOverlayRects(marked);
+    }
+
+    /**
+     * 返回位于当前主应用窗口之上的遮挡矩形（不含本应用自己的窗口作为主窗口候选）。
+     * 供快捷截屏等无法直接拿到前台包名的 OCR 场景使用。
+     */
+    public static List<Rect> getOverlayExclusionRectsForPrimaryApp(AccessibilityService service,
+                                                                   String selfPackage) {
+        List<Rect> rects = new ArrayList<>();
+        if (service == null) return rects;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return rects;
+        try {
+            List<AccessibilityWindowInfo> windows = service.getWindows();
+            if (windows == null || windows.isEmpty()) return rects;
+            List<WindowSnapshot> snapshots = new ArrayList<>();
+            for (AccessibilityWindowInfo win : windows) {
+                if (win == null) continue;
+                String pkg = "";
+                AccessibilityNodeInfo root = win.getRoot();
+                if (root != null) {
+                    try {
+                        CharSequence p = root.getPackageName();
+                        pkg = p == null ? "" : p.toString();
+                    } finally {
+                        recycleQuietly(root);
+                    }
+                }
+                Rect bounds = new Rect();
+                try {
+                    win.getBoundsInScreen(bounds);
+                } catch (Throwable ignored) {
+                }
+                snapshots.add(new WindowSnapshot(win.getLayer(), pkg, win.getType(), win.isActive(),
+                        bounds.left, bounds.top, bounds.right, bounds.bottom));
+            }
+            for (int[] r : computeOverlayRectsForPrimaryApp(snapshots, selfPackage)) {
+                rects.add(new Rect(r[0], r[1], r[2], r[3]));
+            }
+        } catch (Throwable ignored) {
+        }
+        return rects;
     }
 
     /**

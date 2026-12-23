@@ -1,5 +1,7 @@
 package com.example.budgetapp.util.autotrack;
 
+import android.view.accessibility.AccessibilityWindowInfo;
+
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -76,5 +78,62 @@ public class AccessibilityRootSelectorTest {
         assertTrue(AccessibilityRootSelector.computeOverlayRects(windows).isEmpty());
         assertTrue(AccessibilityRootSelector.computeOverlayRects(Collections.emptyList()).isEmpty());
         assertTrue(AccessibilityRootSelector.computeOverlayRects(null).isEmpty());
+    }
+
+    @Test
+    public void computeOverlayRectsForPrimaryApp_filtersFloatingWindowAboveMainApp() {
+        List<AccessibilityRootSelector.WindowSnapshot> windows = Arrays.asList(
+                // 支付宝账单详情：全屏主应用窗口
+                new AccessibilityRootSelector.WindowSnapshot(5, "com.eg.android.AlipayGphone",
+                        AccessibilityWindowInfo.TYPE_APPLICATION, true, 0, 0, 1440, 3200),
+                // 闲鱼小窗：悬浮在支付宝之上的小面积应用窗口（「¥0.01 2人小刀价」来源）
+                new AccessibilityRootSelector.WindowSnapshot(9, "com.taobao.idlefish",
+                        AccessibilityWindowInfo.TYPE_APPLICATION, false, 980, 200, 1400, 860),
+                // 状态栏：位于主应用之上
+                new AccessibilityRootSelector.WindowSnapshot(12, "com.android.systemui",
+                        AccessibilityWindowInfo.TYPE_SYSTEM, false, 0, 0, 1440, 110),
+                // 导航栏：层级低于主应用，不算遮挡
+                new AccessibilityRootSelector.WindowSnapshot(4, "com.android.systemui",
+                        AccessibilityWindowInfo.TYPE_SYSTEM, false, 0, 3100, 1440, 3200));
+
+        List<int[]> rects = AccessibilityRootSelector.computeOverlayRectsForPrimaryApp(
+                windows, "io.github.poorka.booka");
+        assertEquals(2, rects.size());
+        assertEquals(980, rects.get(0)[0]);
+        assertEquals(200, rects.get(0)[1]);
+        assertEquals(1400, rects.get(0)[2]);
+        assertEquals(860, rects.get(0)[3]);
+        assertEquals(0, rects.get(1)[0]);
+        assertEquals(0, rects.get(1)[1]);
+        assertEquals(1440, rects.get(1)[2]);
+        assertEquals(110, rects.get(1)[3]);
+    }
+
+    @Test
+    public void computeOverlayRectsForPrimaryApp_selfWindowsAreNotPrimaryButStillOverlay() {
+        List<AccessibilityRootSelector.WindowSnapshot> windows = Arrays.asList(
+                new AccessibilityRootSelector.WindowSnapshot(5, "com.eg.android.AlipayGphone",
+                        AccessibilityWindowInfo.TYPE_APPLICATION, true, 0, 0, 1440, 3200),
+                // 本应用底部小把手：面积小，不能抢占主窗口，但仍作为遮挡剔除
+                new AccessibilityRootSelector.WindowSnapshot(10, "io.github.poorka.booka",
+                        AccessibilityWindowInfo.TYPE_APPLICATION, false, 1300, 2600, 1430, 3100));
+
+        List<int[]> rects = AccessibilityRootSelector.computeOverlayRectsForPrimaryApp(
+                windows, "io.github.poorka.booka");
+        assertEquals(1, rects.size());
+        assertEquals(1300, rects.get(0)[0]);
+        assertEquals(2600, rects.get(0)[1]);
+        assertEquals(1430, rects.get(0)[2]);
+        assertEquals(3100, rects.get(0)[3]);
+    }
+
+    @Test
+    public void computeOverlayRectsForPrimaryApp_withoutVisibleOtherAppReturnsEmpty() {
+        List<AccessibilityRootSelector.WindowSnapshot> windows = Collections.singletonList(
+                new AccessibilityRootSelector.WindowSnapshot(5, "io.github.poorka.booka",
+                        AccessibilityWindowInfo.TYPE_APPLICATION, true, 0, 0, 1440, 3200));
+        assertTrue(AccessibilityRootSelector.computeOverlayRectsForPrimaryApp(
+                windows, "io.github.poorka.booka").isEmpty());
+        assertTrue(AccessibilityRootSelector.computeOverlayRectsForPrimaryApp(null, null).isEmpty());
     }
 }
