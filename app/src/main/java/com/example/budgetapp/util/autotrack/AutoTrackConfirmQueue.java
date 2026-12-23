@@ -28,6 +28,11 @@ public final class AutoTrackConfirmQueue {
             this.key = key;
             this.item = item;
         }
+
+        public static Entry of(String key, AutoTrackConfirmItem item) {
+            if (key == null || key.trim().isEmpty() || item == null) return null;
+            return new Entry(key.trim(), item);
+        }
     }
 
     private final int maxItems;
@@ -74,6 +79,28 @@ public final class AutoTrackConfirmQueue {
 
     public synchronized boolean isEmpty() {
         return pending.isEmpty();
+    }
+
+    /** Immutable point-in-time copy used by the encrypted recovery store. */
+    public synchronized java.util.List<Entry> snapshot() {
+        java.util.List<Entry> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, AutoTrackConfirmItem> entry : pending.entrySet()) {
+            out.add(new Entry(entry.getKey(), entry.getValue()));
+        }
+        return out;
+    }
+
+    /** Restores entries in their original FIFO order, bounded by this queue's capacity. */
+    public synchronized void restore(java.util.List<Entry> entries) {
+        pending.clear();
+        if (entries == null) return;
+        for (Entry entry : entries) {
+            if (entry == null || entry.key == null || entry.item == null) continue;
+            String key = entry.key.trim();
+            if (key.isEmpty() || pending.containsKey(key)) continue;
+            if (pending.size() >= maxItems) break;
+            pending.put(key, entry.item);
+        }
     }
 
     public synchronized void clear() {
