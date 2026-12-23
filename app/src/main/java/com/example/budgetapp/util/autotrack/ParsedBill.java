@@ -51,6 +51,8 @@ public final class ParsedBill {
     public boolean transferEvidence = false;
     /** 账户/付款方式（标签配对或渠道账户词），未识别为空串。 */
     public String account = "";
+    /** 收单机构/资金清算方，与商户身份分离。 */
+    public String acquirerName = "";
     /** 原始文本，便于排查。 */
     public String rawText = "";
     /** 是否被判定为重复账单。 */
@@ -382,7 +384,14 @@ public final class ParsedBill {
             String merchantFromLabel = LabelValueExtractor.extractMerchantIdentity(extractLines);
             String storeName = LabelValueExtractor.extractStoreName(extractLines);
             String productTitle = LabelValueExtractor.extractProductTitle(extractLines);
+            String acquirerName = LabelValueExtractor.extractAcquirerName(extractLines);
+            String paymentInstrument = LabelValueExtractor.extractPaymentInstrument(extractLines);
+            bill.acquirerName = acquirerName;
             String titleMerchant = MerchantRules.extractFromLines(extractLines);
+            if (isSameFieldValue(titleMerchant, acquirerName)
+                    || isSameFieldValue(titleMerchant, paymentInstrument)) {
+                titleMerchant = "";
+            }
             // 通用标题兜底若与显式商品名称相同，说明它是商品标题而不是商户。
             if (!productTitle.isEmpty()
                     && (!titleMerchant.isEmpty())
@@ -452,8 +461,9 @@ public final class ParsedBill {
                 bill.merchant = bill.merchant.substring(1).trim();
             }
 
-            // 4.1 账户提取（标签 → 值，或渠道账户词兜底）
-            if (channel != null) {
+            // 4.1 付款工具独立于商户/收单机构；优先按明确付款方式标签提取。
+            bill.account = paymentInstrument;
+            if (bill.account.isEmpty() && channel != null) {
                 bill.account = LabelValueExtractor.extractAccount(extractLines, channel);
             }
 
@@ -469,6 +479,13 @@ public final class ParsedBill {
             bill.timePrecision = (int) parsedTime[1];
 
             return bill;
+        }
+
+        private static boolean isSameFieldValue(String candidate, String fieldValue) {
+            if (candidate == null || fieldValue == null) return false;
+            String a = candidate.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+            String b = fieldValue.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+            return !a.isEmpty() && a.equals(b);
         }
 
         /** 把 text / lines 统一拆成去空白的行列表（兼容多行节点文本）。 */
