@@ -4,6 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 
+import androidx.annotation.WorkerThread;
+
+import com.example.budgetapp.database.AppDatabase;
+import com.example.budgetapp.database.AutoTrackFingerprintEntity;
+
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -324,6 +329,93 @@ public final class TransactionFingerprintStore {
             SharedPreferences sp = prefs(ctx);
             ensureVersion(sp);
             recordLocked(sp, fp, now, currentElapsed());
+        }
+    }
+
+    /**
+     * Check keys committed in Room. Call from a worker thread only.
+     * SharedPreferences still provides the short-lived reservation path; Room is the durable
+     * source of truth after a transaction has committed.
+     */
+    @WorkerThread
+    public static boolean isPersistedDuplicate(Context ctx, Fingerprint fp, long now) {
+        if (ctx == null || fp == null || !fp.isUsable()) return false;
+        try {
+            return isPersistedDuplicate(AppDatabase.getDatabase(ctx), fp, now);
+        } catch (Throwable ignored) {
+            // Preserve the legacy preference gate if Room is unavailable during startup/migration.
+            return false;
+        }
+    }
+
+    @WorkerThread
+    public static boolean isPersistedDuplicate(AppDatabase db, Fingerprint fp, long now) {
+        if (db == null || fp == null || !fp.isUsable()) return false;
+        List<String> keys = new ArrayList<>();
+        for (String exact : fp.exactKeys) {
+            if (exact != null && !exact.isEmpty()) keys.add("exact:" + exact);
+        }
+        if (fp.shortKey != null && !fp.shortKey.isEmpty()) {
+            keys.add("short:" + fp.shortKey);
+        }
+        if (keys.isEmpty()) return false;
+
+        long elapsed = currentElapsed();
+        List<AutoTrackFingerprintEntity> stored =
+                db.autoTrackFingerprintDao().findByKeys(keys);
+        if (stored == null) return false;
+        for (AutoTrackFingerprintEntity row : stored) {
+            if (row == null) continue;
+            if (row.kind == AutoTrackFingerprintEntity.KIND_EXACT) {
+                if (isExactAlive(row.recordedAtMillis, row.recordedElapsedMillis, now, elapsed)) {
+                    return true;
+                }
+            } else if (row.kind == AutoTrackFingerprintEntity.KIND_SHORT
+                    && isShortWindowHit(row.recordedAtMillis, row.recordedElapsedMillis,
+                            now, elapsed)
+                    && !shortEntryConflicts(row.orderId, row.counterparty, fp)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Persist exact and short fingerprints inside the caller's active Room transaction.
+     * This method intentionally does not start/commit a transaction itself.
+     */
+    @WorkerThread
+    public static void recordInDatabase(AppDatabase db, Fingerprint fp,
+                                        long now, int transactionId) {
+        if (db == null || fp == null || !fp.isUsable()) return;
+        List<AutoTrackFingerprintEntity> rows = new ArrayList<>();
+        long elapsed = currentElapsed();
+        for (String exact : fp.exactKeys) {
+            if (exact == null || exact.isEmpty()) continue;
+            AutoTrackFingerprintEntity row = new AutoTrackFingerprintEntity();
+            row.fingerprintKey = "exact:" + exact;
+            row.kind = AutoTrackFingerprintEntity.KIND_EXACT;
+            row.recordedAtMillis = now;
+            row.recordedElapsedMillis = elapsed;
+            row.orderId = fp.orderId == null ? "" : fp.orderId;
+            row.counterparty = fp.counterparty == null ? "" : fp.counterparty;
+            row.transactionId = Math.max(0, transactionId);
+            rows.add(row);
+        }
+        if (fp.shortKey != null && !fp.shortKey.isEmpty()) {
+            AutoTrackFingerprintEntity row = new AutoTrackFingerprintEntity();
+            row.fingerprintKey = "short:" + fp.shortKey;
+            row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
+            row.recordedAtMillis = now;
+            row.recordedElapsedMillis = elapsed;
+            row.orderId = fp.orderId == null ? "" : fp.orderId;
+            row.counterparty = fp.counterparty == null ? "" : fp.counterparty;
+            row.transactionId = Math.max(0, transactionId);
+            rows.add(row);
+        }
+        if (!rows.isEmpty()) {
+            db.autoTrackFingerprintDao().upsertAll(rows);
+            db.autoTrackFingerprintDao().deleteOlderThan(now - EXACT_TTL_MS);
         }
     }
 
