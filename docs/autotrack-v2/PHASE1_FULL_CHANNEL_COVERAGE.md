@@ -146,3 +146,9 @@ For every channel fixture, assert all of the following:
 - Transfer persistence reads accounts, updates both balances and inserts the transfer transaction inside one Room transaction. Save failures are reported to the active confirmation UI for retry.
 
 This section describes source changes only. No unit-tests, Gradle test task, Gradle build or APK install has been run for the latest branch. Every channel row in section 7 remains subject to fixture replay and device acceptance before release.
+
+### Notification listener package coverage boundary
+
+The notification listener allowlist now includes all 13 `RecognitionRulePack` packages that currently have explicit default income/expense trigger sets: WeChat, Alipay, JD Mall, Pinduoduo, Douyin, Taobao, Xianyu, Meituan, Meituan Waimai, UnionPay, Doushengsheng, Eleme and Digital RMB. Bank applications are added from `BankAppCatalog`.
+
+`ChannelRegistry` also contains JD Finance, Dianping, Douyin Lite, Tmall, Alibaba, Hema, Kuaishou, Xiaohongshu, Huawei Wallet, CCB Life and MyBank. These are intentionally not all added to notification parsing yet because they do not currently have corresponding `RecognitionRulePack` direction triggers. An app package name alone is not enough to identify a transaction notification; dedicated trigger phrases/status fixtures are required before expanding the allowlist.
