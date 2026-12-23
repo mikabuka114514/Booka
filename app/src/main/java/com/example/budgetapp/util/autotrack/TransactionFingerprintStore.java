@@ -410,7 +410,7 @@ public final class TransactionFingerprintStore {
             AutoTrackFingerprintEntity row = new AutoTrackFingerprintEntity();
             String identity = sha256((fp.orderId == null ? "" : fp.orderId)
                     + "|" + (fp.counterparty == null ? "" : fp.counterparty));
-            row.fingerprintKey = "short:" + fp.shortKey + ":" + identity;
+            row.fingerprintKey = shortFingerprintStorageKey(fp);
             row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
@@ -426,7 +426,14 @@ public final class TransactionFingerprintStore {
     }
 
     /** Compare privacy-preserving metadata digests stored in Room. */
-    private static boolean shortEntryConflictsDigests(
+    static String shortFingerprintStorageKey(Fingerprint fp) {
+        if (fp == null || fp.shortKey == null || fp.shortKey.isEmpty()) return "";
+        String identity = sha256((fp.orderId == null ? "" : fp.orderId)
+                + "|" + (fp.counterparty == null ? "" : fp.counterparty));
+        return "short:" + fp.shortKey + ":" + identity;
+    }
+
+    static boolean shortEntryConflictsDigests(
             String storedOrderDigest, String storedCounterpartyDigest, Fingerprint incoming) {
         if (incoming == null) return false;
         String orderDigest = digestOrderId(incoming.orderId);
@@ -440,12 +447,12 @@ public final class TransactionFingerprintStore {
                 && !storedCounterpartyDigest.equals(counterpartyDigest);
     }
 
-    private static String digestOrderId(String orderId) {
+    static String digestOrderId(String orderId) {
         String value = normalizeOidForCompare(orderId);
         return value.isEmpty() ? "" : sha256("order-id|" + value);
     }
 
-    private static String digestCounterparty(String counterparty) {
+    static String digestCounterparty(String counterparty) {
         String value = normalizeText(counterparty);
         return value.isEmpty() ? "" : sha256("counterparty|" + value);
     }
