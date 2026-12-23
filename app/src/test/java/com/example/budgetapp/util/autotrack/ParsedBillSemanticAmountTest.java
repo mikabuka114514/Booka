@@ -66,11 +66,11 @@ public class ParsedBillSemanticAmountTest {
 
     @Test
     public void parsedBillKeepsMerchantAcquirerAndPaymentInstrumentSeparate() {
-        String text = "支付成功\\n"
-                + "-12.00\\n"
-                + "商户简称\\n淘宝平台商户\\n"
-                + "收单机构\\n财付通支付科技有限公司\\n"
-                + "支付方式\\n建设银行储蓄卡(4085)";
+        String text = "支付成功\n"
+                + "-12.00\n"
+                + "商户简称\n淘宝平台商户\n"
+                + "收单机构\n财付通支付科技有限公司\n"
+                + "支付方式\n建设银行储蓄卡(4085)";
 
         ParsedBill bill = ParsedBill.Parser.parse(testChannel(), text);
 
