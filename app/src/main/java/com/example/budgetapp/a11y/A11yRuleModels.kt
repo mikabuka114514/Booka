@@ -119,7 +119,18 @@ data class A11yRule(
 
         const val TRIGGER_FOLLOW_GLOBAL = 0
         const val TRIGGER_FORCE_POPUP = 1
+        @Deprecated("Live payment events always require explicit user confirmation.")
         const val TRIGGER_FORCE_SILENT = 2
+
+        /** Legacy v1 silent mode is migrated to an explicit confirmation popup. */
+        @JvmStatic
+        fun normalizeRealtimeTriggerMode(value: Int): Int {
+            return when (value) {
+                TRIGGER_FOLLOW_GLOBAL -> TRIGGER_FOLLOW_GLOBAL
+                TRIGGER_FORCE_POPUP, TRIGGER_FORCE_SILENT -> TRIGGER_FORCE_POPUP
+                else -> TRIGGER_FORCE_POPUP
+            }
+        }
 
         fun fromJson(obj: JSONObject): A11yRule {
             return A11yRule(
@@ -141,7 +152,7 @@ data class A11yRule(
                 assetSelector = FieldSelector.fromJson(obj.optJSONObject("assetSelector")),
                 timeSelector = FieldSelector.fromJson(obj.optJSONObject("timeSelector")),
                 fixedCategory = obj.optString("fixedCategory", "").trim(),
-                triggerMode = obj.optInt("triggerMode", 0),
+                triggerMode = normalizeRealtimeTriggerMode(obj.optInt("triggerMode", 0)),
                 cooldownSeconds = obj.optInt("cooldownSeconds", 5).coerceIn(1, 60)
             )
         }
