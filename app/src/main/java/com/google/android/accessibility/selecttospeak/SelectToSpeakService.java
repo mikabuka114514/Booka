@@ -2333,6 +2333,14 @@ public class SelectToSpeakService extends AccessibilityService {
 
     /** 带成功/失败回调的异步写入；失败时保留确认草稿，允许用户重试。 */
     public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed) {
+        saveTransactionToDatabase(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow, onSaved, onFailed, null);
+    }
+
+    /** 将跨渠道去重指纹写入本地持久化存储，保证先于主线程成功回调完成。 */
+    public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onCommitted) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2341,6 +2349,11 @@ public class SelectToSpeakService extends AccessibilityService {
                         liabilityLoanType, excludeFromBudget, ledgerId, learnSource, suggestedCat,
                         suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow);
                 if (saved != null) {
+                    try {
+                        if (onCommitted != null) onCommitted.run();
+                    } catch (Throwable callbackError) {
+                        Log.w("AutoTrackService", "post-commit callback failed", callbackError);
+                    }
                     if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
                 } else if (onFailed != null) {
                     new Handler(Looper.getMainLooper()).post(onFailed);
@@ -2565,6 +2578,15 @@ public class SelectToSpeakService extends AccessibilityService {
                                               String remark, long transactionTime, String currencySymbol,
                                               boolean excludeFromBudget, boolean excludeFromStats, String tags,
                                               Runnable onSaved, Runnable onFailed) {
+        saveTransferToDatabase(context, amount, fromAssetId, toAssetId, remark, transactionTime,
+                currencySymbol, excludeFromBudget, excludeFromStats, tags, onSaved, onFailed, null);
+    }
+
+    /** 在主线程成功回调之前先同步提交持久化去重指纹。 */
+    public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
+                                              String remark, long transactionTime, String currencySymbol,
+                                              boolean excludeFromBudget, boolean excludeFromStats, String tags,
+                                              Runnable onSaved, Runnable onFailed, Runnable onCommitted) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2617,6 +2639,11 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
                 com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, saved);
+                try {
+                    if (onCommitted != null) onCommitted.run();
+                } catch (Throwable callbackError) {
+                    Log.w("AutoTrackService", "transfer post-commit callback failed", callbackError);
+                }
                 if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
             } catch (Throwable e) {
                 Log.e("AutoTrackService", "saveTransferToDatabase failed", e);
