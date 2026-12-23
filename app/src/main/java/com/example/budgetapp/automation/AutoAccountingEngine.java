@@ -635,6 +635,14 @@ public final class AutoAccountingEngine {
                     out.transactionId);
             p.normalizedProjectionForCurrentDraft = true;
         }
+        // Keep stronger source-extracted identifiers, but fill omissions from this individual
+        // OCR/AI draft. Never promote an entire batch's shared raw text into every item's ID.
+        if (p.normalizedTransaction != null
+                && (!TextUtils.isEmpty(out.orderId) || !TextUtils.isEmpty(out.transactionId))) {
+            p.normalizedTransaction = NormalizedTransactionAdapter.withIdentifiers(
+                    p.normalizedTransaction, out.orderId, out.transactionId);
+        }
+
         // Canonical direction is the transaction-type authority. A user-owned rule hint may
         // override it, but legacy draft parsing may not silently flip a structured channel event.
         int normalizedType = normalizedType(p.normalizedTransaction);
@@ -709,7 +717,9 @@ public final class AutoAccountingEngine {
                     req.sourceKind,
                     req.packageName,
                     label,
-                    now);
+                    now,
+                    out.orderId,
+                    out.transactionId);
             p.normalizedProjectionForCurrentDraft = true;
         }
 
