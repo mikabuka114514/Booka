@@ -750,14 +750,6 @@ public class SelectToSpeakService extends AccessibilityService {
                                                  String engineLabel, long elapsedMs) {
                                 handler.post(() -> {
                                     if (bill == null) return;
-                                    if (isWindowShowing) {
-                                        android.widget.Toast.makeText(
-                                                getApplicationContext(),
-                                                "已有记账确认窗打开",
-                                                android.widget.Toast.LENGTH_SHORT
-                                        ).show();
-                                        return;
-                                    }
                                     try {
                                         deliverUnifiedBill(channel, pkg, bill, pageKey, "manual_notif", engineLabel);
                                     } catch (Throwable t) {
@@ -1174,10 +1166,8 @@ public class SelectToSpeakService extends AccessibilityService {
                         // 回调在 OCR 工作线程，切回主线程后再读当前窗口/状态并进入确认流程。
                         handler.post(() -> {
                             if (config == null || !config.isEnabled()) return;
-                            if (isWindowShowing) {
-                                logOcrFallback(packageName, "OCR 兜底结果到达时确认窗已显示，忽略本次结果");
-                                return;
-                            }
+                            // A confirmation sheet may already be open. Keep this OCR result;
+                            // deliverUnifiedBill forwards it to the shared confirmation queue.
                             String currentPackage = "";
                             try {
                                 AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
@@ -4230,7 +4220,7 @@ public class SelectToSpeakService extends AccessibilityService {
                             public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
                                                  String engineLabel, long elapsedMs) {
                                 handler.post(() -> {
-                                    if (config == null || !config.isEnabled() || isWindowShowing) return;
+                                    if (config == null || !config.isEnabled()) return;
                                     String currentPackage = "";
                                     try {
                                         AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
