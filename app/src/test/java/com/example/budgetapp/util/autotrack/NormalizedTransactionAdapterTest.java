@@ -61,6 +61,43 @@ public class NormalizedTransactionAdapterTest {
     }
 
     @Test
+    public void recognizedDraftIdsReachNormalizedEnvelope() {
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromRecognizedFields(
+                12.00d,
+                0,
+                "便利店",
+                "饮料",
+                -1L,
+                TimeRules.PRECISION_NONE,
+                "支付成功\\n实付金额 12.00元",
+                "screenshot",
+                "com.example.wallet",
+                "截图识别",
+                1000L,
+                "20261223000000123",
+                "20261223ABC987654321");
+
+        assertEquals("20261223000000123", tx.orderId);
+        assertEquals("20261223ABC987654321", tx.transactionId);
+    }
+
+    @Test
+    public void aiIdentifiersFillMissingSourceIdsButDoNotReplaceSourceIds() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 12.00d;
+        bill.type = 0;
+        bill.rawText = "支付成功\\n实付金额 12.00元\\n订单编号：SOURCEORDER123456";
+        NormalizedTransaction source = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "accessibility", "com.example.wallet", "钱包", 1000L);
+
+        NormalizedTransaction merged = NormalizedTransactionAdapter.withIdentifiers(
+                source, "AIORDER123456", "AITRANSACTION123456");
+
+        assertEquals("SOURCEORDER123456", merged.orderId);
+        assertEquals("AITRANSACTION123456", merged.transactionId);
+    }
+
+    @Test
     public void pendingPaymentNeverPromotesLegacyAmountToSettledPaidAmount() {
         ParsedBill bill = new ParsedBill();
         bill.amount = 1.13d;
