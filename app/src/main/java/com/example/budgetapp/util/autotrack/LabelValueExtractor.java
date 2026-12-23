@@ -137,11 +137,22 @@ public final class LabelValueExtractor {
 
     private static boolean isKnownFieldLabel(String value) {
         if (value == null || value.isEmpty()) return false;
-        for (String label : EXPLICIT_MERCHANT_LABELS) if (value.equals(label)) return true;
-        for (String label : STORE_LABELS) if (value.equals(label)) return true;
-        for (String label : PRODUCT_TITLE_LABELS) if (value.equals(label)) return true;
-        for (String label : FIELD_LABEL_BARRIERS) if (value.equals(label)) return true;
-        for (String label : REMARK_LABELS) if (value.equals(label)) return true;
+        if (matchesFieldLabel(value, EXPLICIT_MERCHANT_LABELS)
+                || matchesFieldLabel(value, STORE_LABELS)
+                || matchesFieldLabel(value, PRODUCT_TITLE_LABELS)
+                || matchesFieldLabel(value, FIELD_LABEL_BARRIERS)
+                || matchesFieldLabel(value, REMARK_LABELS)) return true;
+        return false;
+    }
+
+    private static boolean matchesFieldLabel(String value, String[] labels) {
+        if (labels == null) return false;
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            if (value.equals(label) || value.startsWith(label + "：") || value.startsWith(label + ":")) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -186,6 +197,7 @@ public final class LabelValueExtractor {
                     continue; // 标签后没有分隔符（如「收款方备注」），不是「标签：值」形式
                 }
                 String value = stripLeadingSeparators(rest);
+                if (!value.isEmpty() && isKnownFieldLabel(value)) continue;
                 if (!value.isEmpty() && value.length() <= MAX_VALUE_LEN) {
                     return value;
                 }
