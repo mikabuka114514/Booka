@@ -152,3 +152,7 @@ Realtime candidates whose normalized status remains `UNKNOWN` can still be shown
 ## 11. Persistent confirmation warning
 
 The unknown-status and amount-evidence warnings are now rendered inside the confirmation sheet, not only as a Toast. The warning string is copied into the active UI state and the encrypted recovery draft, restored after minimize/cold restart, and cleared on a new session or final dismissal. No build, tests or device replay were run.
+
+## 12. Identifier field mapping
+
+The normalized-model bridge now carries separately labeled order IDs and payment/bank transaction IDs. Parser output retains both fields, the adapter fills missing values from source text for legacy-constructed bills, and the exact-fingerprint label recognizer includes payment transaction-serial labels. A source fixture was added; it has not been run. This is a source-level mapping improvement, not runtime verification.
