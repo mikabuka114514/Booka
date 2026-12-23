@@ -99,6 +99,7 @@ public final class AutoTrackConfirmRecoveryStore {
         String fingerprintShort = "";
         String fingerprintOrderId = "";
         String fingerprintCounterparty = "";
+        int fingerprintTimePrecision;
         boolean excludeFromStats;
         boolean excludeFromBudget;
         boolean refundInflow;
@@ -133,6 +134,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintShort = safe(item.fingerprintShort);
             out.fingerprintOrderId = safe(item.fingerprintOrderId);
             out.fingerprintCounterparty = safe(item.fingerprintCounterparty);
+            out.fingerprintTimePrecision = item.fingerprintTimePrecision;
             out.excludeFromStats = item.excludeFromStats;
             out.excludeFromBudget = item.excludeFromBudget;
             out.refundInflow = item.refundInflow;
@@ -168,6 +170,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintShort = safe(fingerprintShort);
             out.fingerprintOrderId = safe(fingerprintOrderId);
             out.fingerprintCounterparty = safe(fingerprintCounterparty);
+            out.fingerprintTimePrecision = fingerprintTimePrecision;
             out.excludeFromStats = excludeFromStats;
             out.excludeFromBudget = excludeFromBudget;
             out.refundInflow = refundInflow;
@@ -208,6 +211,7 @@ public final class AutoTrackConfirmRecoveryStore {
         public String fingerprintShort = "";
         public String fingerprintOrderId = "";
         public String fingerprintCounterparty = "";
+        public int fingerprintTimePrecision;
         public long fingerprintReservedAt;
 
         static RecoveryDraft from(AutoTrackConfirmState state) {
@@ -240,6 +244,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintShort = safe(state.fingerprintShort);
             out.fingerprintOrderId = safe(state.fingerprintOrderId);
             out.fingerprintCounterparty = safe(state.fingerprintCounterparty);
+            out.fingerprintTimePrecision = state.fingerprintTimePrecision;
             out.fingerprintReservedAt = state.fingerprintReservedAt;
             return out;
         }
@@ -274,6 +279,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintShort = safe(draft.fingerprintShort);
             out.fingerprintOrderId = safe(draft.fingerprintOrderId);
             out.fingerprintCounterparty = safe(draft.fingerprintCounterparty);
+            out.fingerprintTimePrecision = draft.fingerprintTimePrecision;
             out.affectsAssets = true;
             return out;
         }
@@ -311,6 +317,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.fingerprintShort = safe(fingerprintShort);
             state.fingerprintOrderId = safe(fingerprintOrderId);
             state.fingerprintCounterparty = safe(fingerprintCounterparty);
+            state.fingerprintTimePrecision = fingerprintTimePrecision;
             state.fingerprintReservedAt = fingerprintReservedAt;
             // Sensitive raw page/notification context is never persisted.
             state.sourceText = "";
