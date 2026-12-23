@@ -353,3 +353,13 @@ This is source-level concurrency hardening. Room migration execution, multi-thre
 - Fingerprint creation uses the per-record identifiers. A multi-item request never derives a sibling's exact key from the shared page text. With an independent valid ID it stores an exact key and suppresses the short key; without one it marks that prompt `disableFingerprint` so its save cannot poison another sibling's dedup state.
 - Queue identity includes the batch index, and the confirmation state, encrypted recovery item/draft, queue recheck and final edited save all carry the separate transaction ID and disable flag.
 - A static audit found that recovery draft serialization initially omitted the transaction-ID assignment; the mapping has now been added. Regression cases cover direct normalized projection and source-ID precedence. They have not been executed. No tests, Gradle tasks or builds were run.
+
+
+## 14. Per-record payment identifiers and batch-safe deduplication
+
+- `ParsedBill` and `NormalizedTransaction` retain order IDs and payment/bank transaction IDs as separate fields. AI/OCR drafts now carry `orderId` and `transactionId` independently; classifier prompts require identifiers to be tied to each record and left blank when not distinguishable.
+- The source adapter keeps an identifier already extracted from a bank/payment page and only fills missing identifiers from the corresponding AI draft. The single-item path and multi-item path use the same merge policy.
+- Fingerprint extraction distinguishes order-number labels from bank/payment transaction-number labels. Both ID types share the existing exact-key namespace for cross-channel matching, while preserving the legacy key format and existing seconds-level time key.
+- A multi-record screenshot must not reuse an order number extracted from the entire screenshot for every child record. Each child carries a batch index for queue identity; an independently recognized per-record ID gets an exact fingerprint (without the short same-amount window), while a child without an ID has source-text fingerprinting disabled for that batch item.
+- The no-ID fallback intentionally prioritizes avoiding false-positive suppression of two real same-amount transactions. Such items still require the user's confirmation; their cross-channel dedup strength is lower until a distinct per-item ID or sufficiently precise time is available.
+- This behavior was reviewed from source and existing test fixtures only. No tests, Gradle tasks, builds, APK creation or Actions were run.
