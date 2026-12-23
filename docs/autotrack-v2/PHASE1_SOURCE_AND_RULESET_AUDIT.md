@@ -225,9 +225,16 @@ The following items were added after the original Phase-1 audit:
 - Save-in-progress locks prevent repeat save, cancel or minimize while the database operation is pending.
 - XiaoAi broadcasts use the dedicated `SOURCE_XIAOAI` kind, and the normalized adapter maps this to `SourceKind.XIAOAI` rather than generic accessibility.
 
-These are source changes only. No unit tests or Gradle build were run per user instruction. There is a small residual crash window between the Room commit and the subsequent SharedPreferences fingerprint write; fully atomic cross-store idempotency would require storing the transaction identity in the same Room transaction or a database-backed outbox.
+These are source changes only. No unit tests or Gradle build were run per user instruction. The durable fingerprint is now recorded inside the same Room transaction as ordinary transaction/asset updates, transfer/both account updates, and AA split-expense writes. Explicit non-realtime auto-post passes the same fingerprint into the atomic save API. SharedPreferences remains a compatibility mirror/reservation layer; a crash before the mirror write no longer loses the Room key. Room schema version 45 and migration 44→45 are present in source, but the generated `45.json` schema export remains pending because no Gradle build was run. Compile status and migration execution are not verified.
 
 
 ### Notification allowlist follow-up
 
 The listener allowlist was expanded to every package in `RecognitionRulePack` with explicit default income/expense triggers, plus the full `BankAppCatalog`. `ChannelRegistry`-only packages without corresponding notification trigger dictionaries remain excluded until source-specific notification text fixtures are defined. This is a deliberate false-positive control, not a claim that their page parsers are unsupported.
+
+
+### Normalized model and database idempotency update
+
+The common engine now prefers normalized direction, merchant counterparty identity, acquirer/instrument/source institution, transaction time precision and settlement amount when building the confirmation and fingerprint. `ParsedBill` and `TransactionDraft` remain compatibility adapters; canonical-only parser/persistence migration is not complete.
+
+Room-backed idempotency keys are stored as SHA-256 exact/short keys in `auto_track_fingerprints`. Normal transaction, transfer and AA quick-entry database mutations write the keys in the same Room transaction. Queue dispatch and the engine perform durable-key lookups off the main thread. The Room 45 schema export and migration integration validation remain pending until builds/tests are authorized.
