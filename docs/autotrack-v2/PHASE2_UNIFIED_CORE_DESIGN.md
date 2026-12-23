@@ -251,7 +251,7 @@ Historical CI note: the earlier commit `3133c95d0de8d677f7ac8944e517e86421cf32b8
 
 - Transaction and transfer async save APIs expose success and failure callbacks, preserving the active confirmation draft on write failure.
 - Transfer source/destination asset reads, two-sided balance updates and transaction insertion are executed within the same Room transaction.
-- The transaction fingerprint is written by a post-commit callback before the UI success callback. Save, cancel and minimize are guarded while a write is in progress.
+- The durable transaction fingerprint is now written inside the same Room transaction as the ledger mutation: ordinary transactions plus linked asset balance changes, transfer rows plus both account balance changes, and AA split-expense rows. The UI passes the fingerprint into the save API; the post-commit callback only mirrors it into the legacy SharedPreferences store. Save, cancel and minimize remain guarded while a write is in progress.
 - Non-critical notification/widget/backup side effects are isolated so their failure is not misreported as a failed ledger write.
 
 ### Accessibility user-rule migration
@@ -264,7 +264,7 @@ Historical CI note: the earlier commit `3133c95d0de8d677f7ac8944e517e86421cf32b8
 ### Remaining Phase-2 work
 
 - Migrate channel parsers from `ParsedBill` to the canonical envelope as their primary output; remove `double amount` and single merchant compatibility only after all adapters/consumers are migrated.
-- Move transaction fingerprint/idempotency identity into the same Room transaction or a DB-backed outbox to close the remaining Room-commit/SharedPreferences-fingerprint crash window.
+- Export and review the Room 45 schema (`app/schemas/.../45.json`) when builds are authorized. The entity, DAO, version 45 and `MIGRATION_44_45` are in source, but the generated schema file is intentionally absent because no Gradle build was run.
 - Expand golden replay coverage and perform per-channel device replay for WeChat, Alipay, Pinduoduo, UnionPay, bank apps/SMS, notifications and generic apps.
 - Preserve backward compatibility for legacy v1 rule JSON: the editor already exposes only safe popup/global modes, `TRIGGER_FORCE_SILENT` is deprecated, and imported legacy value `2` is normalized to forced popup. Remove the compatibility constant only when stored/exported user rules can be migrated safely.
 - Compile and install an internal APK only after the user allows builds and device verification.
@@ -281,3 +281,30 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - XiaoAi broadcasts now use a dedicated `SOURCE_XIAOAI` value, which the normalized adapter maps to `SourceKind.XIAOAI` instead of misclassifying them as generic accessibility events.
 - Transfer confirmation passes the selected `state.ledgerId` into the atomic database write; compatibility overloads retain the historical default-ledger behavior.
 - `AutoTrackConfirmActivity.onPause()` no longer hands off the next queued item after save/cancel before the old Activity reaches `onDestroy`; this avoids overlapping confirmation Activities. Ordinary backgrounding still marks the active draft resumable.
+
+
+## 10. Room-backed atomic idempotency and canonical-model progress
+
+### Durable fingerprint ledger
+
+- Added `auto_track_fingerprints` to Room schema version 45, with exact/short key type, wall-clock and elapsed timestamps, order/counterparty conflict metadata and transaction row linkage.
+- `MIGRATION_44_45` creates the table and timestamp index. The migration is registered and the database accessor is present.
+- Confirmed ordinary transaction rows and account-balance updates store their fingerprint in the same Room transaction. Duplicate-merge paths also store the key in that transaction.
+- Transfer rows, source/destination account balances and the fingerprint share one Room transaction.
+- AA split-expense rows and their fingerprints share one Room transaction; cloud sync enqueue is a post-commit best-effort side effect.
+- Explicit non-realtime auto-post also passes the fingerprint to the atomic transaction API.
+- The engine checks the Room fingerprint ledger before taking the legacy SharedPreferences reservation. Queue dispatch checks both stores on a worker thread before showing a queued prompt.
+- SharedPreferences remains as a compatibility mirror and short-lived reservation layer; a crash after Room commit but before the mirror write no longer loses the durable dedup key.
+
+### Remaining durability validation
+
+- The source schema is version 45, but `app/schemas/com.example.budgetapp.database.AppDatabase/45.json` has not yet been generated/exported because the user requested no Gradle build. Do not treat the migration as compile- or Room-validation-tested.
+- Add database integration coverage for fresh install, 44→45 upgrade, failed transaction rollback, duplicate merge, transfer rollback, AA commit, expiry and cross-source lookup when test/build execution is authorized.
+- Device replay remains required for real payment channels and process-death recovery.
+
+### Canonical model progress
+
+- The common engine now treats normalized direction as authoritative for expense/income/internal transfer unless an explicit user-owned rule hint overrides it.
+- Normalized counterparty/display identity, acquirer, payment instrument, source institution and product title are preferred during confirmation preparation.
+- Normalized transaction time and precision feed fingerprint generation; the normalized settlement amount is preferred over the legacy draft amount for fingerprint identity.
+- `ParsedBill` remains the channel transport compatibility layer and `TransactionDraft` remains the classification/UI bridge. A complete canonical-only migration is still outstanding; channel adapters and consumers must migrate incrementally with replay fixtures.
