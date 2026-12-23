@@ -232,7 +232,41 @@ The compatibility bridge on `feature/autotrack-v2.0` now covers both parser-prod
 - The status resolver recognizes terminal withdrawal, transfer, top-up and repayment phrases as success; the adapter maps top-up and repayment separately from generic transfer.
 - Regression coverage includes OCR-only success/pending/unknown cases, source and merchant identity separation, refunds, withdrawals, transfers, top-ups, repayments and confirmation readiness.
 
-The migration remains incremental. Channel parsers still emit the compatibility `ParsedBill`, and classification/persistence still consume `TransactionDraft`; the canonical model is currently a semantic projection and safety input, not yet the sole persistence model. User-defined accessibility rules that open their own confirmation item still need to be routed through the same canonical request path. Per-app device replay and a real APK install test have not yet been completed.
+The migration remains incremental. Channel parsers still emit the compatibility `ParsedBill`, and classification/persistence still consume `TransactionDraft`; the canonical model is currently a semantic projection and safety input, not yet the sole persistence model. User-defined accessibility-rule fallback results have now been routed through `AutoAccountingEngine.processAsync()` with `realtime=true`; fixed category/type/account are hints and settlement amount/status/fingerprint remain under the common engine. Dedicated and generic channel parsers run before this fallback. Per-app device replay and a real APK install test have not yet been completed.
 
-Latest verified code commit: `3133c95d0de8d677f7ac8944e517e86421cf32b8`.
-Its Actions run completed with **782 tests, 0 failures, 0 errors and 1 skipped**. The exact run and XML artifacts are linked from the commit’s workflow. Do not remove the legacy fields or publish a release until channel replay, device confirmation tests and the remaining custom-rule migration are complete.
+Historical CI note: the earlier commit `3133c95d0de8d677f7ac8944e517e86421cf32b8` had an Actions run reporting **782 tests, 0 failures, 0 errors and 1 skipped** at that time. This is not verification of the later queue/recovery/save/custom-rule changes. Per the user's current instruction, the V2.0 workflow is now manual-only and no tests or Gradle builds have been run for the latest commits. Do not remove legacy compatibility fields or publish a release until the latest code is compiled, channel replay and device confirmation tests are completed, and the remaining canonical-model migration is reviewed.
+
+
+## 8. Additional implementation progress after the initial Phase-2 bridge
+
+### Shared live confirmation queue and recovery
+
+- `AutoTrackConfirmQueue` is a bounded 100-item FIFO with duplicate-key rejection and original enqueue timestamps.
+- Accessibility, notification, SMS, XiaoAi and screenshot callbacks now forward all live confirmation items to the shared queue; callers no longer drop a candidate merely because a different confirmation Activity is active.
+- Queue dispatch rechecks persisted transaction fingerprints so an item already saved through another source is not shown again. The queue also preserves FIFO ordering while a next item is waiting to dispatch.
+- `AutoTrackConfirmRecoveryStore` stores a sanitized whitelist of active/pending transaction fields using an Android Keystore AES-GCM key. Raw page/SMS/OCR text and photo URIs are excluded. Active draft recovery is limited to 48 hours and pending entries to 24 hours from their original arrival time.
+- Recovery is called from AccessibilityService connection and MainActivity resume. Accessibility service unbind/reconnect no longer clears an active draft; the app can recover drafts even when the accessibility service is temporarily disabled.
+
+### Persistence and UI lifecycle
+
+- Transaction and transfer async save APIs expose success and failure callbacks, preserving the active confirmation draft on write failure.
+- Transfer source/destination asset reads, two-sided balance updates and transaction insertion are executed within the same Room transaction.
+- The transaction fingerprint is written by a post-commit callback before the UI success callback. Save, cancel and minimize are guarded while a write is in progress.
+- Non-critical notification/widget/backup side effects are isolated so their failure is not misreported as a failed ledger write.
+
+### Accessibility user-rule migration
+
+- Rule matching remains bounded to the captured snapshot; truncated snapshots are rejected.
+- Rule results now become compatibility `ParsedBill` candidates and enter the normalized engine rather than opening a confirmation item directly.
+- The dedicated ParserRegistry and generic channel pipeline run before user-defined rules. User-owned category, direction and account hints do not override amount/status checks; unknown direction is rejected rather than defaulted to expense.
+- The legacy `triggerMode` / `TRIGGER_FORCE_SILENT` model field remains for compatibility but is ignored by the live confirmation path. A future compatibility migration should deprecate its UI exposure.
+
+### Remaining Phase-2 work
+
+- Migrate channel parsers from `ParsedBill` to the canonical envelope as their primary output; remove `double amount` and single merchant compatibility only after all adapters/consumers are migrated.
+- Move transaction fingerprint/idempotency identity into the same Room transaction or a DB-backed outbox to close the remaining Room-commit/SharedPreferences-fingerprint crash window.
+- Expand golden replay coverage and perform per-channel device replay for WeChat, Alipay, Pinduoduo, UnionPay, bank apps/SMS, notifications and generic apps.
+- Review and deprecate the legacy silent trigger field in the rule editor/model.
+- Compile and install an internal APK only after the user allows builds and device verification.
+
+No tests or Gradle builds were run for this implementation update, in accordance with the user's instruction.
