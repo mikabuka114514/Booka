@@ -5855,8 +5855,10 @@ public class SelectToSpeakService extends AccessibilityService {
         lastWindowLaunchTime = 0L;
         // A service reconnect/unbind is not a user dismissal. Keep the active draft and queued
         // prompts; they are independent of the AccessibilityService instance lifecycle.
-        isWindowShowing = com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active;
-        isConfirmActivityVisible = false;
+        boolean hasActiveConfirmation =
+                com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active;
+        isWindowShowing = hasActiveConfirmation;
+        if (!hasActiveConfirmation) isConfirmActivityVisible = false;
         lastPromptSignature = "";
         lastPromptTime = 0L;
         lastPromptElapsed = 0L;
