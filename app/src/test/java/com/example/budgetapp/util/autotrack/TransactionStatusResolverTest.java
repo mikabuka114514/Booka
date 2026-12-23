@@ -1,0 +1,46 @@
+package com.example.budgetapp.util.autotrack;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+
+public class TransactionStatusResolverTest {
+
+    @Test
+    public void paymentConfirmationAndPasswordPagesArePendingNotSuccess() {
+        assertEquals(NormalizedTransaction.Status.PENDING,
+                TransactionStatusResolver.resolve("多多钱包密码", "确认支付", "人民币1.13元"));
+        assertEquals(NormalizedTransaction.Status.PENDING,
+                TransactionStatusResolver.resolve("请输入支付密码", "¥20.00"));
+        assertEquals(NormalizedTransaction.Status.PENDING,
+                TransactionStatusResolver.resolve("待付款", "实付金额 ¥12.00"));
+    }
+
+    @Test
+    public void terminalSuccessIsRecognized() {
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("支付成功", "￥1.13"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("交易成功", "实付 1.13元"));
+    }
+
+    @Test
+    public void failureOverridesSuccessText() {
+        assertEquals(NormalizedTransaction.Status.FAILED,
+                TransactionStatusResolver.resolve("支付成功", "交易关闭"));
+    }
+
+    @Test
+    public void refundSuccessAndPendingRemainDistinct() {
+        assertEquals(NormalizedTransaction.Status.REFUND_SUCCESS,
+                TransactionStatusResolver.resolve("退款成功", "¥8.00"));
+        assertEquals(NormalizedTransaction.Status.REFUND_PENDING,
+                TransactionStatusResolver.resolve("退款处理中", "¥8.00"));
+    }
+
+    @Test
+    public void missingStatusStaysUnknown() {
+        assertEquals(NormalizedTransaction.Status.UNKNOWN,
+                TransactionStatusResolver.resolve("订单编号 123", "实付金额 ¥88.00"));
+    }
+}
