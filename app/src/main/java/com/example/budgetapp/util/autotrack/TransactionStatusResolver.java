@@ -54,11 +54,15 @@ public final class TransactionStatusResolver {
         String all = text.toString();
         if (all.isEmpty()) return NormalizedTransaction.Status.UNKNOWN;
 
+        // A terminal outcome wins over stale/intermediate labels that may remain in a
+        // detail page or group-collection list. Explicit failures and refund-in-progress
+        // still veto normal settlement; a final success resolves earlier "processing",
+        // "waiting for payment" or other participants' pending labels.
         if (containsAny(all, FAILED)) return NormalizedTransaction.Status.FAILED;
         if (containsAny(all, REFUND_PENDING)) return NormalizedTransaction.Status.REFUND_PENDING;
-        if (containsAny(all, PRE_PAYMENT_OR_PENDING)) return NormalizedTransaction.Status.PENDING;
         if (containsAny(all, REFUND_SUCCESS)) return NormalizedTransaction.Status.REFUND_SUCCESS;
         if (containsAny(all, SUCCESS)) return NormalizedTransaction.Status.SUCCESS;
+        if (containsAny(all, PRE_PAYMENT_OR_PENDING)) return NormalizedTransaction.Status.PENDING;
         return NormalizedTransaction.Status.UNKNOWN;
     }
 
