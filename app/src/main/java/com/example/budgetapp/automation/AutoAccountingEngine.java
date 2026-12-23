@@ -46,6 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AutoAccountingEngine {
     private static final String TAG = "AutoAccounting";
     public static final String SOURCE_ACCESSIBILITY = "accessibility";
+    public static final String SOURCE_XIAOAI = "xiaoai";
     public static final String SOURCE_SMS = "sms";
     public static final String SOURCE_SCREENSHOT = "screenshot";
     public static final String SOURCE_SHARED_IMAGE = "shared_image";
