@@ -37,6 +37,8 @@ public final class AutoTrackConfirmRecoveryStore {
     private static final long PENDING_TTL_MS = 24L * 60L * 60L * 1000L;
     private static final long ACTIVE_TTL_MS = 48L * 60L * 60L * 1000L;
     private static final int GCM_TAG_BITS = 128;
+    private static final int MAX_SNAPSHOT_BYTES = 1024 * 1024;
+    private static final int MAX_FIELD_CHARS = 512;
     private static final Gson GSON = new Gson();
 
     private AutoTrackConfirmRecoveryStore() {
@@ -214,7 +216,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.amountText = safe(state.amountText);
             out.type = state.type;
             out.category = safe(state.category);
-            out.subCategory = state.subCategory;
+            out.subCategory = state.subCategory == null ? null : safe(state.subCategory);
             out.customCategory = safe(state.customCategory);
             out.note = safe(state.note);
             out.remark = safe(state.remark);
@@ -250,7 +252,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.amountText = safe(amountText);
             state.type = type;
             state.category = safe(category);
-            state.subCategory = subCategory;
+            state.subCategory = subCategory == null ? null : safe(subCategory);
             state.customCategory = safe(customCategory);
             state.note = safe(note);
             state.remark = safe(remark);
@@ -300,7 +302,7 @@ public final class AutoTrackConfirmRecoveryStore {
                 for (AutoTrackConfirmQueue.Entry entry : pending) {
                     if (entry == null || entry.item == null || entry.key == null) continue;
                     RecoveryEntry stored = new RecoveryEntry();
-                    stored.key = entry.key;
+                    stored.key = safe(entry.key);
                     stored.queuedAt = entry.enqueuedAt > 0L
                             ? entry.enqueuedAt : snapshot.savedAt;
                     stored.item = RecoveryItem.from(entry.item);
@@ -314,7 +316,11 @@ public final class AutoTrackConfirmRecoveryStore {
             if (snapshot.activeItem == null && snapshot.pending.isEmpty()) {
                 return prefs.edit().remove(PREF_ENCRYPTED).commit();
             }
-            String encrypted = encrypt(GSON.toJson(snapshot));
+            String json = GSON.toJson(snapshot);
+            if (json.getBytes(StandardCharsets.UTF_8).length > MAX_SNAPSHOT_BYTES) {
+                throw new IllegalStateException("confirmation recovery snapshot exceeds the size limit");
+            }
+            String encrypted = encrypt(json);
             return prefs.edit().putString(PREF_ENCRYPTED, encrypted).commit();
         } catch (Throwable error) {
             Log.w(TAG, "Unable to persist encrypted confirmation recovery snapshot", error);
@@ -425,7 +431,9 @@ public final class AutoTrackConfirmRecoveryStore {
     }
 
     private static String safe(String value) {
-        return value == null ? "" : value;
+        if (value == null || value.isEmpty()) return "";
+        return value.length() <= MAX_FIELD_CHARS
+                ? value : value.substring(0, MAX_FIELD_CHARS);
     }
 
     private static String safeOr(String value, String fallback) {
