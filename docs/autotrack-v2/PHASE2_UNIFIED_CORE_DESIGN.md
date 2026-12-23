@@ -346,3 +346,10 @@ This is source-level concurrency hardening. Room migration execution, multi-thre
 - `NormalizedTransactionAdapter` projects both identifiers into the V2 envelope, with extraction fallback for legacy callers that construct `ParsedBill` manually.
 - `TransactionFingerprintStore` recognizes the additional transaction-serial labels for cross-channel exact-key deduplication. The canonical fields remain distinct even though either labeled source identifier can contribute to the legacy exact fingerprint.
 - A regression case was added for an order number and bank transaction serial coexisting on one SMS/page. It has not been executed; no tests, Gradle tasks or builds were run.
+
+## 15. Per-record identity through OCR/AI confirmation
+
+- `TransactionDraftMapper` parses the AI/OCR `orderId` and `transactionId` independently; `AutoAccountingEngine` merges those values into the normalized source envelope without overwriting IDs already extracted by the source parser.
+- Fingerprint creation uses the per-record identifiers. A multi-item request never derives a sibling's exact key from the shared page text. With an independent valid ID it stores an exact key and suppresses the short key; without one it marks that prompt `disableFingerprint` so its save cannot poison another sibling's dedup state.
+- Queue identity includes the batch index, and the confirmation state, encrypted recovery item/draft, queue recheck and final edited save all carry the separate transaction ID and disable flag.
+- A static audit found that recovery draft serialization initially omitted the transaction-ID assignment; the mapping has now been added. Regression cases cover direct normalized projection and source-ID precedence. They have not been executed. No tests, Gradle tasks or builds were run.
