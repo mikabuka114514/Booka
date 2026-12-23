@@ -40,7 +40,8 @@ jobs:
       - name: Install compile SDK
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37"
+          # API 37 platform package uses the 37.0 package path.
+          sdkmanager "platforms;android-37.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
