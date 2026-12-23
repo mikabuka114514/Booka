@@ -571,6 +571,29 @@ public final class AutoAccountingEngine {
         if (!aiUsed) {
             out = d;
         }
+        // A single screenshot/ParsedBill may expand into multiple AI drafts. Re-project the
+        // semantic envelope from each draft's own fields and documentStatus; never let the
+        // first transaction's direction, merchant, time or terminal state leak into siblings.
+        if (req != null && req.skipShortFingerprint) {
+            String statusEvidence = statusEvidenceForDraft(out.documentStatus);
+            long draftTime = out.dateExplicit && out.date > 0L ? out.date : -1L;
+            int draftTimePrecision = draftTime > 0L
+                    ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+            String sourceLabel = !isBlank(req.sourceName) ? req.sourceName : req.appName;
+            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                    out.amount,
+                    out.type,
+                    out.merchant,
+                    out.summary,
+                    draftTime,
+                    draftTimePrecision,
+                    statusEvidence,
+                    req.sourceKind,
+                    req.packageName,
+                    sourceLabel,
+                    now);
+            p.normalizedProjectionForCurrentDraft = true;
+        }
         // Canonical direction is the transaction-type authority. A user-owned rule hint may
         // override it, but legacy draft parsing may not silently flip a structured channel event.
         int normalizedType = normalizedType(p.normalizedTransaction);
@@ -606,7 +629,7 @@ public final class AutoAccountingEngine {
             }
             out.merchant = sanitizeTitle(canonicalCounterparty);
         }
-        if (isBlank(out.merchant) && req.parsedBill != null) {
+        if (isBlank(out.merchant) && req.parsedBill != null && !req.skipShortFingerprint) {
             out.merchant = sanitizeTitle(req.parsedBill.merchant);
         }
         if (isBlank(out.merchant) && !isBlank(out.note)) out.merchant = out.note;
@@ -743,9 +766,10 @@ public final class AutoAccountingEngine {
         }
         p.draft = out;
         p.policy = pr;
-        String rawForMerchant = (!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
+        String rawForMerchant = req.skipShortFingerprint ? ""
+                : ((!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
                 ? req.rawText
-                : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
+                : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText));
         List<String> rawMerchantLines = isBlank(rawForMerchant)
                 ? Collections.emptyList() : Arrays.asList(rawForMerchant.split("\\r?\\n"));
         String acquirerName = p.normalizedTransaction != null
@@ -1106,6 +1130,42 @@ public final class AutoAccountingEngine {
         if (req.assetIdHint > 0) {
             decision.assetId = req.assetIdHint;
             if (local.draft != null) local.draft.assetId = req.assetIdHint;
+        }
+    }
+
+    /** Convert the AI draft's per-item status enum into semantic source evidence. */
+    private static String statusEvidenceForDraft(String documentStatus) {
+        if (documentStatus == null) return "";
+        String value = documentStatus.trim();
+        if (value.isEmpty()) return "";
+        String normalized = value.toLowerCase(Locale.ROOT);
+        switch (normalized) {
+            case "unknown":
+            case "non_bill":
+            case "not_bill":
+                return "";
+            case "success":
+            case "paid":
+            case "completed":
+                return "交易成功";
+            case "failed":
+            case "failure":
+                return "交易失败";
+            case "cancelled":
+            case "canceled":
+            case "closed":
+                return "交易关闭";
+            case "pending":
+                return "待付款";
+            case "processing":
+            case "in_progress":
+                return "交易处理中";
+            case "refund_pending":
+                return "退款处理中";
+            case "refund_success":
+                return "退款成功";
+            default:
+                return value;
         }
     }
 
