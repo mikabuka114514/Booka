@@ -537,7 +537,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (value != null && !value.isEmpty()) {
                     if (sourceText.length() > 0) sourceText.append('\n');
                     sourceText.append(value);
-                    if (sourceText.length() > 800) break;
+                    // The bounded A11y snapshot has already capped the node count; keep a larger
+                    // transient text budget so settlement/status labels late in the tree are not
+                    // silently cut off before shared amount and status resolution.
+                    if (sourceText.length() > 8000) break;
                 }
             }
             String capturedSource = sourceText.toString();
