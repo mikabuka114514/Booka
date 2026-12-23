@@ -148,14 +148,14 @@ object AaQuickRecordHelper {
         }
 
         // Keep the AA expense and the cross-source idempotency key in one Room commit.
-        db.runInTransaction {
+        db.runInTransaction(java.lang.Runnable {
             db.aaLedgerDao().upsertExpense(entity)
             if (fingerprint != null) {
                 com.example.budgetapp.util.autotrack.TransactionFingerprintStore.recordInDatabase(
                     db, fingerprint, System.currentTimeMillis(), 0
                 )
             }
-        }
+        })
         // Cloud sync is a post-commit side effect and must not turn a committed expense into a save failure.
         try {
             AaSyncEngine.enqueueExpenseChangeAndPush(appCtx, ledgerId, entity)
