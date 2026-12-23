@@ -1,0 +1,107 @@
+package com.example.budgetapp.util.autotrack;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class TransactionAmountResolverTest {
+
+    @Test
+    public void pinduoduoSampleSeparatesPayableDiscountAndActualPaid() {
+        List<String> lines = Arrays.asList(
+                "应付 1.13元",
+                "已优惠4.88元",
+                "首件立减3元",
+                "支付成功",
+                "实付金额 1.13元",
+                "本单已省1.88元",
+                "拼多多累计为你省1417.42元"
+        );
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertTrue(amounts.hasActualPaid());
+        assertEquals(113L, amounts.actualPaid.getMinorUnits());
+        assertEquals(113L, amounts.amountDue.getMinorUnits());
+        assertNull(amounts.originalAmount);
+        assertFalse(amounts.conflict);
+    }
+
+    @Test
+    public void dueAmountAndCumulativeSavingsNeverPopulateActualPaid() {
+        List<String> lines = Arrays.asList(
+                "应付 1.13元",
+                "本单已省1.88元",
+                "拼多多累计为你省1417.42元"
+        );
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertNull(amounts.actualPaid);
+        assertTrue(amounts.amountDue != null);
+        assertTrue(amounts.discount != null);
+    }
+
+    @Test
+    public void multipleDistinctPaidAmountsAreAConflict() {
+        List<String> lines = Arrays.asList(
+                "实付金额 3.22元",
+                "支付成功",
+                "实付金额 6.00元"
+        );
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertNull(amounts.actualPaid);
+        assertTrue(amounts.conflict);
+    }
+
+    @Test
+    public void signedSuccessAmountCanBeUsedWhenNoPaidLabelExists() {
+        List<String> lines = Arrays.asList("支付成功", "-12.00");
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertTrue(amounts.hasActualPaid());
+        assertEquals(1200L, amounts.actualPaid.getMinorUnits());
+    }
+
+    @Test
+    public void discountOnlyLinesNeverBecomePaid() {
+        List<String> lines = Arrays.asList(
+                "立减券 -2.78元",
+                "优惠金额 4.88元",
+                "累计为你省1417.42元"
+        );
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertFalse(amounts.hasActualPaid());
+    }
+}
