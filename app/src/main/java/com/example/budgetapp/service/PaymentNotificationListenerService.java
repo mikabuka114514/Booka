@@ -123,7 +123,8 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         if (isDuplicate(sig, now)) return;
 
         Context ctx = getApplicationContext();
-        log(ctx, pkg, "通知监听命中：" + (refundSuccess ? "退款" : (direction == 1 ? "收入" : "支出")) + " ¥" + amount);
+        log(ctx, pkg, "通知监听命中：" + (refundSuccess ? "退款" : (direction == 1 ? "收入" : "支出"))
+                + " ¥" + amount + (statusNeedsReview ? "（状态未知，待人工核实）" : ""));
 
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
