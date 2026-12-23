@@ -220,6 +220,8 @@ public final class NormalizedTransactionAdapter {
             case "a11y_custom_rule":
             case "a11y":
                 return NormalizedTransaction.SourceKind.ACCESSIBILITY;
+            case "xiaoai":
+                return NormalizedTransaction.SourceKind.XIAOAI;
             case "notification":
                 return NormalizedTransaction.SourceKind.NOTIFICATION;
             case "sms":

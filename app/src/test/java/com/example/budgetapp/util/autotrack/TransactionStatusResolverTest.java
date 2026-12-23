@@ -63,6 +63,23 @@ public class TransactionStatusResolverTest {
                         "提现成功"));
     }
 
+
+    @Test
+    public void successfulWithdrawalsTransfersTopUpsAndRepaymentsAreTerminal() {
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("提现成功", "¥100.00"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("转账成功", "¥30.00"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("转出成功", "¥30.00"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("充值成功", "¥50.00"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("还款成功", "¥200.00"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("资金划转成功", "¥200.00"));
+    }
+
     @Test
     public void missingStatusStaysUnknown() {
         assertEquals(NormalizedTransaction.Status.UNKNOWN,
