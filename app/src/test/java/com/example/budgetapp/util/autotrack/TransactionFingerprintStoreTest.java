@@ -54,6 +54,18 @@ public class TransactionFingerprintStoreTest {
                         TimeRules.PRECISION_NONE,
                         "", "20261223", "¥");
         assertFalse(dateLikeSerial.hasExact());
+        TransactionFingerprintStore.Fingerprint orderLabel =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "PAYMENTABC123456", "", "¥");
+        TransactionFingerprintStore.Fingerprint transactionLabel =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "PAYMENTABC123456", "¥");
+        assertEquals(orderLabel.exactKey, transactionLabel.exactKey);
+
     }
 
     @Test
