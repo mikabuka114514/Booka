@@ -60,6 +60,34 @@ public class AmountRulesTest {
     }
 
     @Test
+    public void findPrimaryAmount_prefersPaidAmountOverOriginalDiscountAndSavings() {
+        List<String> lines = java.util.Arrays.asList(
+                "支付成功",
+                "-3.22",
+                "原价",
+                "¥6.00",
+                "首件立减3元",
+                "到店支付立减券",
+                "-¥2.78",
+                "本单已省1.88元",
+                "拼多多累计为你省1417.42元"
+        );
+
+        AmountRules.AmountCandidate primary = AmountRules.findPrimaryAmount(lines);
+        assertNotNull(primary);
+        assertEquals(3.22d, primary.value, 0.001d);
+    }
+
+    @Test
+    public void findPrimaryAmount_doesNotTreatCumulativeSavingsAsPaidAmount() {
+        List<String> lines = java.util.Arrays.asList(
+                "本单已省1.88元",
+                "拼多多累计为你省1417.42元"
+        );
+        assertNull(AmountRules.findPrimaryAmount(lines));
+    }
+
+    @Test
     public void extractAmounts_thousandsSeparator() {
         // 千分位金额，出处：附件1 R1 / R11
         String text = "实付款 ¥1,234.00 元";
