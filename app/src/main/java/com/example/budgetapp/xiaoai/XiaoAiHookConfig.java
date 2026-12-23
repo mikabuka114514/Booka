@@ -19,7 +19,6 @@ public final class XiaoAiHookConfig {
     private static final String KEY_AUTO_BOOKKEEPING_ENABLED = "xiaoai_auto_bookkeeping_enabled";
     private static final String KEY_FORCE_BOOKKEEPING = "xiaoai_force_bookkeeping";
     private static final String KEY_FALLBACK_AI_ENABLED = "xiaoai_fallback_ai_enabled";
-    private static final String KEY_FALLBACK_AI_SILENT = "xiaoai_fallback_ai_silent";
     /** 跨进程广播校验令牌：随机生成，仅名单内的系统进程可经 Provider 读取，用于拒绝第三方伪造广播。 */
     private static final String KEY_BROADCAST_TOKEN = "xiaoai_broadcast_token";
 
@@ -101,7 +100,7 @@ public final class XiaoAiHookConfig {
                 .apply();
     }
 
-    /** 三指上滑未触发小爱记账时，是否将截图重定向给项目内 AI */
+    /** 三指上滑未触发小爱记账时，是否将截图重定向给项目内 AI（统一走确认弹窗，不静默入库） */
     public static boolean isFallbackAiEnabled(Context context) {
         if (context == null) return false;
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -113,21 +112,6 @@ public final class XiaoAiHookConfig {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_FALLBACK_AI_ENABLED, enabled)
-                .apply();
-    }
-
-    /** 重定向到项目内 AI 后是否静默入库（默认关闭，弹出确认卡片） */
-    public static boolean isFallbackAiSilent(Context context) {
-        if (context == null) return false;
-        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_FALLBACK_AI_SILENT, false);
-    }
-
-    public static void setFallbackAiSilent(Context context, boolean silent) {
-        if (context == null) return;
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_FALLBACK_AI_SILENT, silent)
                 .apply();
     }
 

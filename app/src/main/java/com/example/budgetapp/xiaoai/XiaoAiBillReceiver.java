@@ -95,7 +95,6 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 req.photoPath = path;
                 req.sourceName = "小爱截图兜底";
                 req.appName = "小爱";
-                req.realtime = false;
                 if (req.imageBytes == null || req.imageBytes.length == 0) return;
             } catch (Throwable t) {
                 Log.w(TAG, "read XiaoAi fallback screenshot failed", t);

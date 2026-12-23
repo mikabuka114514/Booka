@@ -968,7 +968,6 @@ private fun MiuixAssistantManagerScreen(
     var xiaoAiEnabled by remember { mutableStateOf(XiaoAiHookConfig.isEnabled(context)) }
     var xiaoAiAutoBk by remember { mutableStateOf(XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) }
     var xiaoAiFallbackAi by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiEnabled(context)) }
-    var xiaoAiFallbackSilent by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiSilent(context)) }
     var hyperAiEnabled by remember { mutableStateOf(HyperAiConfig.isEnabled(context)) }
     val hyperAiStatus = remember(hyperAiEnabled, packTick) {
         when {
@@ -1158,24 +1157,13 @@ private fun MiuixAssistantManagerScreen(
                             )
                             SwitchPreference(
                                 title = "未触发小爱记账时转内置 AI",
-                                summary = "三指上滑未命中原生记账时，改用 AI 识别截图",
+                                summary = "三指上滑未命中原生记账时，改用 AI 识别截图并弹出确认窗",
                                 checked = xiaoAiFallbackAi,
                                 onCheckedChange = {
                                     xiaoAiFallbackAi = it
                                     XiaoAiHookConfig.setFallbackAiEnabled(context, it)
                                 }
                             )
-                            if (xiaoAiFallbackAi) {
-                                SwitchPreference(
-                                    title = "重定向 AI 静默入库",
-                                    summary = "关闭时弹出确认窗，开启后静默入账",
-                                    checked = xiaoAiFallbackSilent,
-                                    onCheckedChange = {
-                                        xiaoAiFallbackSilent = it
-                                        XiaoAiHookConfig.setFallbackAiSilent(context, it)
-                                    }
-                                )
-                            }
                         }
                         SwitchPreference(
                             title = "澎湃 AI 系统识图",
