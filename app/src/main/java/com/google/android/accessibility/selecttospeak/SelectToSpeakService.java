@@ -1937,6 +1937,11 @@ public class SelectToSpeakService extends AccessibilityService {
         }
     }
 
+    /** Public app-entry hook: recovery remains available even when AccessibilityService is disabled. */
+    public static void restorePendingConfirmations(Context context) {
+        restoreConfirmationRecovery(context);
+    }
+
     /**
      * Restores encrypted, sanitized prompts after a cold process start. If the singleton already
      * contains an active draft, this is only a service reconnection and must not replace it.
