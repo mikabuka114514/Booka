@@ -1,0 +1,223 @@
+# AutoTrack V2.0 — Phase 2 Unified Recognition Core
+
+## Purpose
+
+Phase 2 creates one semantic transaction model and one reconciliation path for all live sources. It does not replace each channel parser with a single regex. Channel-specific parsers remain responsible for interpreting their own page layouts, but they must emit the same normalized fields and evidence format.
+
+The hard product invariant is unchanged: **a live transaction candidate is never persisted until the user explicitly presses Confirm in the confirmation UI.** Parser confidence, AI confidence, rule priority, OCR success, or source type cannot override that gate.
+
+## 1. Target pipeline
+
+```text
+Accessibility / Notification / SMS / XiaoAi / Screenshot
+                         |
+                  Event adapters
+                         |
+                 Channel detection
+                         |
+                Channel parser registry
+                         |
+                 Normalized transaction
+                         |
+        Amount + merchant + status reconciliation
+                         |
+                Category / account hints
+                         |
+              Cross-source deduplication
+                         |
+                 Realtime confirmation
+                         |
+         User confirms -> single ledger write
+         User cancels  -> no ledger write
+```
+
+The notification and SMS paths must stop using separate semantic extraction rules. They may retain their source-specific transport/template parsers, but their output must enter the same normalizer and confirmation gate as accessibility results.
+
+## 2. Canonical data model
+
+Introduce an internal `NormalizedTransaction` model (schema version 2) and keep `ParsedBill` as a compatibility adapter during migration.
+
+### Identity and source
+
+- `transactionId`: provider/bank transaction ID, when available.
+- `orderId`: merchant/order ID, when available.
+- `sourceKind`: ACCESSIBILITY, NOTIFICATION, SMS, XIAOAI, SCREENSHOT, STATEMENT_IMPORT, MANUAL.
+- `sourcePackage`, `sourceLabel`, `channelId`, `capturedAt`, `rawTextReference`.
+- Preserve source provenance per field; do not flatten all evidence into one opaque string.
+
+### Transaction semantics
+
+- `eventType`: PAYMENT, RECEIPT, REFUND, TRANSFER, WITHDRAWAL, TOP_UP, REPAYMENT, UNKNOWN.
+- `status`: SUCCESS, PENDING, PROCESSING, FAILED, CANCELLED, REFUND_SUCCESS, REFUND_PENDING, UNKNOWN.
+- `direction`: EXPENSE, INCOME, INTERNAL_TRANSFER, UNKNOWN.
+- A page with “立即支付 / 确认支付 / 使用密码 / 指纹支付 / 待对方收款” is not terminal success. A successful candidate requires terminal success evidence or a trusted bank settlement notification/statement status.
+
+### Amount breakdown
+
+All money values are integer minor units (fen), never floating-point values in the normalized model.
+
+- `actualPaidCents`
+- `amountDueCents`
+- `originalAmountCents`
+- `discountCents`
+- `couponCents`
+- `platformSubsidyCents`
+- `refundCents`
+- `feeCents`
+- `currencyCode`
+
+Each candidate amount carries:
+
+- raw value and normalized cents;
+- semantic role (ACTUAL_PAID, AMOUNT_DUE, ORIGINAL, DISCOUNT, COUPON, SUBSIDY, REFUND, FEE, UNKNOWN);
+- source line/node and source parser;
+- label/context window;
+- confidence and exclusion reason.
+
+Rules:
+
+1. “实付 / 实付款 / 实际支付 / 已支付 / 支付成功金额” may establish actual paid amount when the transaction status is successful.
+2. “应付” is an amount due before payment unless a completed transaction explicitly proves it is the settled amount.
+3. “原价 / 优惠 / 立减 / 已省 / 累计节省 / 抵扣 / 红包 / 优惠券” are not actual paid amount.
+4. A cumulative-savings number is never a transaction amount.
+5. Never add discount figures together unless source semantics explicitly show they are separate, applicable, non-overlapping discounts.
+6. When candidate sources conflict and there is no decisive evidence, actualPaid remains unknown; never silently retain a suspicious fallback amount.
+7. Display and confirmation formatting convert integer cents to decimal currency only at the UI boundary.
+
+### Merchant identity
+
+Keep separate fields:
+
+- `merchantRaw`
+- `merchantShortName`
+- `merchantDisplayName`
+- `merchantLegalName`
+- `storeName`
+- `counterpartyName`
+- `productTitle`
+- `pageTitle`
+- `paymentProvider`
+- `acquirerName`
+
+Resolution order:
+
+1. An explicitly labelled merchant short name / merchant name / transaction counterparty.
+2. An explicitly labelled store or receiving-party name, with its semantic role retained.
+3. A validated title adjacent to the primary amount, used only as a lower-confidence fallback.
+4. A legal entity name may be retained separately and should not overwrite the consumer-facing merchant name.
+
+Never treat the app name, payment wallet, bank name, payment instrument, acquirer, UI label, product title, or advertising title as a merchant by default. A missing merchant is preferable to a fabricated merchant.
+
+### Payment instrument and time
+
+- Payment method/instrument is separate from merchant: WALLET, BALANCE, BANK_CARD, CREDIT_CARD, DEBIT_CARD, CASH, OTHER.
+- Retain provider label, bank name, masked card tail, and account identifier as separate fields.
+- Transaction time and capture time are separate. Store time precision (DATE, MINUTE, SECOND, UNKNOWN).
+- A page timestamp or current device time must not be represented as a verified transaction time unless the source actually states it.
+
+### Field provenance and confidence
+
+Each resolved field must retain its source, confidence, evidence span, and resolution reason. A single whole-transaction confidence must not conceal a low-confidence amount or merchant.
+
+## 3. Normalization contracts
+
+All source adapters produce the same normalized envelope:
+
+| Source adapter | Source-specific extraction retained | Shared normalization required |
+|---|---|---|
+| WeChat Pay | success/detail/transfer/red-packet layouts and field labels | paid amount, terminal status, merchant roles, payment method, time |
+| Alipay | success/detail/transfer/refund/OCR layouts | paid vs original/discount, merchant vs provider/acquirer, status |
+| Pinduoduo | checkout/pay method/order detail and downstream wallet success | never count pre-payment UI; use settled success amount; preserve order/title/store fields |
+| UnionPay | app-specific success/detail pages | transaction status, merchant/counterparty, instrument, amount |
+| Bank apps | app package/detail pages and OCR | debit/credit/refund/transfer semantics, counterparty vs bank, transaction time |
+| Bank SMS | 921-rule SMS transport/template matcher | direction/status/amount/counterparty/time; bank remains source/institution |
+| Payment notifications | title/body and Android notification metadata | semantic amount, status, event time, merchant; correlate notification updates |
+| XiaoAi / Wallet | basic card/detail/screenshot broadcasts | amount units, merchant, source event ID, status; same realtime gate |
+| Generic apps | package/channel detection and shared evidence extraction | conservative classification; unknown fields stay unknown |
+
+## 4. User accessibility rules: migration contract
+
+- v1 JSON remains importable.
+- Import defaults to merge, not destructive replacement.
+- Unknown v1 fields are preserved where possible.
+- The five pre-payment / input / pending rules in current built-ins remain disabled by default.
+- Human-readable names such as “默认关闭” never control runtime state; structured `enabled` and semantic safety checks do.
+- A rule match contributes page labels, selector evidence, asset hints, and fixed-category hints. It must not terminate the source pipeline before channel parsers can improve or reject the candidate.
+- `MODE_REGEX` extraction is a candidate source only; the shared amount resolver chooses among all candidates using labels and context.
+- If a snapshot is truncated, fields not found are UNKNOWN. Do not treat them as empty or use an app-name fallback merchant.
+- Remove/deprecate `TRIGGER_FORCE_SILENT` for live rules. All realtime rule matches must produce a confirmation candidate.
+
+## 5. Shared component boundaries
+
+1. `TransactionAmountResolver`: wraps existing `AmountRules`, enriches candidates with semantic roles, conflict detection, fen conversion, and an explicit unknown outcome.
+2. `MerchantIdentityResolver`: combines `LabelValueExtractor`, `MerchantRules`, channel-specific labels, and source provenance; does not collapse legal name/store/provider/acquirer fields.
+3. `TransactionStatusResolver`: distinguishes terminal success, pending/pre-payment, failure/cancel, refund, transfer, and unknown.
+4. `TransactionTimeResolver`: wraps `TimeRules`, retaining source precision and rejecting implausible timestamps.
+5. `NormalizedTransactionAdapter`: maps existing `ParsedBill`, SMS matches, notification payloads, and accessibility rule results into the canonical model.
+6. `TransactionFingerprintStore`: deduplicates by stable provider/order/transaction IDs first, then a cross-source fingerprint; does not use a short UI cooldown as the sole transaction identity.
+7. `RealtimeConfirmationGate`: the only path from a live candidate to a persisted ledger entry. Persist only after an explicit positive user action; cancellation releases the reservation and writes nothing.
+
+## 6. Golden regression cases required before parser migration
+
+The following are mandatory, in addition to existing test suites:
+
+### Pinduoduo discount example from the user's log
+
+Input evidence:
+
+- `应付 1.13元`
+- `已优惠4.88元`
+- `首件立减3元`
+- `本单已省1.88元`
+- `拼多多累计为你省1417.42元`
+- successful Alipay page: `支付成功 ￥1.13`
+
+Expected:
+
+- actual paid = 113 fen;
+- savings/discount values remain separate and never replace paid amount;
+- merchant/platform source label is retained;
+- popup required, including at high confidence;
+- repeated PDD/Alipay events resolve to one transaction.
+
+### WeChat merchant identity example from the user's log
+
+Input evidence:
+
+- `商户简称：淘宝平台商户`
+- `收单机构：财付通支付科技有限公司`
+- `支付方式：建设银行储蓄卡(4085)`
+
+Expected:
+
+- merchantShortName = 淘宝平台商户;
+- acquirerName = 财付通支付科技有限公司;
+- paymentInstrument = 建设银行储蓄卡, masked tail 4085;
+- the three fields must never overwrite one another.
+
+### Additional required cases
+
+- original price and discount amount rendered before or after the actual paid amount;
+- OCR splits currency sign and digits into adjacent nodes;
+- two non-overlapping discounts vs cumulative savings;
+- merchant short name + legal entity + store name + product title all present together;
+- app name and acquiring institution present but merchant missing;
+- successful payment vs “确认支付 / 立即支付 / 使用密码 / 指纹支付”;
+- refund pending vs refund success; incoming receipt vs internal account transfer;
+- invalid/future date; capture timestamp without an explicit transaction timestamp;
+- repeated accessibility refreshes, notification updates, SMS duplicates, and cross-source duplicate signals;
+- high-confidence live candidate, cancel action, duplicate event, and confirm action each have deterministic persistence assertions.
+
+## 7. Implementation order
+
+1. Add the normalized domain model and pure JVM unit tests (no Android UI dependency).
+2. Add explicit amount-role, merchant-role, and terminal-status resolvers.
+3. Add compatibility adapters from `ParsedBill`, SMS, notification, XiaoAi, and accessibility-rule results.
+4. Route every live source through the shared normalizer, dedup store and confirmation gate.
+5. Migrate WeChat, Alipay, Pinduoduo, UnionPay, bank apps/SMS, notifications, and generic channels to channel-specific parsers that emit the common model.
+6. Add golden replay coverage and compare per-channel metrics against the Phase 1 baseline.
+7. Only then build/install an internal test APK; do not merge or publish a release before manual device replay confirms the invariants.
+
+## Current implementation status
+
+This document is the Phase 2 implementation contract. No runtime source code has been modified in Phase 1. The Gradle baseline workflow exists but has not yet run; the first executable code change should be small, covered by a focused JVM test, and then built by the branch test workflow before expanding to other channels.
