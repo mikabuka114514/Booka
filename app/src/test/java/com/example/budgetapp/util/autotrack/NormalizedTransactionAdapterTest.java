@@ -121,13 +121,13 @@ public class NormalizedTransactionAdapterTest {
         topUpBill.amount = 50.00d;
         topUpBill.type = 2;
         topUpBill.transferEvidence = true;
-        topUpBill.rawText = "充值成功\\n充值金额50.00元";
+        topUpBill.rawText = "充值成功\n充值金额50.00元";
 
         ParsedBill repaymentBill = new ParsedBill();
         repaymentBill.amount = 200.00d;
         repaymentBill.type = 2;
         repaymentBill.transferEvidence = true;
-        repaymentBill.rawText = "还款成功\\n还款金额200.00元";
+        repaymentBill.rawText = "还款成功\n还款金额200.00元";
 
         NormalizedTransaction topUp = NormalizedTransactionAdapter.fromParsedBill(
                 topUpBill, "accessibility", "com.example.wallet", "钱包", 1000L);
@@ -137,9 +137,11 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.EventType.TOP_UP, topUp.eventType);
         assertEquals(NormalizedTransaction.Status.SUCCESS, topUp.status);
         assertEquals(5000L, topUp.amounts.actualPaid.getMinorUnits());
+        assertTrue(topUp.isReadyForUserConfirmation());
         assertEquals(NormalizedTransaction.EventType.REPAYMENT, repayment.eventType);
         assertEquals(NormalizedTransaction.Status.SUCCESS, repayment.status);
         assertEquals(20000L, repayment.amounts.actualPaid.getMinorUnits());
+        assertTrue(repayment.isReadyForUserConfirmation());
     }
 
     @Test
