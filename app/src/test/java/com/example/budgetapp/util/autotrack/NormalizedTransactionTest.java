@@ -23,6 +23,17 @@ public class NormalizedTransactionTest {
     }
 
     @Test
+    public void currencyPrecisionUsesCurrencyMinorUnits() {
+        NormalizedTransaction.Money jpy =
+                NormalizedTransaction.Money.parseMajor("123", "JPY");
+        assertEquals(123L, jpy.getMinorUnits());
+        assertEquals("123", jpy.toMajorString());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> NormalizedTransaction.Money.parseMajor("123.45", "JPY"));
+    }
+
+    @Test
     public void amountDueAndDiscountNeverBecomeActualPaidImplicitly() {
         NormalizedTransaction.AmountBreakdown amounts =
                 NormalizedTransaction.AmountBreakdown.builder()
