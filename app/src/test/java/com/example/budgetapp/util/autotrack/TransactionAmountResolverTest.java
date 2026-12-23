@@ -115,6 +115,20 @@ public class TransactionAmountResolverTest {
     }
 
     @Test
+    public void successfulRefundIsKeptSeparateFromOrdinaryIncome() {
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        Arrays.asList("退款成功", "退款金额 12.00元"),
+                        NormalizedTransaction.Status.REFUND_SUCCESS,
+                        NormalizedTransaction.Direction.INCOME);
+
+        assertTrue(amounts.hasRefund());
+        assertEquals(1200L, amounts.refund.getMinorUnits());
+        assertFalse(amounts.hasActualReceived());
+        assertFalse(amounts.hasActualPaid());
+    }
+
+    @Test
     public void genericTransactionSuccessUsesDirectionToClassifyAmount() {
         NormalizedTransaction.AmountBreakdown expense =
                 TransactionAmountResolver.resolve(
