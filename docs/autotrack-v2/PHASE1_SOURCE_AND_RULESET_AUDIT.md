@@ -160,7 +160,7 @@ No supplied JSON file has been imported into the repository or into the user's d
 
 A branch-only workflow was added at `.github/workflows/autotrack-v2-tests.yml`:
 
-- manual `workflow_dispatch` trigger;
+- `workflow_dispatch` trigger (manual dispatch is only available when the workflow file is present on the repository default branch);
 - push trigger for `feature/autotrack-v2.0`;
 - pull-request trigger targeting `dev/main`;
 - JDK 21 and Android SDK platform 37;
@@ -170,7 +170,7 @@ A branch-only workflow was added at `.github/workflows/autotrack-v2-tests.yml`:
 
 The existing `android-ci.yml` is a manual release workflow: it asks for a release tag, requires signing secrets, builds a signed Release APK and publishes a GitHub Release. It is deliberately not used for baseline-only tests.
 
-The new workflow is active, but no Actions run is currently recorded for the V2.0 branch. The available GitHub connection can inspect workflows and run results but does not expose a workflow-dispatch action. Therefore the Gradle baseline tests have **not** yet been executed and must not be reported as passing. Manually run “AutoTrack V2.0 Unit Tests” from the repository Actions tab with branch `feature/autotrack-v2.0`.
+The new workflow is active, but no Actions run is currently recorded for the V2.0 branch. The workflow file currently exists only on `feature/autotrack-v2.0`; GitHub requires it to exist on the default branch before the manual Run workflow button/API dispatch is available. We are deliberately not adding it to `dev/main` without the user's explicit authorization. The configured `pull_request` trigger targeting `dev/main` can run when a PR is opened; no PR has been created. Therefore the Gradle baseline tests have **not** yet been executed and must not be reported as passing.
 
 ## H. Phase-1 completion checklist
 
