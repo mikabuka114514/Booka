@@ -213,6 +213,25 @@ public class NormalizedTransactionAdapterTest {
         assertTrue(repayment.isReadyForUserConfirmation());
     }
 
+
+    @Test
+    public void sourceLabeledTopUpAmountWinsAndConflictingLegacyAmountBlocksReadiness() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 50.00d; // legacy parser / AI suggestion
+        bill.type = 2;
+        bill.transferEvidence = true;
+        bill.rawText = "充值成功\\n充值金额49.00元"; // explicit page amount
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "accessibility", "com.example.wallet", "钱包", 1000L);
+
+        assertEquals(NormalizedTransaction.Status.SUCCESS, tx.status);
+        assertEquals(NormalizedTransaction.EventType.TOP_UP, tx.eventType);
+        assertEquals(4900L, tx.amounts.actualPaid.getMinorUnits());
+        assertTrue(tx.amounts.conflict);
+        assertFalse(tx.isReadyForUserConfirmation());
+    }
+
     @Test
     public void withdrawalIsDistinctFromMerchantAndPaymentInstrument() {
         ParsedBill bill = new ParsedBill();

@@ -160,6 +160,42 @@ public class TransactionAmountResolverTest {
         assertEquals(600L, amounts.actualPaid.getMinorUnits());
     }
 
+
+    @Test
+    public void successfulTopUpRepaymentAndTransferLabelsResolveAsSettledAmounts() {
+        NormalizedTransaction.Direction flow = NormalizedTransaction.Direction.INTERNAL_TRANSFER;
+
+        NormalizedTransaction.AmountBreakdown topUp = TransactionAmountResolver.resolve(
+                Arrays.asList("充值成功", "充值金额 50.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(5000L, topUp.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown repayment = TransactionAmountResolver.resolve(
+                Arrays.asList("还款成功", "还款金额 200.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(20000L, repayment.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown transfer = TransactionAmountResolver.resolve(
+                Arrays.asList("转账成功", "转账金额 30.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(3000L, transfer.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown withdrawal = TransactionAmountResolver.resolve(
+                Arrays.asList("提现成功", "提现金额 100.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(10000L, withdrawal.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown outgoing = TransactionAmountResolver.resolve(
+                Arrays.asList("转出成功", "转出金额 20.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(2000L, outgoing.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown transferOut = TransactionAmountResolver.resolve(
+                Arrays.asList("资金划转成功", "划转金额 40.00元"),
+                NormalizedTransaction.Status.SUCCESS, flow);
+        assertEquals(4000L, transferOut.actualPaid.getMinorUnits());
+    }
+
     @Test
     public void discountOnlyLinesNeverBecomePaid() {
         List<String> lines = Arrays.asList(

@@ -41,7 +41,8 @@ public final class TransactionAmountResolver {
     private static final String[] PAID_WORDS = {
             "实付款", "实付金额", "实际支付", "实际付款", "实付", "已支付", "已付款",
             "支付成功", "付款成功", "扣款成功", "已扣款", "消费成功", "付款完成",
-            "支付金额", "交易金额", "消费金额", "扣款金额"
+            "支付金额", "交易金额", "消费金额", "扣款金额",
+            "充值金额", "还款金额", "转账金额", "转出金额", "提现金额", "划转金额"
     };
     private static final String[] GENERIC_SETTLED_WORDS = {
             "交易成功", "交易完成", "已完成"
