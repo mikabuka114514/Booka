@@ -225,3 +225,8 @@ The following items were added after the original Phase-1 audit:
 - Save-in-progress locks prevent repeat save, cancel or minimize while the database operation is pending.
 
 These are source changes only. No unit tests or Gradle build were run per user instruction. There is a small residual crash window between the Room commit and the subsequent SharedPreferences fingerprint write; fully atomic cross-store idempotency would require storing the transaction identity in the same Room transaction or a database-backed outbox.
+
+
+### Notification allowlist follow-up
+
+The listener allowlist was expanded to every package in `RecognitionRulePack` with explicit default income/expense triggers, plus the full `BankAppCatalog`. `ChannelRegistry`-only packages without corresponding notification trigger dictionaries remain excluded until source-specific notification text fixtures are defined. This is a deliberate false-positive control, not a claim that their page parsers are unsupported.
