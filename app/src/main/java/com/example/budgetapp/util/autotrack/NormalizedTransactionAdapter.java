@@ -122,6 +122,43 @@ public final class NormalizedTransactionAdapter {
     }
 
     /**
+     * Merge per-draft OCR/AI identifiers into an existing source projection without
+     * replacing stronger IDs already extracted from the source page or notification.
+     */
+    public static NormalizedTransaction withIdentifiers(
+            NormalizedTransaction source, String orderId, String transactionId) {
+        if (source == null) return null;
+        String resolvedOrderId = safe(source.orderId).isEmpty()
+                ? safe(orderId) : source.orderId;
+        String resolvedTransactionId = safe(source.transactionId).isEmpty()
+                ? safe(transactionId) : source.transactionId;
+        if (resolvedOrderId.equals(source.orderId)
+                && resolvedTransactionId.equals(source.transactionId)) {
+            return source;
+        }
+        return NormalizedTransaction.builder()
+                .sourceKind(source.sourceKind)
+                .sourcePackage(source.sourcePackage)
+                .sourceLabel(source.sourceLabel)
+                .sourceInstitutionName(source.sourceInstitutionName)
+                .channelId(source.channelId)
+                .transactionId(resolvedTransactionId)
+                .orderId(resolvedOrderId)
+                .capturedAtMillis(source.capturedAtMillis)
+                .eventType(source.eventType)
+                .status(source.status)
+                .direction(source.direction)
+                .amounts(source.amounts)
+                .merchant(source.merchant)
+                .instrument(source.instrument)
+                .transactionTime(source.transactionTime)
+                .categoryHint(source.categoryHint)
+                .subCategoryHint(source.subCategoryHint)
+                .rawText(source.rawText)
+                .build();
+    }
+
+    /**
      * Projects an OCR/AI-recognized draft when the source did not produce a ParsedBill.
      * This does not declare the draft settled: status still comes exclusively from the
      * supplied source text, and an UNKNOWN/PENDING status is not ready for confirmation.
