@@ -75,11 +75,19 @@ These test files have been located, but no Gradle test task has been run as part
 - [x] Create an isolated V2.0 working branch.
 - [x] Inventory main capture, parsing, decision, deduplication, and confirmation components.
 - [x] Locate existing regression tests and replay fixture.
-- [ ] Trace every channel end-to-end, including SMS and notification entry points.
-- [ ] Run the existing relevant Gradle unit tests and record baseline failures.
-- [ ] Compare current rules/assets with the user's previously supplied rule sets.
-- [ ] Produce a channel-by-channel gap matrix before implementation begins.
+- [x] Source-trace the main live entry points: accessibility, legacy Parser adapters, notifications, bank SMS, and XiaoAi broadcasts. Per-app device replay remains pending.
+- [ ] Run the existing relevant Gradle unit tests and record baseline failures. A test-only workflow exists; no run has been dispatched or observed yet.
+- [x] Compare the four supplied v1 JSON rule sets with the current 32 built-in rules; see PHASE1_SOURCE_AND_RULESET_AUDIT.md.
+- [x] Produce a channel-by-channel gap matrix and detailed realtime/rule-set/log audit.
 
 ## Safety boundary
 
 This branch is not a release and must not be installed as a replacement for the user's current app. Do not merge into `dev/main` until the channel audit, tests, and manual confirmation invariants have been verified.
+
+## Phase 1 audit update
+
+A more detailed source and rule-set audit is recorded in `PHASE1_SOURCE_AND_RULESET_AUDIT.md`. It confirms the realtime=true request flag and confirmation-item handoff for the main live capture entry points inspected. It also records the supplied JSON import hazards and the Pinduoduo discount / WeChat merchant-semantics replay evidence.
+
+The branch-only test workflow is `.github/workflows/autotrack-v2-tests.yml`. It is active and contains a manual trigger, but no workflow run is recorded. The available GitHub connection has no workflow-dispatch operation, so the test baseline is not yet verified. Do not state that the tests passed until an actual Actions run completes.
+
+No application runtime source or user-supplied JSON has been changed in Phase 1.
