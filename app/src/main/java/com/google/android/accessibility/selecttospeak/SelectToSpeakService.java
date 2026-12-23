@@ -1861,13 +1861,9 @@ public class SelectToSpeakService extends AccessibilityService {
                 } else {
                     Log.i(TAG, "自动引擎结果：" + r.action + " / " + r.reason);
                 }
-                if (r.confirmItem != null && !isConfirmActivityVisible) {
+                if (r.confirmItem != null) {
                     final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
-                    handler.post(() -> {
-                        if (!isConfirmActivityVisible) {
-                            openConfirmPopup(SelectToSpeakService.this, confirmItem);
-                        }
-                    });
+                    handler.post(() -> openConfirmPopup(SelectToSpeakService.this, confirmItem));
                 }
             }
         });
