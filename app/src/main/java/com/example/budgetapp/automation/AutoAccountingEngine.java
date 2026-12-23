@@ -588,7 +588,12 @@ public final class AutoAccountingEngine {
                     double resolvedAmount = Double.parseDouble(normalizedAmount.toMajorString());
                     amountConflict = amountConflict || Math.abs(resolvedAmount - out.amount) > 0.005d;
                 } catch (RuntimeException ignored) {
+                    amountConflict = true;
                 }
+            } else {
+                // A legacy positive number is not enough when the semantic model has no
+                // settlement amount (e.g. only amount-due/original-price/discount evidence).
+                amountConflict = true;
             }
         }
         if (localExplicit && aiExplicit && Math.abs(local.time - out.date) > 24L * 60L * 60L * 1000L) {
@@ -760,13 +765,14 @@ public final class AutoAccountingEngine {
                                     suggestedAmount, legacyAmount);
                     }
                 }
-            } else if (breakdown.conflict) {
-                // No defensible settlement candidate: never carry the possibly wrong legacy amount
-                // into a confirmation form. The editable dialog lets the user enter it manually.
+            } else {
+                // No defensible settlement candidate: never carry a possibly wrong legacy
+                // amount into a confirmation form. The user can enter the amount manually.
                 item.amount = 0d;
                 item.requiresAmountReview = true;
-                item.amountReviewWarning =
-                        "页面金额证据存在冲突，未能确定实付/实收金额。请根据页面原文手动填写金额，再确认保存。";
+                item.amountReviewWarning = breakdown.conflict
+                        ? "页面金额证据存在冲突，未能确定实付/实收金额。请根据页面原文手动填写金额，再确认保存。"
+                        : "未找到明确的实付、实收或退款金额。请根据页面原文手动填写金额，再确认保存。";
             }
         }
         item.type = p.draft.type;
