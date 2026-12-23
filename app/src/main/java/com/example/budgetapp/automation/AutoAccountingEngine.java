@@ -879,6 +879,7 @@ public final class AutoAccountingEngine {
         item.assetId = p.assetId;
         item.currencySymbol = req.currencySymbol == null ? "¥" : req.currencySymbol;
         item.transactionTime = p.time;
+        item.fingerprintTimePrecision = precision;
         item.confidence = p.policy.confidence;
         item.decisionSource = p.decisionSource;
         item.confirmReason = p.policy.reason;
