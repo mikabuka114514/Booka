@@ -148,11 +148,8 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 if (r == null) continue;
                 final AutoTrackConfirmItem confirmItem = r.confirmItem;
                 if (confirmItem != null) {
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        if (!AutoTrackConfirmState.getInstance().active) {
-                            SelectToSpeakService.openConfirmPopup(ctx, confirmItem);
-                        }
-                    });
+                    new Handler(Looper.getMainLooper()).post(
+                            () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
                 }
             }
         });
