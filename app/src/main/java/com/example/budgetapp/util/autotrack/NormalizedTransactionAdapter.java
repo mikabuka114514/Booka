@@ -107,6 +107,8 @@ public final class NormalizedTransactionAdapter {
                 .sourceLabel(sourceLabel)
                 .sourceInstitutionName(sourceInstitution)
                 .channelId(bill != null && bill.channel != null ? bill.channel.id : "")
+                .transactionId(transactionId)
+                .orderId(orderId)
                 .capturedAtMillis(capturedAtMillis)
                 .eventType(eventType)
                 .status(status)
