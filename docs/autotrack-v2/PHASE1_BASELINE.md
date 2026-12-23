@@ -76,7 +76,7 @@ These test files have been located, but no Gradle test task has been run as part
 - [x] Inventory main capture, parsing, decision, deduplication, and confirmation components.
 - [x] Locate existing regression tests and replay fixture.
 - [x] Source-trace the main live entry points: accessibility, legacy Parser adapters, notifications, bank SMS, and XiaoAi broadcasts. Per-app device replay remains pending.
-- [ ] Run the existing relevant Gradle unit tests and record baseline failures. A test-only workflow exists; no run has been dispatched or observed yet.
+- [ ] Run the existing relevant Gradle unit tests and record baseline failures. The test-only workflow is active, but no run has been observed. A PR targeting `dev/main` is needed to trigger its pull-request job while keeping the default branch unchanged.
 - [x] Compare the four supplied v1 JSON rule sets with the current 32 built-in rules; see PHASE1_SOURCE_AND_RULESET_AUDIT.md.
 - [x] Produce a channel-by-channel gap matrix and detailed realtime/rule-set/log audit.
 
@@ -88,6 +88,6 @@ This branch is not a release and must not be installed as a replacement for the 
 
 A more detailed source and rule-set audit is recorded in `PHASE1_SOURCE_AND_RULESET_AUDIT.md`. It confirms the realtime=true request flag and confirmation-item handoff for the main live capture entry points inspected. It also records the supplied JSON import hazards and the Pinduoduo discount / WeChat merchant-semantics replay evidence.
 
-The branch-only test workflow is `.github/workflows/autotrack-v2-tests.yml`. It is active and contains a manual trigger, but no workflow run is recorded. The available GitHub connection has no workflow-dispatch operation, so the test baseline is not yet verified. Do not state that the tests passed until an actual Actions run completes.
+The branch-only test workflow is `.github/workflows/autotrack-v2-tests.yml`. It is active, but no workflow run is recorded. GitHub requires the workflow file to exist on the default branch before manual dispatch is available; this branch-only file can run through its pull-request trigger once a PR targets `dev/main`. Do not state that the tests passed until an actual Actions run completes.
 
 No application runtime source or user-supplied JSON has been changed in Phase 1.
