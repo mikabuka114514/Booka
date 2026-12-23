@@ -1198,8 +1198,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                     val assetIdInt = if (config.isAssetsEnabled) selectedAssetId else 0
                                     val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
 
-                                    val commitSave: () -> Unit = {
-                                        if (saveInProgress) return@AutoTrackMainPage
+                                    val commitSave: () -> Unit = commitSave@{
+                                        if (saveInProgress) return@commitSave
                                         saveInProgress = true
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
