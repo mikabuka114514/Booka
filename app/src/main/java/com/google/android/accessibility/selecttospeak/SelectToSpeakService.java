@@ -2208,18 +2208,20 @@ public class SelectToSpeakService extends AccessibilityService {
                 Toast.makeText(appContext, item.amountReviewWarning, Toast.LENGTH_LONG).show();
             }
         } catch (Exception e) {
-            Log.e(TAG, "openConfirmPopup failed", e);
-            confirmState.clear();
+            Log.e(TAG, "openConfirmPopup failed; keep the prompt recoverable", e);
+            // Activity launch failure is not a user dismissal. Keep the current item active,
+            // preserve its encrypted snapshot, and offer the minimized handle as a retry path.
             synchronized (PENDING_CONFIRM_LOCK) {
-                if (promptSig != null && promptSig.equals(activeConfirmPromptSignature)) {
-                    activeConfirmPromptSignature = "";
-                    activeConfirmItem = null;
-                }
+                activeConfirmItem = item;
+                if (promptSig != null) activeConfirmPromptSignature = promptSig;
                 isWindowShowing = false;
                 isConfirmActivityVisible = false;
             }
             persistConfirmationRecovery();
-            scheduleNextPendingConfirmation();
+            showMinimizedHandle(appContext);
+            Toast.makeText(appContext,
+                    "确认窗口暂时无法打开，账单已保留，可从最小化入口重新打开",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
