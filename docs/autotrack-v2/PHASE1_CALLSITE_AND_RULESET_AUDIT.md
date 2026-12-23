@@ -140,5 +140,6 @@ Source changes added after this audit include:
 - Save/cancel/minimize are serialized while a database write is in progress.
 - User-defined accessibility rules have moved to the common engine fallback and no longer run ahead of the generic channel router.
 - Room schema version 45 and migration `MIGRATION_44_45` are present in source. Generated schema `45.json` and migration/rollback integration checks remain pending because no Gradle build or tests were run.
+- The confirmation UI rebuilds the fingerprint from final user-edited fields and performs a pre-save compatibility-store check. The authoritative duplicate check is repeated inside the Room transaction for normal transactions, transfers and AA split expenses; duplicate commits have a dedicated UI outcome and roll back before financial mutations.
 
 These are implementation-level changes only. Test/build execution and per-device replay remain intentionally outstanding under the user's current instruction.
