@@ -426,6 +426,15 @@ public final class TransactionFingerprintStore {
             ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                     .edit().clear().commit();
         }
+        try {
+            AppDatabase.databaseWriteExecutor.execute(() -> {
+                try {
+                    AppDatabase.getDatabase(ctx).autoTrackFingerprintDao().deleteAll();
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     // ==================== 内部读写 ====================
