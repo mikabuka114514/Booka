@@ -1186,13 +1186,14 @@ public class SelectToSpeakService extends AccessibilityService {
                                 }
                             } catch (Throwable ignored) {
                             }
-                            if (!packageName.equals(currentPackage)) {
+                            boolean confirmOverlayOnTop = isBookaConfirmOverlayOnTop(currentPackage);
+                            if (!packageName.equals(currentPackage) && !confirmOverlayOnTop) {
                                 logOcrFallback(packageName, "OCR 兜底结果到达时页面已切换（当前="
                                         + currentPackage + "），丢弃结果");
                                 return;
                             }
                             String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
-                            if (!capturedClassName.isEmpty() && !currentClassName.isEmpty()
+                            if (!confirmOverlayOnTop && !capturedClassName.isEmpty() && !currentClassName.isEmpty()
                                     && !capturedClassName.equals(currentClassName)) {
                                 logOcrFallback(packageName, "OCR 兜底结果到达时 Activity 已切换（当前="
                                         + currentClassName + "），丢弃结果");
@@ -1353,6 +1354,18 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         });
         return true;
+    }
+
+    /**
+     * An already-open Booka confirmation Activity can become the active accessibility root
+     * while an OCR callback for the underlying payment page is finishing. Treat that as the
+     * same captured page only while the confirmation Activity is actually visible and active;
+     * a minimized sheet does not suppress normal page-change checks.
+     */
+    private boolean isBookaConfirmOverlayOnTop(String currentPackage) {
+        return getPackageName().equals(currentPackage)
+                && isConfirmActivityVisible
+                && com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active;
     }
 
     private void logOcrFallback(String packageName, String message) {
@@ -4270,14 +4283,16 @@ public class SelectToSpeakService extends AccessibilityService {
                                         }
                                     } catch (Throwable ignored) {
                                     }
-                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)) {
+                                    boolean confirmOverlayOnTop = isBookaConfirmOverlayOnTop(currentPackage);
+                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)
+                                            && !confirmOverlayOnTop) {
                                         logOcrFallback("com.eg.android.AlipayGphone",
                                                 "支付宝支付成功页 OCR 结果到达时页面已切换（当前="
                                                         + currentPackage + "），丢弃");
                                         return;
                                     }
                                     String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
-                                    if (!capturedClassName.isEmpty() && !currentClassName.isEmpty()
+                                    if (!confirmOverlayOnTop && !capturedClassName.isEmpty() && !currentClassName.isEmpty()
                                             && !capturedClassName.equals(currentClassName)) {
                                         logOcrFallback("com.eg.android.AlipayGphone",
                                                 "支付宝支付成功页 OCR 结果到达时 Activity 已切换（当前="
@@ -4308,7 +4323,8 @@ public class SelectToSpeakService extends AccessibilityService {
                                         }
                                     } catch (Throwable ignored) {
                                     }
-                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)) return;
+                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)
+                                            && !isBookaConfirmOverlayOnTop(currentPackage)) return;
                                     logOcrFallback("com.eg.android.AlipayGphone",
                                             "支付宝支付成功页 OCR 失败（" + reason + "），回退无障碍解析");
                                     postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier,
