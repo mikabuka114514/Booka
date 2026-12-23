@@ -603,6 +603,9 @@ public final class AutoAccountingEngine {
 
         p.merchant = sanitizeTitle(out.merchant);
         if (equalsField(p.merchant, acquirerName) || equalsField(p.merchant, paymentInstrument)
+                || equalsField(p.merchant, productTitle)
+                || (!isBlank(productTitle) && !isBlank(p.merchant)
+                && (productTitle.contains(p.merchant) || p.merchant.contains(productTitle)))
                 || MerchantNameFilter.isChannelName(p.merchant)) {
             p.merchant = "";
         }
