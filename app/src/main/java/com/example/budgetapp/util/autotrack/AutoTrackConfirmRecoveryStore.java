@@ -100,6 +100,7 @@ public final class AutoTrackConfirmRecoveryStore {
         String fingerprintExact = "";
         String fingerprintShort = "";
         String fingerprintOrderId = "";
+        String fingerprintTransactionId = "";
         String fingerprintCounterparty = "";
         int fingerprintTimePrecision;
         boolean excludeFromStats;
@@ -137,6 +138,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintExact = safe(item.fingerprintExact);
             out.fingerprintShort = safe(item.fingerprintShort);
             out.fingerprintOrderId = safe(item.fingerprintOrderId);
+            out.fingerprintTransactionId = safe(item.fingerprintTransactionId);
             out.fingerprintCounterparty = safe(item.fingerprintCounterparty);
             out.fingerprintTimePrecision = item.fingerprintTimePrecision;
             out.excludeFromStats = item.excludeFromStats;
@@ -175,6 +177,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintExact = safe(fingerprintExact);
             out.fingerprintShort = safe(fingerprintShort);
             out.fingerprintOrderId = safe(fingerprintOrderId);
+            out.fingerprintTransactionId = safe(fingerprintTransactionId);
             out.fingerprintCounterparty = safe(fingerprintCounterparty);
             out.fingerprintTimePrecision = fingerprintTimePrecision;
             out.excludeFromStats = excludeFromStats;
@@ -295,6 +298,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintExact = safe(draft.fingerprintExact);
             out.fingerprintShort = safe(draft.fingerprintShort);
             out.fingerprintOrderId = safe(draft.fingerprintOrderId);
+            out.fingerprintTransactionId = safe(draft.fingerprintTransactionId);
             out.fingerprintCounterparty = safe(draft.fingerprintCounterparty);
             out.fingerprintTimePrecision = draft.fingerprintTimePrecision;
             out.affectsAssets = true;
@@ -336,6 +340,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.fingerprintExact = safe(fingerprintExact);
             state.fingerprintShort = safe(fingerprintShort);
             state.fingerprintOrderId = safe(fingerprintOrderId);
+            state.fingerprintTransactionId = safe(fingerprintTransactionId);
             state.fingerprintCounterparty = safe(fingerprintCounterparty);
             state.fingerprintTimePrecision = fingerprintTimePrecision;
             state.fingerprintReservedAt = fingerprintReservedAt;
