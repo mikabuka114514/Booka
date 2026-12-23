@@ -176,6 +176,12 @@ private fun MiuixA11yRuleManagerRoot(
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showPasteImportDialog by remember { mutableStateOf(false) }
+    var showHotUpdateDialog by remember { mutableStateOf(false) }
+    val defaultRulePackUrl = "https://github.com/mikabuka114514/Booka/releases/download/packs-v1/recognition_rules.json"
+    var hotUpdateUrl by remember { mutableStateOf(defaultRulePackUrl) }
+    var hasRulePackOverride by remember {
+        mutableStateOf(com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context))
+    }
     var pasteJsonText by remember { mutableStateOf("") }
     var importMergeMode by remember { mutableStateOf(true) }
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -294,49 +300,14 @@ private fun MiuixA11yRuleManagerRoot(
                     )
                     ArrowPreference(
                         title = "热更新内置识别规则包",
-                        summary = if (com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)) {
+                        summary = if (hasRulePackOverride) {
                             "已启用远端覆盖包（点击更新或恢复纯内置）"
                         } else {
                             "从 JSON URL 拉取兜底规则，不影响自定义规则"
                         },
                         onClick = {
-                            val input = android.widget.EditText(context).apply {
-                                setText("https://github.com/mikabuka114514/Booka/releases/download/packs-v1/recognition_rules.json")
-                                hint = "https://github.com/mikabuka114514/Booka/releases/download/packs-v1/recognition_rules.json"
-                                isSingleLine = true
-                            }
-                            val hasOverride = com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)
-                            val builder = android.app.AlertDialog.Builder(context)
-                                .setTitle("热更新内置识别规则包")
-                                .setMessage("输入规则包 JSON 地址（仅作为兜底，不覆盖自定义规则与商户记忆）")
-                                .setView(input)
-                                .setNegativeButton("取消", null)
-                                .setPositiveButton("拉取更新") { _, _ ->
-                                    val url = input.text?.toString()?.trim().orEmpty()
-                                    if (url.isEmpty()) {
-                                        Toast.makeText(context, "请输入规则包 URL", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.fetchAndSaveAsync(
-                                            context,
-                                            url,
-                                            object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
-                                                override fun onSuccess(version: Int, file: java.io.File) {
-                                                    Toast.makeText(context, "规则包已更新（v$version）", Toast.LENGTH_SHORT).show()
-                                                }
-                                                override fun onError(message: String) {
-                                                    Toast.makeText(context, "更新失败：$message", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            if (hasOverride) {
-                                builder.setNeutralButton("恢复纯内置") { _, _ ->
-                                    com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
-                                    Toast.makeText(context, "已清除远端规则覆盖包", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            builder.show()
+                            hasRulePackOverride = com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)
+                            showHotUpdateDialog = true
                         }
                     )
                 }
@@ -488,6 +459,72 @@ private fun MiuixA11yRuleManagerRoot(
                 onClick = { showImportDialog = false },
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+
+    // 热更新内置识别规则包弹窗
+    WindowDialog(
+        show = showHotUpdateDialog,
+        title = "热更新内置识别规则包",
+        summary = "输入规则包 JSON 地址（仅作为兜底，不覆盖自定义规则与商户记忆）",
+        onDismissRequest = { showHotUpdateDialog = false }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextField(
+                value = hotUpdateUrl,
+                onValueChange = { hotUpdateUrl = it },
+                label = "规则包 JSON URL",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (hasRulePackOverride) {
+                TextButton(
+                    text = "恢复纯内置",
+                    onClick = {
+                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
+                        hasRulePackOverride = false
+                        showHotUpdateDialog = false
+                        Toast.makeText(context, "已清除远端规则覆盖包", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showHotUpdateDialog = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "拉取更新",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val url = hotUpdateUrl.trim()
+                        if (url.isEmpty()) {
+                            Toast.makeText(context, "请输入规则包 URL", Toast.LENGTH_SHORT).show()
+                            return@TextButton
+                        }
+                        showHotUpdateDialog = false
+                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.fetchAndSaveAsync(
+                            context,
+                            url,
+                            object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
+                                override fun onSuccess(version: Int, file: java.io.File) {
+                                    hasRulePackOverride = true
+                                    Toast.makeText(context, "规则包已更新（v$version）", Toast.LENGTH_SHORT).show()
+                                }
+                                override fun onError(message: String) {
+                                    Toast.makeText(context, "更新失败：$message", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
