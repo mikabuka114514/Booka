@@ -136,8 +136,9 @@ Source changes added after this audit include:
 
 - A bounded FIFO confirmation queue shared by live accessibility, notification, SMS, screenshot and XiaoAi entries. The queue preserves enqueue order, checks cross-source fingerprints before presenting queued items and surfaces overflow instead of replacing an existing draft.
 - Android Keystore AES-GCM recovery for a whitelisted active draft and pending entries. Raw notification/OCR/page text and photo/screenshot URIs are not stored in the recovery snapshot. Recovery is attempted from both AccessibilityService connection and MainActivity resume.
-- Database save APIs report failure back to the confirmation UI. Transfer reads, balance mutations and transaction insert are grouped in a Room transaction. A post-commit fingerprint callback runs before the UI success callback; a small cross-store crash window remains because the fingerprint uses SharedPreferences.
+- Database save APIs report failure back to the confirmation UI. Ordinary transactions/account changes, transfer rows/both account changes and AA split-expense rows now store their exact/short fingerprint keys inside the same Room transaction. The UI passes the fingerprint to the atomic save API; SharedPreferences remains a compatibility mirror/reservation layer rather than the durable source of truth.
 - Save/cancel/minimize are serialized while a database write is in progress.
 - User-defined accessibility rules have moved to the common engine fallback and no longer run ahead of the generic channel router.
+- Room schema version 45 and migration `MIGRATION_44_45` are present in source. Generated schema `45.json` and migration/rollback integration checks remain pending because no Gradle build or tests were run.
 
 These are implementation-level changes only. Test/build execution and per-device replay remain intentionally outstanding under the user's current instruction.
