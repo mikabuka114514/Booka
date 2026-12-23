@@ -1167,6 +1167,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                             excludeFromBudget,
                                             excludeFromStats,
                                             finalTags,
+                                            state.ledgerId,
                                             onTransferSaved,
                                             onTransferFailed,
                                             onTransferCommitted
