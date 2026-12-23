@@ -4025,91 +4025,42 @@ public class SelectToSpeakService extends AccessibilityService {
         if (root == null) return false;
 
         List<AccessibilityNodeInfo> allNodes = new ArrayList<>();
-        flattenNodes(root, allNodes); // 展平节点树
+        flattenNodes(root, allNodes);
 
-        boolean isPddPayment = false;
-        String paymentMethod = "";
-        double amount = -1;
-
-        for (int i = 0; i < allNodes.size(); i++) {
-            AccessibilityNodeInfo node = allNodes.get(i);
+        StringBuilder evidence = new StringBuilder();
+        boolean looksLikePrePayment = false;
+        for (AccessibilityNodeInfo node : allNodes) {
             String text = node.getText() != null ? node.getText().toString().trim() : "";
-            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
-            String content = !text.isEmpty() ? text : desc;
+            String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim() : "";
+            String value = !text.isEmpty() ? text : desc;
+            if (value.isEmpty()) continue;
+            if (evidence.length() > 0) evidence.append('\n');
+            evidence.append(value);
 
-            // 1. 识别页面核心特征：拼多多密码输入框
-            if ("请输入多多钱包密码".equals(content) || content.contains("多多钱包密码") || content.contains("密码输入框")) {
-                isPddPayment = true;
-            }
-
-            // 2. 提取金额 (匹配 Text: [40.04] 或 Desc: [人民币40.04元])
-            if (desc.startsWith("人民币") && desc.endsWith("元")) {
-                try {
-                    String cleanAmount = desc.replace("人民币", "").replace("元", "").replace(",", "").trim();
-                    double parsed = Double.parseDouble(cleanAmount);
-                    if (parsed > 0 && amount == -1) amount = parsed;
-                } catch (Exception e) {}
-            } else if (text.matches("^\\d+\\.\\d{2}$") && amount == -1) {
-                try {
-                    amount = Double.parseDouble(text);
-                } catch (Exception e) {}
-            }
-
-            // 3. 提取并拼接支付方式
-            if ("支付方式".equals(content)) {
-                StringBuilder pmBuilder = new StringBuilder();
-                for (int j = i + 1; j < allNodes.size(); j++) {
-                    AccessibilityNodeInfo nextNode = allNodes.get(j);
-                    String nextText = nextNode.getText() != null ? nextNode.getText().toString().trim() : "";
-                    String nextDesc = nextNode.getContentDescription() != null ? nextNode.getContentDescription().toString().trim() : "";
-                    String nextContent = !nextText.isEmpty() ? nextText : nextDesc;
-
-                    if (!nextContent.isEmpty()) {
-                        // 遇到单字符的字体图标（如 ）或者无关文字则停止拼接
-                        if (nextContent.length() == 1 || nextContent.equals("找回密码") || nextContent.contains("密码")) {
-                            break;
-                        }
-                        pmBuilder.append(nextContent);
-                        // 拼多多支付方式通常分为两段，第二段包含尾号右括号，遇到则视为拼接完成
-                        if (nextContent.contains(")")) {
-                            break;
-                        }
-                    }
-                }
-                paymentMethod = pmBuilder.toString().trim();
+            if (value.contains("请输入多多钱包密码")
+                    || value.contains("多多钱包密码")
+                    || value.contains("密码输入框")
+                    || value.contains("确认支付")
+                    || value.contains("立即支付")
+                    || value.contains("去支付")
+                    || value.contains("使用密码")
+                    || value.contains("指纹支付")
+                    || value.contains("待付款")
+                    || value.contains("待支付")) {
+                looksLikePrePayment = true;
             }
         }
 
-        // 判定：确认是拼多多支付页且成功抓取到金额
-        if (isPddPayment && amount > 0) {
-            long now = System.currentTimeMillis();
-            if (now - lastWindowDismissTime < 2500) return true;
+        if (!looksLikePrePayment) return false;
 
-            // 防重复录入签名
-            String signature = "pdd_pay-" + amount + "-" + paymentMethod;
-            if (now - lastRecordTime < 300000 && signature.equals(lastContentSignature)) return true;
-
-            lastRecordTime = now;
-            lastContentSignature = signature;
-
-            // 构造记录标识，例如："03-30 10:12 拼多多购物"
-            SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-            String displayTime = sdf.format(new Date(now));
-            final String recordIdentifier = displayTime + " 拼多多购物";
-
-            final double finalAmount = amount;
-            final long finalTimestamp = now;
-
-            // 自动匹配资产
-            String assetKeyword = paymentMethod.isEmpty() ? "多多钱包" : paymentMethod;
-            int autoAssetId = AutoAssetManager.matchAsset(this, "com.xunmeng.pinduoduo", assetKeyword);
-
-            // 触发记账确认窗口（type: 0 为支出，分类默认给“购物”）
-            postConfirmWindow(finalAmount, 0, "购物", recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
-
+        com.example.budgetapp.util.autotrack.NormalizedTransaction.Status status =
+                com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve(evidence.toString());
+        if (!com.example.budgetapp.util.autotrack.TransactionStatusResolver.isTerminalSuccess(status)) {
+            // 支付密码 / 确认付款页只证明用户正在付款，不能当成已完成的交易。
+            Log.i(TAG, "拼多多付款确认页未出现终态成功，跳过记账候选");
             return true;
         }
-
         return false;
     }
 
