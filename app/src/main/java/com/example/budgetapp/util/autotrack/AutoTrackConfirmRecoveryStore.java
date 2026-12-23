@@ -244,6 +244,40 @@ public final class AutoTrackConfirmRecoveryStore {
             return out;
         }
 
+        static RecoveryItem fromDraft(RecoveryDraft draft) {
+            if (draft == null) return null;
+            RecoveryItem out = new RecoveryItem();
+            try {
+                String amount = safe(draft.amountText).replace(",", "").trim();
+                out.amount = amount.isEmpty() ? 0d : Double.parseDouble(amount);
+                if (Double.isNaN(out.amount) || Double.isInfinite(out.amount) || out.amount < 0d) {
+                    out.amount = 0d;
+                }
+            } catch (RuntimeException ignored) {
+                out.amount = 0d;
+            }
+            out.type = draft.type;
+            out.category = safe(draft.category);
+            out.subCategory = safe(draft.subCategory);
+            out.note = safe(draft.note);
+            out.remark = safe(draft.remark);
+            out.assetId = draft.matchedAssetId;
+            out.currencySymbol = safeOr(draft.currencySymbol, "¥");
+            out.transactionTime = draft.transactionTime;
+            out.ledgerId = draft.ledgerId;
+            out.requiresAmountReview = true;
+            out.amountReviewWarning = "已从恢复草稿重建确认项，请重新核对金额和交易状态。";
+            out.excludeFromBudget = draft.excludeFromBudget;
+            out.excludeFromStats = draft.excludeFromStats;
+            out.refundInflow = draft.refundInflow;
+            out.fingerprintExact = safe(draft.fingerprintExact);
+            out.fingerprintShort = safe(draft.fingerprintShort);
+            out.fingerprintOrderId = safe(draft.fingerprintOrderId);
+            out.fingerprintCounterparty = safe(draft.fingerprintCounterparty);
+            out.affectsAssets = true;
+            return out;
+        }
+
         public void apply(AutoTrackConfirmState state) {
             if (state == null) return;
             state.active = true;
@@ -298,6 +332,9 @@ public final class AutoTrackConfirmRecoveryStore {
             snapshot.activeKey = safe(activeKey);
             snapshot.activeItem = RecoveryItem.from(activeItem);
             snapshot.activeDraft = RecoveryDraft.from(activeState);
+            if (snapshot.activeItem == null && snapshot.activeDraft != null) {
+                snapshot.activeItem = RecoveryItem.fromDraft(snapshot.activeDraft);
+            }
             if (pending != null) {
                 for (AutoTrackConfirmQueue.Entry entry : pending) {
                     if (entry == null || entry.item == null || entry.key == null) continue;
@@ -313,7 +350,7 @@ public final class AutoTrackConfirmRecoveryStore {
 
             SharedPreferences prefs = context.getApplicationContext()
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            if (snapshot.activeItem == null && snapshot.pending.isEmpty()) {
+            if (snapshot.activeItem == null && snapshot.activeDraft == null && snapshot.pending.isEmpty()) {
                 return prefs.edit().remove(PREF_ENCRYPTED).commit();
             }
             String json = GSON.toJson(snapshot);
@@ -437,6 +474,6 @@ public final class AutoTrackConfirmRecoveryStore {
     }
 
     private static String safeOr(String value, String fallback) {
-        return value == null || value.isEmpty() ? fallback : value;
+        return value == null || value.isEmpty() ? safe(fallback) : safe(value);
     }
 }
