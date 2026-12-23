@@ -1158,6 +1158,11 @@ private fun MiuixAutoTrackConfirmScreen(
                                             SelectToSpeakService.persistActiveConfirmationRecovery()
                                             MiuixToastHelper.showShort(context, "转账保存失败，账单已保留，请重试")
                                         }
+                                        val onTransferDuplicate: () -> Unit = {
+                                            SelectToSpeakService.dismissAutoTrackSession()
+                                            MiuixToastHelper.showShort(context, "该笔转账已由其他通道保存，已跳过重复入账")
+                                            onDismissed()
+                                        }
                                         SelectToSpeakService.saveTransferToDatabase(
                                             context.applicationContext,
                                             finalAmount,
@@ -1172,6 +1177,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                             state.ledgerId,
                                             onTransferSaved,
                                             onTransferFailed,
+                                            onTransferDuplicate,
                                             onTransferCommitted,
                                             transferFingerprint
                                         )
@@ -1254,6 +1260,11 @@ private fun MiuixAutoTrackConfirmScreen(
                                             SelectToSpeakService.persistActiveConfirmationRecovery()
                                             MiuixToastHelper.showShort(context, "保存失败，账单已保留，请重试")
                                         }
+                                        val onSaveDuplicate: () -> Unit = {
+                                            SelectToSpeakService.dismissAutoTrackSession()
+                                            MiuixToastHelper.showShort(context, "该笔账单已由其他通道保存，已跳过重复入账")
+                                            onDismissed()
+                                        }
                                         SelectToSpeakService.saveTransactionToDatabase(
                                             context.applicationContext,
                                             finalAmount,
@@ -1279,6 +1290,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                             state.refundInflow,
                                             onSaved,
                                             onSaveFailed,
+                                            onSaveDuplicate,
                                             onSaveCommitted,
                                             finalFingerprint
                                         )
