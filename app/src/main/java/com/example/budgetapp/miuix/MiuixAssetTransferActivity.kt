@@ -35,6 +35,7 @@ import com.example.budgetapp.util.CurrencyUtils
 import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.TransferDiscountRules
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -330,7 +331,7 @@ private fun MiuixAssetTransferScreen(
                                 MiuixToastHelper.showShort(context, "优惠金额格式不正确")
                                 return@TextButton
                             }
-                            if (parsedDiscount >= amount) {
+                            if (!TransferDiscountRules.canApplyDiscount(amount, parsedDiscount)) {
                                 HapticUtils.reject(hostView)
                                 MiuixToastHelper.showShort(context, "优惠金额不能大于或等于转账金额")
                                 return@TextButton

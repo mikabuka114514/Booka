@@ -28,6 +28,7 @@ import com.example.budgetapp.database.SplitExpenseEntity;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
 import com.example.budgetapp.util.LedgerManager;
+import com.example.budgetapp.util.TransferDiscountRules;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -963,6 +964,9 @@ public class FinanceViewModel extends AndroidViewModel {
      * 资产转移：处理余额增减（包含优惠逻辑和货币转换），并生成一条转账记录
      */
     public void transferAsset(AssetAccount fromAccount, AssetAccount toAccount, double amount, double discount, String note) {
+        // 优惠（立减金）抵扣后实付必须大于 0：减到 0 元时拒绝入账，避免生成 0 元账单
+        if (fromAccount == null || toAccount == null) return;
+        if (!TransferDiscountRules.canApplyDiscount(amount, discount)) return;
         AppDatabase.databaseWriteExecutor.execute(() -> {
             // 实际扣款金额 = 设定转账金额 - 优惠金额
             double actualDeduct = amount - discount;

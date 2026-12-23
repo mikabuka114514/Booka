@@ -56,6 +56,7 @@ import com.example.budgetapp.miuix.MiuixOs4SystemBars;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.CategoryManager;
 import com.example.budgetapp.util.ScreenshotAutoSaveManager;
+import com.example.budgetapp.util.TransferDiscountRules;
 import com.example.budgetapp.viewmodel.FinanceViewModel;
 
 import java.io.ByteArrayOutputStream;
@@ -2059,6 +2060,11 @@ public class AiChatActivity extends AppCompatActivity {
             // 判断是否为转账
             if (updatedDraft.isTransfer) {
                 // 转账逻辑：调用 transferAsset
+                if (updatedDraft.discount > 0 && !TransferDiscountRules.canApplyDiscount(updatedDraft.amount, updatedDraft.discount)) {
+                    Toast.makeText(AiChatActivity.this, "优惠金额不能大于或等于转账金额", Toast.LENGTH_SHORT).show();
+                    model.saved = false;
+                    return;
+                }
                 if (updatedDraft.fromAssetId <= 0 || updatedDraft.toAssetId <= 0) {
                     Toast.makeText(AiChatActivity.this, "转账需要指定转出和转入资产。", Toast.LENGTH_SHORT).show();
                     model.saved = false;

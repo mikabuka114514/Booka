@@ -91,6 +91,7 @@ import com.example.budgetapp.ui.ImageViewerActivity
 import com.example.budgetapp.util.BookkeepingToastHelper
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.TransferDiscountRules
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -1172,6 +1173,10 @@ internal fun AiDraftCard(
                                 val toAcc = assets.firstOrNull { it.id == draft.toAssetId }
                                 if (fromAcc == null || toAcc == null) {
                                     MiuixToastHelper.showShort(context, "找不到对应的资产账户。")
+                                    return@TextButton
+                                }
+                                if (draft.discount > 0 && !TransferDiscountRules.canApplyDiscount(amount, draft.discount)) {
+                                    MiuixToastHelper.showShort(context, "优惠金额不能大于或等于转账金额")
                                     return@TextButton
                                 }
                                 draft.amount = amount
