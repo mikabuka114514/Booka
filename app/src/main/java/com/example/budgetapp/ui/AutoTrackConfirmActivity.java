@@ -80,6 +80,20 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (AutoTrackConfirmState.getInstance().active) {
+            SelectToSpeakService.setConfirmActivityVisible(true);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        SelectToSpeakService.setConfirmActivityVisible(false);
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         SelectToSpeakService.setConfirmActivityVisible(false);
