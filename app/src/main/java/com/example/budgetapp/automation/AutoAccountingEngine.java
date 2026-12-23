@@ -136,6 +136,7 @@ public final class AutoAccountingEngine {
         String decisionSource = "";
         boolean aiUsed = false;
         NormalizedTransaction normalizedTransaction;
+        boolean normalizedProjectionForCurrentDraft = false;
     }
 
     private AutoAccountingEngine() {}
@@ -344,6 +345,10 @@ public final class AutoAccountingEngine {
             request.normalizedTransaction = NormalizedTransactionAdapter.fromParsedBill(
                     request.parsedBill, request.sourceKind, request.packageName, request.sourceName, now);
         }
+        if (request != null && drafts.size() > 1) {
+            // One request-level normalized object cannot describe every item in a batch.
+            request.skipShortFingerprint = true;
+        }
         for (TransactionDraft d : drafts) {
             if (d == null) continue;
             boolean aiUsed = d.aiGenerated;
@@ -417,6 +422,7 @@ public final class AutoAccountingEngine {
                     req.packageName,
                     label,
                     now);
+            p.normalizedProjectionForCurrentDraft = true;
         }
         Result result = toResult(p);
         if (p == null || p.policy == null) {
@@ -712,7 +718,8 @@ public final class AutoAccountingEngine {
         // Do not let a legacy parser amount hide a semantically labeled settlement amount.
         // For a multi-bill image backed by one ParsedBill, that projection is shared and must
         // not be copied onto every draft.
-        boolean sharedProjectionAcrossBatch = req.parsedBill != null && req.skipShortFingerprint;
+        boolean sharedProjectionAcrossBatch = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
         if (p.normalizedTransaction != null && !sharedProjectionAcrossBatch) {
             NormalizedTransaction.AmountBreakdown breakdown = p.normalizedTransaction.amounts;
             NormalizedTransaction.Money suggested = p.normalizedTransaction.suggestedSettlementAmount();
