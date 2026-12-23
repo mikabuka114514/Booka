@@ -109,6 +109,16 @@ public final class AmountRules {
     /** 12 位以上连续数字（订单号、流水号、卡号等）才遮蔽，避免误伤 7-9 位大额金额；手机号由 PHONE 规则单独处理。 */
     private static final Pattern LONG_DIGIT_TOKEN = Pattern.compile("\\d{12,}");
 
+    /** 用空格等长遮蔽，保留候选金额在原始行中的字符偏移。 */
+    private static String maskMatchesWithSpaces(Pattern pattern, String input) {
+        Matcher matcher = pattern.matcher(input);
+        StringBuilder masked = new StringBuilder(input);
+        while (matcher.find()) {
+            for (int i = matcher.start(); i < matcher.end(); i++) masked.setCharAt(i, ' ');
+        }
+        return masked.toString();
+    }
+
     /** 带货币符号的金额：¥28.50 / -¥28.50 / ￥-28.50 / +¥100.00。 */
     private static final Pattern MONETARY_SYMBOL =
             Pattern.compile("[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)");
@@ -172,10 +182,8 @@ public final class AmountRules {
      * 同行带干扰词，或紧邻的上一行就是独立的干扰标签（「原价」\n「¥7.00」）。
      */
     private static boolean isDiscountContext(List<String> lines, int index, String line) {
-        if (hasFinalAmountWord(line)) return false;
-        for (String w : DISCOUNT_AMOUNT_WORDS) {
-            if (line != null && line.contains(w)) return true;
-        }
+        // 同一行的其他金额可能属于不同语义；当前候选的同一行上下文已在
+        // candidatePriority 中按 matchStart/matchEnd 截取，这里只继承上一条独立标签行。
         if (lines == null || index <= 0) return false;
         for (int j = index - 1; j >= Math.max(0, index - 2); j--) {
             String prev = lines.get(j);
@@ -220,9 +228,13 @@ public final class AmountRules {
         public final boolean negativeSign;
         /** 是否带明确金额标记（货币符号 / 元 / 金额标签）。整行无符号小数不算。 */
         public final boolean currencyMarked;
+        /** 金额 token 在原始行中的区间，用于避免相邻金额的标签互相污染。 */
+        public final int matchStart;
+        public final int matchEnd;
 
         AmountCandidate(double value, int lineIndex, String line, int priority,
-                        boolean positiveSign, boolean negativeSign, boolean currencyMarked) {
+                        boolean positiveSign, boolean negativeSign, boolean currencyMarked,
+                        int matchStart, int matchEnd) {
             this.value = value;
             this.lineIndex = lineIndex;
             this.line = line;
@@ -230,6 +242,8 @@ public final class AmountRules {
             this.positiveSign = positiveSign;
             this.negativeSign = negativeSign;
             this.currencyMarked = currencyMarked;
+            this.matchStart = matchStart;
+            this.matchEnd = matchEnd;
         }
     }
 
@@ -314,8 +328,8 @@ public final class AmountRules {
             if (OcrLineCleaner.isNoiseId(trimmed)) continue;
 
             // 先遮蔽日期/时间与长数字串，避免其中的数字参与金额匹配
-            String masked = TIME_FRAGMENT.matcher(trimmed).replaceAll(" ");
-            masked = LONG_DIGIT_TOKEN.matcher(masked).replaceAll(" ");
+            String masked = maskMatchesWithSpaces(TIME_FRAGMENT, trimmed);
+            masked = maskMatchesWithSpaces(LONG_DIGIT_TOKEN, masked);
 
             // 0. 货币符号金额（实付标签最高，原价/优惠等干扰项降到最低）
             Matcher m = MONETARY_SYMBOL.matcher(masked);
@@ -325,7 +339,7 @@ public final class AmountRules {
                 addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 2, m.start(), m.end()),
                         whole.contains("+") || whole.contains("＋"),
                         whole.contains("-") || whole.contains("－") || whole.contains("−"),
-                        true);
+                        true, m.start(), m.end());
             }
             // 1. 数字 + 元
             m = MONETARY_YUAN.matcher(masked);
@@ -335,7 +349,7 @@ public final class AmountRules {
                 addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 3, m.start(), m.end()),
                         sign.contains("+") || sign.contains("＋"),
                         sign.contains("-") || sign.contains("－") || sign.contains("−"),
-                        true);
+                        true, m.start(), m.end());
             }
             // 2. 行首金额标签（订单金额等中间金额排在实付之后）
             m = MONETARY_LABELED.matcher(masked);
@@ -345,7 +359,7 @@ public final class AmountRules {
                 addCandidate(out, v, i, trimmed, candidatePriority(lines, i, trimmed, 4, m.start(), m.end()),
                         sign.contains("+") || sign.contains("＋"),
                         sign.contains("-") || sign.contains("－") || sign.contains("−"),
-                        true);
+                        true, m.start(), m.end());
             }
             // 3. 整行独立金额：必须带小数点或正负号，避免把纯整数计数/年份当金额
             if (!masked.trim().isEmpty()) {
@@ -366,7 +380,7 @@ public final class AmountRules {
                         addCandidate(out, v, i, trimmed, p,
                                 sign.contains("+") || sign.contains("＋"),
                                 sign.contains("-") || sign.contains("－") || sign.contains("−"),
-                                hasYuan);
+                                hasYuan, m.start(), m.end());
                     }
                 }
             }
@@ -387,9 +401,11 @@ public final class AmountRules {
     }
 
     private static void addCandidate(List<AmountCandidate> out, double v, int lineIndex, String line,
-                                     int priority, boolean plus, boolean minus, boolean currencyMarked) {
+                                     int priority, boolean plus, boolean minus, boolean currencyMarked,
+                                     int matchStart, int matchEnd) {
         if (v <= 0 || v >= 10_000_000d) return;
-        out.add(new AmountCandidate(v, lineIndex, line, priority, plus, minus, currencyMarked));
+        out.add(new AmountCandidate(v, lineIndex, line, priority, plus, minus,
+                currencyMarked, matchStart, matchEnd));
     }
 
     /**
