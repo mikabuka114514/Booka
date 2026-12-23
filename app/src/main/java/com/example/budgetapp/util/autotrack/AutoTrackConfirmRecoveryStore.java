@@ -222,6 +222,7 @@ public final class AutoTrackConfirmRecoveryStore {
         public String fingerprintExact = "";
         public String fingerprintShort = "";
         public String fingerprintOrderId = "";
+        public String fingerprintTransactionId = "";
         public String fingerprintCounterparty = "";
         public int fingerprintTimePrecision;
         public long fingerprintReservedAt;
