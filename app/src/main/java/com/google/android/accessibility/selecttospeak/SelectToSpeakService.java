@@ -397,6 +397,20 @@ public class SelectToSpeakService extends AccessibilityService {
 
     private final java.util.Map<String, Long> customRuleCooldowns = new java.util.HashMap<>();
 
+    private static String findTerminalStatusLine(List<String> lines) {
+        if (lines == null) return "";
+        for (String line : lines) {
+            if (line == null || line.trim().isEmpty()) continue;
+            com.example.budgetapp.util.autotrack.NormalizedTransaction.Status status =
+                    com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve(line);
+            if (status == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS
+                    || status == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.REFUND_SUCCESS) {
+                return line.trim();
+            }
+        }
+        return "";
+    }
+
     private boolean tryCustomA11yRules(AccessibilityNodeInfo rootNode, String packageName, boolean userRulesOnly) {
         if (rootNode == null || packageName == null || packageName.isEmpty()) return false;
         try {
