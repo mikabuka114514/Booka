@@ -432,15 +432,49 @@ public class SelectToSpeakService extends AccessibilityService {
                         ? node.getText().trim() : (node.getDesc() == null ? "" : node.getDesc().trim());
                 if (!value.isEmpty()) amountLines.add(value);
             }
-            com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
-                    com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(amountLines);
-            if (primaryAmount != null && Math.abs(primaryAmount.value - match.getAmount()) > 0.011d) {
-                Log.i(TAG, "用户自定义规则金额与共享实付候选冲突，跳过规则命中并继续解析");
+            int ruleType = match.getTxType() >= 0 ? match.getTxType() : 0;
+            com.example.budgetapp.util.autotrack.NormalizedTransaction.Status ruleStatus =
+                    com.example.budgetapp.util.autotrack.TransactionStatusResolver
+                            .resolve(amountLines.toArray(new String[0]));
+            if (ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.PENDING
+                    || ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.PROCESSING
+                    || ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.FAILED
+                    || ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.CANCELLED
+                    || ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.REFUND_PENDING) {
+                Log.i(TAG, "用户自定义规则命中非终态页面，跳过规则并继续统一解析");
                 return false;
             }
 
+            double finalAmount = match.getAmount();
+            if (ruleType == 0 || ruleType == 1) {
+                com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown ruleAmounts =
+                        com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
+                                amountLines,
+                                ruleStatus,
+                                ruleType == 1
+                                        ? com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.INCOME
+                                        : com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
+                                "CNY",
+                                "custom_a11y_rule");
+                com.example.budgetapp.util.autotrack.NormalizedTransaction.Money settled =
+                        ruleType == 1 ? ruleAmounts.actualReceived : ruleAmounts.actualPaid;
+                if (ruleAmounts.conflict || settled == null) {
+                    Log.i(TAG, "用户自定义规则金额无法通过统一实付/实收校验，跳过规则并继续解析");
+                    return false;
+                }
+                finalAmount = Double.parseDouble(settled.toMajorString());
+            } else {
+                com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
+                        com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(amountLines);
+                if (primaryAmount == null || Math.abs(primaryAmount.value - match.getAmount()) > 0.011d) {
+                    Log.i(TAG, "用户自定义规则转账金额缺少唯一主候选，跳过规则并继续解析");
+                    return false;
+                }
+                finalAmount = primaryAmount.value;
+            }
+
             String cooldownKey = match.getRule().getId() + "|"
-                    + String.format(Locale.US, "%.2f", match.getAmount());
+                    + String.format(Locale.US, "%.2f", finalAmount);
             if (customRuleCooldowns.size() > 64) {
                 long expireBefore = nowMs - 3_600_000L;
                 customRuleCooldowns.entrySet().removeIf(e -> e.getValue() == null || e.getValue() < expireBefore);
@@ -451,8 +485,8 @@ public class SelectToSpeakService extends AccessibilityService {
                     new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
             item.packageName = packageName;
             item.appName = appName;
-            item.amount = match.getAmount();
-            item.type = match.getTxType() >= 0 ? match.getTxType() : 0;
+            item.amount = finalAmount;
+            item.type = ruleType;
             String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
             item.category = fixedCat;
             String remark = match.getRemark() != null ? match.getRemark().trim() : "";
@@ -516,7 +550,7 @@ public class SelectToSpeakService extends AccessibilityService {
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
                         "自定义规则命中：" + match.getRule().getName()
-                                + " 金额=" + String.format(Locale.US, "%.2f", match.getAmount()));
+                                + " 金额=" + String.format(Locale.US, "%.2f", finalAmount));
             }
             openConfirmPopup(this, item);
             return true;
