@@ -75,6 +75,16 @@ public final class LabelValueExtractor {
             "商品名称", "商品标题", "产品名称", "项目名称"
     };
 
+    /** 订单标识标签：订单号与交易流水号分开存，供跨渠道规范化模型使用。 */
+    private static final String[] ORDER_ID_LABELS = {
+            "商家订单号", "交易订单号", "订单编号", "订单号"
+    };
+
+    /** 支付/银行侧交易标识标签，与电商订单号区分。 */
+    private static final String[] TRANSACTION_ID_LABELS = {
+            "业务流水号", "交易流水号", "交易单号", "交易号", "流水号", "凭证号"
+    };
+
     /** 相邻字段标签清单：取“标签→值”时遇到这些标签必须停止，不能把下一个标签当成值。 */
     private static final String[] FIELD_LABEL_BARRIERS = {
             "收单机构", "收单方", "支付机构", "付款机构", "交易机构", "开户机构",
