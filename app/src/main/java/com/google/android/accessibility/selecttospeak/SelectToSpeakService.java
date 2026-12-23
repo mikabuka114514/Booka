@@ -2713,7 +2713,10 @@ public class SelectToSpeakService extends AccessibilityService {
         if (merchantInfo.isEmpty()) {
             merchantInfo = com.example.budgetapp.util.autotrack.MerchantRules
                     .extractFromLines(merchantLines);
-            if (wechatProductTitle.equals(merchantInfo)
+            if ((!wechatProductTitle.isEmpty() && !merchantInfo.isEmpty()
+                    && (wechatProductTitle.equals(merchantInfo)
+                        || wechatProductTitle.contains(merchantInfo)
+                        || merchantInfo.contains(wechatProductTitle)))
                     || com.example.budgetapp.util.autotrack.MerchantNameFilter.isChannelName(merchantInfo)) {
                 merchantInfo = "";
             }
