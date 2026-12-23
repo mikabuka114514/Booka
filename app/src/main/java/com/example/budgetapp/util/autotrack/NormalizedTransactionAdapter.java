@@ -161,7 +161,8 @@ public final class NormalizedTransactionAdapter {
     /**
      * Projects an OCR/AI-recognized draft when the source did not produce a ParsedBill.
      * This does not declare the draft settled: status still comes exclusively from the
-     * supplied source text, and an UNKNOWN/PENDING status is not ready for confirmation.
+     * supplied source text. UNKNOWN can reach the confirmation sheet only as an explicit
+     * manual-review candidate; known pending/processing/failed states remain blocked.
      */
     public static NormalizedTransaction fromRecognizedFields(
             double amount,
