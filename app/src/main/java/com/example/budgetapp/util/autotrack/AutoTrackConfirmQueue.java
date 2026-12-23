@@ -6,9 +6,10 @@ import java.util.Map;
 /**
  * In-memory FIFO for live transaction confirmation prompts.
  *
- * <p>Pending items intentionally remain process-local: confirmation drafts can contain raw
- * notification/SMS/page text and are not persisted as a background inbox. A bounded queue
- * prevents a noisy accessibility event stream from growing memory without limit.</p>
+ * <p>The in-memory FIFO drives prompt presentation. A separate Android Keystore-backed
+ * recovery store persists only whitelisted transaction fields in encrypted form; raw
+ * notification/SMS/page text and photo URIs are never persisted. The queue is bounded to
+ * prevent noisy accessibility events from growing memory without limit.</p>
  */
 public final class AutoTrackConfirmQueue {
     public static final int DEFAULT_MAX_ITEMS = 100;
