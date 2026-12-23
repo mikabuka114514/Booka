@@ -75,12 +75,9 @@ public class SmsBillReceiver extends BroadcastReceiver {
                                 + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
                         final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                         if (confirmItem != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                    com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                            .openConfirmPopup(context, confirmItem);
-                                }
-                            });
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                    () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                            .openConfirmPopup(context, confirmItem));
                         }
                     }
                 }
