@@ -23,21 +23,27 @@ public final class AutoTrackConfirmQueue {
     public static final class Entry {
         public final String key;
         public final AutoTrackConfirmItem item;
+        public final long enqueuedAt;
 
-        private Entry(String key, AutoTrackConfirmItem item) {
+        private Entry(String key, AutoTrackConfirmItem item, long enqueuedAt) {
             this.key = key;
             this.item = item;
+            this.enqueuedAt = enqueuedAt;
         }
 
         public static Entry of(String key, AutoTrackConfirmItem item) {
+            return of(key, item, System.currentTimeMillis());
+        }
+
+        public static Entry of(String key, AutoTrackConfirmItem item, long enqueuedAt) {
             if (key == null || key.trim().isEmpty() || item == null) return null;
-            return new Entry(key.trim(), item);
+            long timestamp = enqueuedAt > 0L ? enqueuedAt : System.currentTimeMillis();
+            return new Entry(key.trim(), item, timestamp);
         }
     }
 
     private final int maxItems;
-    private final LinkedHashMap<String, AutoTrackConfirmItem> pending =
-            new LinkedHashMap<>();
+    private final LinkedHashMap<String, Entry> pending = new LinkedHashMap<>();
 
     public AutoTrackConfirmQueue() {
         this(DEFAULT_MAX_ITEMS);
@@ -55,16 +61,16 @@ public final class AutoTrackConfirmQueue {
         if (normalizedKey.isEmpty() || item == null) return EnqueueResult.INVALID;
         if (pending.containsKey(normalizedKey)) return EnqueueResult.DUPLICATE;
         if (pending.size() >= maxItems) return EnqueueResult.FULL;
-        pending.put(normalizedKey, item);
+        pending.put(normalizedKey,
+                new Entry(normalizedKey, item, System.currentTimeMillis()));
         return EnqueueResult.ENQUEUED;
     }
 
     /** Removes and returns the oldest pending item, or null when the queue is empty. */
     public synchronized Entry poll() {
         if (pending.isEmpty()) return null;
-        Map.Entry<String, AutoTrackConfirmItem> first =
-                pending.entrySet().iterator().next();
-        Entry out = new Entry(first.getKey(), first.getValue());
+        Map.Entry<String, Entry> first = pending.entrySet().iterator().next();
+        Entry out = first.getValue();
         pending.remove(first.getKey());
         return out;
     }
@@ -84,8 +90,8 @@ public final class AutoTrackConfirmQueue {
     /** Immutable point-in-time copy used by the encrypted recovery store. */
     public synchronized java.util.List<Entry> snapshot() {
         java.util.List<Entry> out = new java.util.ArrayList<>();
-        for (Map.Entry<String, AutoTrackConfirmItem> entry : pending.entrySet()) {
-            out.add(new Entry(entry.getKey(), entry.getValue()));
+        for (Entry entry : pending.values()) {
+            out.add(Entry.of(entry.key, entry.item, entry.enqueuedAt));
         }
         return out;
     }
@@ -100,7 +106,7 @@ public final class AutoTrackConfirmQueue {
             String key = entry.key.trim();
             if (key.isEmpty() || pending.containsKey(key)) continue;
             if (pending.size() >= maxItems) break;
-            pending.put(key, entry.item);
+            pending.put(key, Entry.of(key, entry.item, entry.enqueuedAt));
         }
     }
 
