@@ -2399,13 +2399,21 @@ public class SelectToSpeakService extends AccessibilityService {
                         aaTx.currencySymbol = currencySymbol;
                         aaTx.ledgerId = ledgerId;
                         if (res != null) {
-                            if (!com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSavedSync(appContext, aaTx)) {
+                            boolean notified = false;
+                            try {
+                                notified = com.example.budgetapp.util.SuperIslandNotifier
+                                        .notifyRecordSavedSync(appContext, aaTx);
+                            } catch (Throwable notifierError) {
+                                Log.w("AutoTrackService", "AA save notification failed after commit", notifierError);
+                            }
+                            if (!notified) {
                                 String tip = String.format(
                                         Locale.CHINA,
                                         "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
                                         res.getLedgerName(), amount, res.getPayerName(), res.getMemberCount()
                                 );
-                                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(appContext, tip, Toast.LENGTH_SHORT).show());
+                                new Handler(Looper.getMainLooper()).post(() ->
+                                        Toast.makeText(appContext, tip, Toast.LENGTH_SHORT).show());
                             }
                             return aaTx;
                         }
@@ -2545,12 +2553,21 @@ public class SelectToSpeakService extends AccessibilityService {
             }
 
             // 👇👇👇 一键刷新所有桌面小组件 👇👇👇
-            com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
-            
-            // 触发 WebDAV 自动同步
-            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
-
-            com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, t);
+            try {
+                com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
+            } catch (Throwable sideEffectError) {
+                Log.w("AutoTrackService", "widget refresh failed after transaction commit", sideEffectError);
+            }
+            try {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
+            } catch (Throwable sideEffectError) {
+                Log.w("AutoTrackService", "backup trigger failed after transaction commit", sideEffectError);
+            }
+            try {
+                com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, t);
+            } catch (Throwable sideEffectError) {
+                Log.w("AutoTrackService", "save notification failed after transaction commit", sideEffectError);
+            }
         return t;
     }
 
@@ -2630,6 +2647,13 @@ public class SelectToSpeakService extends AccessibilityService {
 
                 Transaction saved = savedHolder[0];
                 if (saved == null) throw new IllegalStateException("转账未写入数据库");
+                // The transaction is committed. Write the idempotency fingerprint before
+                // non-critical UI/backup side effects and before posting success to the Activity.
+                try {
+                    if (onCommitted != null) onCommitted.run();
+                } catch (Throwable callbackError) {
+                    Log.w("AutoTrackService", "transfer post-commit fingerprint failed", callbackError);
+                }
                 try {
                     if (saved.tags != null && !saved.tags.isEmpty()) {
                         com.example.budgetapp.util.TagManager.recordUsedTags(
@@ -2638,13 +2662,20 @@ public class SelectToSpeakService extends AccessibilityService {
                     }
                 } catch (Throwable ignored) {
                 }
-                com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
-                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
-                com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, saved);
                 try {
-                    if (onCommitted != null) onCommitted.run();
-                } catch (Throwable callbackError) {
-                    Log.w("AutoTrackService", "transfer post-commit callback failed", callbackError);
+                    com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
+                } catch (Throwable sideEffectError) {
+                    Log.w("AutoTrackService", "transfer widget refresh failed after commit", sideEffectError);
+                }
+                try {
+                    com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
+                } catch (Throwable sideEffectError) {
+                    Log.w("AutoTrackService", "transfer backup trigger failed after commit", sideEffectError);
+                }
+                try {
+                    com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, saved);
+                } catch (Throwable sideEffectError) {
+                    Log.w("AutoTrackService", "transfer notification failed after commit", sideEffectError);
                 }
                 if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
             } catch (Throwable e) {
