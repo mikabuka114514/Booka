@@ -2426,15 +2426,24 @@ public class SelectToSpeakService extends AccessibilityService {
                 excludeFromStats, tags, pendingReimburse, refundInflow, onSaved, onFailed, null);
     }
 
-    /** 将跨渠道去重指纹写入本地持久化存储，保证先于主线程成功回调完成。 */
+    /** 保留旧调用签名；没有传入指纹时仅使用传统持久化路径。 */
     public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onCommitted) {
+        saveTransactionToDatabase(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow,
+                onSaved, onFailed, onCommitted, null);
+    }
+
+    /** 指纹与普通交易/资产余额同事务提交；onCommitted 仅作为旧偏好存储镜像。 */
+    public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onCommitted, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
                 Transaction saved = persistTransactionSync(appContext, amount, type, category, subCategory, note, remark,
                         assetId, currencySymbol, photoPath, transactionTime, targetObject,
                         liabilityLoanType, excludeFromBudget, ledgerId, learnSource, suggestedCat,
-                        suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow);
+                        suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint);
                 if (saved != null) {
                     try {
                         if (onCommitted != null) onCommitted.run();
@@ -2457,6 +2466,20 @@ public class SelectToSpeakService extends AccessibilityService {
      * 与异步入口共用同一事务、资产余额更新、向量学习与同步逻辑。
      */
     public static Transaction persistTransactionSync(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow) {
+        return persistTransactionSyncInternal(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow, null);
+    }
+
+    public static Transaction persistTransactionSync(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
+        return persistTransactionSyncInternal(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint);
+    }
+
+    private static Transaction persistTransactionSyncInternal(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         Context appContext = context.getApplicationContext();
         AppDatabase db = AppDatabase.getDatabase(appContext);
             if (ledgerId > 0L) {
@@ -2537,6 +2560,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (existingDupId > 0) {
                     t.id = existingDupId;
                     insertedHolder[0] = t;
+                    if (fingerprint != null) {
+                        com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                .recordInDatabase(db, fingerprint, System.currentTimeMillis(), existingDupId);
+                    }
                     return;
                 }
                 // 使用返回主键的插入：后续向量样本按 t.id 关联（void insert 不会回填自增 id）
@@ -2602,6 +2629,10 @@ public class SelectToSpeakService extends AccessibilityService {
                         }
                         db.assetAccountDao().update(asset);
                     }
+                }
+                if (fingerprint != null) {
+                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                            .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id);
                 }
             });
 
