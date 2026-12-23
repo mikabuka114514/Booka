@@ -468,6 +468,7 @@ public final class AutoAccountingEngine {
             releaseQuietly(app, fp, fpNow, reserved);
             if (realtimeConfirm) {
                 AutoTrackConfirmItem item = buildConfirmItem(app, req, p, raw);
+                result.amount = item.amount;
                 result.action = "CONFIRM_POPUP";
                 result.confirmItem = item;
                 result.reason = p.policy.action == AutoAccountingPolicy.Action.AUTO_POST
@@ -705,6 +706,43 @@ public final class AutoAccountingEngine {
         item.packageName = req.packageName == null ? "" : req.packageName;
         item.appName = TextUtils.isEmpty(req.appName) ? (req.sourceName == null ? "" : req.sourceName) : req.appName;
         item.amount = p.draft.amount;
+        // Do not let a legacy parser amount hide a semantically labeled settlement amount.
+        // For a multi-bill image backed by one ParsedBill, that projection is shared and must
+        // not be copied onto every draft.
+        boolean sharedProjectionAcrossBatch = req.parsedBill != null && req.skipShortFingerprint;
+        if (p.normalizedTransaction != null && !sharedProjectionAcrossBatch) {
+            NormalizedTransaction.AmountBreakdown breakdown = p.normalizedTransaction.amounts;
+            NormalizedTransaction.Money suggested = p.normalizedTransaction.suggestedSettlementAmount();
+            if (suggested != null) {
+                double suggestedAmount = 0d;
+                try {
+                    suggestedAmount = Double.parseDouble(suggested.toMajorString());
+                } catch (RuntimeException ignored) {
+                }
+                if (suggestedAmount > 0d) {
+                    double legacyAmount = item.amount;
+                    boolean differs = Math.abs(suggestedAmount - legacyAmount) > 0.005d;
+                    item.amount = suggestedAmount;
+                    if (differs || breakdown.conflict) {
+                        item.requiresAmountReview = true;
+                        item.amountReviewWarning = breakdown.conflict
+                                ? String.format(Locale.CHINA,
+                                    "页面金额证据存在冲突：结算候选 ¥%.2f，旧解析结果 ¥%.2f。已优先预填页面结算候选，请核对原文后再保存。",
+                                    suggestedAmount, legacyAmount)
+                                : String.format(Locale.CHINA,
+                                    "页面结算金额 ¥%.2f 与旧解析结果 ¥%.2f 不一致，已预填页面结算金额，请核对后再保存。",
+                                    suggestedAmount, legacyAmount);
+                    }
+                }
+            } else if (breakdown.conflict) {
+                // No defensible settlement candidate: never carry the possibly wrong legacy amount
+                // into a confirmation form. The editable dialog lets the user enter it manually.
+                item.amount = 0d;
+                item.requiresAmountReview = true;
+                item.amountReviewWarning =
+                        "页面金额证据存在冲突，未能确定实付/实收金额。请根据页面原文手动填写金额，再确认保存。";
+            }
+        }
         item.type = p.draft.type;
         item.category = trim(p.draft.category);
         item.subCategory = trim(p.draft.subCategory);
