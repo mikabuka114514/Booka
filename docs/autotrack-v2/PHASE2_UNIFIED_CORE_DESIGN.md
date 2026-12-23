@@ -278,4 +278,6 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - Recovery's `safeOr()` now applies the same per-field size bound to currency strings and fallbacks.
 - Notification events with `UNKNOWN` terminal status may enter manual confirmation only when a clear direction and a single explicit paid/received settlement amount are resolved without conflict. Pending, processing, failed, cancelled and refund-pending statuses remain blocked. UNKNOWN is never rewritten as SUCCESS and the confirmation shows a status-review warning.
 - The custom-rule transient text budget was raised to 8,000 characters while remaining bounded by the A11y snapshot node/depth limits and sensitive-page guard.
+- XiaoAi broadcasts now use a dedicated `SOURCE_XIAOAI` value, which the normalized adapter maps to `SourceKind.XIAOAI` instead of misclassifying them as generic accessibility events.
+- Transfer confirmation passes the selected `state.ledgerId` into the atomic database write; compatibility overloads retain the historical default-ledger behavior.
 - `AutoTrackConfirmActivity.onPause()` no longer hands off the next queued item after save/cancel before the old Activity reaches `onDestroy`; this avoids overlapping confirmation Activities. Ordinary backgrounding still marks the active draft resumable.
