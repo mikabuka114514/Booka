@@ -96,6 +96,25 @@ public class TransactionAmountResolverTest {
     }
 
     @Test
+    public void paidAndCouponAmountsOnSameLineKeepTheirOwnRoles() {
+        List<String> lines = Arrays.asList(
+                "支付成功 ￥3.22 到店支付立减券 -¥2.78"
+        );
+
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        lines,
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertTrue(amounts.hasActualPaid());
+        assertEquals(322L, amounts.actualPaid.getMinorUnits());
+        assertTrue(amounts.coupon != null);
+        assertEquals(278L, amounts.coupon.getMinorUnits());
+        assertFalse(amounts.conflict);
+    }
+
+    @Test
     public void discountOnlyLinesNeverBecomePaid() {
         List<String> lines = Arrays.asList(
                 "立减券 -2.78元",
