@@ -599,10 +599,13 @@ public final class AutoAccountingEngine {
                 ? Collections.emptyList() : Arrays.asList(rawForMerchant.split("\\r?\\n"));
         String acquirerName = LabelValueExtractor.extractAcquirerName(rawMerchantLines);
         String paymentInstrument = LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
+        String sourceInstitution = req.parsedBill == null ? ""
+                : sanitizeTitle(req.parsedBill.sourceInstitutionName);
         String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawMerchantLines));
 
         p.merchant = sanitizeTitle(out.merchant);
         if (equalsField(p.merchant, acquirerName) || equalsField(p.merchant, paymentInstrument)
+                || equalsField(p.merchant, sourceInstitution)
                 || equalsField(p.merchant, productTitle)
                 || (!isBlank(productTitle) && !isBlank(p.merchant)
                 && (productTitle.contains(p.merchant) || p.merchant.contains(productTitle)))
@@ -613,7 +616,8 @@ public final class AutoAccountingEngine {
             String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchantIdentity(rawMerchantLines));
             if (MerchantNameFilter.isChannelName(labelMerchant)
                     || equalsField(labelMerchant, acquirerName)
-                    || equalsField(labelMerchant, paymentInstrument)) labelMerchant = "";
+                    || equalsField(labelMerchant, paymentInstrument)
+                    || equalsField(labelMerchant, sourceInstitution)) labelMerchant = "";
             if (isBlank(labelMerchant)) {
                 labelMerchant = sanitizeTitle(LabelValueExtractor.extractStoreName(rawMerchantLines));
                 if (MerchantNameFilter.isChannelName(labelMerchant)
@@ -624,6 +628,7 @@ public final class AutoAccountingEngine {
             if (MerchantNameFilter.isChannelName(titleMerchant)
                     || equalsField(titleMerchant, acquirerName)
                     || equalsField(titleMerchant, paymentInstrument)
+                    || equalsField(titleMerchant, sourceInstitution)
                     || (!isBlank(productTitle) && !isBlank(titleMerchant)
                     && (productTitle.equals(titleMerchant)
                         || productTitle.contains(titleMerchant)
@@ -640,6 +645,7 @@ public final class AutoAccountingEngine {
         p.summary = sanitizeTitle(out.summary);
         String candidateNote = !isBlank(out.note) ? sanitizeTitle(out.note) : p.summary;
         if (equalsField(candidateNote, acquirerName) || equalsField(candidateNote, paymentInstrument)
+                || equalsField(candidateNote, sourceInstitution)
                 || MerchantNameFilter.isChannelName(candidateNote)) {
             candidateNote = p.summary;
         }
