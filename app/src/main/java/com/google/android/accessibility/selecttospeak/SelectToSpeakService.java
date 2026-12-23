@@ -2504,7 +2504,8 @@ public class SelectToSpeakService extends AccessibilityService {
                                         subCategory,
                                         note,
                                         remark,
-                                        transactionTime
+                                        transactionTime,
+                                        fingerprint
                                 );
                         Transaction aaTx = new Transaction();
                         aaTx.date = transactionTime;
