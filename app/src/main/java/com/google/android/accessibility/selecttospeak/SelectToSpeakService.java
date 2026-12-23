@@ -2687,11 +2687,22 @@ public class SelectToSpeakService extends AccessibilityService {
                 currencySymbol, excludeFromBudget, excludeFromStats, tags, onSaved, onFailed, null);
     }
 
-    /** 在主线程成功回调之前先同步提交持久化去重指纹。 */
+    /** 在主线程成功回调之前先同步提交持久化去重指纹；旧调用默认使用默认账本。 */
     public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
                                               String remark, long transactionTime, String currencySymbol,
                                               boolean excludeFromBudget, boolean excludeFromStats, String tags,
                                               Runnable onSaved, Runnable onFailed, Runnable onCommitted) {
+        saveTransferToDatabase(context, amount, fromAssetId, toAssetId, remark, transactionTime,
+                currencySymbol, excludeFromBudget, excludeFromStats, tags, 0L,
+                onSaved, onFailed, onCommitted);
+    }
+
+    /** 保留确认项指定的目标账本 ID，并在成功回调之前提交持久化去重指纹。 */
+    public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
+                                              String remark, long transactionTime, String currencySymbol,
+                                              boolean excludeFromBudget, boolean excludeFromStats, String tags,
+                                              long ledgerId, Runnable onSaved, Runnable onFailed,
+                                              Runnable onCommitted) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2718,7 +2729,9 @@ public class SelectToSpeakService extends AccessibilityService {
                     t.excludeFromBudget = excludeFromBudget;
                     t.excludeFromStats = excludeFromStats;
                     t.tags = tags != null ? tags : "";
-                    t.ledgerId = com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(appContext);
+                    t.ledgerId = ledgerId > 0L
+                            ? ledgerId
+                            : com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(appContext);
 
                     if (from.type == 1) from.amount += amount;
                     else from.amount -= amount;
