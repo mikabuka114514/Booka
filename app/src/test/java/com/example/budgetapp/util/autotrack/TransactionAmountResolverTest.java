@@ -53,7 +53,14 @@ public class TransactionAmountResolverTest {
 
         assertNull(amounts.actualPaid);
         assertTrue(amounts.amountDue != null);
-        assertTrue(amounts.discount != null);
+        int discountEvidenceCount = 0;
+        for (NormalizedTransaction.AmountEvidence evidence : amounts.evidence) {
+            if (evidence.role == NormalizedTransaction.AmountRole.DISCOUNT) {
+                discountEvidenceCount++;
+            }
+        }
+        assertTrue("累计节省和本单优惠应保留为独立证据，不得合并或当成实付",
+                discountEvidenceCount >= 2);
     }
 
     @Test
