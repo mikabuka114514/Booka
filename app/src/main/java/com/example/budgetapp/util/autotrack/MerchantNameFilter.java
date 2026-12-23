@@ -167,6 +167,20 @@ public final class MerchantNameFilter {
     }
 
     /** 是否为支付渠道 / 平台名。 */
+    /**
+     * Returns true when a candidate is the same identity as an auxiliary source field
+     * (acquirer, payment instrument, or issuing bank), allowing a shortened UI label.
+     * Very short fragments are excluded to avoid filtering legitimate merchants.
+     */
+    public static boolean matchesAuxiliaryIdentity(String candidate, String auxiliary) {
+        if (candidate == null || auxiliary == null) return false;
+        String a = candidate.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+        String b = auxiliary.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+        if (a.isEmpty() || b.isEmpty()) return false;
+        if (a.equals(b)) return true;
+        return Math.min(a.length(), b.length()) >= 3 && (a.contains(b) || b.contains(a));
+    }
+
     public static boolean isChannelName(String raw) {
         if (raw == null) return false;
         String s = raw.trim();
