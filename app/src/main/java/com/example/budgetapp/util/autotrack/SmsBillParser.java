@@ -77,7 +77,8 @@ public final class SmsBillParser {
      */
     public static boolean isBankSms(Context ctx, String body) {
         SmsRuleEngine.Match m = SmsRuleEngine.match(ctx, body);
-        return m != null && !m.isFilter && m.amount > 0;
+        return m != null && !m.isFilter && m.amount > 0
+                && !isRejectedRealtimeStatus(TransactionStatusResolver.resolve(body));
     }
 
     /**
@@ -90,6 +91,13 @@ public final class SmsBillParser {
      *
      * @return 解析结果；命中过滤规则或无匹配时返回无效结果（{@code isValid()==false}）
      */
+    public static NormalizedTransaction parseNormalized(Context ctx, String body) {
+        ParsedBill bill = parse(ctx, body);
+        if (!bill.isValid()) return null;
+        return NormalizedTransactionAdapter.fromParsedBill(
+                bill, "SMS", "sms", "银行短信", System.currentTimeMillis());
+    }
+
     public static ParsedBill parse(Context ctx, String body) {
         ParsedBill bill = new ParsedBill();
         bill.rawText = body != null ? body : "";
@@ -100,6 +108,17 @@ public final class SmsBillParser {
             // 未命中规则或命中营销过滤规则：不记账
             return bill;
         }
+        return toParsedBill(body, m);
+    }
+
+    /** 纯字段映射，便于对银行名称/商户/付款账户的语义隔离进行 JVM 回归测试。 */
+    static ParsedBill toParsedBill(String body, SmsRuleEngine.Match m) {
+        ParsedBill bill = new ParsedBill();
+        bill.rawText = body != null ? body : "";
+        if (m == null || m.isFilter
+                || isRejectedRealtimeStatus(TransactionStatusResolver.resolve(body))) {
+            return bill;
+        }
 
         bill.amount = m.amount;
         // 方向：规则表 d 字段（0支出/1收入/2转账/3其他），需归一化到 Transaction.type 的取值域
@@ -108,16 +127,27 @@ public final class SmsBillParser {
             // 未知/其他方向：优先用短信正文方向词兜底；仍无法判定则保持 -1（isValid()=false，不落库）
             bill.type = inferDirectionFromText(body);
         }
-        bill.merchant = m.merchant != null && !m.merchant.isEmpty()
-                ? m.merchant
-                : (m.rule != null && m.rule.bank != null ? m.rule.bank : "银行短信");
+        String bankName = m.rule != null && m.rule.bank != null ? m.rule.bank.trim() : "";
+        bill.sourceInstitutionName = bankName;
+        String merchant = m.merchant == null ? "" : m.merchant.trim();
+        if (!merchant.isEmpty() && (merchant.equalsIgnoreCase(bankName)
+                || MerchantNameFilter.isChannelName(merchant))) {
+            merchant = "";
+        }
+        bill.merchant = MerchantNameFilter.sanitize(merchant);
         bill.time = m.time;
         bill.timePrecision = m.timePrecision;
-        bill.account = m.account != null ? m.account : "";
-        if (m.rule != null) {
-            bill.matchedState = m.rule.bank;
-        }
+        String account = m.account == null ? "" : m.account.trim();
+        bill.account = account.equalsIgnoreCase(bankName) ? "" : account;
         return bill;
+    }
+
+    private static boolean isRejectedRealtimeStatus(NormalizedTransaction.Status status) {
+        return status == NormalizedTransaction.Status.PENDING
+                || status == NormalizedTransaction.Status.PROCESSING
+                || status == NormalizedTransaction.Status.FAILED
+                || status == NormalizedTransaction.Status.CANCELLED
+                || status == NormalizedTransaction.Status.REFUND_PENDING;
     }
 
     /**

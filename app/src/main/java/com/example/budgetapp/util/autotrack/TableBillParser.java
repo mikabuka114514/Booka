@@ -195,6 +195,19 @@ public final class TableBillParser {
      * @param idx   列索引
      * @return 解析出的账单列表，跳过无法解析的行
      */
+    public static List<NormalizedTransaction> parseNormalized(List<List<String>> rows, ColumnIndex idx) {
+        List<ParsedBill> legacy = parse(rows, idx);
+        List<NormalizedTransaction> out = new ArrayList<>(legacy.size());
+        long now = System.currentTimeMillis();
+        for (ParsedBill bill : legacy) {
+            if (bill == null) continue;
+            NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                    bill, "TABLE_IMPORT", "", "表格账单", now);
+            if (tx != null) out.add(tx);
+        }
+        return out;
+    }
+
     public static List<ParsedBill> parse(List<List<String>> rows, ColumnIndex idx) {
         List<ParsedBill> out = new ArrayList<>();
         if (rows == null || idx == null) return out;

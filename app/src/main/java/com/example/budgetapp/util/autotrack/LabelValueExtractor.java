@@ -46,6 +46,62 @@ public final class LabelValueExtractor {
             // 其后一行往往是「测评」「详情」等内容标签，会被误当成商户名。
     };
 
+    /** 只表示交易对手/商户身份的标签；不把商品标题、付款方式或收单机构当商户。 */
+    private static final String[] EXPLICIT_MERCHANT_LABELS = {
+            "收款方", "商户简称", "商户名", "商户名称", "收款方全称", "商户全称",
+            "付款商家", "收款商户", "商家", "交易对方", "交易对象", "交易对手",
+            "对方户名", "对方名称"
+    };
+
+    /** 门店/店铺属于商户的展示层级，保留独立字段。 */
+    private static final String[] STORE_LABELS = {
+            "门店名称", "店铺名称", "商家门店", "收款门店", "消费门店"
+    };
+
+    /** 收单机构/收单方是资金清算服务方，不是消费者看到的实际商户。 */
+    private static final String[] ACQUIRER_LABELS = {
+            "收单机构", "收单方", "支付机构", "付款机构", "交易机构", "开户机构"
+    };
+
+    /** 支付方式/卡账户是资金工具，不是交易商户。 */
+    private static final String[] PAYMENT_INSTRUMENT_LABELS = {
+            "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
+            "到账账户", "收款方式", "扣费方式", "到账银行卡", "到账银行", "银行卡",
+            "提现银行", "提现到", "收款银行卡", "对方账户", "支付工具"
+    };
+
+    /** 商品名称/商品说明只代表交易商品或摘要，不可自动升级为商户。 */
+    private static final String[] PRODUCT_TITLE_LABELS = {
+            "商品名称", "商品标题", "产品名称", "项目名称"
+    };
+
+    /** 订单标识标签：订单号与交易流水号分开存，供跨渠道规范化模型使用。 */
+    private static final String[] ORDER_ID_LABELS = {
+            "商家订单号", "交易订单号", "订单编号", "订单号"
+    };
+
+    /** 支付/银行侧交易标识标签，与电商订单号区分。 */
+    private static final String[] TRANSACTION_ID_LABELS = {
+            "业务流水号", "交易流水号", "交易单号", "交易号", "流水号", "凭证号"
+    };
+
+    /** 相邻字段标签清单：取“标签→值”时遇到这些标签必须停止，不能把下一个标签当成值。 */
+    private static final String[] FIELD_LABEL_BARRIERS = {
+            "收单机构", "收单方", "支付机构", "付款机构", "交易机构", "开户机构",
+            "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
+            "到账账户", "收款方式", "扣费方式", "提现到", "提现银行", "退款至",
+            "转出至", "入账账户", "转入账户", "到账银行卡", "到账银行", "银行卡",
+            "对方账户", "对方账号",
+            "付款信息", "支付工具", "商品名称", "商品说明", "商品标题", "产品名称",
+            "项目名称", "门店名称", "店铺名称", "交易时间", "支付时间", "创建时间",
+            "付款时间", "收款时间", "到账时间", "退款时间", "实付金额", "实际支付",
+            "应付金额", "订单金额", "交易金额", "优惠金额", "优惠", "立减",
+            "交易状态", "当前状态", "交易类型", "交易币种",
+            "商家订单号", "交易订单号", "订单编号", "订单号",
+            "业务流水号", "交易流水号", "交易单号", "交易号", "流水号", "凭证号",
+            "备注", "交易摘要", "交易附言"
+    };
+
     /** 备注类标签（按优先级排列）。转账/付款备注通常比平台公司抬头更能说明这笔钱是什么。 */
     private static final String[] REMARK_LABELS = {
             "转账备注", "转账说明", "付款备注", "收款理由", "订单备注",
@@ -75,14 +131,90 @@ public final class LabelValueExtractor {
      * @return 命中的商户名，未命中返回空串
      */
     public static String extractMerchant(List<String> lines) {
-        if (lines == null || lines.isEmpty()) return "";
-        for (String label : MERCHANT_LABELS) {
-            // 命中标签后仍要校验值：微信账单的「商品说明」经常写成
-            // 「客服QQ：xxx；订单号：xxx」，这类噪声不能当商户名，继续尝试下一个标签。
-            String v = MerchantNameFilter.sanitize(extract(lines, java.util.Collections.singleton(label)));
-            if (!v.isEmpty()) return v;
+        return extractMerchantIdentity(lines);
+    }
+
+    /** 只提取明确的商户/交易对手字段，不读取商品标题或商品说明。 */
+    public static String extractMerchantIdentity(List<String> lines) {
+        return extractByLabels(lines, EXPLICIT_MERCHANT_LABELS);
+    }
+
+    /** 单独提取门店/店铺名称，供 MerchantIdentity.storeName 使用。 */
+    public static String extractStoreName(List<String> lines) {
+        return extractByLabels(lines, STORE_LABELS);
+    }
+
+    /** 单独提取收单机构，保留其原始名称，不套用商户噪声过滤词表。 */
+    public static String extractAcquirerName(List<String> lines) {
+        return extractRawFieldByLabels(lines, ACQUIRER_LABELS);
+    }
+
+    /** 单独提取付款工具/银行卡标签，保留“零钱/余额”等正常账户名称。 */
+    public static String extractPaymentInstrument(List<String> lines) {
+        return extractRawFieldByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+    }
+
+    private static String extractRawFieldByLabels(List<String> lines, String[] labels) {
+        if (lines == null || lines.isEmpty() || labels == null) return "";
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            String value = extract(lines, java.util.Collections.singleton(label));
+            if (value == null) continue;
+            value = value.trim();
+            if (!value.isEmpty() && value.length() <= 80 && !isKnownFieldLabel(value)) {
+                return value;
+            }
         }
         return "";
+    }
+
+    /** 只提取订单号，不把交易流水号混入订单 ID。 */
+    public static String extractOrderId(List<String> lines) {
+        return extractRawFieldByLabels(lines, ORDER_ID_LABELS);
+    }
+
+    /** 只提取银行/支付侧交易号或流水号，不把订单号混入交易 ID。 */
+    public static String extractTransactionId(List<String> lines) {
+        return extractRawFieldByLabels(lines, TRANSACTION_ID_LABELS);
+    }
+
+    /** 单独提取商品标题/商品说明，禁止把它直接作为 merchant。 */
+    public static String extractProductTitle(List<String> lines) {
+        return extractByLabels(lines, PRODUCT_TITLE_LABELS);
+    }
+
+    private static String extractByLabels(List<String> lines, String[] labels) {
+        if (lines == null || lines.isEmpty() || labels == null) return "";
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            String value = MerchantNameFilter.sanitize(
+                    extract(lines, java.util.Collections.singleton(label)));
+            if (!value.isEmpty()) return value;
+        }
+        return "";
+    }
+
+    private static boolean isKnownFieldLabel(String value) {
+        if (value == null || value.isEmpty()) return false;
+        if (matchesFieldLabel(value, EXPLICIT_MERCHANT_LABELS)
+                || matchesFieldLabel(value, STORE_LABELS)
+                || matchesFieldLabel(value, PRODUCT_TITLE_LABELS)
+                || matchesFieldLabel(value, ACQUIRER_LABELS)
+                || matchesFieldLabel(value, PAYMENT_INSTRUMENT_LABELS)
+                || matchesFieldLabel(value, FIELD_LABEL_BARRIERS)
+                || matchesFieldLabel(value, REMARK_LABELS)) return true;
+        return false;
+    }
+
+    private static boolean matchesFieldLabel(String value, String[] labels) {
+        if (labels == null) return false;
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            if (value.equals(label) || value.startsWith(label + "：") || value.startsWith(label + ":")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -105,7 +237,7 @@ public final class LabelValueExtractor {
             for (int j = i + 1; j < lines.size() && j <= i + 3; j++) {
                 String value = normalize(lines.get(j));
                 if (value.isEmpty() || OcrLineCleaner.isNoiseId(value)) continue;
-                if (isPureLabel(value, labels)) break; // 连续两个标签，说明该标签没有值
+                if (isPureLabel(value, labels) || isKnownFieldLabel(value)) break; // 下一个字段标签出现，说明当前字段没有值
                 if (value.length() > MAX_VALUE_LEN) break;
                 return value;
             }
@@ -126,6 +258,7 @@ public final class LabelValueExtractor {
                     continue; // 标签后没有分隔符（如「收款方备注」），不是「标签：值」形式
                 }
                 String value = stripLeadingSeparators(rest);
+                if (!value.isEmpty() && isKnownFieldLabel(value)) continue;
                 if (!value.isEmpty() && value.length() <= MAX_VALUE_LEN) {
                     return value;
                 }

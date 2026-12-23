@@ -49,8 +49,16 @@ public final class ParsedBill {
     public boolean amountNegativeSign = false;
     /** 是否命中明确的本人账户互转特征（「账户互转」「资金划转」等，或转账+收付款账户标签）。 */
     public boolean transferEvidence = false;
+    /** 页面明确标注的订单编号；未识别为空串。 */
+    public String orderId = "";
+    /** 页面明确标注的支付/银行交易号或流水号；未识别为空串。 */
+    public String transactionId = "";
     /** 账户/付款方式（标签配对或渠道账户词），未识别为空串。 */
     public String account = "";
+    /** 收单机构/资金清算方，与商户身份分离。 */
+    public String acquirerName = "";
+    /** 银行短信来源机构/发信银行，不得作为交易商户。 */
+    public String sourceInstitutionName = "";
     /** 原始文本，便于排查。 */
     public String rawText = "";
     /** 是否被判定为重复账单。 */
@@ -335,6 +343,43 @@ public final class ParsedBill {
                 }
             }
 
+            // 3.2 终态与金额语义收口：待支付页不能因为出现“应付”就生成交易候选；
+            // 成功的普通收支必须有唯一、明确的实付/实收金额，冲突时金额保持未知。
+            NormalizedTransaction.Status semanticStatus =
+                    TransactionStatusResolver.resolve(normLines.toArray(new String[0]));
+            if (semanticStatus == NormalizedTransaction.Status.PENDING
+                    || semanticStatus == NormalizedTransaction.Status.PROCESSING
+                    || semanticStatus == NormalizedTransaction.Status.FAILED
+                    || semanticStatus == NormalizedTransaction.Status.CANCELLED
+                    || semanticStatus == NormalizedTransaction.Status.REFUND_PENDING) {
+                bill.amount = -1d;
+                bill.amountLineIndex = -1;
+                bill.amountExplicit = false;
+                bill.amountPositiveSign = false;
+                bill.amountNegativeSign = false;
+            } else if (semanticStatus == NormalizedTransaction.Status.SUCCESS
+                    && (bill.type == 0 || bill.type == 1) && !bill.transferEvidence) {
+                NormalizedTransaction.AmountBreakdown semanticAmounts =
+                        TransactionAmountResolver.resolve(
+                                extractLines,
+                                semanticStatus,
+                                bill.type == 1
+                                        ? NormalizedTransaction.Direction.INCOME
+                                        : NormalizedTransaction.Direction.EXPENSE);
+                NormalizedTransaction.Money settled = bill.type == 1
+                        ? semanticAmounts.actualReceived : semanticAmounts.actualPaid;
+                if (semanticAmounts.conflict || settled == null) {
+                    bill.amount = -1d;
+                    bill.amountLineIndex = -1;
+                    bill.amountExplicit = false;
+                    bill.amountPositiveSign = false;
+                    bill.amountNegativeSign = false;
+                } else {
+                    bill.amount = Double.parseDouble(settled.toMajorString());
+                    bill.amountExplicit = true;
+                }
+            }
+
             // 4. 商户提取（三层优先级）：
             //    a) 标签 → 值配对（真实商户名，如「商户全称：益禾堂」）
             //    b) 金额上方紧邻标题兜底（如微信账单详情页的「链动小铺」）
@@ -342,12 +387,32 @@ public final class ParsedBill {
             //    微信「商户全称」常是「四川链动万商科技有限公司」「北京京邦达贸易有限公司」等
             //    营业执照主体，而用户一眼认得的是页面上方展示名（链动小铺 / 京东快递），
             //    所以当标签值是公司法人主体且页面有可用标题时，优先展示标题。
-            String merchantFromLabel = LabelValueExtractor.extractMerchant(extractLines);
+            String merchantFromLabel = LabelValueExtractor.extractMerchantIdentity(extractLines);
+            String storeName = LabelValueExtractor.extractStoreName(extractLines);
+            String productTitle = LabelValueExtractor.extractProductTitle(extractLines);
+            String acquirerName = LabelValueExtractor.extractAcquirerName(extractLines);
+            String paymentInstrument = LabelValueExtractor.extractPaymentInstrument(extractLines);
+            bill.acquirerName = acquirerName;
             String titleMerchant = MerchantRules.extractFromLines(extractLines);
+            if (isSameFieldValue(titleMerchant, acquirerName)
+                    || isSameFieldValue(titleMerchant, paymentInstrument)) {
+                titleMerchant = "";
+            }
+            // 通用标题兜底若与显式商品名称相同，说明它是商品标题而不是商户。
+            if (!productTitle.isEmpty()
+                    && (!titleMerchant.isEmpty())
+                    && (productTitle.equals(titleMerchant)
+                        || productTitle.contains(titleMerchant)
+                        || titleMerchant.contains(productTitle))) {
+                titleMerchant = "";
+            }
+            if (isSameFieldValue(merchantFromLabel, acquirerName)
+                    || isSameFieldValue(merchantFromLabel, paymentInstrument)) merchantFromLabel = "";
+            if (isSameFieldValue(storeName, acquirerName)
+                    || isSameFieldValue(storeName, paymentInstrument)) storeName = "";
             if (!merchantFromLabel.isEmpty()) {
                 // 银行「收支详情」页金额上方的大标题常是交易摘要/收支类型（如「钱包快付消费」
-                // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准，
-                // 避免把「钱包快付消费」当商户再被「钱包」关键词误分到箱包配饰。
+                // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准。
                 boolean bankDetailPreferLabel = channel == null && bill.bankDetailTitle;
                 if (!bankDetailPreferLabel && !titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
                         && !titleMerchant.equals(merchantFromLabel)) {
@@ -356,23 +421,29 @@ public final class ParsedBill {
                     bill.merchant = merchantFromLabel;
                 }
                 bill.matchedLabel = "标签配对";
+            } else if (!storeName.isEmpty()) {
+                bill.merchant = storeName;
+                bill.matchedLabel = "门店/店铺字段";
             } else if (!titleMerchant.isEmpty()) {
                 bill.merchant = titleMerchant;
                 bill.matchedLabel = "页面标题";
-            } else if (channel != null && channel.displayName != null
-                    && !channel.displayName.isEmpty()) {
-                bill.merchant = channel.displayName;
-            } else {
+            } else if (productTitle.isEmpty()) {
+                // 商户未知时留空，不用微信/支付宝/拼多多等渠道展示名冒充商户。
                 bill.merchant = MerchantNameFilter.sanitize(MerchantRules.extract(text));
+                if (MerchantNameFilter.isChannelName(bill.merchant)) bill.merchant = "";
+            } else {
+                bill.merchant = "";
+                bill.matchedLabel = "仅识别到商品标题";
             }
 
-            // 4.0 提现页标题通常离主金额较远（顶部「零钱提现-到建设银行储蓄卡(4085)」），
-            //    上方的三行标题兜底抓不到时会落到渠道名「微信」；这里补一层提现语义标题。
-            if (bill.transferEvidence && (bill.merchant == null || bill.merchant.isEmpty()
-                    || (channel != null && bill.merchant.equals(channel.displayName)))) {
+            // 4.0 提现详情页的目标银行卡属于支付工具，不是商户。
+            // 只要页面同时具备提现/转账证据和明确提现标题，就让语义标题覆盖
+            // 通用标题或「提现银行」字段误提取出的银行卡名称。
+            if (bill.transferEvidence) {
                 String withdrawalTitle = extractWithdrawalTitle(extractLines);
                 if (!withdrawalTitle.isEmpty()) {
                     bill.merchant = withdrawalTitle;
+                    bill.matchedLabel = "提现详情标题";
                 }
             }
 
@@ -401,20 +472,31 @@ public final class ParsedBill {
                 bill.merchant = bill.merchant.substring(1).trim();
             }
 
-            // 4.1 账户提取（标签 → 值，或渠道账户词兜底）
-            if (channel != null) {
+            // 4.1 付款工具独立于商户/收单机构；优先按明确付款方式标签提取。
+            bill.account = paymentInstrument;
+            if (bill.account.isEmpty() && channel != null) {
                 bill.account = LabelValueExtractor.extractAccount(extractLines, channel);
             }
 
             // 4.2 备注提取（转账备注/付款备注等），供摘要与分类共同使用
             bill.remark = LabelValueExtractor.extractRemark(extractLines);
+            if ((bill.remark == null || bill.remark.isEmpty()) && !productTitle.isEmpty()) {
+                bill.remark = productTitle;
+            }
 
             // 5. 时间提取：只认带时间标签的值或完整日期+时分，并拒绝未来日期；同时记录时间精度
             long[] parsedTime = TimeRules.parseBillTimeWithPrecision(extractLines, System.currentTimeMillis());
             bill.time = parsedTime[0];
             bill.timePrecision = (int) parsedTime[1];
+            bill.orderId = LabelValueExtractor.extractOrderId(extractLines);
+            bill.transactionId = LabelValueExtractor.extractTransactionId(extractLines);
 
             return bill;
+        }
+
+        private static boolean isSameFieldValue(String candidate, String fieldValue) {
+            if (candidate == null || fieldValue == null) return false;
+            return MerchantNameFilter.matchesAuxiliaryIdentity(candidate, fieldValue);
         }
 
         /** 把 text / lines 统一拆成去空白的行列表（兼容多行节点文本）。 */
