@@ -1214,22 +1214,14 @@ public final class AutoAccountingEngine {
 
     private static LocalRef buildLocalRef(Context app, NormalizedTransaction normalized, ParsedBill bill, String raw, long now) {
         try {
+            if (bill == null && normalized == null && !TextUtils.isEmpty(raw)) {
+                List<NormalizedTransaction> localList =
+                        LocalReceiptParser.parseNormalized(app, raw, SOURCE_ACCESSIBILITY, now);
+                if (localList == null || localList.isEmpty()) return null;
+                normalized = localList.get(0);
+            }
             if (bill == null && normalized != null) {
                 bill = NormalizedTransactionAdapter.toLegacyParsedBill(normalized);
-            }
-            if (bill == null && !TextUtils.isEmpty(raw)) {
-                List<TransactionDraft> localDrafts = LocalReceiptParser.parse(app, raw);
-                if (localDrafts == null || localDrafts.isEmpty()) return null;
-                TransactionDraft ld = localDrafts.get(0);
-                if (ld == null || !(ld.amount > 0d)) return null;
-                bill = new ParsedBill();
-                bill.amount = ld.amount;
-                bill.type = ld.type;
-                bill.merchant = ld.merchant;
-                bill.remark = ld.summary;
-                bill.rawText = raw;
-                bill.time = ld.date;
-                bill.timePrecision = ld.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
             }
             if (bill == null) return null;
             boolean amountConflict = reconcileDiscountedPageAmount(bill, raw);

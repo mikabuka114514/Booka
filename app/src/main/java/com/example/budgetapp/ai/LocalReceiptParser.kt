@@ -136,6 +136,20 @@ object LocalReceiptParser {
         return drafts
     }
 
+    /** 将本地离线解析结果直接投影为统一的 NormalizedTransaction 列表。 */
+    @JvmStatic
+    fun parseNormalized(
+        context: Context,
+        rawText: String,
+        sourceKind: String = "SCREENSHOT",
+        capturedAtMillis: Long = System.currentTimeMillis()
+    ): List<com.example.budgetapp.util.autotrack.NormalizedTransaction> {
+        return parse(context, rawText).mapNotNull { draft ->
+            com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                .fromTransactionDraft(draft, sourceKind, capturedAtMillis)
+        }
+    }
+
     /** 不依赖 Android Context 的解析入口，便于 JVM 单测与复用。 */
     @JvmStatic
     fun parseWithCategories(

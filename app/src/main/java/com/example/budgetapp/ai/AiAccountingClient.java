@@ -532,6 +532,20 @@ public class AiAccountingClient {
         return validDrafts;
     }
 
+    /** 解析模型回复并直接投影为统一的 NormalizedTransaction 列表。 */
+    public List<com.example.budgetapp.util.autotrack.NormalizedTransaction> parseNormalizedDrafts(
+            Context context, String responseText, String sourceKind, long capturedAtMillis) throws Exception {
+        List<TransactionDraft> validDrafts = parseDrafts(context, responseText);
+        List<com.example.budgetapp.util.autotrack.NormalizedTransaction> out = new ArrayList<>(validDrafts.size());
+        for (TransactionDraft draft : validDrafts) {
+            com.example.budgetapp.util.autotrack.NormalizedTransaction tx =
+                    com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                            .fromTransactionDraft(draft, sourceKind, capturedAtMillis);
+            if (tx != null) out.add(tx);
+        }
+        return out;
+    }
+
     /** 截断过长的模型原始回复，避免错误提示弹窗被大段 JSON/文本撑爆。 */
     private static String shortenReply(String responseText) {
         String s = responseText == null ? "" : responseText.replaceAll("\\s+", " ").trim();
