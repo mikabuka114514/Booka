@@ -300,7 +300,10 @@ public final class AutoAccountingEngine {
                 results.add(r);
                 return results;
             }
-            for (TransactionDraft d : (imageMulti ? fallbackDrafts : fallbackDrafts.subList(0, 1))) {
+            List<TransactionDraft> chosenFallbacks = imageMulti
+                    ? fallbackDrafts : fallbackDrafts.subList(0, 1);
+            if (chosenFallbacks.size() > 1) req.skipShortFingerprint = true;
+            for (TransactionDraft d : chosenFallbacks) {
                 results.add(processOne(app, req, d, local, raw, false, now));
             }
         }
