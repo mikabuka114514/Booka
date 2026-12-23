@@ -164,8 +164,8 @@ public class LabelValueExtractorTest {
 
         ParsedBill bill = ParsedBill.Parser.parse(wechat, text, lines);
         assertTrue(bill.isValid());
-        // 没有标签也没有可识别的商户文本时，退化为渠道展示名
-        assertEquals("微信", bill.merchant);
+        // 没有真实商户字段时保持未知，不把支付应用名伪装成商户。
+        assertEquals("", bill.merchant);
     }
 
     @Test
