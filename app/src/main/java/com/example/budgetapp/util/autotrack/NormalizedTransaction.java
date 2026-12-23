@@ -394,6 +394,28 @@ public final class NormalizedTransaction {
         }
     }
 
+    /**
+     * Returns the best semantically labeled settlement amount for a confirmation suggestion.
+     * This is only a candidate: callers must still surface {@link AmountBreakdown#conflict}
+     * and let the user review it before saving.
+     */
+    public Money suggestedSettlementAmount() {
+        switch (eventType) {
+            case RECEIPT:
+                return amounts.actualReceived;
+            case REFUND:
+                return amounts.refund;
+            case PAYMENT:
+            case TRANSFER:
+            case WITHDRAWAL:
+            case TOP_UP:
+            case REPAYMENT:
+                return amounts.actualPaid;
+            default:
+                return null;
+        }
+    }
+
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {
