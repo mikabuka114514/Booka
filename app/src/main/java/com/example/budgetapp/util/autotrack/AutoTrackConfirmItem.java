@@ -43,6 +43,10 @@ public final class AutoTrackConfirmItem {
     /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
     public String fingerprintOrderId = "";
     public String fingerprintCounterparty = "";
+    /** Batch entries without per-item order identity must not use shared-page dedup keys. */
+    public boolean disableFingerprint = false;
+    /** Stable within the source batch; distinguishes equal-amount siblings in the prompt queue. */
+    public int batchIndex = -1;
     /** Precision of the source transaction time used to derive exact fingerprint keys. */
     public int fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
     public String visitId = "";
