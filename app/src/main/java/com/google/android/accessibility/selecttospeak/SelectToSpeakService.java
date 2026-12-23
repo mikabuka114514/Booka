@@ -821,15 +821,16 @@ public class SelectToSpeakService extends AccessibilityService {
         countEventForRate();
 
         if (isWindowShowing) {
-            boolean actuallyActive = isConfirmActivityVisible
+            boolean hasActiveDraft = com.example.budgetapp.ui.AutoTrackConfirmState
+                    .getInstance().active;
+            boolean actuallyActive = hasActiveDraft || isConfirmActivityVisible
                     || com.example.budgetapp.ui.MinimizedAutoTrackHandle.isShowing()
                     || (SystemClock.elapsedRealtime() - lastWindowLaunchTime) < 1500L;
             if (actuallyActive) {
                 return;
             }
-            // 自愈：若弹窗 Activity 已被系统/手势划掉但未触发回调，自动释放锁
+            // Only clear a stale display lock when there is no live confirmation draft to recover.
             isWindowShowing = false;
-            com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
         }
 
         // 记录窗口 Activity 类名，供统一管道做 Activity 级路由。
@@ -5836,8 +5837,8 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     /**
-     * 清理无障碍识别相关的全部运行态（A-16）：
-     * 弹窗锁、页面类名、防重签名、重试计数、微信缓存、红包过渡状态与支付访问标识。
+     * 清理无障碍服务自身的扫描运行态（A-16）。
+     * 当前确认草稿与待确认队列独立于 AccessibilityService 生命周期，不能在重连/解绑时清空。
      */
     private void resetRuntimeState() {
         try {
