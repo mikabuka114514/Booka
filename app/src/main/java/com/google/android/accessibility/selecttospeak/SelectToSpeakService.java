@@ -2444,8 +2444,17 @@ public class SelectToSpeakService extends AccessibilityService {
                 onSaved, onFailed, onCommitted, null);
     }
 
-    /** 指纹与普通交易/资产余额同事务提交；onCommitted 仅作为旧偏好存储镜像。 */
+    /** 保留旧的原子保存签名；没有重复回调时沿用失败回调作为兼容兜底。 */
     public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onCommitted, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
+        saveTransactionToDatabase(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow,
+                onSaved, onFailed, null, onCommitted, fingerprint);
+    }
+
+    /** 最终查重在 Room 写事务中执行，避免两个确认窗并发提交同一笔交易。 */
+    public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onDuplicate, Runnable onCommitted, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2463,6 +2472,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 } else if (onFailed != null) {
                     new Handler(Looper.getMainLooper()).post(onFailed);
                 }
+            } catch (com.example.budgetapp.util.autotrack.DuplicateFingerprintException duplicate) {
+                Log.i("AutoTrackService", "ordinary save rejected by Room fingerprint gate", duplicate);
+                Runnable callback = onDuplicate != null ? onDuplicate : onFailed;
+                if (callback != null) new Handler(Looper.getMainLooper()).post(callback);
             } catch (Throwable t) {
                 Log.e("AutoTrackService", "saveTransactionToDatabase failed", t);
                 if (onFailed != null) new Handler(Looper.getMainLooper()).post(onFailed);
@@ -2543,6 +2556,11 @@ public class SelectToSpeakService extends AccessibilityService {
             // 账单写入与资产余额更新必须在同一 Room 事务内完成，避免中途异常或并发写入留下“账单在、余额未改”的半成品
             final Transaction[] insertedHolder = new Transaction[1];
             db.runInTransaction(() -> {
+                if (fingerprint != null
+                        && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                        .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())) {
+                    throw new com.example.budgetapp.util.autotrack.DuplicateFingerprintException();
+                }
                 Transaction t = new Transaction();
                 t.date = transactionTime;
                 t.type = type;
@@ -2748,12 +2766,24 @@ public class SelectToSpeakService extends AccessibilityService {
                 onSaved, onFailed, onCommitted, null);
     }
 
-    /** 转账双边余额、交易记录和去重指纹在同一 Room 事务中提交。 */
+    /** 保留旧转账原子保存签名；未提供重复回调时沿用失败回调。 */
     public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
                                               String remark, long transactionTime, String currencySymbol,
                                               boolean excludeFromBudget, boolean excludeFromStats, String tags,
                                               long ledgerId, Runnable onSaved, Runnable onFailed,
                                               Runnable onCommitted,
+                                              com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
+        saveTransferToDatabase(context, amount, fromAssetId, toAssetId, remark, transactionTime,
+                currencySymbol, excludeFromBudget, excludeFromStats, tags, ledgerId,
+                onSaved, onFailed, null, onCommitted, fingerprint);
+    }
+
+    /** 转账最终查重、双边余额、交易记录和指纹同事务提交。 */
+    public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
+                                              String remark, long transactionTime, String currencySymbol,
+                                              boolean excludeFromBudget, boolean excludeFromStats, String tags,
+                                              long ledgerId, Runnable onSaved, Runnable onFailed,
+                                              Runnable onDuplicate, Runnable onCommitted,
                                               com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
@@ -2761,6 +2791,11 @@ public class SelectToSpeakService extends AccessibilityService {
                 AppDatabase db = AppDatabase.getDatabase(appContext);
                 final Transaction[] savedHolder = new Transaction[1];
                 db.runInTransaction(() -> {
+                    if (fingerprint != null
+                            && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                            .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())) {
+                        throw new com.example.budgetapp.util.autotrack.DuplicateFingerprintException();
+                    }
                     AssetAccount from = db.assetAccountDao().getAssetByIdSync(fromAssetId);
                     AssetAccount to = db.assetAccountDao().getAssetByIdSync(toAssetId);
                     if (from == null || to == null || from.id == to.id) {
@@ -2833,6 +2868,10 @@ public class SelectToSpeakService extends AccessibilityService {
                     Log.w("AutoTrackService", "transfer notification failed after commit", sideEffectError);
                 }
                 if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
+            } catch (com.example.budgetapp.util.autotrack.DuplicateFingerprintException duplicate) {
+                Log.i("AutoTrackService", "transfer save rejected by Room fingerprint gate", duplicate);
+                Runnable callback = onDuplicate != null ? onDuplicate : onFailed;
+                if (callback != null) new Handler(Looper.getMainLooper()).post(callback);
             } catch (Throwable e) {
                 Log.e("AutoTrackService", "saveTransferToDatabase failed", e);
                 if (onFailed != null) new Handler(Looper.getMainLooper()).post(onFailed);
