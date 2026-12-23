@@ -94,6 +94,14 @@ object AaQuickRecordHelper {
         val db = AppDatabase.getDatabase(appCtx)
         val ledger = db.ledgerDao().getLedgerByIdSync(ledgerId) ?: return null
         if (!ledger.isAaMode) return null
+        // Fast rejection before member bootstrapping; the same check is repeated under the
+        // Room write transaction below to close the concurrent save race.
+        if (fingerprint != null
+            && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())
+        ) {
+            throw com.example.budgetapp.util.autotrack.DuplicateFingerprintException()
+        }
 
         val cents = try {
             BigDecimal.valueOf(amountYuan)
