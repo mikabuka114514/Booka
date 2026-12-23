@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "4.3.2",
+      "platform": "android",
+      "title": "4.3.2 版本亮点",
+      "summary": "",
+      "items": [
+        "autotrack：接入无障碍、通知、短信与 AI 自动记账统一管道",
+        "autotrack：新增数据库去重指纹表(v45)与确认弹窗队列/恢复机制",
+        "autotrack：新增统一交易领域模型与金额/状态语义解析",
+        "AI记账：语音输入弹窗改为 Miuix 风格底部弹窗",
+        "小爱劫持：新增三指上滑直接跳截图识账开关及系统框架 Hook",
+        "自动记账：快捷截屏 OCR 剔除悬浮小窗文字，修复金额被误识别",
+        "小爱：移除已失效的截图兜底静默入库开关并恢复确认弹窗",
+        "更新：修复主界面弹窗缺少宿主导致自动检测更新与版本亮点不显示",
+        "autotrack：AutoTrackAiRefiner.Result 同步产出 NormalizedTransaction",
+        "autotrack：AutoAccountingClassifier 分类结果同步产出 NormalizedTransaction",
+        "autotrack：为 AI 与本地解析新增 NormalizedTransaction 出口并移除引擎 new ParsedBill",
+        "autotrack：补充 V2.0 审计矩阵与统一核心设计文档"
+      ]
+    },
+    {
       "version": "4.3.1",
       "platform": "android",
       "title": "4.3.1 版本亮点",
