@@ -355,7 +355,7 @@ This is source-level concurrency hardening. Room migration execution, multi-thre
 - A static audit found that recovery draft serialization initially omitted the transaction-ID assignment; the mapping has now been added. Regression cases cover direct normalized projection and source-ID precedence. They have not been executed. No tests, Gradle tasks or builds were run.
 
 
-## 14. Per-record payment identifiers and batch-safe deduplication
+## 16. Batch-safe deduplication constraints
 
 - `ParsedBill` and `NormalizedTransaction` retain order IDs and payment/bank transaction IDs as separate fields. AI/OCR drafts now carry `orderId` and `transactionId` independently; classifier prompts require identifiers to be tied to each record and left blank when not distinguishable.
 - The source adapter keeps an identifier already extracted from a bank/payment page and only fills missing identifiers from the corresponding AI draft. The single-item path and multi-item path use the same merge policy.
