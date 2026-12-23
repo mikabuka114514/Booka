@@ -592,38 +592,55 @@ public final class AutoAccountingEngine {
         }
         p.draft = out;
         p.policy = pr;
+        String rawForMerchant = (!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
+                ? req.rawText
+                : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
+        List<String> rawMerchantLines = isBlank(rawForMerchant)
+                ? Collections.emptyList() : Arrays.asList(rawForMerchant.split("\\r?\\n"));
+        String acquirerName = LabelValueExtractor.extractAcquirerName(rawMerchantLines);
+        String paymentInstrument = LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
+        String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawMerchantLines));
+
         p.merchant = sanitizeTitle(out.merchant);
-        if (isBlank(p.merchant) || MerchantNameFilter.isChannelName(p.merchant)) {
-            String rawForMerchant = (!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
-                    ? req.rawText
-                    : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
-            if (!isBlank(rawForMerchant)) {
-                List<String> rawLines = Arrays.asList(rawForMerchant.split("\\r?\\n"));
-                String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchantIdentity(rawLines));
-                if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
-                if (isBlank(labelMerchant)) {
-                    labelMerchant = sanitizeTitle(LabelValueExtractor.extractStoreName(rawLines));
-                    if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
-                }
-                String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawLines));
-                String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawLines));
-                if (MerchantNameFilter.isChannelName(titleMerchant)
-                        || (!isBlank(productTitle) && !isBlank(titleMerchant)
-                        && (productTitle.equals(titleMerchant)
-                            || productTitle.contains(titleMerchant)
-                            || titleMerchant.contains(productTitle)))) {
-                    titleMerchant = "";
-                }
-                if (!isBlank(labelMerchant)
-                        && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
-                    p.merchant = labelMerchant;
-                } else if (!isBlank(titleMerchant)) {
-                    p.merchant = titleMerchant;
-                }
+        if (equalsField(p.merchant, acquirerName) || equalsField(p.merchant, paymentInstrument)
+                || MerchantNameFilter.isChannelName(p.merchant)) {
+            p.merchant = "";
+        }
+        if (isBlank(p.merchant) && !rawMerchantLines.isEmpty()) {
+            String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchantIdentity(rawMerchantLines));
+            if (MerchantNameFilter.isChannelName(labelMerchant)
+                    || equalsField(labelMerchant, acquirerName)
+                    || equalsField(labelMerchant, paymentInstrument)) labelMerchant = "";
+            if (isBlank(labelMerchant)) {
+                labelMerchant = sanitizeTitle(LabelValueExtractor.extractStoreName(rawMerchantLines));
+                if (MerchantNameFilter.isChannelName(labelMerchant)
+                        || equalsField(labelMerchant, acquirerName)
+                        || equalsField(labelMerchant, paymentInstrument)) labelMerchant = "";
+            }
+            String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawMerchantLines));
+            if (MerchantNameFilter.isChannelName(titleMerchant)
+                    || equalsField(titleMerchant, acquirerName)
+                    || equalsField(titleMerchant, paymentInstrument)
+                    || (!isBlank(productTitle) && !isBlank(titleMerchant)
+                    && (productTitle.equals(titleMerchant)
+                        || productTitle.contains(titleMerchant)
+                        || titleMerchant.contains(productTitle)))) {
+                titleMerchant = "";
+            }
+            if (!isBlank(labelMerchant)
+                    && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
+                p.merchant = labelMerchant;
+            } else if (!isBlank(titleMerchant)) {
+                p.merchant = titleMerchant;
             }
         }
         p.summary = sanitizeTitle(out.summary);
-        p.note = !isBlank(p.merchant) ? p.merchant : (!isBlank(out.note) ? sanitizeTitle(out.note) : p.summary);
+        String candidateNote = !isBlank(out.note) ? sanitizeTitle(out.note) : p.summary;
+        if (equalsField(candidateNote, acquirerName) || equalsField(candidateNote, paymentInstrument)
+                || MerchantNameFilter.isChannelName(candidateNote)) {
+            candidateNote = p.summary;
+        }
+        p.note = !isBlank(p.merchant) ? p.merchant : candidateNote;
         if (isBlank(p.note)) p.note = "";
         p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
         p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
@@ -870,6 +887,13 @@ public final class AutoAccountingEngine {
     /** 清洗商户名/标题/摘要，拦截「支付时间」等 UI 标签与订单号/商户单号等噪声。 */
     static String sanitizeTitle(String raw) {
         return MerchantNameFilter.sanitize(raw);
+    }
+
+    private static boolean equalsField(String candidate, String fieldValue) {
+        if (candidate == null || fieldValue == null) return false;
+        String a = candidate.trim().replaceAll("\\s+", "");
+        String b = fieldValue.trim().replaceAll("\\s+", "");
+        return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
     private static boolean isBlank(String s) {
