@@ -271,6 +271,7 @@ private fun MiuixAutoTrackConfirmScreen(
     var tagList by remember { mutableStateOf(TagManager.parseTags(state.tags)) }
     var similarMatch by remember { mutableStateOf<SemanticDuplicateMatcher.SimilarMatch?>(null) }
     var dismissedSimilarKey by remember { mutableStateOf<String?>(null) }
+    var saveInProgress by remember { mutableStateOf(false) }
     LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
         val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
         if (parsedAmount <= 0.0) {
@@ -1070,6 +1071,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 maxBodyHeight = maxBodyHeight,
                                 onCancel = dismissSession,
                                 onSave = {
+                                    if (saveInProgress) return@AutoTrackMainPage
                                     val finalAmount = amountText.trim().toDoubleOrNull()
                                     if (finalAmount == null || finalAmount <= 0.0) {
                                         HapticUtils.reject(hostView)
@@ -1123,6 +1125,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                             TagManager.mergeTagsWithRemark(tagList, finalRemark)
                                         )
                                         val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
+                                        saveInProgress = true
+                                        saveDraftToState()
+                                        SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
                                         val onTransferSaved: () -> Unit = {
                                             try {
@@ -1142,6 +1147,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                             MiuixToastHelper.showShort(context, "转账已记录")
                                             onDismissed()
                                         }
+                                        val onTransferFailed: () -> Unit = {
+                                            saveInProgress = false
+                                            saveDraftToState()
+                                            SelectToSpeakService.persistActiveConfirmationRecovery()
+                                            MiuixToastHelper.showShort(context, "转账保存失败，账单已保留，请重试")
+                                        }
                                         SelectToSpeakService.saveTransferToDatabase(
                                             context.applicationContext,
                                             finalAmount,
@@ -1153,7 +1164,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             excludeFromBudget,
                                             excludeFromStats,
                                             finalTags,
-                                            onTransferSaved
+                                            onTransferSaved,
+                                            onTransferFailed
                                         )
                                         return@AutoTrackMainPage
                                     }
@@ -1187,6 +1199,10 @@ private fun MiuixAutoTrackConfirmScreen(
                                     val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
 
                                     val commitSave: () -> Unit = {
+                                        if (saveInProgress) return@AutoTrackMainPage
+                                        saveInProgress = true
+                                        saveDraftToState()
+                                        SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
                                         val onSaved: () -> Unit = {
                                             try {
@@ -1223,6 +1239,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                             MiuixToastHelper.showShort(context, "已记账")
                                             onDismissed()
                                         }
+                                        val onSaveFailed: () -> Unit = {
+                                            saveInProgress = false
+                                            saveDraftToState()
+                                            SelectToSpeakService.persistActiveConfirmationRecovery()
+                                            MiuixToastHelper.showShort(context, "保存失败，账单已保留，请重试")
+                                        }
                                         SelectToSpeakService.saveTransactionToDatabase(
                                             context.applicationContext,
                                             finalAmount,
@@ -1246,7 +1268,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             finalTags,
                                             pendingReimburse,
                                             state.refundInflow,
-                                            onSaved
+                                            onSaved,
+                                            onSaveFailed
                                         )
                                     }
 
