@@ -450,8 +450,8 @@ public final class AmountRules {
      * 从文本中提取首个有效金额，失败返回 -1。
      */
     public static double firstAmount(String text) {
-        List<AmountCandidate> cands = findAmountCandidates(splitToLines(text));
-        return cands.isEmpty() ? -1d : cands.get(0).value;
+        AmountCandidate candidate = findPrimaryAmount(splitToLines(text));
+        return candidate == null ? -1d : candidate.value;
     }
 
     /**
