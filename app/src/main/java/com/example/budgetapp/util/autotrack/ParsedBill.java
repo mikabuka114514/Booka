@@ -379,12 +379,17 @@ public final class ParsedBill {
             //    微信「商户全称」常是「四川链动万商科技有限公司」「北京京邦达贸易有限公司」等
             //    营业执照主体，而用户一眼认得的是页面上方展示名（链动小铺 / 京东快递），
             //    所以当标签值是公司法人主体且页面有可用标题时，优先展示标题。
-            String merchantFromLabel = LabelValueExtractor.extractMerchant(extractLines);
+            String merchantFromLabel = LabelValueExtractor.extractMerchantIdentity(extractLines);
+            String storeName = LabelValueExtractor.extractStoreName(extractLines);
+            String productTitle = LabelValueExtractor.extractProductTitle(extractLines);
             String titleMerchant = MerchantRules.extractFromLines(extractLines);
+            // 通用标题兜底若与显式商品名称相同，说明它是商品标题而不是商户。
+            if (!productTitle.isEmpty() && productTitle.equals(titleMerchant)) {
+                titleMerchant = "";
+            }
             if (!merchantFromLabel.isEmpty()) {
                 // 银行「收支详情」页金额上方的大标题常是交易摘要/收支类型（如「钱包快付消费」
-                // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准，
-                // 避免把「钱包快付消费」当商户再被「钱包」关键词误分到箱包配饰。
+                // 「银联入账」），不是真实商户；此时以「对方户名」等标签配对结果为准。
                 boolean bankDetailPreferLabel = channel == null && bill.bankDetailTitle;
                 if (!bankDetailPreferLabel && !titleMerchant.isEmpty() && isCorporateEntityName(merchantFromLabel)
                         && !titleMerchant.equals(merchantFromLabel)) {
@@ -392,15 +397,20 @@ public final class ParsedBill {
                 } else {
                     bill.merchant = merchantFromLabel;
                 }
-                bill.matchedLabel = "标签配对";
+                bill.matchedLabel = "商户字段";
+            } else if (!storeName.isEmpty()) {
+                bill.merchant = storeName;
+                bill.matchedLabel = "门店/店铺字段";
             } else if (!titleMerchant.isEmpty()) {
                 bill.merchant = titleMerchant;
                 bill.matchedLabel = "页面标题";
-            } else if (channel != null && channel.displayName != null
-                    && !channel.displayName.isEmpty()) {
-                bill.merchant = channel.displayName;
-            } else {
+            } else if (productTitle.isEmpty()) {
+                // 商户未知时留空，不用微信/支付宝/拼多多等渠道展示名冒充商户。
                 bill.merchant = MerchantNameFilter.sanitize(MerchantRules.extract(text));
+                if (MerchantNameFilter.isChannelName(bill.merchant)) bill.merchant = "";
+            } else {
+                bill.merchant = "";
+                bill.matchedLabel = "仅识别到商品标题";
             }
 
             // 4.0 提现页标题通常离主金额较远（顶部「零钱提现-到建设银行储蓄卡(4085)」），
@@ -445,6 +455,9 @@ public final class ParsedBill {
 
             // 4.2 备注提取（转账备注/付款备注等），供摘要与分类共同使用
             bill.remark = LabelValueExtractor.extractRemark(extractLines);
+            if ((bill.remark == null || bill.remark.isEmpty()) && !productTitle.isEmpty()) {
+                bill.remark = productTitle;
+            }
 
             // 5. 时间提取：只认带时间标签的值或完整日期+时分，并拒绝未来日期；同时记录时间精度
             long[] parsedTime = TimeRules.parseBillTimeWithPrecision(extractLines, System.currentTimeMillis());
