@@ -472,17 +472,30 @@ public final class AutoAccountingEngine {
                 }
             }
         }
+        String normalizedOrderId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.orderId;
+        String normalizedTransactionId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.transactionId;
+        boolean hasPerItemIdentity = !TextUtils.isEmpty(normalizedOrderId)
+                || !TextUtils.isEmpty(normalizedTransactionId);
         TransactionFingerprintStore.Fingerprint fp;
-        if (req.disableSourceFingerprint) {
-            // The raw page belongs to the whole batch, not to this draft. Extracting its order
-            // ID would assign the same exact key to every same-amount item in the screenshot.
+        if (req.disableSourceFingerprint && !hasPerItemIdentity) {
+            // The raw page belongs to the whole batch. Without a per-item ID, using its text
+            // would assign the same order key to every sibling transaction.
             fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
+        } else if (hasPerItemIdentity) {
+            fp = TransactionFingerprintStore.buildWithIdentifiers(
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                    p.time, precision, normalizedOrderId, normalizedTransactionId, req.currencySymbol);
+            if (req.skipShortFingerprint) {
+                fp = new TransactionFingerprintStore.Fingerprint(
+                        fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+            }
         } else {
             fp = TransactionFingerprintStore.build(
                     fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
                     p.time, precision, raw, req.currencySymbol);
             if (req.skipShortFingerprint) {
-                fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
+                fp = new TransactionFingerprintStore.Fingerprint(
+                        fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
             }
         }
         long fpNow = System.currentTimeMillis();
@@ -617,7 +630,9 @@ public final class AutoAccountingEngine {
                     req.sourceKind,
                     req.packageName,
                     sourceLabel,
-                    now);
+                    now,
+                    out.orderId,
+                    out.transactionId);
             p.normalizedProjectionForCurrentDraft = true;
         }
         // Canonical direction is the transaction-type authority. A user-owned rule hint may
@@ -954,7 +969,8 @@ public final class AutoAccountingEngine {
         }
         item.sourceText = raw == null ? "" : raw;
         item.batchIndex = req.batchIndex;
-        item.disableFingerprint = req.disableSourceFingerprint;
+        item.fingerprintTransactionId = p.normalizedTransaction == null
+                ? "" : p.normalizedTransaction.transactionId;
         item.excludeFromStats = p.draft.excludeFromStats;
         item.excludeFromBudget = p.draft.excludeFromBudget;
         item.refundInflow = p.draft.refundInflow || (p.local != null && p.local.decision != null && p.local.decision.refundInflow);
@@ -964,10 +980,30 @@ public final class AutoAccountingEngine {
         item.photoPath = req.photoPath == null ? "" : req.photoPath;
         item.ledgerId = p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId;
         try {
-            TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
-                    item.amount, item.type, item.merchant, item.summary, "", item.assetId,
-                    item.transactionTime, p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
-                    raw == null ? "" : raw, item.currencySymbol);
+            TransactionFingerprintStore.Fingerprint fp;
+            String orderId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.orderId;
+            String transactionId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.transactionId;
+            if (req.disableSourceFingerprint && TextUtils.isEmpty(orderId)
+                    && TextUtils.isEmpty(transactionId)) {
+                fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
+            } else if (!TextUtils.isEmpty(orderId) || !TextUtils.isEmpty(transactionId)) {
+                fp = TransactionFingerprintStore.buildWithIdentifiers(
+                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                        item.transactionTime,
+                        p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        orderId, transactionId, item.currencySymbol);
+                if (req.skipShortFingerprint) {
+                    fp = new TransactionFingerprintStore.Fingerprint(
+                            fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+                }
+            } else {
+                fp = TransactionFingerprintStore.build(
+                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                        item.transactionTime,
+                        p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        raw == null ? "" : raw, item.currencySymbol);
+            }
+            item.disableFingerprint = req.disableSourceFingerprint && !fp.isUsable();
             item.fingerprintExact = fp.exactKeySpec();
             item.fingerprintShort = fp.shortKey;
             item.fingerprintOrderId = fp.orderId;
