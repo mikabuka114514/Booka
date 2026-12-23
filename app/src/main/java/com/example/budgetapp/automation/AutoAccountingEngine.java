@@ -89,6 +89,7 @@ public final class AutoAccountingEngine {
         public String fixedCategoryHint = "";
         public String fixedSubCategoryHint = "";
         public String fixedCategorySource = "";
+        public int fixedTypeHint = -1;
         public long ledgerId = 0L;
         /** 同一张截图包含多条同额账单时，避免 15 秒短窗口误吞后续条目。 */
         public boolean skipShortFingerprint = false;
@@ -534,6 +535,10 @@ public final class AutoAccountingEngine {
         TransactionDraft out = d;
         if (!aiUsed) {
             out = d;
+        }
+        if (req != null && req.fixedTypeHint >= 0 && req.fixedTypeHint <= 2) {
+            out.type = req.fixedTypeHint;
+            out.userRuleApplied = true;
         }
         if (req != null && !TextUtils.isEmpty(req.fixedCategoryHint)) {
             out.category = req.fixedCategoryHint.trim();
@@ -988,6 +993,10 @@ public final class AutoAccountingEngine {
     private static void applyFixedRuleHints(Request req, LocalRef local) {
         if (req == null || local == null || local.decision == null) return;
         DecisionEngine.Decision decision = local.decision;
+        if (req.fixedTypeHint >= 0 && req.fixedTypeHint <= 2) {
+            decision.type = req.fixedTypeHint;
+            if (local.draft != null) local.draft.type = req.fixedTypeHint;
+        }
         if (!TextUtils.isEmpty(req.fixedCategoryHint)) {
             decision.category = req.fixedCategoryHint.trim();
             decision.subCategory = req.fixedSubCategoryHint == null
