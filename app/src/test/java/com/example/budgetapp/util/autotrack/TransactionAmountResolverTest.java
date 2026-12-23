@@ -149,6 +149,18 @@ public class TransactionAmountResolverTest {
     }
 
     @Test
+    public void singleUnlabelledCurrencyAmountOnTerminalSuccessCanBeUsed() {
+        NormalizedTransaction.AmountBreakdown amounts =
+                TransactionAmountResolver.resolve(
+                        Arrays.asList("支付成功", "浈江区禧邻安便利店(个体工商户)", "¥6.00"),
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+
+        assertTrue(amounts.hasActualPaid());
+        assertEquals(600L, amounts.actualPaid.getMinorUnits());
+    }
+
+    @Test
     public void discountOnlyLinesNeverBecomePaid() {
         List<String> lines = Arrays.asList(
                 "立减券 -2.78元",
