@@ -40,6 +40,9 @@ public class TransactionDraft {
     public String documentStatus = "";
     /** 批量识别时用于对齐请求与响应。 */
     public String externalId = "";
+    /** Per-item payment identity returned by OCR/AI, kept separate from the batch correlation id. */
+    public String orderId = "";
+    public String transactionId = "";
     /** 命中了用户显式规则（强证据，可与 AI 结果交叉校验）。 */
     public boolean userRuleApplied = false;
     /** 草稿是否来自在线 AI 模型（供统一引擎区分 AI 置信度与本地规则证据）。 */
