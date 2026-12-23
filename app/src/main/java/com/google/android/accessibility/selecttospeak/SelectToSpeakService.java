@@ -1949,6 +1949,11 @@ public class SelectToSpeakService extends AccessibilityService {
             Intent intent = new Intent(appContext, com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
+            if (item.requiresAmountReview && item.amountReviewWarning != null
+                    && !item.amountReviewWarning.trim().isEmpty()) {
+                android.widget.Toast.makeText(appContext, item.amountReviewWarning,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
         } catch (Exception e) {
             isWindowShowing = false;
             lastWindowLaunchTime = 0L;
