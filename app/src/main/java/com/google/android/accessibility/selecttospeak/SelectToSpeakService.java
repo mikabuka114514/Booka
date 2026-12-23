@@ -1484,7 +1484,8 @@ public class SelectToSpeakService extends AccessibilityService {
             String exactKey, String shortKey, String orderId, String transactionId, String counterparty,
             double amount, int type, String note,
             int assetId, long transactionTime, int timePrecision,
-            String currencySymbol, String sourceText, boolean disableFingerprint) {
+            String currencySymbol, String sourceText,
+            boolean disableFingerprint, boolean skipShortFingerprint) {
         if (disableFingerprint) {
             // The source text belongs to the whole batch, not to this item.
             return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
@@ -1492,9 +1493,14 @@ public class SelectToSpeakService extends AccessibilityService {
         }
         if ((orderId != null && !orderId.isEmpty())
                 || (transactionId != null && !transactionId.isEmpty())) {
-            return com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
-                    amount, type, note, "", "", assetId, transactionTime, timePrecision,
-                    orderId, transactionId, currencySymbol);
+            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint identified =
+                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                            amount, type, note, "", "", assetId, transactionTime, timePrecision,
+                            orderId, transactionId, currencySymbol);
+            return skipShortFingerprint
+                    ? new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                            identified.exactKeySpec(), "", identified.orderId, identified.counterparty)
+                    : identified;
         }
         if ((exactKey != null && !exactKey.isEmpty()) || (shortKey != null && !shortKey.isEmpty())) {
             return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
@@ -2252,7 +2258,7 @@ public class SelectToSpeakService extends AccessibilityService {
                         entry.item.fingerprintTimePrecision,
                         entry.item.currencySymbol,
                         entry.item.sourceText != null ? entry.item.sourceText : "",
-                        entry.item.disableFingerprint);
+                        entry.item.disableFingerprint, entry.item.batchIndex >= 0);
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             boolean duplicate = false;
             try {
@@ -2333,7 +2339,7 @@ public class SelectToSpeakService extends AccessibilityService {
                             item.assetId, item.transactionTime,
                             item.fingerprintTimePrecision, item.currencySymbol,
                             item.sourceText != null ? item.sourceText : "",
-                            item.disableFingerprint);
+                            item.disableFingerprint, item.batchIndex >= 0);
             confirmState.fingerprintExact = fp.exactKeySpec();
             confirmState.fingerprintShort = fp.shortKey;
             confirmState.fingerprintOrderId = fp.orderId;
