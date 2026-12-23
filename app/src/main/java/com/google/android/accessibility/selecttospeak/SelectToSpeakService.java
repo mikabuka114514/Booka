@@ -4890,12 +4890,17 @@ public class SelectToSpeakService extends AccessibilityService {
         boolean isPddOrderPage = false;
         String note = "";
         double amount = -1;
+        StringBuilder statusEvidence = new StringBuilder();
 
         for (int i = 0; i < allNodes.size(); i++) {
             AccessibilityNodeInfo node = allNodes.get(i);
             String text = node.getText() != null ? node.getText().toString().trim() : "";
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
             String content = !text.isEmpty() ? text : desc;
+            if (!content.isEmpty()) {
+                if (statusEvidence.length() > 0) statusEvidence.append('\n');
+                statusEvidence.append(content);
+            }
 
             // 1. 页面特征锁：包含订单编号
             if (content.contains("订单编号")) {
@@ -4932,7 +4937,16 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 4. 判定：确认是拼多多订单页，并且成功解析到了金额
+        // 4. 订单页只有出现明确终态成功才允许产生已付款候选。
+        if (isPddOrderPage) {
+            com.example.budgetapp.util.autotrack.NormalizedTransaction.Status status =
+                    com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve(statusEvidence.toString());
+            if (status != com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS) {
+                Log.i(TAG, "拼多多订单详情未确认交易成功（状态=" + status + "），跳过记账候选");
+                return true;
+            }
+        }
+
         if (isPddOrderPage && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
