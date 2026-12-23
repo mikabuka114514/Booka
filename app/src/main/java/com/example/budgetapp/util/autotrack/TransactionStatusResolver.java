@@ -32,6 +32,7 @@ public final class TransactionStatusResolver {
     private static final String[] SUCCESS = {
             "支付成功", "付款成功", "交易成功", "消费成功", "扣款成功",
             "收款成功", "已收款", "收款到账", "到账成功", "已到账",
+            "已支付", "已付款", "扣款已成功", "已扣款",
             "已存入零钱", "已转入零钱", "支付完成", "付款完成", "交易完成", "入账成功"
     };
 
