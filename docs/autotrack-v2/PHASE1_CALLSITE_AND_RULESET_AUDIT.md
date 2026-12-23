@@ -163,3 +163,8 @@ The normalized-model bridge now carries separately labeled order IDs and payment
 - Multi-record requests keep a stable `batchIndex` in the prompt signature and confirmation state. A batch item with its own valid ID can retain an exact Room fingerprint; an item without per-record identity disables fingerprinting rather than reusing the whole screenshot/page's shared order text.
 - Confirmation, queued duplicate recheck, editable save fingerprint and encrypted recovery all carry the separate transaction-ID field. Batch saves suppress short-window keys to avoid conflating same-amount siblings.
 - Recovery serialization now copies `fingerprintTransactionId` from the active UI state. Regression source cases were added but remain unexecuted. No tests, Gradle tasks or builds were run.
+
+
+## 12. Per-item payment identifiers in single and batch recognition
+
+Order IDs and payment/bank transaction IDs are now distinct normalized fields and are mapped independently from AI/OCR drafts. Source-extracted identifiers take precedence; AI fills only missing fields. Batch processing no longer reuses an ID parsed from the shared screenshot text for every child: the queue signature includes the batch index, exact fingerprints use only that child's recognized identifier, and short-window dedup is disabled for batch children. If no child-specific identifier is available, its source-text fingerprint is deliberately disabled rather than risking suppression of another real same-amount bill. Existing source fixtures were inspected statically; tests/builds/device replay remain unrun.
