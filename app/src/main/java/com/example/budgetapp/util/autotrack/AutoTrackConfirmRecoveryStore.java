@@ -95,6 +95,8 @@ public final class AutoTrackConfirmRecoveryStore {
         String sourceKind = "";
         long ledgerId;
         String matchedRuleKeyword = "";
+        boolean disableFingerprint;
+        int batchIndex = -1;
         String fingerprintExact = "";
         String fingerprintShort = "";
         String fingerprintOrderId = "";
@@ -130,6 +132,8 @@ public final class AutoTrackConfirmRecoveryStore {
             out.sourceKind = safe(item.sourceKind);
             out.ledgerId = item.ledgerId;
             out.matchedRuleKeyword = safe(item.matchedRuleKeyword);
+            out.disableFingerprint = item.disableFingerprint;
+            out.batchIndex = item.batchIndex;
             out.fingerprintExact = safe(item.fingerprintExact);
             out.fingerprintShort = safe(item.fingerprintShort);
             out.fingerprintOrderId = safe(item.fingerprintOrderId);
@@ -166,6 +170,8 @@ public final class AutoTrackConfirmRecoveryStore {
             out.sourceKind = safe(sourceKind);
             out.ledgerId = ledgerId;
             out.matchedRuleKeyword = safe(matchedRuleKeyword);
+            out.disableFingerprint = disableFingerprint;
+            out.batchIndex = batchIndex;
             out.fingerprintExact = safe(fingerprintExact);
             out.fingerprintShort = safe(fingerprintShort);
             out.fingerprintOrderId = safe(fingerprintOrderId);
@@ -186,6 +192,8 @@ public final class AutoTrackConfirmRecoveryStore {
     public static final class RecoveryDraft {
         public String amountText = "";
         public String confirmationReviewWarning = "";
+        public boolean disableFingerprint;
+        public int batchIndex = -1;
         public int type;
         public String category = "";
         public String subCategory;
@@ -220,6 +228,8 @@ public final class AutoTrackConfirmRecoveryStore {
             RecoveryDraft out = new RecoveryDraft();
             out.amountText = safe(state.amountText);
             out.confirmationReviewWarning = safe(state.confirmationReviewWarning);
+            out.disableFingerprint = state.disableFingerprint;
+            out.batchIndex = state.batchIndex;
             out.type = state.type;
             out.category = safe(state.category);
             out.subCategory = state.subCategory == null ? null : safe(state.subCategory);
@@ -277,6 +287,8 @@ public final class AutoTrackConfirmRecoveryStore {
             out.amountReviewWarning = savedWarning.isEmpty()
                     ? "已从恢复草稿重建确认项，请重新核对金额和交易状态。"
                     : savedWarning;
+            out.disableFingerprint = draft.disableFingerprint;
+            out.batchIndex = draft.batchIndex;
             out.excludeFromBudget = draft.excludeFromBudget;
             out.excludeFromStats = draft.excludeFromStats;
             out.refundInflow = draft.refundInflow;
@@ -296,6 +308,8 @@ public final class AutoTrackConfirmRecoveryStore {
             state.aiRecognizing = false;
             state.amountText = safe(amountText);
             state.confirmationReviewWarning = safe(confirmationReviewWarning);
+            state.disableFingerprint = disableFingerprint;
+            state.batchIndex = batchIndex;
             state.type = type;
             state.category = safe(category);
             state.subCategory = subCategory == null ? null : safe(subCategory);
