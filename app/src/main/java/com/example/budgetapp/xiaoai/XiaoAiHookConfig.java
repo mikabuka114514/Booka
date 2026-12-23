@@ -19,6 +19,7 @@ public final class XiaoAiHookConfig {
     private static final String KEY_AUTO_BOOKKEEPING_ENABLED = "xiaoai_auto_bookkeeping_enabled";
     private static final String KEY_FORCE_BOOKKEEPING = "xiaoai_force_bookkeeping";
     private static final String KEY_FALLBACK_AI_ENABLED = "xiaoai_fallback_ai_enabled";
+    private static final String KEY_REDIRECT_THREE_FINGER_ENABLED = "xiaoai_redirect_three_finger_enabled";
     /** 跨进程广播校验令牌：随机生成，仅名单内的系统进程可经 Provider 读取，用于拒绝第三方伪造广播。 */
     private static final String KEY_BROADCAST_TOKEN = "xiaoai_broadcast_token";
 
@@ -30,6 +31,7 @@ public final class XiaoAiHookConfig {
     public static final String CONFIG_KEY_AUTO_BOOKKEEPING = "auto_bookkeeping_enabled";
     public static final String CONFIG_KEY_FORCE_BOOKKEEPING = "force_bookkeeping";
     public static final String CONFIG_KEY_FALLBACK_AI = "fallback_ai_enabled";
+    public static final String CONFIG_KEY_REDIRECT_THREE_FINGER = "redirect_three_finger_enabled";
     public static final String CONFIG_KEY_BROADCAST_TOKEN = "broadcast_token";
     public static final String EXTRA_BROADCAST_TOKEN = "broadcast_token";
 
@@ -54,6 +56,7 @@ public final class XiaoAiHookConfig {
     public static final String TARGET_BUDGET_PKG = BuildConfig.APPLICATION_ID;
     public static final String TARGET_VOICEASSIST_PKG = "com.miui.voiceassist";
     public static final String TARGET_WALLET_PKG = "com.mipay.wallet";
+    public static final String TARGET_ANDROID_PKG = "android";
 
     private XiaoAiHookConfig() {}
 
@@ -115,11 +118,28 @@ public final class XiaoAiHookConfig {
                 .apply();
     }
 
+    /** 三指上滑直接重定向到 booka://ai-scan 截图识账（跳过小爱记忆界面） */
+    public static boolean isRedirectThreeFingerEnabled(Context context) {
+        if (context == null) return false;
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_REDIRECT_THREE_FINGER_ENABLED, false);
+    }
+
+    public static void setRedirectThreeFingerEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_REDIRECT_THREE_FINGER_ENABLED, enabled)
+                .apply();
+    }
+
     /**
-     * 仅允许名单内的系统进程（小爱语音助手 / 小米钱包，LSPosed Hook 以宿主身份运行）访问跨进程配置 Provider。
+     * 仅允许名单内的系统进程（小爱语音助手 / 小米钱包 / 系统框架，LSPosed Hook 以宿主身份运行）访问跨进程配置 Provider。
      */
     public static boolean isTrustedConfigCaller(String callingPackage) {
-        return TARGET_VOICEASSIST_PKG.equals(callingPackage) || TARGET_WALLET_PKG.equals(callingPackage);
+        return TARGET_VOICEASSIST_PKG.equals(callingPackage)
+                || TARGET_WALLET_PKG.equals(callingPackage)
+                || TARGET_ANDROID_PKG.equals(callingPackage);
     }
 
     /**

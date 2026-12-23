@@ -131,6 +131,7 @@ public final class VoiceAssistHook {
                             Bundle cfg = queryLiveConfig(ctx);
                             if (cfg != null
                                     && cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)
+                                    && !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_REDIRECT_THREE_FINGER, false)
                                     && cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_FALLBACK_AI, false)) {
                                 ensureScreenshotHandlerHooked(module, chain.getThisObject());
 

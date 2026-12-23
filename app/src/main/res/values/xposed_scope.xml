@@ -4,6 +4,7 @@
         <item>com.miui.voiceassist</item>
         <item>com.mipay.wallet</item>
         <item>com.xiaomi.aicr</item>
+        <item>android</item>
         <item>@string/xposed_scope_app</item>
     </string-array>
 </resources>

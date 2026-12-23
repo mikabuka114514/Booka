@@ -968,6 +968,7 @@ private fun MiuixAssistantManagerScreen(
     var xiaoAiEnabled by remember { mutableStateOf(XiaoAiHookConfig.isEnabled(context)) }
     var xiaoAiAutoBk by remember { mutableStateOf(XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) }
     var xiaoAiFallbackAi by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiEnabled(context)) }
+    var xiaoAiRedirectThreeFinger by remember { mutableStateOf(XiaoAiHookConfig.isRedirectThreeFingerEnabled(context)) }
     var hyperAiEnabled by remember { mutableStateOf(HyperAiConfig.isEnabled(context)) }
     val hyperAiStatus = remember(hyperAiEnabled, packTick) {
         when {
@@ -1162,6 +1163,25 @@ private fun MiuixAssistantManagerScreen(
                                 onCheckedChange = {
                                     xiaoAiFallbackAi = it
                                     XiaoAiHookConfig.setFallbackAiEnabled(context, it)
+                                    if (it && xiaoAiRedirectThreeFinger) {
+                                        xiaoAiRedirectThreeFinger = false
+                                        XiaoAiHookConfig.setRedirectThreeFingerEnabled(context, false)
+                                        MiuixToastHelper.showShort(context, "已开启 AI 兜底，并自动关闭三指直接跳转")
+                                    }
+                                }
+                            )
+                            SwitchPreference(
+                                title = "三指上滑直接跳截图识账",
+                                summary = "拦截三指上滑的小爱记忆入口，直接打开 booka://ai-scan；需在 LSPosed 勾选「系统框架」并重启",
+                                checked = xiaoAiRedirectThreeFinger,
+                                onCheckedChange = {
+                                    xiaoAiRedirectThreeFinger = it
+                                    XiaoAiHookConfig.setRedirectThreeFingerEnabled(context, it)
+                                    if (it && xiaoAiFallbackAi) {
+                                        xiaoAiFallbackAi = false
+                                        XiaoAiHookConfig.setFallbackAiEnabled(context, false)
+                                        MiuixToastHelper.showShort(context, "已开启三指直接跳转，并自动关闭 AI 兜底")
+                                    }
                                 }
                             )
                         }

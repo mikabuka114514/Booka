@@ -45,6 +45,7 @@ public class XiaoAiConfigProvider extends ContentProvider {
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_AUTO_BOOKKEEPING, XiaoAiHookConfig.isAutoBookkeepingEnabled(ctx));
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_FORCE_BOOKKEEPING, XiaoAiHookConfig.isForceBookkeeping(ctx));
             result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_FALLBACK_AI, XiaoAiHookConfig.isFallbackAiEnabled(ctx));
+            result.putBoolean(XiaoAiHookConfig.CONFIG_KEY_REDIRECT_THREE_FINGER, XiaoAiHookConfig.isRedirectThreeFingerEnabled(ctx));
             result.putString(XiaoAiHookConfig.CONFIG_KEY_BROADCAST_TOKEN, XiaoAiHookConfig.getOrCreateBroadcastToken(ctx));
             return result;
         }

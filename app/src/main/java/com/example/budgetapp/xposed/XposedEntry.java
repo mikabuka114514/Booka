@@ -45,6 +45,11 @@ public class XposedEntry extends XposedModule {
 
         if (HyperAiConfig.TARGET_AICR_PKG.equals(packageName)) {
             AicrHook.init(this, classLoader);
+            return;
+        }
+
+        if (XiaoAiHookConfig.TARGET_ANDROID_PKG.equals(packageName)) {
+            SystemFrameworkHook.init(this, classLoader);
         }
     }
 
