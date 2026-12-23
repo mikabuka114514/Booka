@@ -483,6 +483,14 @@ public class SelectToSpeakService extends AccessibilityService {
 
             String cooldownKey = match.getRule().getId() + "|"
                     + String.format(Locale.US, "%.2f", finalAmount);
+            // The matcher cooldown runs before semantic amount resolution. Re-check with the
+            // final settlement amount so a corrected amount cannot bypass duplicate suppression.
+            long finalCooldownWindowMs = Math.max(1, match.getRule().getCooldownSeconds()) * 1000L;
+            Long finalCooldownAt = customRuleCooldowns.get(cooldownKey);
+            if (finalCooldownAt != null && nowMs - finalCooldownAt < finalCooldownWindowMs) {
+                Log.i(TAG, "用户自定义规则命中结算金额冷却，跳过重复确认弹窗");
+                return true;
+            }
             if (customRuleCooldowns.size() > 64) {
                 long expireBefore = nowMs - 3_600_000L;
                 customRuleCooldowns.entrySet().removeIf(e -> e.getValue() == null || e.getValue() < expireBefore);
