@@ -508,36 +508,13 @@ public class SelectToSpeakService extends AccessibilityService {
             }
             customRuleCooldowns.put(cooldownKey, nowMs);
 
-            com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
-                    new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
-            item.packageName = packageName;
-            item.appName = appName;
-            item.amount = finalAmount;
-            item.requiresAmountReview = amountReviewRequired;
-            item.amountReviewWarning = amountReviewWarning;
-            item.type = ruleType;
+            if (ruleType < 0 || ruleType > 2) {
+                Log.i(TAG, "用户自定义规则未能确定收支方向，交由后续解析器处理");
+                return false;
+            }
             String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
-            item.category = fixedCat;
             String remark = match.getRemark() != null ? match.getRemark().trim() : "";
             // 备注缺失时保留空值；不能把“微信/支付宝/某银行”等应用名称伪装成商户或消费备注。
-            item.remark = remark;
-            item.transactionTime = match.getTimeMillis() > 0L ? match.getTimeMillis() : nowMs;
-            item.decisionSource = "custom_a11y_rule:" + match.getRule().getName();
-            item.sourceKind = "a11y_custom_rule";
-            item.matchedRuleKeyword = match.getRule().getName();
-            item.affectsAssets = true;
-            if (!match.getAssetText().isEmpty()) {
-                try {
-                    item.assetId = AutoAssetManager.matchAsset(this, packageName, match.getAssetText());
-                } catch (Throwable ignored) {
-                }
-            }
-            if (item.assetId <= 0) {
-                try {
-                    item.assetId = AutoAssetManager.matchAsset(this, packageName, "");
-                } catch (Throwable ignored) {
-                }
-            }
             StringBuilder sourceText = new StringBuilder();
             for (com.example.budgetapp.a11y.CapturedNode node : snapshot.getNodes()) {
                 String t = node.getText();
@@ -549,10 +526,9 @@ public class SelectToSpeakService extends AccessibilityService {
                     if (sourceText.length() > 800) break;
                 }
             }
-            item.sourceText = sourceText.toString();
-
+            String capturedSource = sourceText.toString();
             List<String> merchantLines = new ArrayList<>();
-            for (String line : item.sourceText.split("\\r?\\n")) {
+            for (String line : capturedSource.split("\\r?\\n")) {
                 if (line != null && !line.trim().isEmpty()) merchantLines.add(line.trim());
             }
             String resolvedMerchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
@@ -571,17 +547,104 @@ public class SelectToSpeakService extends AccessibilityService {
                     resolvedMerchant = "";
                 }
             }
-            item.merchant = resolvedMerchant;
-            item.note = resolvedMerchant;
-            item.summary = remark;
-            item.remark = remark;
+            resolvedMerchant = com.example.budgetapp.util.autotrack.MerchantNameFilter
+                    .sanitize(resolvedMerchant);
+
+            int ruleAssetId = 0;
+            if (!match.getAssetText().isEmpty()) {
+                try {
+                    ruleAssetId = AutoAssetManager.matchAsset(this, packageName, match.getAssetText());
+                } catch (Throwable ignored) {
+                }
+            }
+            if (ruleAssetId <= 0) {
+                try {
+                    ruleAssetId = AutoAssetManager.matchAsset(this, packageName, "");
+                } catch (Throwable ignored) {
+                }
+            }
+
+            long ruleTime = match.getTimeMillis() > 0L ? match.getTimeMillis() : nowMs;
+            long[] extractedTime = com.example.budgetapp.util.autotrack.TimeRules
+                    .parseBillTimeWithPrecision(merchantLines, nowMs);
+            int ruleTimePrecision = match.getTimeRaw() != null && !match.getTimeRaw().trim().isEmpty()
+                    ? (int) extractedTime[1]
+                    : com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
+            if (match.getTimeRaw() != null && !match.getTimeRaw().trim().isEmpty()
+                    && extractedTime[0] > 0L) {
+                ruleTime = extractedTime[0];
+            }
+
+            // Convert the rule result into the compatibility bill and let the shared engine
+            // perform normalized status/amount reconciliation, category validation,
+            // cross-source fingerprinting and the only realtime confirmation handoff.
+            com.example.budgetapp.util.autotrack.ParsedBill ruleBill =
+                    new com.example.budgetapp.util.autotrack.ParsedBill();
+            ruleBill.amount = finalAmount;
+            ruleBill.type = ruleType;
+            ruleBill.merchant = resolvedMerchant;
+            ruleBill.remark = remark;
+            ruleBill.time = ruleTime;
+            ruleBill.timePrecision = ruleTimePrecision;
+            ruleBill.account = match.getAssetText() == null ? "" : match.getAssetText();
+            ruleBill.rawText = capturedSource;
+            ruleBill.amountExplicit = true;
+            ruleBill.matchedState = ruleStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS
+                    ? findTerminalStatusLine(merchantLines) : "";
+            ruleBill.matchedLabel = "自定义规则";
+            ruleBill.strongFieldLabelCount = 1;
+
+            com.example.budgetapp.automation.AutoAccountingEngine.Request ruleRequest =
+                    new com.example.budgetapp.automation.AutoAccountingEngine.Request();
+            ruleRequest.sourceKind = "ACCESSIBILITY";
+            ruleRequest.sourceName = "自定义规则·" + match.getRule().getName();
+            ruleRequest.packageName = packageName;
+            ruleRequest.appName = appName;
+            ruleRequest.rawText = capturedSource;
+            ruleRequest.parsedBill = ruleBill;
+            ruleRequest.realtime = true;
+            ruleRequest.receivedAt = nowMs;
+            ruleRequest.assetIdHint = Math.max(0, ruleAssetId);
+            ruleRequest.fixedCategoryHint = fixedCat;
+            ruleRequest.fixedCategorySource = "用户分类规则·" + match.getRule().getName();
+            ruleRequest.currencySymbol = getSharedPreferences("app_prefs", MODE_PRIVATE)
+                    .getString("default_currency_symbol", "¥");
+            ruleRequest.showNotification = false;
 
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                        "自定义规则命中：" + match.getRule().getName()
+                        "自定义规则候选进入统一引擎：" + match.getRule().getName()
                                 + " 金额=" + String.format(Locale.US, "%.2f", finalAmount));
             }
-            openConfirmPopup(this, item);
+            final double selectorAmount = match.getAmount();
+            final boolean selectorAmountReviewRequired = amountReviewRequired;
+            final String selectorAmountWarning = amountReviewWarning;
+            final String ruleName = match.getRule().getName();
+            com.example.budgetapp.automation.AutoAccountingEngine.processAsync(this, ruleRequest, results -> {
+                if (results == null || results.isEmpty()) return;
+                for (com.example.budgetapp.automation.AutoAccountingEngine.Result result : results) {
+                    if (result == null) continue;
+                    if (result.confirmItem != null) {
+                        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = result.confirmItem;
+                        confirmItem.matchedRuleKeyword = ruleName;
+                        if (selectorAmountReviewRequired) {
+                            confirmItem.requiresAmountReview = true;
+                            confirmItem.amountReviewWarning = selectorAmountWarning;
+                        }
+                        if (Math.abs(selectorAmount - confirmItem.amount) > 0.011d) {
+                            confirmItem.requiresAmountReview = true;
+                            confirmItem.amountReviewWarning = String.format(Locale.CHINA,
+                                    "自定义规则金额 %.2f 元与统一引擎结算金额 %.2f 元不一致，请核对后再保存。",
+                                    selectorAmount, confirmItem.amount);
+                        }
+                        handler.post(() -> openConfirmPopup(SelectToSpeakService.this, confirmItem));
+                    } else if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(
+                            SelectToSpeakService.this)) {
+                        com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                                "自定义规则统一校验结果：" + result.action + "（" + result.reason + "）");
+                    }
+                }
+            });
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "tryCustomA11yRules failed", t);
