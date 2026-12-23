@@ -126,10 +126,8 @@ class ScreenCaptureService : Service() {
                     val confirmItem = results?.firstOrNull { it != null && it.confirmItem != null }?.confirmItem
                     if (confirmItem != null) {
                         Handler(Looper.getMainLooper()).post {
-                            if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                    .openConfirmPopup(applicationContext, confirmItem)
-                            }
+                            com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                .openConfirmPopup(applicationContext, confirmItem)
                         }
                     }
                 }
