@@ -1716,6 +1716,53 @@ public class SelectToSpeakService extends AccessibilityService {
             captured = cleanNote + (category == null || category.isEmpty() ? "" : "\n" + category);
         }
         long time = transactionTime > 0L ? transactionTime : System.currentTimeMillis();
+
+        // 所有旧渠道 Parser 进入统一引擎前必须通过共享终态/金额复核：
+        // 待付款、密码、失败、取消与退款处理中页面不得产生记账候选；
+        // 明确成功页的实付金额由统一解析器复核，旧 Parser 的首金额不能覆盖它。
+        if (!captured.isEmpty()) {
+            List<String> capturedLines = new ArrayList<>();
+            for (String line : captured.split("\\r?\\n")) {
+                if (line != null && !line.trim().isEmpty()) capturedLines.add(line.trim());
+            }
+            com.example.budgetapp.util.autotrack.NormalizedTransaction.Status semanticStatus =
+                    com.example.budgetapp.util.autotrack.TransactionStatusResolver
+                            .resolve(capturedLines.toArray(new String[0]));
+            if (semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.PENDING
+                    || semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.PROCESSING
+                    || semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.FAILED
+                    || semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.CANCELLED
+                    || semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.REFUND_PENDING) {
+                Log.i(TAG, "旧渠道 Parser 命中非终态页面，已阻止确认候选：" + semanticStatus);
+                return;
+            }
+            if (semanticStatus == com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS
+                    && (type == 0 || type == 1)) {
+                com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown semanticAmounts =
+                        com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
+                                capturedLines,
+                                semanticStatus,
+                                type == 1
+                                        ? com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.INCOME
+                                        : com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
+                                "CNY",
+                                "legacy_channel_parser");
+                com.example.budgetapp.util.autotrack.NormalizedTransaction.Money settled =
+                        type == 1 ? semanticAmounts.actualReceived : semanticAmounts.actualPaid;
+                if (semanticAmounts.conflict || settled == null) {
+                    Log.i(TAG, "旧渠道 Parser 未找到唯一明确实付/实收金额，已阻止确认候选："
+                            + semanticAmounts.resolutionReason);
+                    return;
+                }
+                double resolvedAmount = Double.parseDouble(settled.toMajorString());
+                if (Math.abs(resolvedAmount - amount) > 0.011d) {
+                    Log.i(TAG, "旧渠道 Parser 金额已由统一语义解析器校正：旧="
+                            + amount + "，实付/实收=" + resolvedAmount);
+                }
+                amount = resolvedAmount;
+            }
+        }
+
         com.example.budgetapp.util.autotrack.ParsedBill bill = new com.example.budgetapp.util.autotrack.ParsedBill();
         bill.amount = amount;
         bill.type = type;
