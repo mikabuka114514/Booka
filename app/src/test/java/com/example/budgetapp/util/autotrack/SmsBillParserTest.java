@@ -28,6 +28,23 @@ public class SmsBillParserTest {
     }
 
     @Test
+    public void failedAndPendingSmsCannotBecomeTransactionCandidates() {
+        SmsRuleEngine.Rule rule = new SmsRuleEngine.Rule();
+        rule.bank = "中国银行";
+
+        SmsRuleEngine.Match match = new SmsRuleEngine.Match();
+        match.rule = rule;
+        match.amount = 12.00d;
+        match.direction = 0;
+
+        ParsedBill failed = SmsBillParser.toParsedBill("扣款失败12.00元", match);
+        assertTrue(!failed.isValid());
+
+        ParsedBill pending = SmsBillParser.toParsedBill("待扣款12.00元", match);
+        assertTrue(!pending.isValid());
+    }
+
+    @Test
     public void explicitSmsCounterpartyIsPreservedSeparatelyFromBank() {
         SmsRuleEngine.Rule rule = new SmsRuleEngine.Rule();
         rule.bank = "中国建设银行";
