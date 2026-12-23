@@ -45,6 +45,22 @@ public class NormalizedTransactionAdapterTest {
     }
 
     @Test
+    public void mapsOrderIdAndBankTransactionIdSeparately() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 12.00d;
+        bill.type = 0;
+        bill.rawText = "支付成功\\n实付金额 12.00元\\n"
+                + "订单编号：20261223000000123\\n"
+                + "交易流水号：20261223ABC987654321";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "sms", "sms", "银行短信", 1000L);
+
+        assertEquals("20261223000000123", tx.orderId);
+        assertEquals("20261223ABC987654321", tx.transactionId);
+    }
+
+    @Test
     public void pendingPaymentNeverPromotesLegacyAmountToSettledPaidAmount() {
         ParsedBill bill = new ParsedBill();
         bill.amount = 1.13d;
