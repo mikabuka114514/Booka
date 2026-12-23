@@ -493,10 +493,20 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (line != null && !line.trim().isEmpty()) merchantLines.add(line.trim());
             }
             String resolvedMerchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
-                    .extractMerchant(merchantLines);
+                    .extractMerchantIdentity(merchantLines);
+            if (resolvedMerchant.isEmpty()) {
+                resolvedMerchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                        .extractStoreName(merchantLines);
+            }
+            String productTitle = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                    .extractProductTitle(merchantLines);
             if (resolvedMerchant.isEmpty()) {
                 resolvedMerchant = com.example.budgetapp.util.autotrack.MerchantRules
                         .extractFromLines(merchantLines);
+                if (productTitle.equals(resolvedMerchant)
+                        || com.example.budgetapp.util.autotrack.MerchantNameFilter.isChannelName(resolvedMerchant)) {
+                    resolvedMerchant = "";
+                }
             }
             item.merchant = resolvedMerchant;
             item.note = resolvedMerchant;
@@ -2693,10 +2703,20 @@ public class SelectToSpeakService extends AccessibilityService {
         // 先使用“商户简称/商户名称/收款方”等明确标签；再回退到主金额附近且通过噪声校验的标题。
         // 不把微信支付通道名、收单机构或付款方式当成商户。
         merchantInfo = com.example.budgetapp.util.autotrack.LabelValueExtractor
-                .extractMerchant(merchantLines);
+                .extractMerchantIdentity(merchantLines);
+        if (merchantInfo.isEmpty()) {
+            merchantInfo = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                    .extractStoreName(merchantLines);
+        }
+        String wechatProductTitle = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                .extractProductTitle(merchantLines);
         if (merchantInfo.isEmpty()) {
             merchantInfo = com.example.budgetapp.util.autotrack.MerchantRules
                     .extractFromLines(merchantLines);
+            if (wechatProductTitle.equals(merchantInfo)
+                    || com.example.budgetapp.util.autotrack.MerchantNameFilter.isChannelName(merchantInfo)) {
+                merchantInfo = "";
+            }
         }
 
         // 4. 判定：确认是支付成功页且识别到合法金额
