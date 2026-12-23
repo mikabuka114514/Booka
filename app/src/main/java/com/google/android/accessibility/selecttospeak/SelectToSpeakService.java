@@ -423,6 +423,22 @@ public class SelectToSpeakService extends AccessibilityService {
                             });
             if (match == null || match.getAmount() <= 0d) return false;
 
+            // 自定义金额选择器只是候选来源；若共享金额解析器识别出不同的实付主金额，
+            // 不允许宽泛正则/节点序号覆盖它，继续交给后续统一解析路径处理。
+            List<String> amountLines = new ArrayList<>();
+            for (com.example.budgetapp.a11y.CapturedNode node : snapshot.getNodes()) {
+                if (node == null) continue;
+                String value = node.getText() != null && !node.getText().trim().isEmpty()
+                        ? node.getText().trim() : (node.getDesc() == null ? "" : node.getDesc().trim());
+                if (!value.isEmpty()) amountLines.add(value);
+            }
+            com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
+                    com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(amountLines);
+            if (primaryAmount != null && Math.abs(primaryAmount.value - match.getAmount()) > 0.011d) {
+                Log.i(TAG, "用户自定义规则金额与共享实付候选冲突，跳过规则命中并继续解析");
+                return false;
+            }
+
             String cooldownKey = match.getRule().getId() + "|"
                     + String.format(Locale.US, "%.2f", match.getAmount());
             if (customRuleCooldowns.size() > 64) {
@@ -441,7 +457,6 @@ public class SelectToSpeakService extends AccessibilityService {
             item.category = fixedCat;
             String remark = match.getRemark() != null ? match.getRemark().trim() : "";
             // 备注缺失时保留空值；不能把“微信/支付宝/某银行”等应用名称伪装成商户或消费备注。
-            item.note = remark;
             item.remark = remark;
             item.transactionTime = match.getTimeMillis() > 0L ? match.getTimeMillis() : nowMs;
             item.decisionSource = "custom_a11y_rule:" + match.getRule().getName();
@@ -472,6 +487,21 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             }
             item.sourceText = sourceText.toString();
+
+            List<String> merchantLines = new ArrayList<>();
+            for (String line : item.sourceText.split("\\r?\\n")) {
+                if (line != null && !line.trim().isEmpty()) merchantLines.add(line.trim());
+            }
+            String resolvedMerchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                    .extractMerchant(merchantLines);
+            if (resolvedMerchant.isEmpty()) {
+                resolvedMerchant = com.example.budgetapp.util.autotrack.MerchantRules
+                        .extractFromLines(merchantLines);
+            }
+            item.merchant = resolvedMerchant;
+            item.note = resolvedMerchant;
+            item.summary = remark;
+            item.remark = remark;
 
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
