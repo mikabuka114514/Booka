@@ -266,7 +266,7 @@ Historical CI note: the earlier commit `3133c95d0de8d677f7ac8944e517e86421cf32b8
 - Migrate channel parsers from `ParsedBill` to the canonical envelope as their primary output; remove `double amount` and single merchant compatibility only after all adapters/consumers are migrated.
 - Move transaction fingerprint/idempotency identity into the same Room transaction or a DB-backed outbox to close the remaining Room-commit/SharedPreferences-fingerprint crash window.
 - Expand golden replay coverage and perform per-channel device replay for WeChat, Alipay, Pinduoduo, UnionPay, bank apps/SMS, notifications and generic apps.
-- Review and deprecate the legacy silent trigger field in the rule editor/model.
+- Preserve backward compatibility for legacy v1 rule JSON: the editor already exposes only safe popup/global modes, `TRIGGER_FORCE_SILENT` is deprecated, and imported legacy value `2` is normalized to forced popup. Remove the compatibility constant only when stored/exported user rules can be migrated safely.
 - Compile and install an internal APK only after the user allows builds and device verification.
 
 No tests or Gradle builds were run for this implementation update, in accordance with the user's instruction.
