@@ -196,6 +196,30 @@ public final class NormalizedTransactionAdapter {
             long capturedAtMillis,
             String orderId,
             String transactionId) {
+        return fromRecognizedFields(amount, type, merchant, summary, transactionTime,
+                timePrecision, rawText, sourceKind, sourcePackage, sourceLabel,
+                capturedAtMillis, orderId, transactionId, "", "", "", "");
+    }
+
+    /** Full projection with payment instrument, institution, acquirer, and matched state. */
+    public static NormalizedTransaction fromRecognizedFields(
+            double amount,
+            int type,
+            String merchant,
+            String summary,
+            long transactionTime,
+            int timePrecision,
+            String rawText,
+            String sourceKind,
+            String sourcePackage,
+            String sourceLabel,
+            long capturedAtMillis,
+            String orderId,
+            String transactionId,
+            String account,
+            String acquirerName,
+            String sourceInstitutionName,
+            String matchedState) {
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
         bill.type = type;
@@ -205,6 +229,10 @@ public final class NormalizedTransactionAdapter {
         bill.timePrecision = timePrecision;
         bill.orderId = safe(orderId);
         bill.transactionId = safe(transactionId);
+        bill.account = safe(account);
+        bill.acquirerName = safe(acquirerName);
+        bill.sourceInstitutionName = safe(sourceInstitutionName);
+        bill.matchedState = safe(matchedState);
         bill.rawText = rawText == null ? "" : rawText;
         return fromParsedBill(
                 bill, sourceKind, sourcePackage, sourceLabel, capturedAtMillis);

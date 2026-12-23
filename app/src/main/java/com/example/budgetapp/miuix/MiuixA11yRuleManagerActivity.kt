@@ -579,7 +579,9 @@ private fun MiuixA11yRuleEditorScreen(
     var mustContainText by remember { mutableStateOf(initialRule.mustContainTexts.joinToString(", ")) }
     var mustNotContainText by remember { mutableStateOf(initialRule.mustNotContainTexts.joinToString(", ")) }
     var txTypeMode by remember { mutableIntStateOf(initialRule.txTypeMode) }
-    var triggerMode by remember { mutableIntStateOf(initialRule.triggerMode) }
+    var triggerMode by remember {
+        mutableIntStateOf(A11yRule.normalizeRealtimeTriggerMode(initialRule.triggerMode))
+    }
     var fixedCategory by remember { mutableStateOf(initialRule.fixedCategory) }
     var priorityText by remember { mutableStateOf(initialRule.priority.toString()) }
     var cooldownText by remember { mutableStateOf(initialRule.cooldownSeconds.toString()) }
@@ -711,8 +713,8 @@ private fun MiuixA11yRuleEditorScreen(
                         )
                         OverlayDropdownPreference(
                             title = "触发方式",
-                            items = listOf("跟随全局", "强制弹窗确认", "强制静默入库"),
-                            selectedIndex = triggerMode.coerceIn(0, 2),
+                            items = listOf("跟随全局", "强制弹窗确认"),
+                            selectedIndex = triggerMode.coerceIn(0, 1),
                             onSelectedIndexChange = { triggerMode = it }
                         )
                         Column(

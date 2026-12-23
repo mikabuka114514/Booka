@@ -148,6 +148,14 @@ public class MainActivity extends AppCompatActivity {
         maybeLaunchOnboarding();
     }
 
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        // Restore any encrypted pending prompts even when the user has temporarily disabled
+        // the AccessibilityService; the user can still review and confirm saved drafts.
+        SelectToSpeakService.restorePendingConfirmations(getApplicationContext());
+    }
+
     private void maybeLaunchOnboarding() {
         if (com.example.budgetapp.miuix.MiuixOnboardingActivity.isCompleted(this)) {
             return;

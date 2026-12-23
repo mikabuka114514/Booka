@@ -15,6 +15,7 @@ object OfflineScreenshotRecognizer {
         @JvmField var rawText: String = ""
         @JvmField var engineLabel: String = "本地离线识别"
         @JvmField var drafts: MutableList<TransactionDraft> = mutableListOf()
+        @JvmField var normalizedTransactions: MutableList<com.example.budgetapp.util.autotrack.NormalizedTransaction> = mutableListOf()
         @JvmField var error: String? = null
         @JvmField var elapsedMs: Long = 0L
     }
@@ -98,6 +99,11 @@ object OfflineScreenshotRecognizer {
             }
             val drafts = LocalReceiptParser.parse(appContext, outcome.rawText)
             outcome.drafts = drafts.toMutableList()
+            val capturedAt = System.currentTimeMillis()
+            outcome.normalizedTransactions = drafts.mapNotNull { draft ->
+                com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                    .fromTransactionDraft(draft, "SCREENSHOT", capturedAt)
+            }.toMutableList()
             if (drafts.isEmpty()) {
                 outcome.error = "已提取文字，但未找到可靠的金额，请确认截图包含支付金额或实付金额。"
             }

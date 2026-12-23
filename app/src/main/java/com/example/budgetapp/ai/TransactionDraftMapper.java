@@ -27,6 +27,12 @@ public class TransactionDraftMapper {
         // 检查是否为转账
         draft.isTransfer = object.optBoolean("isTransfer", false);
         draft.externalId = object.optString("id", "");
+        draft.orderId = sanitizeIdentifier(firstNonEmpty(
+                object.optString("orderId", ""), object.optString("order_id", ""),
+                object.optString("merchantOrderId", "")));
+        draft.transactionId = sanitizeIdentifier(firstNonEmpty(
+                object.optString("transactionId", ""), object.optString("transaction_id", ""),
+                object.optString("paymentId", "")));
         
         draft.type = normalizeType(object.opt("type"));
         draft.amount = Math.max(0d, object.optDouble("amount", 0d));
@@ -157,6 +163,18 @@ public class TransactionDraftMapper {
         }
         
         return draft;
+    }
+
+    /** 将 AI 返回的 JSON 直接投影为统一的 NormalizedTransaction。 */
+    public static com.example.budgetapp.util.autotrack.NormalizedTransaction fromJsonNormalized(
+            Context context,
+            JSONObject object,
+            String sourceKind,
+            long capturedAtMillis) {
+        TransactionDraft draft = fromJson(context, object);
+        if (draft == null) return null;
+        return com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                .fromTransactionDraft(draft, sourceKind, capturedAtMillis);
     }
 
     private static void normalizeCategories(Context context, TransactionDraft draft, String rawCategory, String rawSubCategory) {
@@ -397,8 +415,18 @@ public class TransactionDraftMapper {
         return out;
     }
 
+    private static String sanitizeIdentifier(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.length() < 6 || value.length() > 64) return "";
+        return value.matches("[A-Za-z0-9_-]+") ? value : "";
+    }
+
     private static String normalizeStatus(String raw) {
         String s = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        // Keep refund terminal states ahead of the generic "success" matcher.
+        if (s.contains("refund_success") || s.contains("退款成功")) return "refund_success";
+        if (s.contains("refund_pending") || s.contains("退款处理中")
+                || s.contains("refund_processing")) return "refund_pending";
         if (s.contains("failed") || s.contains("取消") || s.contains("关闭") || s.contains("失败")) return "failed";
         if (s.contains("non_bill") || s.contains("not_bill") || s.contains("非账单")) return "non_bill";
         if (s.contains("success") || s.contains("成功") || s.contains("已完成") || s.contains("paid")) return "success";

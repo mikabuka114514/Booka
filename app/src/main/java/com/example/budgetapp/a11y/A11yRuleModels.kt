@@ -87,7 +87,7 @@ data class A11yRule(
     val assetSelector: FieldSelector = FieldSelector(),
     val timeSelector: FieldSelector = FieldSelector(),
     val fixedCategory: String = "",
-    /** 0 = 跟随全局, 1 = 强制弹窗确认, 2 = 强制静默入库 */
+    /** 0 = 跟随全局, 1 = 强制弹窗确认；历史值 2 会在 JSON 导入时迁移为 1。 */
     val triggerMode: Int = 0,
     val cooldownSeconds: Int = 5
 ) {
@@ -119,7 +119,18 @@ data class A11yRule(
 
         const val TRIGGER_FOLLOW_GLOBAL = 0
         const val TRIGGER_FORCE_POPUP = 1
+        @Deprecated("Live payment events always require explicit user confirmation.")
         const val TRIGGER_FORCE_SILENT = 2
+
+        /** Legacy v1 silent mode is migrated to an explicit confirmation popup. */
+        @JvmStatic
+        fun normalizeRealtimeTriggerMode(value: Int): Int {
+            return when (value) {
+                TRIGGER_FOLLOW_GLOBAL -> TRIGGER_FOLLOW_GLOBAL
+                TRIGGER_FORCE_POPUP, TRIGGER_FORCE_SILENT -> TRIGGER_FORCE_POPUP
+                else -> TRIGGER_FORCE_POPUP
+            }
+        }
 
         fun fromJson(obj: JSONObject): A11yRule {
             return A11yRule(
@@ -141,7 +152,7 @@ data class A11yRule(
                 assetSelector = FieldSelector.fromJson(obj.optJSONObject("assetSelector")),
                 timeSelector = FieldSelector.fromJson(obj.optJSONObject("timeSelector")),
                 fixedCategory = obj.optString("fixedCategory", "").trim(),
-                triggerMode = obj.optInt("triggerMode", 0),
+                triggerMode = normalizeRealtimeTriggerMode(obj.optInt("triggerMode", 0)),
                 cooldownSeconds = obj.optInt("cooldownSeconds", 5).coerceIn(1, 60)
             )
         }
@@ -290,7 +301,9 @@ data class A11yNodeSnapshot(
     val packageName: String = "",
     val appName: String = "",
     val activityName: String = "",
-    val nodes: List<CapturedNode> = emptyList()
+    val nodes: List<CapturedNode> = emptyList(),
+    /** True when node/depth limits prevented a complete tree snapshot. */
+    val truncated: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -298,6 +311,7 @@ data class A11yNodeSnapshot(
         put("pkg", packageName)
         put("app", appName)
         put("act", activityName)
+        put("truncated", truncated)
         val arr = JSONArray()
         for (n in nodes) arr.put(n.toJson())
         put("nodes", arr)
@@ -318,7 +332,8 @@ data class A11yNodeSnapshot(
                 packageName = obj.optString("pkg", ""),
                 appName = obj.optString("app", ""),
                 activityName = obj.optString("act", ""),
-                nodes = list
+                nodes = list,
+                truncated = obj.optBoolean("truncated", false)
             )
         }
     }

@@ -19,8 +19,11 @@ import com.example.budgetapp.util.autotrack.LabelValueExtractor;
 import com.example.budgetapp.util.autotrack.MerchantNameFilter;
 import com.example.budgetapp.util.autotrack.MerchantRules;
 import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
 import com.example.budgetapp.util.autotrack.TimeRules;
+import com.example.budgetapp.util.autotrack.TransactionContextClassifier;
 import com.example.budgetapp.util.autotrack.TransactionFingerprintStore;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
@@ -44,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AutoAccountingEngine {
     private static final String TAG = "AutoAccounting";
     public static final String SOURCE_ACCESSIBILITY = "accessibility";
+    public static final String SOURCE_XIAOAI = "xiaoai";
     public static final String SOURCE_SMS = "sms";
     public static final String SOURCE_SCREENSHOT = "screenshot";
     public static final String SOURCE_SHARED_IMAGE = "shared_image";
@@ -71,7 +75,11 @@ public final class AutoAccountingEngine {
         public String rawText = "";
         public byte[] imageBytes;
         public String imageMime = "image/jpeg";
+        /** @deprecated 请优先使用 {@link #normalizedTransaction}。 */
+        @Deprecated
         public ParsedBill parsedBill;
+        /** Canonical semantic projection; parsedBill remains the compatibility input during migration. */
+        public NormalizedTransaction normalizedTransaction;
         public String photoPath = "";
         public String currencySymbol = "¥";
         public long receivedAt = 0L;
@@ -81,9 +89,18 @@ public final class AutoAccountingEngine {
         public boolean affectsAssets = true;
         public boolean showNotification = true;
         public int assetIdHint = -1;
+        /** User-owned accessibility rule hints; they never replace amount/status validation. */
+        public String fixedCategoryHint = "";
+        public String fixedSubCategoryHint = "";
+        public String fixedCategorySource = "";
+        public int fixedTypeHint = -1;
         public long ledgerId = 0L;
-        /** 同一张截图包含多条同额账单时，避免 15 秒短窗口误吞后续条目。 */
+        /** 同一张截图包含多条账单时，禁止复用共享原文提取的订单号/短指纹。 */
         public boolean skipShortFingerprint = false;
+        /** 批量条目没有独立订单号证据时，最终确认/保存不写入可能冲突的共享来源指纹。 */
+        public boolean disableSourceFingerprint = false;
+        /** 当前请求内的条目序号，用于区分同截图中的同额同方向流水。 */
+        public int batchIndex = -1;
     }
 
     public static final class Result {
@@ -131,6 +148,8 @@ public final class AutoAccountingEngine {
         String merchant = "";
         String decisionSource = "";
         boolean aiUsed = false;
+        NormalizedTransaction normalizedTransaction;
+        boolean normalizedProjectionForCurrentDraft = false;
     }
 
     private AutoAccountingEngine() {}
@@ -142,12 +161,14 @@ public final class AutoAccountingEngine {
         Context app = context.getApplicationContext();
         long now = request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
         Request req = request;
+        ensureNormalized(req, now);
         String raw = req.rawText == null ? "" : req.rawText.trim();
         if (!claimRecentRequest(req, raw)) {
             results.add(ignored("同一页面/截图正在处理中，已跳过重复请求"));
             return results;
         }
-        LocalRef local = buildLocalRef(app, req.parsedBill, raw, now);
+        LocalRef local = buildLocalRef(app, req.normalizedTransaction, req.parsedBill, raw, now);
+        applyFixedRuleHints(req, local);
 
         List<TransactionDraft> aiDrafts = null;
         boolean aiUsed = false;
@@ -197,7 +218,10 @@ public final class AutoAccountingEngine {
                     if (bmp != null) { try { bmp.recycle(); } catch (Throwable ignored) {} }
                 }
             }
-            if (local == null && !raw.isEmpty()) local = buildLocalRef(app, null, raw, now);
+            if (local == null && !raw.isEmpty()) {
+                local = buildLocalRef(app, null, null, raw, now);
+                applyFixedRuleHints(req, local);
+            }
             if (req.allowAiClassification && !aiUsed && !raw.isEmpty()) {
                 String localMerchant = local != null && local.decision != null ? local.decision.merchant : "";
                 int localType = local != null && local.decision != null ? local.decision.type : -1;
@@ -212,11 +236,16 @@ public final class AutoAccountingEngine {
                 }
             }
         } else {
-            if (raw.isEmpty() && req.parsedBill != null) {
-                raw = ((req.parsedBill.merchant == null ? "" : req.parsedBill.merchant) + "\n"
-                        + (req.parsedBill.remark == null ? "" : req.parsedBill.remark)).trim();
+            String canonicalMerchant = canonicalMerchantName(req);
+            String canonicalRemark = canonicalRemark(req);
+            double canonicalAmount = canonicalSuggestedAmount(req);
+            long canonicalTime = canonicalTimeMillis(req);
+            int canonicalType = canonicalTxType(req);
+            if (raw.isEmpty() && req.normalizedTransaction != null) {
+                raw = ((canonicalMerchant == null ? "" : canonicalMerchant) + "\n"
+                        + (canonicalRemark == null ? "" : canonicalRemark)).trim();
             }
-            if (raw.isEmpty() && req.parsedBill == null) {
+            if (raw.isEmpty() && req.normalizedTransaction == null && req.parsedBill == null) {
                 Result r = ignored("没有可识别的凭证内容");
                 results.add(r);
                 return results;
@@ -229,29 +258,29 @@ public final class AutoAccountingEngine {
                 return results;
             }
             if (req.allowAiClassification && !raw.isEmpty()) {
-                String knownMerchant = req.parsedBill != null ? req.parsedBill.merchant : "";
-                int knownType = req.parsedBill != null ? req.parsedBill.type : -1;
+                String knownMerchant = canonicalMerchant;
+                int knownType = canonicalType;
                 if (local != null && local.decision != null) {
                     if (TextUtils.isEmpty(knownMerchant)) knownMerchant = local.decision.merchant;
                     if (knownType != 0 && knownType != 1 && knownType != 2) knownType = local.decision.type;
                 }
                 String aiInput = raw;
                 // 结构化账单只发核心字段给 ModelScope，大幅减少输入 Token、加快首字与返回速度
-                if (req.parsedBill != null && req.parsedBill.amount > 0) {
+                if (canonicalAmount > 0) {
                     StringBuilder compact = new StringBuilder();
-                    compact.append("金额: ").append(String.format(Locale.CHINA, "%.2f", req.parsedBill.amount));
+                    compact.append("金额: ").append(String.format(Locale.CHINA, "%.2f", canonicalAmount));
                     if (knownType == 0) compact.append(" (支出)");
                     else if (knownType == 1) compact.append(" (收入)");
                     else if (knownType == 2) compact.append(" (转账)");
                     if (!TextUtils.isEmpty(knownMerchant)) compact.append("\n商户: ").append(knownMerchant.trim());
-                    if (!TextUtils.isEmpty(req.parsedBill.remark)) {
-                        String rem = req.parsedBill.remark.trim();
+                    if (!TextUtils.isEmpty(canonicalRemark)) {
+                        String rem = canonicalRemark.trim();
                         if (rem.length() > 120) rem = rem.substring(0, 120);
                         compact.append("\n备注: ").append(rem);
                     }
-                    if (req.parsedBill.time > 0) {
+                    if (canonicalTime > 0) {
                         compact.append("\n时间: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-                                .format(new java.util.Date(req.parsedBill.time)));
+                                .format(new java.util.Date(canonicalTime)));
                     }
                     aiInput = compact.toString();
                 }
@@ -271,9 +300,14 @@ public final class AutoAccountingEngine {
         if (aiUsed && aiDrafts != null && !aiDrafts.isEmpty()) {
             List<TransactionDraft> chosen = imageMulti ? aiDrafts : Collections.singletonList(
                     pickMatchingDraft(aiDrafts, local, req));
-            if (chosen.size() > 1) req.skipShortFingerprint = true;
+            if (chosen.size() > 1) {
+                req.skipShortFingerprint = true;
+                req.disableSourceFingerprint = true;
+            }
+            int batchIndex = 0;
             for (TransactionDraft d : chosen) {
                 if (d == null) continue;
+                req.batchIndex = chosen.size() > 1 ? batchIndex++ : -1;
                 results.add(processOne(app, req, d, local, raw, aiUsed, now));
             }
         } else {
@@ -291,7 +325,15 @@ public final class AutoAccountingEngine {
                 results.add(r);
                 return results;
             }
-            for (TransactionDraft d : (imageMulti ? fallbackDrafts : fallbackDrafts.subList(0, 1))) {
+            List<TransactionDraft> chosenFallbacks = imageMulti
+                    ? fallbackDrafts : fallbackDrafts.subList(0, 1);
+            if (chosenFallbacks.size() > 1) {
+                req.skipShortFingerprint = true;
+                req.disableSourceFingerprint = true;
+            }
+            int batchIndex = 0;
+            for (TransactionDraft d : chosenFallbacks) {
+                req.batchIndex = chosenFallbacks.size() > 1 ? batchIndex++ : -1;
                 results.add(processOne(app, req, d, local, raw, false, now));
             }
         }
@@ -328,13 +370,23 @@ public final class AutoAccountingEngine {
         Context app = context.getApplicationContext();
         long now = request != null && request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
         String raw = request != null && request.rawText != null ? request.rawText : "";
+        ensureNormalized(request, now);
+        Request activeRequest = request == null ? new Request() : request;
+        if (drafts.size() > 1) {
+            // One request-level normalized object and one source text cannot identify every
+            // item. Disable shared-source fingerprints and keep each item index distinct.
+            activeRequest.skipShortFingerprint = true;
+            activeRequest.disableSourceFingerprint = true;
+        }
+        int batchIndex = 0;
         for (TransactionDraft d : drafts) {
             if (d == null) continue;
+            activeRequest.batchIndex = drafts.size() > 1 ? batchIndex++ : -1;
             boolean aiUsed = d.aiGenerated;
             LocalRef local = null;
             if (!aiUsed || d.userRuleApplied) local = localFromDraft(d);
             if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, -1);
-            results.add(processOne(app, request == null ? new Request() : request, d, local, raw, aiUsed, now));
+            results.add(processOne(app, activeRequest, d, local, raw, aiUsed, now));
         }
         return results;
     }
@@ -384,7 +436,7 @@ public final class AutoAccountingEngine {
 
     private static Result processOne(Context app, Request req, TransactionDraft d,
                                      LocalRef local, String raw, boolean aiUsed, long now) {
-        Prepared p = prepare(app, req, d, local, aiUsed, now);
+        Prepared p = prepare(app, req, d, local, aiUsed, now, raw);
         Result result = toResult(p);
         if (p == null || p.policy == null) {
             result.action = "IGNORED";
@@ -395,16 +447,72 @@ public final class AutoAccountingEngine {
             result.reason = p.policy.reason;
             return result;
         }
+        if (p.normalizedTransaction != null
+                && p.normalizedTransaction.blocksConfirmationByStatus()) {
+            result.action = "IGNORED";
+            result.reason = "交易状态未完成或已失败，已阻止生成确认弹窗";
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 跳过："
+                    + result.reason + " / " + p.normalizedTransaction.status);
+            return result;
+        }
 
-        int precision = local != null && local.dateExplicit ? local.timePrecision
-                : (p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE);
-        TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
-                p.draft.amount, p.draft.type, p.merchant, p.summary, "", p.assetId,
-                p.time, precision, raw, req.currencySymbol);
-        if (req.skipShortFingerprint) {
-            fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
+        int precision = local != null && local.dateExplicit
+                ? local.timePrecision : normalizedTimePrecision(p.normalizedTransaction);
+        if (precision == TimeRules.PRECISION_NONE && p.dateExplicit) {
+            precision = TimeRules.PRECISION_MINUTE;
+        }
+        double fingerprintAmount = p.draft.amount;
+        boolean sharedProjectionAcrossBatch = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
+        if (p.normalizedTransaction != null && !sharedProjectionAcrossBatch) {
+            NormalizedTransaction.Money canonicalSettlement =
+                    p.normalizedTransaction.suggestedSettlementAmount();
+            if (canonicalSettlement != null && canonicalSettlement.getMinorUnits() > 0L) {
+                try {
+                    fingerprintAmount = Double.parseDouble(canonicalSettlement.toMajorString());
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        String normalizedOrderId = resolvedOrderId(p);
+        String normalizedTransactionId = resolvedTransactionId(p);
+        boolean hasPerItemIdentity = !TextUtils.isEmpty(normalizedOrderId)
+                || !TextUtils.isEmpty(normalizedTransactionId);
+        TransactionFingerprintStore.Fingerprint fp;
+        if (req.disableSourceFingerprint && !hasPerItemIdentity) {
+            // The raw page belongs to the whole batch. Without a per-item ID, using its text
+            // would assign the same order key to every sibling transaction.
+            fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
+        } else if (hasPerItemIdentity) {
+            fp = TransactionFingerprintStore.buildWithIdentifiers(
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                    p.time, precision, normalizedOrderId, normalizedTransactionId, req.currencySymbol);
+            if (req.skipShortFingerprint) {
+                fp = new TransactionFingerprintStore.Fingerprint(
+                        fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+            }
+        } else {
+            fp = TransactionFingerprintStore.build(
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                    p.time, precision, raw, req.currencySymbol);
+            if (req.skipShortFingerprint) {
+                fp = new TransactionFingerprintStore.Fingerprint(
+                        fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+            }
         }
         long fpNow = System.currentTimeMillis();
+        // A successful transaction writes its Room fingerprint in the same database commit.
+        // Check this durable ledger before the preference reservation so a process death between
+        // Room commit and the legacy preference mirror cannot reopen the same payment.
+        try {
+            if (TransactionFingerprintStore.isPersistedDuplicate(app, fp, fpNow)) {
+                result.action = "DUPLICATE";
+                result.reason = "该交易已在数据库中确认入账，已跳过重复候选";
+                return result;
+            }
+        } catch (Throwable fingerprintReadError) {
+            Log.w(TAG, "Room fingerprint lookup failed; continue with legacy reservation", fingerprintReadError);
+        }
         boolean reserved = false;
         try {
             if (fp.isUsable()) {
@@ -421,12 +529,16 @@ public final class AutoAccountingEngine {
         // 产品规则：自动识别（实时入口：无障碍/截图/短信/小爱等）只负责给出建议，
         // 一律弹出确认窗由用户决定是否入账，绝不静默落库；用户显式导入/对话的高置信草稿按原策略写入账本，
         // 需要人工确认但不属于实时弹窗的结果直接跳过，不再进入任何待确认队列。
-        boolean realtimeConfirm = req.realtime;
+        // An unknown/live normalized source fails safe to confirmation even if a legacy caller
+        // accidentally clears req.realtime. Only explicit statement/manual workflows may opt out.
+        boolean realtimeConfirm = req.realtime || (p.normalizedTransaction != null
+                && p.normalizedTransaction.requiresRealtimeConfirmation());
         if (p.policy.action == AutoAccountingPolicy.Action.PENDING
                 || (realtimeConfirm && p.policy.action == AutoAccountingPolicy.Action.AUTO_POST)) {
             releaseQuietly(app, fp, fpNow, reserved);
             if (realtimeConfirm) {
                 AutoTrackConfirmItem item = buildConfirmItem(app, req, p, raw);
+                result.amount = item.amount;
                 result.action = "CONFIRM_POPUP";
                 result.confirmItem = item;
                 result.reason = p.policy.action == AutoAccountingPolicy.Action.AUTO_POST
@@ -453,7 +565,7 @@ public final class AutoAccountingEngine {
                     p.note, p.summary, p.assetId, req.currencySymbol == null ? "¥" : req.currencySymbol,
                     req.photoPath == null ? "" : req.photoPath, p.time, null, -1,
                     p.draft.excludeFromBudget, p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId, -1, p.draft.category, p.draft.subCategory,
-                    p.draft.excludeFromStats, "", false, false);
+                    p.draft.excludeFromStats, "", false, false, fp);
             if (tx == null) throw new IllegalStateException("账单未写入数据库");
             com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordUnreviewedAutoPost(app);
             result.transaction = tx;
@@ -470,6 +582,12 @@ public final class AutoAccountingEngine {
                     + (TextUtils.isEmpty(p.draft.subCategory) ? "" : "/" + p.draft.subCategory)
                     + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence));
             return result;
+        } catch (com.example.budgetapp.util.autotrack.DuplicateFingerprintException duplicate) {
+            releaseQuietly(app, fp, fpNow, reserved);
+            result.action = "DUPLICATE";
+            result.reason = "交易已由其他通道在数据库事务中提交，已跳过重复入账";
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 跳过并发重复交易");
+            return result;
         } catch (Throwable t) {
             Log.e(TAG, "auto post failed, skip instead", t);
             releaseQuietly(app, fp, fpNow, reserved);
@@ -483,15 +601,66 @@ public final class AutoAccountingEngine {
 
     /** 统一校验与门控，供单条处理和批量导入复用。 */
     static Prepared prepare(Context app, Request req, TransactionDraft d, LocalRef local,
-                            boolean aiUsed, long now) {
+                            boolean aiUsed, long now, String raw) {
         Prepared p = new Prepared();
         p.local = local;
         p.aiUsed = aiUsed;
+        p.normalizedTransaction = req == null ? null : req.normalizedTransaction;
         if (d == null) return p;
         if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, local != null && local.decision != null ? local.decision.type : -1);
         TransactionDraft out = d;
         if (!aiUsed) {
             out = d;
+        }
+        // A single screenshot/ParsedBill may expand into multiple AI drafts. Re-project the
+        // semantic envelope from each draft's own fields and documentStatus; never let the
+        // first transaction's direction, merchant, time or terminal state leak into siblings.
+        if (req != null && req.skipShortFingerprint) {
+            String statusEvidence = statusEvidenceForDraft(out.documentStatus);
+            long draftTime = out.dateExplicit && out.date > 0L ? out.date : -1L;
+            int draftTimePrecision = draftTime > 0L
+                    ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+            String sourceLabel = !isBlank(req.sourceName) ? req.sourceName : req.appName;
+            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                    out.amount,
+                    out.type,
+                    out.merchant,
+                    out.summary,
+                    draftTime,
+                    draftTimePrecision,
+                    statusEvidence,
+                    req.sourceKind,
+                    req.packageName,
+                    sourceLabel,
+                    now,
+                    out.orderId,
+                    out.transactionId);
+            p.normalizedProjectionForCurrentDraft = true;
+        }
+        // Keep stronger source-extracted identifiers, but fill omissions from this individual
+        // OCR/AI draft. Never promote an entire batch's shared raw text into every item's ID.
+        if (p.normalizedTransaction != null
+                && (!TextUtils.isEmpty(out.orderId) || !TextUtils.isEmpty(out.transactionId))) {
+            p.normalizedTransaction = NormalizedTransactionAdapter.withIdentifiers(
+                    p.normalizedTransaction, out.orderId, out.transactionId);
+        }
+
+        // Canonical direction is the transaction-type authority. A user-owned rule hint may
+        // override it, but legacy draft parsing may not silently flip a structured channel event.
+        int normalizedType = normalizedType(p.normalizedTransaction);
+        if (normalizedType >= 0) out.type = normalizedType;
+        if (req != null && req.fixedTypeHint >= 0 && req.fixedTypeHint <= 2) {
+            out.type = req.fixedTypeHint;
+            out.userRuleApplied = true;
+        }
+        if (req != null && !TextUtils.isEmpty(req.fixedCategoryHint)) {
+            out.category = req.fixedCategoryHint.trim();
+            out.subCategory = req.fixedSubCategoryHint == null ? "" : req.fixedSubCategoryHint.trim();
+            out.userRuleApplied = true;
+            out.categoryFallback = false;
+            out.confidence = Math.max(out.confidence, 0.95d);
+            out.decisionSource = TextUtils.isEmpty(req.fixedCategorySource)
+                    ? "用户分类规则" : req.fixedCategorySource;
         }
         // 过滤 UI 标签（如「支付时间」）和订单号/单号噪声，避免污染确认窗标题和备注。
         out.merchant = sanitizeTitle(out.merchant);
@@ -503,10 +672,22 @@ public final class AutoAccountingEngine {
                 out.merchant = sanitizeTitle(local.decision.merchant);
             }
         }
-        if (isBlank(out.merchant) && req.parsedBill != null) {
+        if (isBlank(out.merchant) && p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null) {
+            String canonicalCounterparty = p.normalizedTransaction.merchant.counterpartyName;
+            if (isBlank(canonicalCounterparty)) {
+                canonicalCounterparty = p.normalizedTransaction.merchant.displayName;
+            }
+            out.merchant = sanitizeTitle(canonicalCounterparty);
+        }
+        if (isBlank(out.merchant) && req.parsedBill != null && !req.skipShortFingerprint) {
             out.merchant = sanitizeTitle(req.parsedBill.merchant);
         }
         if (isBlank(out.merchant) && !isBlank(out.note)) out.merchant = out.note;
+        if (isBlank(out.summary) && p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null) {
+            out.summary = sanitizeTitle(p.normalizedTransaction.merchant.productTitle);
+        }
         if (isBlank(out.note)) out.note = !isBlank(out.merchant) ? out.merchant : out.summary;
         if (isBlank(out.summary) && local != null && local.draft != null) {
             out.summary = sanitizeTitle(local.draft.summary);
@@ -514,14 +695,60 @@ public final class AutoAccountingEngine {
 
         boolean localExplicit = local != null && local.dateExplicit;
         boolean aiExplicit = aiUsed && out.dateExplicit && out.date > 0L;
-        p.dateExplicit = aiExplicit || localExplicit;
-        p.time = aiExplicit ? out.date : (localExplicit ? local.time : now);
+        boolean normalizedTimeExplicit = p.normalizedTransaction != null
+                && p.normalizedTransaction.transactionTime != null
+                && p.normalizedTransaction.transactionTime.isExplicit();
+        p.dateExplicit = aiExplicit || localExplicit || normalizedTimeExplicit;
+        p.time = aiExplicit ? out.date
+                : (localExplicit ? local.time
+                : (normalizedTimeExplicit ? p.normalizedTransaction.transactionTime.epochMillis : now));
         if (p.time <= 0L) p.time = now;
+
+        // Create per-draft semantic projection before policy evaluation so OCR/AI evidence
+        // participates in the same conflict and confidence gate as channel ParsedBill inputs.
+        if (p.normalizedTransaction == null) {
+            String label = !isBlank(req.sourceName) ? req.sourceName : req.appName;
+            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                    out.amount,
+                    out.type,
+                    out.merchant,
+                    out.summary,
+                    p.time,
+                    out.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                    raw,
+                    req.sourceKind,
+                    req.packageName,
+                    label,
+                    now,
+                    out.orderId,
+                    out.transactionId);
+            p.normalizedProjectionForCurrentDraft = true;
+        }
 
         boolean amountConflict = false;
         boolean dateConflict = false;
         if (local != null && local.decision != null && local.decision.amount > 0d) {
             amountConflict = Math.abs(local.decision.amount - out.amount) > 0.011d;
+        }
+        boolean sharedNormalizedProjection = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
+        if (p.normalizedTransaction != null && !sharedNormalizedProjection) {
+            NormalizedTransaction.AmountBreakdown normalizedAmounts = p.normalizedTransaction.amounts;
+            amountConflict = amountConflict || normalizedAmounts.conflict;
+            NormalizedTransaction.Money normalizedAmount =
+                    p.normalizedTransaction.suggestedSettlementAmount();
+            if (normalizedAmount != null) {
+                try {
+                    double resolvedAmount = Double.parseDouble(normalizedAmount.toMajorString());
+                    amountConflict = amountConflict || Math.abs(resolvedAmount - out.amount) > 0.005d;
+                } catch (RuntimeException ignored) {
+                    amountConflict = true;
+                }
+            } else {
+                // A legacy positive number is not enough when the semantic model has no
+                // settlement amount (e.g. only amount-due/original-price/discount evidence).
+                amountConflict = true;
+            }
         }
         if (localExplicit && aiExplicit && Math.abs(local.time - out.date) > 24L * 60L * 60L * 1000L) {
             dateConflict = true;
@@ -592,28 +819,82 @@ public final class AutoAccountingEngine {
         }
         p.draft = out;
         p.policy = pr;
+        String rawForMerchant = req.skipShortFingerprint ? ""
+                : ((!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
+                ? req.rawText
+                : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText));
+        List<String> rawMerchantLines = isBlank(rawForMerchant)
+                ? Collections.emptyList() : Arrays.asList(rawForMerchant.split("\\r?\\n"));
+        String acquirerName = p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null
+                && !isBlank(p.normalizedTransaction.merchant.acquirerName)
+                ? p.normalizedTransaction.merchant.acquirerName
+                : LabelValueExtractor.extractAcquirerName(rawMerchantLines);
+        String paymentInstrument = p.normalizedTransaction != null
+                && p.normalizedTransaction.instrument != null
+                && !isBlank(p.normalizedTransaction.instrument.label)
+                ? p.normalizedTransaction.instrument.label
+                : LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
+        String sourceInstitution = p.normalizedTransaction != null
+                ? sanitizeTitle(p.normalizedTransaction.sourceInstitutionName)
+                : "";
+        if (isBlank(sourceInstitution) && req.parsedBill != null) {
+            sourceInstitution = sanitizeTitle(req.parsedBill.sourceInstitutionName);
+        }
+        String productTitle = p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null
+                && !isBlank(p.normalizedTransaction.merchant.productTitle)
+                ? sanitizeTitle(p.normalizedTransaction.merchant.productTitle)
+                : sanitizeTitle(LabelValueExtractor.extractProductTitle(rawMerchantLines));
+
         p.merchant = sanitizeTitle(out.merchant);
-        if (isBlank(p.merchant) || MerchantNameFilter.isChannelName(p.merchant)) {
-            String rawForMerchant = (!isBlank(req.rawText) && req.rawText.indexOf('\n') >= 0)
-                    ? req.rawText
-                    : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
-            if (!isBlank(rawForMerchant)) {
-                List<String> rawLines = Arrays.asList(rawForMerchant.split("\\r?\\n"));
-                String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchant(rawLines));
-                if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
-                String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawLines));
-                if (MerchantNameFilter.isChannelName(titleMerchant)) titleMerchant = "";
-                if (!isBlank(labelMerchant)
-                        && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
-                    p.merchant = labelMerchant;
-                } else if (!isBlank(titleMerchant)) {
-                    p.merchant = titleMerchant;
-                }
+        if (equalsField(p.merchant, acquirerName) || equalsField(p.merchant, paymentInstrument)
+                || equalsField(p.merchant, sourceInstitution)
+                || equalsField(p.merchant, productTitle)
+                || (!isBlank(productTitle) && !isBlank(p.merchant)
+                && (productTitle.contains(p.merchant) || p.merchant.contains(productTitle)))
+                || MerchantNameFilter.isChannelName(p.merchant)) {
+            p.merchant = "";
+        }
+        if (isBlank(p.merchant) && !rawMerchantLines.isEmpty()) {
+            String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchantIdentity(rawMerchantLines));
+            if (MerchantNameFilter.isChannelName(labelMerchant)
+                    || equalsField(labelMerchant, acquirerName)
+                    || equalsField(labelMerchant, paymentInstrument)
+                    || equalsField(labelMerchant, sourceInstitution)) labelMerchant = "";
+            if (isBlank(labelMerchant)) {
+                labelMerchant = sanitizeTitle(LabelValueExtractor.extractStoreName(rawMerchantLines));
+                if (MerchantNameFilter.isChannelName(labelMerchant)
+                        || equalsField(labelMerchant, acquirerName)
+                        || equalsField(labelMerchant, paymentInstrument)) labelMerchant = "";
+            }
+            String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawMerchantLines));
+            if (MerchantNameFilter.isChannelName(titleMerchant)
+                    || equalsField(titleMerchant, acquirerName)
+                    || equalsField(titleMerchant, paymentInstrument)
+                    || equalsField(titleMerchant, sourceInstitution)
+                    || (!isBlank(productTitle) && !isBlank(titleMerchant)
+                    && (productTitle.equals(titleMerchant)
+                        || productTitle.contains(titleMerchant)
+                        || titleMerchant.contains(productTitle)))) {
+                titleMerchant = "";
+            }
+            if (!isBlank(labelMerchant)
+                    && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
+                p.merchant = labelMerchant;
+            } else if (!isBlank(titleMerchant)) {
+                p.merchant = titleMerchant;
             }
         }
         p.summary = sanitizeTitle(out.summary);
-        p.note = !isBlank(p.merchant) ? p.merchant : (!isBlank(out.note) ? sanitizeTitle(out.note) : p.summary);
-        if (isBlank(p.note)) p.note = !isBlank(req.appName) ? req.appName : req.sourceName;
+        String candidateNote = !isBlank(out.note) ? sanitizeTitle(out.note) : p.summary;
+        if (equalsField(candidateNote, acquirerName) || equalsField(candidateNote, paymentInstrument)
+                || equalsField(candidateNote, sourceInstitution)
+                || MerchantNameFilter.isChannelName(candidateNote)) {
+            candidateNote = p.summary;
+        }
+        p.note = !isBlank(p.merchant) ? p.merchant : candidateNote;
+        if (isBlank(p.note)) p.note = "";
         p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
         p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
                 : (local != null && local.decision != null && !TextUtils.isEmpty(local.decision.decisionSource)
@@ -626,6 +907,73 @@ public final class AutoAccountingEngine {
         item.packageName = req.packageName == null ? "" : req.packageName;
         item.appName = TextUtils.isEmpty(req.appName) ? (req.sourceName == null ? "" : req.sourceName) : req.appName;
         item.amount = p.draft.amount;
+        // Do not let a legacy parser amount hide a semantically labeled settlement amount.
+        // For a multi-bill image backed by one ParsedBill, that projection is shared and must
+        // not be copied onto every draft.
+        boolean sharedProjectionAcrossBatch = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
+        if (p.normalizedTransaction != null && !sharedProjectionAcrossBatch) {
+            NormalizedTransaction.AmountBreakdown breakdown = p.normalizedTransaction.amounts;
+            NormalizedTransaction.Money suggested = p.normalizedTransaction.suggestedSettlementAmount();
+            if (suggested != null) {
+                double suggestedAmount = 0d;
+                try {
+                    suggestedAmount = Double.parseDouble(suggested.toMajorString());
+                } catch (RuntimeException ignored) {
+                }
+                if (suggestedAmount > 0d) {
+                    double legacyAmount = item.amount;
+                    boolean differs = Math.abs(suggestedAmount - legacyAmount) > 0.005d;
+                    item.amount = suggestedAmount;
+                    if (differs || breakdown.conflict) {
+                        item.requiresAmountReview = true;
+                        item.amountReviewWarning = breakdown.conflict
+                                ? String.format(Locale.CHINA,
+                                    "页面金额证据存在冲突：结算候选 ¥%.2f，旧解析结果 ¥%.2f。已优先预填页面结算候选，请核对原文后再保存。",
+                                    suggestedAmount, legacyAmount)
+                                : String.format(Locale.CHINA,
+                                    "页面结算金额 ¥%.2f 与旧解析结果 ¥%.2f 不一致，已预填页面结算金额，请核对后再保存。",
+                                    suggestedAmount, legacyAmount);
+                    }
+                }
+            } else {
+                // No defensible settlement candidate: never carry a possibly wrong legacy
+                // amount into a confirmation form. The user can enter the amount manually.
+                item.amount = 0d;
+                item.requiresAmountReview = true;
+                item.amountReviewWarning = breakdown.conflict
+                        ? "页面金额证据存在冲突，未能确定实付/实收金额。请根据页面原文手动填写金额，再确认保存。"
+                        : "未找到明确的实付、实收或退款金额。请根据页面原文手动填写金额，再确认保存。";
+            }
+        }
+        // UNKNOWN is allowed to reach the live confirmation flow (for example bank SMS
+        // templates that report a debit without a terminal success phrase), but it must never
+        // look like a verified settlement. Reuse the existing review-warning surface so every
+        // realtime source, including user-defined accessibility rules, gets the same safeguard.
+        if (p.normalizedTransaction != null
+                && p.normalizedTransaction.status == NormalizedTransaction.Status.UNKNOWN) {
+            item.requiresAmountReview = true;
+            String statusWarning = "来源未明确标记这笔交易已成功。请核对交易状态以及实际扣款/收款结果后再保存。";
+            if (TextUtils.isEmpty(item.amountReviewWarning)) {
+                item.amountReviewWarning = statusWarning;
+            } else {
+                item.amountReviewWarning = statusWarning + "；" + item.amountReviewWarning;
+            }
+        }
+        if (!sharedProjectionAcrossBatch && raw != null && !raw.trim().isEmpty()) {
+            TransactionContextClassifier.Classification ctx = TransactionContextClassifier.classify(
+                    raw, p.dateExplicit ? p.time : 0L, System.currentTimeMillis());
+            if (ctx.isHistorical) {
+                item.requiresAmountReview = true;
+                String historyWarning = "疑似历史账单（" + ctx.reason + "），请确认并非重复记录后再保存。";
+                if (TextUtils.isEmpty(item.amountReviewWarning)) {
+                    item.amountReviewWarning = historyWarning;
+                } else if (!item.amountReviewWarning.contains(historyWarning)) {
+                    item.amountReviewWarning = historyWarning + "；" + item.amountReviewWarning;
+                }
+            }
+        }
+
         item.type = p.draft.type;
         item.category = trim(p.draft.category);
         item.subCategory = trim(p.draft.subCategory);
@@ -636,6 +984,8 @@ public final class AutoAccountingEngine {
         item.assetId = p.assetId;
         item.currencySymbol = req.currencySymbol == null ? "¥" : req.currencySymbol;
         item.transactionTime = p.time;
+        int precision = p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+        item.fingerprintTimePrecision = precision;
         item.confidence = p.policy.confidence;
         item.decisionSource = p.decisionSource;
         item.confirmReason = p.policy.reason;
@@ -644,6 +994,8 @@ public final class AutoAccountingEngine {
             item.candidates.add(item.subCategory.isEmpty() ? item.category : item.category + "/" + item.subCategory);
         }
         item.sourceText = raw == null ? "" : raw;
+        item.batchIndex = req.batchIndex;
+        item.fingerprintTransactionId = resolvedTransactionId(p);
         item.excludeFromStats = p.draft.excludeFromStats;
         item.excludeFromBudget = p.draft.excludeFromBudget;
         item.refundInflow = p.draft.refundInflow || (p.local != null && p.local.decision != null && p.local.decision.refundInflow);
@@ -653,10 +1005,30 @@ public final class AutoAccountingEngine {
         item.photoPath = req.photoPath == null ? "" : req.photoPath;
         item.ledgerId = p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId;
         try {
-            TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
-                    item.amount, item.type, item.merchant, item.summary, "", item.assetId,
-                    item.transactionTime, p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
-                    raw == null ? "" : raw, item.currencySymbol);
+            TransactionFingerprintStore.Fingerprint fp;
+            String orderId = resolvedOrderId(p);
+            String transactionId = resolvedTransactionId(p);
+            if (req.disableSourceFingerprint && TextUtils.isEmpty(orderId)
+                    && TextUtils.isEmpty(transactionId)) {
+                fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
+            } else if (!TextUtils.isEmpty(orderId) || !TextUtils.isEmpty(transactionId)) {
+                fp = TransactionFingerprintStore.buildWithIdentifiers(
+                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                        item.transactionTime,
+                        item.fingerprintTimePrecision,
+                        orderId, transactionId, item.currencySymbol);
+                if (req.skipShortFingerprint) {
+                    fp = new TransactionFingerprintStore.Fingerprint(
+                            fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+                }
+            } else {
+                fp = TransactionFingerprintStore.build(
+                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                        item.transactionTime,
+                        p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        raw == null ? "" : raw, item.currencySymbol);
+            }
+            item.disableFingerprint = req.disableSourceFingerprint && !fp.isUsable();
             item.fingerprintExact = fp.exactKeySpec();
             item.fingerprintShort = fp.shortKey;
             item.fingerprintOrderId = fp.orderId;
@@ -688,6 +1060,89 @@ public final class AutoAccountingEngine {
             r.reason = p.policy.reason;
         }
         return r;
+    }
+
+    private static void ensureNormalized(Request req, long now) {
+        if (req != null && req.normalizedTransaction == null && req.parsedBill != null) {
+            req.normalizedTransaction = NormalizedTransactionAdapter.fromParsedBill(
+                    req.parsedBill, req.sourceKind, req.packageName, req.sourceName, now);
+        }
+    }
+
+    private static String canonicalMerchantName(Request req) {
+        if (req == null) return "";
+        if (req.normalizedTransaction != null && req.normalizedTransaction.merchant != null) {
+            NormalizedTransaction.MerchantIdentity m = req.normalizedTransaction.merchant;
+            if (!TextUtils.isEmpty(m.shortName)) return m.shortName;
+            if (!TextUtils.isEmpty(m.displayName)) return m.displayName;
+            if (!TextUtils.isEmpty(m.legalName)) return m.legalName;
+            if (!TextUtils.isEmpty(m.storeName)) return m.storeName;
+            if (!TextUtils.isEmpty(m.counterpartyName)) return m.counterpartyName;
+            if (!TextUtils.isEmpty(m.raw)) return m.raw;
+        }
+        return req.parsedBill != null && req.parsedBill.merchant != null ? req.parsedBill.merchant : "";
+    }
+
+    private static String canonicalRemark(Request req) {
+        if (req == null) return "";
+        if (req.normalizedTransaction != null && req.normalizedTransaction.merchant != null
+                && !TextUtils.isEmpty(req.normalizedTransaction.merchant.productTitle)) {
+            return req.normalizedTransaction.merchant.productTitle;
+        }
+        return req.parsedBill != null && req.parsedBill.remark != null ? req.parsedBill.remark : "";
+    }
+
+    private static double canonicalSuggestedAmount(Request req) {
+        if (req == null) return 0d;
+        if (req.normalizedTransaction != null) {
+            NormalizedTransaction.Money m = req.normalizedTransaction.suggestedSettlementAmount();
+            if (m != null) {
+                try {
+                    double parsed = Double.parseDouble(m.toMajorString());
+                    if (parsed > 0d) return parsed;
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        return req.parsedBill != null ? req.parsedBill.amount : 0d;
+    }
+
+    private static long canonicalTimeMillis(Request req) {
+        if (req == null) return 0L;
+        if (req.normalizedTransaction != null && req.normalizedTransaction.transactionTime != null
+                && req.normalizedTransaction.transactionTime.epochMillis > 0L) {
+            return req.normalizedTransaction.transactionTime.epochMillis;
+        }
+        return req.parsedBill != null ? req.parsedBill.time : 0L;
+    }
+
+    private static int canonicalTxType(Request req) {
+        if (req == null) return -1;
+        if (req.normalizedTransaction != null && req.normalizedTransaction.direction != null) {
+            switch (req.normalizedTransaction.direction) {
+                case EXPENSE: return 0;
+                case INCOME: return 1;
+                case INTERNAL_TRANSFER: return 2;
+                default: break;
+            }
+        }
+        return req.parsedBill != null ? req.parsedBill.type : -1;
+    }
+
+    private static String resolvedOrderId(Prepared p) {
+        if (p == null) return "";
+        if (p.normalizedTransaction != null && !TextUtils.isEmpty(p.normalizedTransaction.orderId)) {
+            return p.normalizedTransaction.orderId;
+        }
+        return p.draft != null && p.draft.orderId != null ? p.draft.orderId : "";
+    }
+
+    private static String resolvedTransactionId(Prepared p) {
+        if (p == null) return "";
+        if (p.normalizedTransaction != null && !TextUtils.isEmpty(p.normalizedTransaction.transactionId)) {
+            return p.normalizedTransaction.transactionId;
+        }
+        return p.draft != null && p.draft.transactionId != null ? p.draft.transactionId : "";
     }
 
     private static Result ignored(String reason) {
@@ -757,8 +1212,11 @@ public final class AutoAccountingEngine {
         return false;
     }
 
-    private static LocalRef buildLocalRef(Context app, ParsedBill bill, String raw, long now) {
+    private static LocalRef buildLocalRef(Context app, NormalizedTransaction normalized, ParsedBill bill, String raw, long now) {
         try {
+            if (bill == null && normalized != null) {
+                bill = NormalizedTransactionAdapter.toLegacyParsedBill(normalized);
+            }
             if (bill == null && !TextUtils.isEmpty(raw)) {
                 List<TransactionDraft> localDrafts = LocalReceiptParser.parse(app, raw);
                 if (localDrafts == null || localDrafts.isEmpty()) return null;
@@ -818,6 +1276,95 @@ public final class AutoAccountingEngine {
         }
     }
 
+    /** Apply explicit user-rule hints without allowing them to replace amount/status evidence. */
+    private static void applyFixedRuleHints(Request req, LocalRef local) {
+        if (req == null || local == null || local.decision == null) return;
+        DecisionEngine.Decision decision = local.decision;
+        if (req.fixedTypeHint >= 0 && req.fixedTypeHint <= 2) {
+            decision.type = req.fixedTypeHint;
+            if (local.draft != null) local.draft.type = req.fixedTypeHint;
+        }
+        if (!TextUtils.isEmpty(req.fixedCategoryHint)) {
+            decision.category = req.fixedCategoryHint.trim();
+            decision.subCategory = req.fixedSubCategoryHint == null
+                    ? "" : req.fixedSubCategoryHint.trim();
+            decision.confidence = Math.max(decision.confidence, 0.95d);
+            decision.suggestSilent = false;
+            decision.decisionSource = TextUtils.isEmpty(req.fixedCategorySource)
+                    ? "用户分类规则" : req.fixedCategorySource;
+            if (local.draft != null) {
+                local.draft.category = decision.category;
+                local.draft.subCategory = decision.subCategory;
+                local.draft.userRuleApplied = true;
+                local.draft.categoryFallback = false;
+                local.draft.confidence = decision.confidence;
+                local.draft.decisionSource = decision.decisionSource;
+                local.draft.classificationReason = decision.decisionSource;
+            }
+        }
+        if (req.assetIdHint > 0) {
+            decision.assetId = req.assetIdHint;
+            if (local.draft != null) local.draft.assetId = req.assetIdHint;
+        }
+    }
+
+    /** Convert the AI draft's per-item status enum into semantic source evidence. */
+    private static String statusEvidenceForDraft(String documentStatus) {
+        if (documentStatus == null) return "";
+        String value = documentStatus.trim();
+        if (value.isEmpty()) return "";
+        String normalized = value.toLowerCase(Locale.ROOT);
+        switch (normalized) {
+            case "unknown":
+            case "non_bill":
+            case "not_bill":
+                return "";
+            case "success":
+            case "paid":
+            case "completed":
+                return "交易成功";
+            case "failed":
+            case "failure":
+                return "交易失败";
+            case "cancelled":
+            case "canceled":
+            case "closed":
+                return "交易关闭";
+            case "pending":
+                return "待付款";
+            case "processing":
+            case "in_progress":
+                return "交易处理中";
+            case "refund_pending":
+                return "退款处理中";
+            case "refund_success":
+                return "退款成功";
+            default:
+                return value;
+        }
+    }
+
+    private static int normalizedType(NormalizedTransaction normalized) {
+        if (normalized == null || normalized.direction == null) return -1;
+        switch (normalized.direction) {
+            case EXPENSE: return 0;
+            case INCOME: return 1;
+            case INTERNAL_TRANSFER: return 2;
+            default: return -1;
+        }
+    }
+
+    private static int normalizedTimePrecision(NormalizedTransaction normalized) {
+        if (normalized == null || normalized.transactionTime == null
+                || !normalized.transactionTime.isExplicit()) return TimeRules.PRECISION_NONE;
+        switch (normalized.transactionTime.precision) {
+            case DATE: return TimeRules.PRECISION_DATE;
+            case MINUTE: return TimeRules.PRECISION_MINUTE;
+            case SECOND: return TimeRules.PRECISION_SECOND;
+            default: return TimeRules.PRECISION_NONE;
+        }
+    }
+
     private static String buildLocalHint(LocalRef local) {
         if (local == null || local.decision == null) return "";
         DecisionEngine.Decision d = local.decision;
@@ -859,6 +1406,13 @@ public final class AutoAccountingEngine {
     /** 清洗商户名/标题/摘要，拦截「支付时间」等 UI 标签与订单号/商户单号等噪声。 */
     static String sanitizeTitle(String raw) {
         return MerchantNameFilter.sanitize(raw);
+    }
+
+    private static boolean equalsField(String candidate, String fieldValue) {
+        if (candidate == null || fieldValue == null) return false;
+        String a = candidate.trim().replaceAll("\\s+", "");
+        String b = fieldValue.trim().replaceAll("\\s+", "");
+        return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
     private static boolean isBlank(String s) {

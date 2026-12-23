@@ -8,8 +8,8 @@ import android.telephony.SmsMessage;
 import android.util.Log;
 
 import com.example.budgetapp.util.AutoTrackLogManager;
-import com.example.budgetapp.util.autotrack.ParsedBill;
 import com.example.budgetapp.util.autotrack.SmsBillParser;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
 /**
@@ -48,8 +48,8 @@ public class SmsBillReceiver extends BroadcastReceiver {
         }
         if (!SmsBillParser.isBankSms(context, body)) return;
 
-        ParsedBill bill = SmsBillParser.parse(context, body);
-        if (!bill.isValid()) {
+        NormalizedTransaction normalized = SmsBillParser.parseNormalized(context, body);
+        if (normalized == null) {
             log(context, "短信解析失败，金额或方向未识别");
             return;
         }
@@ -63,7 +63,7 @@ public class SmsBillReceiver extends BroadcastReceiver {
         req.packageName = "sms";
         req.appName = "短信";
         req.rawText = body;
-        req.parsedBill = bill;
+        req.normalizedTransaction = normalized;
         req.realtime = true;
         req.receivedAt = System.currentTimeMillis();
         com.example.budgetapp.automation.AutoAccountingEngine.processAsync(context, req, results -> {
@@ -75,12 +75,9 @@ public class SmsBillReceiver extends BroadcastReceiver {
                                 + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
                         final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                         if (confirmItem != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                    com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                            .openConfirmPopup(context, confirmItem);
-                                }
-                            });
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                    () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                            .openConfirmPopup(context, confirmItem));
                         }
                     }
                 }

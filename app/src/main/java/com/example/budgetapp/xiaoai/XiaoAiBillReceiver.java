@@ -78,7 +78,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
     private void submitViaAutoEngine(Context context, Intent intent, String action) {
         com.example.budgetapp.automation.AutoAccountingEngine.Request req =
                 new com.example.budgetapp.automation.AutoAccountingEngine.Request();
-        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_ACCESSIBILITY;
+        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_XIAOAI;
         req.realtime = true;
         req.receivedAt = System.currentTimeMillis();
         String billId = "";
@@ -118,19 +118,26 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             boolean subtitleHasTime = subTitle != null && subTitle.matches(".*\\d.*");
             String raw = (title + "\n" + (subTitle == null ? "" : subTitle) + "\n"
                     + (appName == null ? "" : appName) + (TextUtils.isEmpty(billId) ? "" : "\n订单号：" + billId)).trim();
-            com.example.budgetapp.util.autotrack.ParsedBill bill = new com.example.budgetapp.util.autotrack.ParsedBill();
-            bill.amount = amount;
-            bill.type = txType;
-            bill.merchant = rawCategory;
-            bill.remark = title;
-            bill.rawText = raw;
-            bill.time = subtitleHasTime ? timestamp : now;
-            bill.timePrecision = subtitleHasTime
-                    ? com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE
-                    : com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
-            req.parsedBill = bill;
+            String pkg = mapFromAppToPackage(intent.getIntExtra("fromApp", 0));
+            req.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                    .fromRecognizedFields(
+                            amount,
+                            txType,
+                            rawCategory,
+                            title,
+                            subtitleHasTime ? timestamp : now,
+                            subtitleHasTime
+                                    ? com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE
+                                    : com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE,
+                            raw,
+                            req.sourceKind,
+                            pkg,
+                            "小爱基础卡片",
+                            now,
+                            billId == null ? "" : billId,
+                            "");
             req.rawText = raw;
-            req.packageName = mapFromAppToPackage(intent.getIntExtra("fromApp", 0));
+            req.packageName = pkg;
             req.appName = TextUtils.isEmpty(appName) ? "小爱" : appName;
             req.sourceName = "小爱基础卡片";
             if (txType == 0) req.ledgerId = com.example.budgetapp.aa.AaQuickRecordHelper.resolveActiveTakeoverLedgerIdSync(context);
@@ -150,17 +157,24 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 String categoryName = item.optString("categoryName", "").trim();
                 int fromApp = item.optInt("fromApp", 0);
                 String raw = (rawNote + "\n" + categoryName + (TextUtils.isEmpty(billId) ? "" : "\n订单号：" + billId)).trim();
-                com.example.budgetapp.util.autotrack.ParsedBill bill = new com.example.budgetapp.util.autotrack.ParsedBill();
-                bill.amount = amountCents / 100.0;
-                bill.type = txType;
-                bill.merchant = rawNote;
-                bill.remark = rawNote;
-                bill.rawText = raw;
-                bill.time = timestamp;
-                bill.timePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE;
-                req.parsedBill = bill;
+                String pkg = mapFromAppToPackage(fromApp);
+                req.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                        .fromRecognizedFields(
+                                amountCents / 100.0,
+                                txType,
+                                rawNote,
+                                rawNote,
+                                timestamp,
+                                com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE,
+                                raw,
+                                req.sourceKind,
+                                pkg,
+                                "小爱账单详情",
+                                timestamp,
+                                billId == null ? "" : billId,
+                                "");
                 req.rawText = raw;
-                req.packageName = mapFromAppToPackage(fromApp);
+                req.packageName = pkg;
                 req.appName = "小米钱包";
                 req.sourceName = "小爱账单详情";
                 if (txType == 0) req.ledgerId = com.example.budgetapp.aa.AaQuickRecordHelper.resolveActiveTakeoverLedgerIdSync(context);
@@ -188,12 +202,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                     logTrack(context, "小爱 → " + r.action + " / " + r.reason);
                     final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                     if (confirmItem != null) {
-                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                            if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                        .openConfirmPopup(context, confirmItem);
-                            }
-                        });
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                        .openConfirmPopup(context, confirmItem));
                     }
                 }
             }

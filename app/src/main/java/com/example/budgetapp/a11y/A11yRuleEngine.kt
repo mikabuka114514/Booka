@@ -45,20 +45,20 @@ object A11yRuleEngine {
         activityName: String
     ): A11yNodeSnapshot {
         val list = ArrayList<CapturedNode>(64)
-        if (root != null) {
-            traverse(root, 0, list)
-        }
+        val truncated = if (root != null) traverse(root, 0, list) else false
         return A11yNodeSnapshot(
             timestamp = System.currentTimeMillis(),
             packageName = packageName,
             appName = appName,
             activityName = activityName,
-            nodes = list
+            nodes = list,
+            truncated = truncated
         )
     }
 
-    private fun traverse(node: AccessibilityNodeInfo?, depth: Int, out: MutableList<CapturedNode>) {
-        if (node == null || out.size >= MAX_CAPTURED_NODES || depth > 32) return
+    private fun traverse(node: AccessibilityNodeInfo?, depth: Int, out: MutableList<CapturedNode>): Boolean {
+        if (node == null) return false
+        if (out.size >= MAX_CAPTURED_NODES || depth > 32) return true
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         val viewId = node.viewIdResourceName?.trim().orEmpty()
@@ -87,17 +87,22 @@ object A11yRuleEngine {
             )
         }
         val childCount = node.childCount
+        var truncated = false
         for (i in 0 until childCount) {
-            if (out.size >= MAX_CAPTURED_NODES) break
+            if (out.size >= MAX_CAPTURED_NODES) {
+                truncated = true
+                break
+            }
             val child = try {
                 node.getChild(i)
             } catch (_: Throwable) {
                 null
             }
-            if (child != null) {
-                traverse(child, depth + 1, out)
+            if (child != null && traverse(child, depth + 1, out)) {
+                truncated = true
             }
         }
+        return truncated
     }
 
     /**
@@ -114,7 +119,7 @@ object A11yRuleEngine {
         rules: List<A11yRule>,
         isInCooldown: ((A11yRule, Double) -> Boolean)?
     ): MatchResult? {
-        if (snapshot.nodes.isEmpty() || rules.isEmpty()) return null
+        if (snapshot.truncated || snapshot.nodes.isEmpty() || rules.isEmpty()) return null
         val sorted = rules
             .filter { it.enabled && it.packageName.isNotBlank() }
             .sortedWith(
@@ -157,6 +162,9 @@ object A11yRuleEngine {
      */
     @JvmStatic
     fun testSingleRule(snapshot: A11yNodeSnapshot, rule: A11yRule): TestResult {
+        if (snapshot.truncated) {
+            return TestResult(false, "节点快照不完整，已达到安全上限，禁止自定义规则命中")
+        }
         if (rule.packageName.isBlank()) {
             return TestResult(false, "规则未配置应用包名")
         }

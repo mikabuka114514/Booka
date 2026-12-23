@@ -7,24 +7,30 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.text.TextUtils;
 
 import com.example.budgetapp.automation.AutoAccountingEngine;
 import com.example.budgetapp.recognition.RecognitionRulePack;
 import com.example.budgetapp.ui.AutoTrackConfirmState;
 import com.example.budgetapp.util.AutoTrackLogManager;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
-import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.TransactionAmountResolver;
+import com.example.budgetapp.util.autotrack.TransactionStatusResolver;
+import com.example.budgetapp.util.autotrack.LabelValueExtractor;
+import com.example.budgetapp.util.autotrack.MerchantRules;
+import com.example.budgetapp.util.autotrack.MerchantNameFilter;
+import com.example.budgetapp.util.autotrack.BankAppCatalog;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 支付/到账通知监听服务：实现“支付后 1–2 秒内触发记账确认”。
@@ -37,25 +43,27 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
     private static final long DEDUP_WINDOW_MS = 60_000L;
     private static final int MAX_DEDUP_ENTRIES = 64;
 
-    private static final Set<String> ALLOWED_PACKAGES = Collections.unmodifiableSet(
-            new LinkedHashSet<>(Arrays.asList(
-                    RecognitionRulePack.PKG_ALIPAY,
-                    RecognitionRulePack.PKG_WECHAT,
-                    RecognitionRulePack.PKG_IDLEFISH,
-                    RecognitionRulePack.PKG_UNIONPAY
-            ))
-    );
-
-    // 1. 明确带货币符号或“元”单位的金额
-    private static final Pattern EXPLICIT_AMOUNT_PATTERN = Pattern.compile(
-            "(?:[¥￥]|RMB|人民币)\\s*([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?"
-                    + "|([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?\\s*元"
-    );
-
-    // 2. 兜底：无符号/单位时仅接受带小数的数字，避免把“1笔钱”“2条消息”等计数词误当成金额
-    private static final Pattern DECIMAL_AMOUNT_PATTERN = Pattern.compile(
-            "(?<![0-9])([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)\\.([0-9]{1,2})(?![0-9])"
-    );
+    private static final Set<String> ALLOWED_PACKAGES;
+    static {
+        Set<String> packages = new LinkedHashSet<>(Arrays.asList(
+                RecognitionRulePack.PKG_ALIPAY,
+                RecognitionRulePack.PKG_WECHAT,
+                RecognitionRulePack.PKG_IDLEFISH,
+                RecognitionRulePack.PKG_UNIONPAY,
+                RecognitionRulePack.PKG_JD,
+                RecognitionRulePack.PKG_PINDUODUO,
+                RecognitionRulePack.PKG_DOUYIN,
+                RecognitionRulePack.PKG_TAOBAO,
+                RecognitionRulePack.PKG_MEITUAN,
+                RecognitionRulePack.PKG_MEITUAN_WAIMAI,
+                RecognitionRulePack.PKG_DOUSHENGSHENG,
+                RecognitionRulePack.PKG_ELEME,
+                RecognitionRulePack.PKG_DIGITAL_RMB
+        ));
+        // 复用应用内官方银行包名目录，覆盖国有行、股份制银行和已收录城商行通知。
+        packages.addAll(BankAppCatalog.all().keySet());
+        ALLOWED_PACKAGES = Collections.unmodifiableSet(packages);
+    }
 
     private final Map<String, Long> recentMap = Collections.synchronizedMap(
             new LinkedHashMap<String, Long>(32, 0.75f, true) {
@@ -89,23 +97,55 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         int direction = detectDirection(pkg, combined);
         if (direction < 0) return;
 
-        double amount = extractAmount(combined);
-        if (amount <= 0d) return;
+        List<String> notificationLines = new ArrayList<>();
+        for (String line : combined.split("\\r?\\n")) {
+            if (line != null && !line.trim().isEmpty()) notificationLines.add(line.trim());
+        }
+        NormalizedTransaction.Status status =
+                TransactionStatusResolver.resolve(notificationLines.toArray(new String[0]));
+        if (status == NormalizedTransaction.Status.PENDING
+                || status == NormalizedTransaction.Status.PROCESSING
+                || status == NormalizedTransaction.Status.FAILED
+                || status == NormalizedTransaction.Status.CANCELLED
+                || status == NormalizedTransaction.Status.REFUND_PENDING) {
+            return;
+        }
+        boolean refundSuccess = status == NormalizedTransaction.Status.REFUND_SUCCESS;
+        // Some bank/wallet notifications contain a labelled settlement amount and a clear
+        // direction but omit a terminal-success phrase. Keep those as explicitly unverified
+        // candidates for user review; never upgrade UNKNOWN to SUCCESS here.
+        boolean statusNeedsReview = status == NormalizedTransaction.Status.UNKNOWN;
+
+        NormalizedTransaction.Direction txDirection = refundSuccess || direction == 1
+                ? NormalizedTransaction.Direction.INCOME
+                : NormalizedTransaction.Direction.EXPENSE;
+        NormalizedTransaction.AmountBreakdown amounts = TransactionAmountResolver.resolve(
+                notificationLines, status, txDirection, "CNY", "payment_notification");
+        NormalizedTransaction.Money resolvedAmount = refundSuccess
+                ? amounts.refund
+                : (direction == 1 ? amounts.actualReceived : amounts.actualPaid);
+        if (amounts.conflict || resolvedAmount == null || resolvedAmount.getMinorUnits() <= 0L) return;
+        double amount = Double.parseDouble(resolvedAmount.toMajorString());
 
         long now = System.currentTimeMillis();
         String sig = pkg + "|" + title + "|" + body;
         if (isDuplicate(sig, now)) return;
 
         Context ctx = getApplicationContext();
-        log(ctx, pkg, "通知监听命中：" + (direction == 1 ? "收入" : "支出") + " ¥" + amount);
+        log(ctx, pkg, "通知监听命中：" + (refundSuccess ? "退款" : (direction == 1 ? "收入" : "支出"))
+                + " ¥" + amount + (statusNeedsReview ? "（状态未知，待人工核实）" : ""));
 
-        ParsedBill bill = new ParsedBill();
-        bill.amount = amount;
-        bill.type = direction;
-        bill.merchant = extractMerchant(title, body);
-        bill.rawText = combined;
-        bill.time = now;
-        bill.matchedState = direction == 1 ? "通知到账/收款" : "通知支付成功";
+        int txType = refundSuccess ? 1 : direction;
+        String bankName = BankAppCatalog.displayName(pkg);
+        String merchant = extractMerchant(notificationLines, bankName);
+        String acquirerName = LabelValueExtractor.extractAcquirerName(notificationLines);
+        String sourceInstitutionName = bankName == null ? "" : bankName;
+        String account = LabelValueExtractor.extractPaymentInstrument(notificationLines);
+        long[] parsedTime = com.example.budgetapp.util.autotrack.TimeRules
+                .parseBillTimeWithPrecision(notificationLines, now);
+        String matchedState = refundSuccess
+                ? "退款成功"
+                : (statusNeedsReview ? "" : (direction == 1 ? "通知到账/收款成功" : "通知支付成功"));
 
         AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
         req.sourceKind = "NOTIFICATION";
@@ -113,7 +153,24 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         req.packageName = pkg;
         req.appName = appLabel(pkg);
         req.rawText = combined;
-        req.parsedBill = bill;
+        req.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                amount,
+                txType,
+                merchant,
+                "",
+                parsedTime[0],
+                (int) parsedTime[1],
+                combined,
+                req.sourceKind,
+                req.packageName,
+                req.sourceName,
+                now,
+                "",
+                "",
+                account,
+                acquirerName,
+                sourceInstitutionName,
+                matchedState);
         req.realtime = true;
         req.receivedAt = now;
 
@@ -123,11 +180,13 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 if (r == null) continue;
                 final AutoTrackConfirmItem confirmItem = r.confirmItem;
                 if (confirmItem != null) {
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        if (!AutoTrackConfirmState.getInstance().active) {
-                            SelectToSpeakService.openConfirmPopup(ctx, confirmItem);
-                        }
-                    });
+                    if (statusNeedsReview) {
+                        confirmItem.requiresAmountReview = true;
+                        confirmItem.amountReviewWarning =
+                                "通知中没有明确的交易成功状态，但方向与结算金额已通过校验。请确认该笔交易确实已完成后再保存。";
+                    }
+                    new Handler(Looper.getMainLooper()).post(
+                            () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
                 }
             }
         });
@@ -146,6 +205,10 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
 
     /** 基于本地强触发词判定收支方向；返回 0=支出，1=收入，-1=非账单/未知。 */
     private static int detectDirection(String pkg, String text) {
+        if (text.contains("退款成功") || text.contains("退款到账")
+                || text.contains("钱款已退回") || text.contains("已退款")) {
+            return 1;
+        }
         if (text.contains("杭州闲鱼信息技术有限公司") || text.contains("闲鱼")
                 && (text.contains("到账") || text.contains("转账") || text.contains("收款"))) {
             return 1;
@@ -160,42 +223,47 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         for (String kw : expenseTriggers) {
             if (text.contains(kw)) return 0;
         }
+
+        if (BankAppCatalog.isBankApp(pkg)) {
+            String[] bankIncome = {
+                    "到账", "入账", "转入", "收款", "收入", "存入",
+                    "工资入账", "利息入账", "退款到账", "资金转入"
+            };
+            for (String kw : bankIncome) if (text.contains(kw)) return 1;
+
+            String[] bankExpense = {
+                    "消费", "扣款", "支出", "支付", "付款", "转出",
+                    "提现", "缴费", "还款", "扣费"
+            };
+            for (String kw : bankExpense) if (text.contains(kw)) return 0;
+        }
         return -1;
     }
 
-    private static double extractAmount(String text) {
-        Matcher explicit = EXPLICIT_AMOUNT_PATTERN.matcher(text);
-        while (explicit.find()) {
-            String intPart = explicit.group(1) != null ? explicit.group(1) : explicit.group(3);
-            String decPart = explicit.group(1) != null ? explicit.group(2) : explicit.group(4);
-            double val = parseAmountParts(intPart, decPart);
-            if (val > 0d) return val;
+    private static String extractMerchant(List<String> lines, String sourceInstitution) {
+        String merchant = LabelValueExtractor.extractMerchantIdentity(lines);
+        if (merchant.isEmpty()) merchant = LabelValueExtractor.extractStoreName(lines);
+        String product = LabelValueExtractor.extractProductTitle(lines);
+        String acquirer = LabelValueExtractor.extractAcquirerName(lines);
+        String instrument = LabelValueExtractor.extractPaymentInstrument(lines);
+        if (merchant.isEmpty()) {
+            merchant = MerchantRules.extractFromLines(lines);
+            if (sameAuxiliaryField(merchant, product)
+                    || sameAuxiliaryField(merchant, acquirer)
+                    || sameAuxiliaryField(merchant, instrument)
+                    || sameAuxiliaryField(merchant, sourceInstitution)
+                    || MerchantNameFilter.isChannelName(merchant)) {
+                merchant = "";
+            }
         }
-        Matcher decimal = DECIMAL_AMOUNT_PATTERN.matcher(text);
-        while (decimal.find()) {
-            double val = parseAmountParts(decimal.group(1), decimal.group(2));
-            if (val > 0d) return val;
-        }
-        return 0d;
+        return MerchantNameFilter.sanitize(merchant);
     }
 
-    private static double parseAmountParts(String intPart, String decPart) {
-        if (intPart == null) return 0d;
-        String cleanInt = intPart.replace(",", "").replace("，", "");
-        String num = decPart == null ? cleanInt : (cleanInt + "." + decPart);
-        try {
-            double val = Double.parseDouble(num);
-            if (val > 0d && val < 1_000_000d) return val;
-        } catch (NumberFormatException ignored) {
-        }
-        return 0d;
-    }
-
-    private static String extractMerchant(String title, String body) {
-        if (body.contains("杭州闲鱼信息技术有限公司")) {
-            return "杭州闲鱼信息技术有限公司";
-        }
-        return TextUtils.isEmpty(title) ? "" : title.trim();
+    private static boolean sameAuxiliaryField(String candidate, String auxiliary) {
+        if (candidate == null || auxiliary == null) return false;
+        String a = candidate.trim().replaceAll("\\s+", "");
+        String b = auxiliary.trim().replaceAll("\\s+", "");
+        return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
     private static String appLabel(String pkg) {
@@ -203,7 +271,8 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         if (RecognitionRulePack.PKG_WECHAT.equals(pkg)) return "微信";
         if (RecognitionRulePack.PKG_IDLEFISH.equals(pkg)) return "闲鱼";
         if (RecognitionRulePack.PKG_UNIONPAY.equals(pkg)) return "云闪付";
-        return pkg;
+        String bankName = BankAppCatalog.displayName(pkg);
+        return bankName == null ? pkg : bankName;
     }
 
     private static String safeString(CharSequence cs) {

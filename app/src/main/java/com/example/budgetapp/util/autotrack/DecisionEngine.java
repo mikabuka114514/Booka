@@ -131,7 +131,127 @@ public final class DecisionEngine {
      * @param bill    解析结果
      * @param nowTime 当前时间戳，用于补齐缺失的账单时间
      */
+    /**
+     * Generates a bookkeeping decision directly from a canonical {@link NormalizedTransaction}.
+     */
+    private static final class DecisionInput {
+        final double amount;
+        final int type;
+        final String merchant;
+        final long time;
+        final String rawText;
+        final String matchedState;
+        final String account;
+        final ChannelRule channel;
+        final String sourcePackage;
+
+        DecisionInput(double amount, int type, String merchant, long time,
+                      String rawText, String matchedState, String account,
+                      ChannelRule channel, String sourcePackage) {
+            this.amount = amount;
+            this.type = type >= 0 ? type : -1;
+            this.merchant = merchant == null ? "" : merchant;
+            this.time = time;
+            this.rawText = rawText == null ? "" : rawText;
+            this.matchedState = matchedState == null ? "" : matchedState;
+            this.account = account == null ? "" : account;
+            this.channel = channel;
+            this.sourcePackage = sourcePackage == null ? "" : sourcePackage;
+        }
+
+        static DecisionInput fromLegacy(ParsedBill bill) {
+            if (bill == null) return null;
+            return new DecisionInput(
+                    bill.amount,
+                    bill.type,
+                    bill.merchant,
+                    bill.time,
+                    bill.rawText,
+                    bill.matchedState,
+                    bill.account,
+                    bill.channel,
+                    bill.channel != null ? packageOf(bill.channel) : "");
+        }
+
+        static DecisionInput fromNormalized(NormalizedTransaction tx) {
+            if (tx == null) return null;
+            double amount = 0d;
+            NormalizedTransaction.Money money = tx.suggestedSettlementAmount();
+            if (money != null) {
+                try {
+                    amount = Double.parseDouble(money.toMajorString());
+                } catch (RuntimeException ignored) {
+                }
+            }
+            int type = -1;
+            if (tx.direction != null) {
+                switch (tx.direction) {
+                    case EXPENSE: type = 0; break;
+                    case INCOME: type = 1; break;
+                    case INTERNAL_TRANSFER: type = 2; break;
+                    default: break;
+                }
+            }
+            String merchant = "";
+            if (tx.merchant != null) {
+                NormalizedTransaction.MerchantIdentity m = tx.merchant;
+                if (m.shortName != null && !m.shortName.isEmpty()) merchant = m.shortName;
+                else if (m.displayName != null && !m.displayName.isEmpty()) merchant = m.displayName;
+                else if (m.legalName != null && !m.legalName.isEmpty()) merchant = m.legalName;
+                else if (m.storeName != null && !m.storeName.isEmpty()) merchant = m.storeName;
+                else if (m.counterpartyName != null && !m.counterpartyName.isEmpty()) merchant = m.counterpartyName;
+                else if (m.raw != null) merchant = m.raw;
+            }
+            long time = tx.transactionTime != null && tx.transactionTime.epochMillis > 0L
+                    ? tx.transactionTime.epochMillis : 0L;
+            String account = tx.instrument != null && tx.instrument.label != null
+                    ? tx.instrument.label : "";
+            String pkg = tx.sourcePackage == null ? "" : tx.sourcePackage;
+            ChannelRule channel = resolveChannel(pkg, tx.channelId);
+            String state = statusLabel(tx.status);
+            return new DecisionInput(amount, type, merchant, time, tx.rawText, state, account, channel, pkg);
+        }
+
+        private static ChannelRule resolveChannel(String pkg, String channelId) {
+            if (pkg == null || pkg.isEmpty()) return null;
+            try {
+                List<ChannelRule> rules = ChannelRegistry.forPackage(pkg);
+                if (rules == null || rules.isEmpty()) return null;
+                if (channelId != null && !channelId.isEmpty()) {
+                    for (ChannelRule r : rules) {
+                        if (r != null && channelId.equals(r.id)) return r;
+                    }
+                }
+                return rules.get(0);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static String statusLabel(NormalizedTransaction.Status status) {
+            if (status == null || status == NormalizedTransaction.Status.UNKNOWN) return "";
+            switch (status) {
+                case SUCCESS:
+                    return "交易成功";
+                case REFUND_SUCCESS:
+                    return "退款成功";
+                default:
+                    return status.name();
+            }
+        }
+    }
+
+    public static Decision decide(Context ctx, NormalizedTransaction tx, long nowTime) {
+        if (tx == null) return new Decision();
+        return decideInternal(ctx, DecisionInput.fromNormalized(tx), nowTime);
+    }
+
     public static Decision decide(Context ctx, ParsedBill bill, long nowTime) {
+        if (bill == null) return new Decision();
+        return decideInternal(ctx, DecisionInput.fromLegacy(bill), nowTime);
+    }
+
+    private static Decision decideInternal(Context ctx, DecisionInput bill, long nowTime) {
         Decision d = new Decision();
         if (bill == null) return d;
 
@@ -315,7 +435,7 @@ public final class DecisionEngine {
     }
 
     /** 用户显式规则（AutoTag + 用户分类关键词）：可覆盖层 1/层 2 的自定义纠偏，仅在有 Context 时可用。 */
-    private static CategoryChoice matchUserRuleChoice(Context ctx, ParsedBill bill, int type, String subject) {
+    private static CategoryChoice matchUserRuleChoice(Context ctx, DecisionInput bill, int type, String subject) {
         if (ctx == null || bill == null || (type != 0 && type != 1)) return null;
         java.util.Map<String, java.util.List<String>> tree = null;
         try {
@@ -431,7 +551,15 @@ public final class DecisionEngine {
      * 账单文件导入专用分类：按用户规则 → 平台显式分类 → 本地规则层 → 内置规则 → 兜底顺序解析分类，
      * 不执行屏蔽词丢弃与流转拦截（流转由调用方先经 {@link #matchHardFlow} 处理）。
      */
+    public static Decision classifyImported(Context ctx, NormalizedTransaction tx, int type) {
+        return classifyImportedInternal(ctx, DecisionInput.fromNormalized(tx), type);
+    }
+
     public static Decision classifyImported(Context ctx, ParsedBill bill, int type) {
+        return classifyImportedInternal(ctx, DecisionInput.fromLegacy(bill), type);
+    }
+
+    private static Decision classifyImportedInternal(Context ctx, DecisionInput bill, int type) {
         if (bill == null) return null;
         Decision d = new Decision();
         d.amount = bill.amount;
@@ -473,7 +601,7 @@ public final class DecisionEngine {
     }
 
     /** 与分类解析一致的主体文本：剥离收单壳子的商户 + 过滤掉非主体行后的页面信号文本。 */
-    private static String buildSubject(ParsedBill bill) {
+    private static String buildSubject(DecisionInput bill) {
         String rawText = bill.rawText != null ? bill.rawText : "";
         String merchant = bill.merchant != null ? bill.merchant : "";
         String canonicalMerchant = com.example.budgetapp.recognition.LocalAutoTrackRulePack.canonicalMerchant(merchant);
@@ -555,7 +683,7 @@ public final class DecisionEngine {
      * </ol>
      * 用户规则优先；内置规则只写入用户当前启用的分类树。层 5 的个税退税等收入例外可把方向纠正为收入。
      */
-    private static CategoryChoice resolveCategory(Context ctx, ParsedBill bill, int type, String subject) {
+    private static CategoryChoice resolveCategory(Context ctx, DecisionInput bill, int type, String subject) {
         String rawText = bill.rawText != null ? bill.rawText : "";
         String merchant = bill.merchant != null ? bill.merchant : "";
         String canonicalMerchant = com.example.budgetapp.recognition.LocalAutoTrackRulePack
@@ -840,11 +968,13 @@ public final class DecisionEngine {
      * <p>出处：附件3 base3_report.md B3-26「支出类且账户为 零钱 → 微信；收入类且账户为 余额 → 支付宝」，
      * 以及附件4 AutoParameter 的 defaultAsset 语义。</p>
      */
-    private static int resolveAsset(Context ctx, ParsedBill bill) {
+    private static int resolveAsset(Context ctx, DecisionInput bill) {
         if (ctx == null || bill == null) return -1;
 
         // 1. 用 AutoAssetManager 已有的「包名+关键词」规则匹配（用户精确规则 + 数据库模糊）
-        String pkg = bill.channel != null ? packageOf(bill.channel) : null;
+        String pkg = !bill.sourcePackage.isEmpty()
+                ? bill.sourcePackage
+                : (bill.channel != null ? packageOf(bill.channel) : null);
         try {
             if (pkg != null) {
                 int id = AutoAssetManager.matchAsset(ctx, pkg, bill.rawText);
@@ -899,9 +1029,11 @@ public final class DecisionEngine {
      * 层 2 流转的双向账户路由：按「卡号尾号/支付方式」与「钱包/信用账户名」分别匹配已有资产。
      * 转入钱包：from = 付款方式账户，to = 钱包；转出/提现则反向。
      */
-    private static void resolveFlowAccounts(Context ctx, ParsedBill bill, String subject, Decision d) {
+    private static void resolveFlowAccounts(Context ctx, DecisionInput bill, String subject, Decision d) {
         if (ctx == null || bill == null || d == null) return;
-        String pkg = bill.channel != null ? packageOf(bill.channel) : null;
+        String pkg = !bill.sourcePackage.isEmpty()
+                ? bill.sourcePackage
+                : (bill.channel != null ? packageOf(bill.channel) : null);
         if (pkg == null) return;
         String gid = d.flowGroupId == null ? "" : d.flowGroupId;
         String accountText = bill.account == null ? "" : bill.account.trim();

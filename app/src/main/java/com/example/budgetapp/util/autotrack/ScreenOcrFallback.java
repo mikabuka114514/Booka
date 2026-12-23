@@ -591,6 +591,22 @@ public final class ScreenOcrFallback {
      * <p>流程：原始 OCR 行 → {@link OcrLineCleaner#cleanLine} 清洗
      * → 拼接为文本并保留清洗后的行列表（用于标签→值配对）→ {@link ParsedBill.Parser} 解析。</p>
      */
+    public static NormalizedTransaction parseOcrLinesNormalized(ChannelRule channel, List<String> rawLines) {
+        return parseOcrLinesNormalizedWithContext(null, channel, rawLines, "", "OCR", System.currentTimeMillis());
+    }
+
+    public static NormalizedTransaction parseOcrLinesNormalizedWithContext(
+            Context ctx, ChannelRule channel, List<String> rawLines,
+            String sourcePackage, String sourceLabel, long capturedAtMillis) {
+        ParsedBill bill = parseOcrLinesWithContext(ctx, channel, rawLines);
+        if (bill == null || !bill.isValid()) return null;
+        return NormalizedTransactionAdapter.fromParsedBill(
+                bill, "OCR",
+                sourcePackage == null ? "" : sourcePackage,
+                sourceLabel == null ? "OCR" : sourceLabel,
+                capturedAtMillis);
+    }
+
     public static ParsedBill parseOcrLines(ChannelRule channel, List<String> rawLines) {
         return parseOcrLinesWithContext(null, channel, rawLines);
     }

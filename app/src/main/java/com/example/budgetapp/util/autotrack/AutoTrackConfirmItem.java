@@ -62,15 +62,6 @@ public final class AutoTrackConfirmItem {
                                                     String finalNote, int assetId, String packageName,
                                                     String appName, String sourceText,
                                                     String fingerprintExact, String fingerprintShort) {
-        return fromDecision(decision, NormalizedTransactionAdapter.toLegacyParsedBill(tx),
-                finalNote, assetId, packageName, appName, sourceText,
-                fingerprintExact, fingerprintShort);
-    }
-
-    public static AutoTrackConfirmItem fromDecision(DecisionEngine.Decision decision, ParsedBill bill,
-                                                    String finalNote, int assetId, String packageName,
-                                                    String appName, String sourceText,
-                                                    String fingerprintExact, String fingerprintShort) {
         AutoTrackConfirmItem item = new AutoTrackConfirmItem();
         item.packageName = packageName == null ? "" : packageName;
         item.appName = appName == null ? "" : appName;
@@ -94,5 +85,16 @@ public final class AutoTrackConfirmItem {
         item.fingerprintExact = fingerprintExact == null ? "" : fingerprintExact;
         item.fingerprintShort = fingerprintShort == null ? "" : fingerprintShort;
         return item;
+    }
+
+    /** @deprecated 使用 {@link #fromDecision(DecisionEngine.Decision, NormalizedTransaction, String, int, String, String, String, String, String)} */
+    @Deprecated
+    public static AutoTrackConfirmItem fromDecision(DecisionEngine.Decision decision, ParsedBill bill,
+                                                    String finalNote, int assetId, String packageName,
+                                                    String appName, String sourceText,
+                                                    String fingerprintExact, String fingerprintShort) {
+        return fromDecision(decision, (NormalizedTransaction) null,
+                finalNote, assetId, packageName, appName, sourceText,
+                fingerprintExact, fingerprintShort);
     }
 }

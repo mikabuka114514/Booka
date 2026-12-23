@@ -10,7 +10,9 @@ import com.example.budgetapp.recognition.AssetAccountRules;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.util.CategoryManager;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
-import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
+import com.example.budgetapp.util.autotrack.TimeRules;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -153,14 +155,19 @@ public final class WeChatAlipayStatementImporter {
                 continue;
             } else {
                 txType = row.direction; // 0 支出 / 1 收入
-                ParsedBill bill = new ParsedBill();
-                bill.amount = row.amount;
-                bill.type = txType;
-                bill.merchant = row.counterparty == null ? "" : row.counterparty;
-                bill.remark = row.remark == null ? "" : row.remark;
-                bill.rawText = subject;
-                bill.time = row.dateMillis;
-                DecisionEngine.Decision decision = DecisionEngine.classifyImported(app, bill, txType);
+                NormalizedTransaction normalized = NormalizedTransactionAdapter.fromRecognizedFields(
+                        row.amount,
+                        txType,
+                        row.counterparty == null ? "" : row.counterparty,
+                        row.remark == null ? "" : row.remark,
+                        row.dateMillis,
+                        row.dateMillis > 0L ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        subject,
+                        "STATEMENT_IMPORT",
+                        "",
+                        "",
+                        row.dateMillis > 0L ? row.dateMillis : System.currentTimeMillis());
+                DecisionEngine.Decision decision = DecisionEngine.classifyImported(app, normalized, txType);
                 if (decision != null) {
                     if (decision.type == 0 || decision.type == 1) txType = decision.type;
                     category = decision.category == null ? "" : decision.category;

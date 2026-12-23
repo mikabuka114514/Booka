@@ -11,7 +11,8 @@ import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.importbatch.BankStatementRuleClassifier;
 import com.example.budgetapp.importbatch.ImportBatchManager;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
-import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
 import com.example.budgetapp.util.autotrack.TimeRules;
 
 import java.util.ArrayList;
@@ -177,7 +178,7 @@ public final class AutoAccountingBatchProcessor {
             req.affectsAssets = false;
             req.rawText = item.raw;
             req.receivedAt = now;
-            AutoAccountingEngine.Prepared p = AutoAccountingEngine.prepare(app, req, draft, item.local, aiUsed, now);
+            AutoAccountingEngine.Prepared p = AutoAccountingEngine.prepare(app, req, draft, item.local, aiUsed, now, item.raw);
             if (p.policy == null) { outcome.skipped++; continue; }
             if (p.policy.action == AutoAccountingPolicy.Action.IGNORE) {
                 if ("重复账单".equals(p.policy.reason)) outcome.duplicate++;
@@ -303,16 +304,21 @@ public final class AutoAccountingBatchProcessor {
     }
 
     private static AutoAccountingEngine.LocalRef buildLocal(Context app, Transaction t, long now) {
-        ParsedBill bill = new ParsedBill();
-        bill.amount = t.amount;
-        bill.type = t.type;
-        bill.merchant = trim(t.note);
-        bill.remark = trim(t.remark);
-        bill.rawText = (trim(t.note) + " " + trim(t.remark) + " " + trim(t.category)).trim();
-        bill.time = t.date;
-        bill.timePrecision = TimeRules.PRECISION_MINUTE;
+        String rawText = (trim(t.note) + " " + trim(t.remark) + " " + trim(t.category)).trim();
+        NormalizedTransaction normalized = NormalizedTransactionAdapter.fromRecognizedFields(
+                t.amount,
+                t.type,
+                trim(t.note),
+                trim(t.remark),
+                t.date,
+                TimeRules.PRECISION_MINUTE,
+                rawText,
+                "BATCH_RECLASSIFY",
+                "",
+                "",
+                now);
         AutoAccountingEngine.LocalRef ref = new AutoAccountingEngine.LocalRef();
-        ref.decision = DecisionEngine.decide(app, bill, now);
+        ref.decision = DecisionEngine.decide(app, normalized, now);
         ref.time = t.date;
         ref.dateExplicit = true;
         ref.timePrecision = TimeRules.PRECISION_MINUTE;

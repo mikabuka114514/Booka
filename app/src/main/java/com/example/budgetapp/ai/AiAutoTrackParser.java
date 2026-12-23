@@ -46,6 +46,7 @@ public final class AiAutoTrackParser {
         public double confidence;
         public String reason = "";
         public TransactionDraft draft;
+        public com.example.budgetapp.util.autotrack.NormalizedTransaction normalizedTransaction;
     }
 
     private AiAutoTrackParser() {
@@ -195,6 +196,8 @@ public final class AiAutoTrackParser {
             draft.fromAsset = obj.optString("assetAccount", "");
             draft.date = System.currentTimeMillis();
             result.draft = draft;
+            result.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                    .fromTransactionDraft(draft, "ACCESSIBILITY", draft.date);
         } catch (Throwable ignored) {
             result.isValidBill = false;
         }
