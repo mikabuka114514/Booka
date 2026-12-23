@@ -20,6 +20,8 @@ public class SensitivePageGuardTest {
         assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("请输入支付密码", "¥28.50")));
         assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("订单金额 100.00", "获取验证码")));
         assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("安全键盘已开启")));
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("多多钱包密码", "人民币1.13元")));
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("密码输入框")));
     }
 
     @Test
