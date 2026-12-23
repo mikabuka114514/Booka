@@ -14,6 +14,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -57,9 +58,14 @@ public final class TransactionFingerprintStore {
 
     private static final Object LOCK = new Object();
 
-    /** 订单号/交易号/流水号：支持「订单号：123」「商家订单号 123」等写法。 */
+    /** 电商/业务订单号。 */
     private static final Pattern ORDER_ID_PATTERN = Pattern.compile(
-            "(?:交易订单号|商家订单号|业务流水号|交易流水号|交易单号|订单编号|订单号|交易号|流水号|凭证号)"
+            "(?:交易订单号|商家订单号|订单编号|订单号)"
+                    + "[\\s:：]*([A-Za-z0-9\\-_]{6,64})");
+
+    /** 支付/银行侧交易流水号，与订单号分开提取。 */
+    private static final Pattern TRANSACTION_ID_PATTERN = Pattern.compile(
+            "(?:业务流水号|交易流水号|交易单号|交易号|流水号|凭证号)"
                     + "[\\s:：]*([A-Za-z0-9\\-_]{6,64})");
 
     /** 纯日期形态（2026-12-18 / 20261218 / 2026-12-18），不是订单号。 */
@@ -147,16 +153,31 @@ public final class TransactionFingerprintStore {
     public static Fingerprint build(double amount, int type, String merchant, String remark,
                                     String account, int assetId, long billTime, int timePrecision,
                                     String rawText, String currencySymbol) {
+        String orderId = extractOrderId(rawText);
+        String transactionId = extractTransactionId(rawText);
+        return buildWithIdentifiers(amount, type, merchant, remark, account, assetId,
+                billTime, timePrecision, orderId, transactionId, currencySymbol);
+    }
+
+    /**
+     * Build a fingerprint from separately recognized per-record identifiers.
+     * Both identifiers emit a shared id key (to match channels that label the same value
+     * differently) and the legacy order-key namespace (for already persisted entries).
+     */
+    public static Fingerprint buildWithIdentifiers(
+            double amount, int type, String merchant, String remark,
+            String account, int assetId, long billTime, int timePrecision,
+            String orderId, String transactionId, String currencySymbol) {
         long cents = Math.round(Math.abs(amount) * 100d);
         String counterparty = normalizeCounterparty(merchant, remark);
-        String orderId = extractOrderId(rawText);
+        String cleanOrderId = safeIdentifier(orderId);
+        String cleanTransactionId = safeIdentifier(transactionId);
         String currency = normalizeText(currencySymbol);
         String currencyPart = currency.isEmpty() ? "" : "|" + currency;
 
         List<String> exactKeys = new ArrayList<>();
-        if (!orderId.isEmpty()) {
-            exactKeys.add(sha256("order|" + orderId + "|" + cents + "|" + type + currencyPart));
-        }
+        addIdentifierKeys(exactKeys, cleanOrderId, cents, type, currencyPart);
+        addIdentifierKeys(exactKeys, cleanTransactionId, cents, type, currencyPart);
         if (billTime > 0L && timePrecision >= TimeRules.PRECISION_SECOND) {
             String timeKey = sha256("time|" + (billTime / 1000L) + "|" + cents + "|" + type
                     + "|" + counterparty + currencyPart);
@@ -165,7 +186,23 @@ public final class TransactionFingerprintStore {
 
         String assetKey = assetId > 0 ? ("asset:" + assetId) : ("acct:" + normalizeText(account));
         String shortKey = sha256("short|" + cents + "|" + type + "|" + assetKey + currencyPart);
-        return new Fingerprint(exactKeys, shortKey, orderId, counterparty);
+        String conflictId = !cleanOrderId.isEmpty() ? cleanOrderId : cleanTransactionId;
+        return new Fingerprint(exactKeys, shortKey, conflictId, counterparty);
+    }
+
+    private static void addIdentifierKeys(List<String> keys, String identifier,
+                                          long cents, int type, String currencyPart) {
+        if (identifier == null || identifier.isEmpty()) return;
+        String legacy = sha256("order|" + identifier + "|" + cents + "|" + type + currencyPart);
+        String unified = sha256("id|" + identifier + "|" + cents + "|" + type + currencyPart);
+        if (!keys.contains(legacy)) keys.add(legacy);
+        if (!keys.contains(unified)) keys.add(unified);
+    }
+
+    private static String safeIdentifier(String value) {
+        String id = value == null ? "" : value.trim();
+        if (!isValidOrderId(id)) return "";
+        return id;
     }
 
     /** 兼容旧签名：未提供时间精度时只信任订单号，不再用可能被 0 填充的时间生成永久指纹。 */
@@ -175,10 +212,19 @@ public final class TransactionFingerprintStore {
                 TimeRules.PRECISION_NONE, rawText);
     }
 
-    /** 从页面文本提取订单号/交易号/流水号；跳过日期型/过短候选，没有有效单号返回空串。 */
+    /** 从页面文本提取订单号；不把银行流水号误标为订单号。 */
     public static String extractOrderId(String rawText) {
+        return extractFirstIdentifier(rawText, ORDER_ID_PATTERN);
+    }
+
+    /** 从页面文本提取支付/银行流水号。 */
+    public static String extractTransactionId(String rawText) {
+        return extractFirstIdentifier(rawText, TRANSACTION_ID_PATTERN);
+    }
+
+    private static String extractFirstIdentifier(String rawText, Pattern pattern) {
         if (rawText == null || rawText.isEmpty()) return "";
-        Matcher m = ORDER_ID_PATTERN.matcher(rawText);
+        Matcher m = pattern.matcher(rawText);
         while (m.find()) {
             String id = m.group(1) == null ? "" : m.group(1).trim();
             if (isValidOrderId(id)) return id;
