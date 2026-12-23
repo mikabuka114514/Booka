@@ -172,35 +172,53 @@ public final class TransactionAmountResolver {
     private static String contextFor(List<String> lines, AmountRules.AmountCandidate candidate) {
         int index = candidate == null ? -1 : candidate.lineIndex;
         if (index < 0 || index >= lines.size()) return "";
-        String line = lines.get(index) == null ? "" : lines.get(index).trim();
-        String local = line;
-        // If multiple amounts share one row, isolate the label nearest this candidate so
-        // "支付成功 ¥3.22 ... 立减券 -¥2.78" does not classify both amounts as discounts.
+        String line = lines.get(index) == null ? "" : lines.get(index);
+        int targetStart = candidate.matchStart;
+        int targetEnd = candidate.matchEnd;
+
+        // Locate currency/decimal amount tokens in this row. Divide the row at the
+        // midpoints between neighbouring values so a nearby "立减券" label cannot
+        // leak backwards and reclassify an earlier, already-paid amount.
         java.util.regex.Pattern token = java.util.regex.Pattern.compile(
-                "[+＋\\-－−]?\\s*[¥￥$]?\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)?");
+                "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?"
+                + "|[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
         java.util.regex.Matcher matcher = token.matcher(line);
-        int valueStart = -1;
-        int valueEnd = -1;
+        java.util.List<int[]> spans = new java.util.ArrayList<>();
+        int targetSpan = -1;
         while (matcher.find()) {
-            double parsed = -1d;
-            try {
-                String numeric = matcher.group().replaceAll("[^0-9,.]", "").replace(",", "");
-                if (!numeric.isEmpty()) parsed = Double.parseDouble(numeric);
-            } catch (NumberFormatException ignored) {
+            int s = matcher.start();
+            int e = matcher.end();
+            spans.add(new int[]{s, e});
+            if (s <= targetEnd && e >= targetStart) {
+                targetSpan = spans.size() - 1;
             }
-            if (parsed >= 0d && Math.abs(parsed - candidate.value) <= 0.005d) {
-                valueStart = matcher.start();
-                valueEnd = matcher.end();
-                break;
-            }
-        }
-        if (valueStart >= 0) {
-            local = line.substring(Math.max(0, valueStart - 24), Math.min(line.length(), valueEnd + 4));
         }
 
+        int left = Math.max(0, targetStart - 24);
+        int right = Math.min(line.length(), targetEnd + 24);
+        if (targetSpan >= 0) {
+            int[] current = spans.get(targetSpan);
+            targetStart = current[0];
+            targetEnd = current[1];
+            if (targetSpan > 0) {
+                int[] previous = spans.get(targetSpan - 1);
+                left = (previous[1] + current[0]) / 2;
+            } else {
+                left = Math.max(0, current[0] - 24);
+            }
+            if (targetSpan + 1 < spans.size()) {
+                int[] next = spans.get(targetSpan + 1);
+                right = (current[1] + next[0]) / 2;
+            } else {
+                right = Math.min(line.length(), current[1] + 24);
+            }
+        }
+        if (left > targetStart) left = targetStart;
+        if (right < targetEnd) right = targetEnd;
+        String local = line.substring(Math.max(0, left), Math.min(line.length(), right));
+
         StringBuilder context = new StringBuilder(local);
-        // Only inherit preceding rows that contain labels but no numeric values. Stop at the
-        // previous amount row so an earlier "应付" or discount label cannot contaminate this one.
+        // Inherit at most two prior label-only rows; stop at any earlier numeric row.
         for (int i = index - 1, taken = 0; i >= 0 && taken < 2; i--) {
             String previous = lines.get(i) == null ? "" : lines.get(i).trim();
             if (previous.isEmpty()) continue;
@@ -210,7 +228,6 @@ public final class TransactionAmountResolver {
         }
         return context.toString();
     }
-
     private static boolean containsAny(String text, String[] terms) {
         if (text == null || text.isEmpty()) return false;
         for (String term : terms) {
