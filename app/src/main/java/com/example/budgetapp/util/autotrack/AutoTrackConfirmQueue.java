@@ -92,7 +92,8 @@ public final class AutoTrackConfirmQueue {
 
     /** Restores entries in their original FIFO order, bounded by this queue's capacity. */
     public synchronized void restore(java.util.List<Entry> entries) {
-        pending.clear();
+        // Merge rather than clear: a service may reconnect while this process still owns
+        // newer in-memory entries that have not yet reached the encrypted snapshot.
         if (entries == null) return;
         for (Entry entry : entries) {
             if (entry == null || entry.key == null || entry.item == null) continue;
