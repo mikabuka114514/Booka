@@ -27,6 +27,12 @@ public class TransactionDraftMapper {
         // 检查是否为转账
         draft.isTransfer = object.optBoolean("isTransfer", false);
         draft.externalId = object.optString("id", "");
+        draft.orderId = sanitizeIdentifier(firstNonEmpty(
+                object.optString("orderId", ""), object.optString("order_id", ""),
+                object.optString("merchantOrderId", "")));
+        draft.transactionId = sanitizeIdentifier(firstNonEmpty(
+                object.optString("transactionId", ""), object.optString("transaction_id", ""),
+                object.optString("paymentId", "")));
         
         draft.type = normalizeType(object.opt("type"));
         draft.amount = Math.max(0d, object.optDouble("amount", 0d));
@@ -395,6 +401,12 @@ public class TransactionDraftMapper {
             if (!value.isEmpty() && !out.contains(value)) out.add(value);
         }
         return out;
+    }
+
+    private static String sanitizeIdentifier(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.length() < 6 || value.length() > 64) return "";
+        return value.matches("[A-Za-z0-9_-]+") ? value : "";
     }
 
     private static String normalizeStatus(String raw) {
