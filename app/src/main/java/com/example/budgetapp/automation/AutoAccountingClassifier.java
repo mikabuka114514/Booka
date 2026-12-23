@@ -116,7 +116,7 @@ public final class AutoAccountingClassifier {
                 prompt.append("若不同意，必须依据原文中的具体商户、商品或交易类型证据改判，并在 reason 中说明分歧原因；");
                 prompt.append("没有明确证据时不要仅凭猜测推翻本地判断，应降低 confidence。");
             }
-            prompt.append("\n仅输出精简 JSON 数组（非账单返回[]），含 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。\n<<<\n").append(text).append("\n>>>");
+            prompt.append("\n仅输出精简 JSON 数组（非账单返回[]），含 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；有明确标签才返回订单号/流水号。\n<<<\n").append(text).append("\n>>>");
             appendHistory(prompt, context, text, knownMerchant, knownType);
             AiAccountingClient client = new AiAccountingClient();
             client.setConfig(AiConfig.load(context));
@@ -175,7 +175,7 @@ public final class AutoAccountingClassifier {
             prompt.append("请识别这张截图或凭证中的账单并分类。");
             if (!TextUtils.isEmpty(sourceApp)) prompt.append(" 来源：").append(sourceApp.trim()).append("。");
             prompt.append("\n若截图含多条完整交易，逐条返回 JSON；若只是一条账单，返回单元素数组；非账单返回 []。");
-            prompt.append("\n必须给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。");
+            prompt.append("\n必须给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；有明确标签才填写每笔交易对应的 ID，无法区分时留空。");
             prompt.append("\n无法看清的字段不要编造，降低 confidence。");
             appendHistory(prompt, context, "", "", -1);
             AiAccountingClient client = new AiAccountingClient();
@@ -278,7 +278,7 @@ public final class AutoAccountingClassifier {
                 if (!TextUtils.isEmpty(sanitizedHint)) {
                     prompt.append("\n用户补充说明 / 分类纠正要求（请优先遵循）：").append(sanitizedHint);
                 }
-                prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status。");
+                prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；每笔 ID 必须属于该记录，无法区分时留空。");
                 prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
                 appendHistory(prompt, context, historySeed.toString(), "", -1);
                 prompt.append("\n待分类记录：\n").append(input.toString());
