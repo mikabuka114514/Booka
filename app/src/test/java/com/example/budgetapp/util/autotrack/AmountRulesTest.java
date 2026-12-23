@@ -88,6 +88,12 @@ public class AmountRulesTest {
     }
 
     @Test
+    public void firstAmount_doesNotReturnAmountDueAsPaidAmount() {
+        assertEquals(-1d, AmountRules.firstAmount("应付 1.13元"), 0.001d);
+        assertNull(AmountRules.findPrimaryAmount(java.util.Arrays.asList("应付金额", "1.13元")));
+    }
+
+    @Test
     public void extractAmounts_thousandsSeparator() {
         // 千分位金额，出处：附件1 R1 / R11
         String text = "实付款 ¥1,234.00 元";
