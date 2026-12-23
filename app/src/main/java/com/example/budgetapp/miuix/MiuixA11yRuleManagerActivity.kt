@@ -466,7 +466,7 @@ private fun MiuixA11yRuleManagerRoot(
     WindowDialog(
         show = showHotUpdateDialog,
         title = "热更新内置识别规则包",
-        summary = "输入规则包 JSON 地址（仅作为兜底，不覆盖自定义规则与商户记忆）",
+        summary = "输入规则包 JSON URL（支持词表与内置规则热更新，不覆盖自定义规则与开关）",
         onDismissRequest = { showHotUpdateDialog = false }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -482,6 +482,7 @@ private fun MiuixA11yRuleManagerRoot(
                     text = "恢复纯内置",
                     onClick = {
                         com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
+                        rules = A11yRuleRepository.loadRules(context)
                         hasRulePackOverride = false
                         showHotUpdateDialog = false
                         Toast.makeText(context, "已清除远端规则覆盖包", Toast.LENGTH_SHORT).show()
@@ -514,6 +515,7 @@ private fun MiuixA11yRuleManagerRoot(
                             object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
                                 override fun onSuccess(version: Int, file: java.io.File) {
                                     hasRulePackOverride = true
+                                    rules = A11yRuleRepository.loadRules(context)
                                     Toast.makeText(context, "规则包已更新（v$version）", Toast.LENGTH_SHORT).show()
                                 }
                                 override fun onError(message: String) {

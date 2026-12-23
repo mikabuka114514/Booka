@@ -4,11 +4,14 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.example.budgetapp.a11y.A11yRuleRepository
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.LinkedHashSet
 import java.util.concurrent.Executors
 
 /**
@@ -50,22 +53,69 @@ object RecognitionRulePackUpdater {
         return f.exists() && f.length() > 2L
     }
 
+    /** 剥离可能存在的前导 UTF-8 BOM（\uFEFF），防止 Android org.json 解析远端文件失败。 */
+    @JvmStatic
+    fun stripBom(text: String): String {
+        return if (text.startsWith('\uFEFF')) text.substring(1) else text
+    }
+
     @JvmStatic
     fun readOverrideJson(context: Context): JSONObject? {
         val f = getOverrideFile(context)
         if (!f.exists() || f.length() <= 2L) return null
         return try {
-            JSONObject(f.readText(Charsets.UTF_8))
+            val raw = stripBom(f.readText(Charsets.UTF_8)).trim()
+            if (raw.isEmpty()) null else JSONObject(raw)
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to parse override rule pack", t)
             null
         }
     }
 
+    /** 读取本地已保存的远端覆盖包并应用到词表与内置无障碍规则（不覆盖用户自定义规则与开关）。 */
+    @JvmStatic
+    fun applySavedOverride(context: Context) {
+        val json = readOverrideJson(context) ?: return
+        applyOverrideToRulePack(json)
+        A11yRuleRepository.applyBuiltInOverlayFromJson(context, json)
+    }
+
+    @JvmStatic
+    fun applyOverrideToRulePack(json: JSONObject) {
+        val strongSuccess = readStringSet(json.optJSONArray("strongSuccessPhrases"))
+        val refund = readStringSet(json.optJSONArray("refundPhrases"))
+        if (strongSuccess.isNotEmpty() || refund.isNotEmpty()) {
+            RecognitionRulePack.setRemotePhraseOverrides(strongSuccess, refund)
+        }
+    }
+
+    private fun readStringSet(arr: JSONArray?): Set<String> {
+        if (arr == null || arr.length() == 0) return emptySet()
+        val out = LinkedHashSet<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optString(i, "").trim()
+            if (item.isNotEmpty()) out.add(item)
+        }
+        return out
+    }
+
     @JvmStatic
     fun clearOverride(context: Context): Boolean {
+        val remoteIds = readOverlayRuleIds(readOverrideJson(context))
+        RecognitionRulePack.clearRemotePhraseOverrides()
+        A11yRuleRepository.restoreBuiltInsToDefaults(context, remoteIds)
         val f = getOverrideFile(context)
         return !f.exists() || f.delete()
+    }
+
+    private fun readOverlayRuleIds(json: JSONObject?): Set<String> {
+        val arr = json?.optJSONArray("a11yRules") ?: return emptySet()
+        val ids = LinkedHashSet<String>()
+        for (i in 0 until arr.length()) {
+            val id = arr.optJSONObject(i)?.optString("id", "")?.trim().orEmpty()
+            if (id.isNotEmpty()) ids.add(id)
+        }
+        return ids
     }
 
     @JvmStatic
@@ -92,7 +142,9 @@ object RecognitionRulePackUpdater {
                     postError(callback, "拉取规则包失败（HTTP $code）")
                     return@execute
                 }
-                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val body = stripBom(
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                ).trim()
                 val json = JSONObject(body)
                 val version = json.optInt("version", 0)
                 FileOutputStream(tmp).use { out ->
@@ -105,7 +157,9 @@ object RecognitionRulePackUpdater {
                     postError(callback, "保存规则包失败")
                     return@execute
                 }
-                Log.i(TAG, "Rule pack updated to v$version (${target.length()} bytes)")
+                applyOverrideToRulePack(json)
+                val updatedA11yCount = A11yRuleRepository.applyBuiltInOverlayFromJson(appCtx, json)
+                Log.i(TAG, "Rule pack updated to v$version (${target.length()} bytes, a11yOverlay=$updatedA11yCount)")
                 mainHandler.post { callback.onSuccess(version, target) }
             } catch (t: Throwable) {
                 tmp.delete()

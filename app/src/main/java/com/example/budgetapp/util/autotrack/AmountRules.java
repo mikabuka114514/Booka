@@ -410,6 +410,58 @@ public final class AmountRules {
                 currencyMarked, matchStart, matchEnd));
     }
 
+    /** 明确带货币符号或「元」的零元金额（排除负号优惠行，如 -¥0.00）。 */
+    private static final Pattern ZERO_PAYMENT_AMOUNT = Pattern.compile(
+            "(?<![\\-－−+＋\\d.])(?:[¥￥$]\\s*0(?:\\.0{1,2})?|0(?:\\.0{1,2})?\\s*元)(?![\\d.])");
+
+    /** 紧邻零元金额时可确认其为「实付 0 元」的状态/实付词。 */
+    private static final String[] ZERO_PAYMENT_ANCHORS = {
+            "支付成功", "付款成功", "交易成功", "已支付", "已付款",
+            "实付款", "实付金额", "实际支付", "实际付款", "实付"
+    };
+
+    /**
+     * 页面是否存在明确的「实付 ¥0.00」锚点（如支付宝碰一下全额立减后的「支付成功\n¥0.00」）。
+     *
+     * <p>不放开普通 0 元候选，仅在状态词/实付词同行或紧邻下方 1–2 行出现带货币符号/「元」的零元时返回 true。</p>
+     */
+    public static boolean hasZeroPaymentAnchor(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return false;
+        for (int i = 0; i < lines.size(); i++) {
+            String raw = lines.get(i);
+            if (raw == null) continue;
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            if (!ZERO_PAYMENT_AMOUNT.matcher(line).find()) continue;
+            // 同行带「优惠/立减/红包」等干扰词时不当作实付 0 元锚点
+            boolean isDiscountLine = false;
+            for (String w : DISCOUNT_AMOUNT_WORDS) {
+                if (line.contains(w)) {
+                    isDiscountLine = true;
+                    break;
+                }
+            }
+            if (isDiscountLine) continue;
+            if (containsZeroPaymentAnchorWord(line)) return true;
+            for (int j = i - 1; j >= Math.max(0, i - 2); j--) {
+                String prev = lines.get(j);
+                if (prev == null) continue;
+                String prevTrim = prev.trim();
+                if (prevTrim.isEmpty()) continue;
+                if (containsZeroPaymentAnchorWord(prevTrim)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsZeroPaymentAnchorWord(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (String w : ZERO_PAYMENT_ANCHORS) {
+            if (text.contains(w)) return true;
+        }
+        return false;
+    }
+
     /**
      * 找到页面主金额候选（优先级最高、同优先级取阅读顺序靠前者），未命中返回 null。
      */

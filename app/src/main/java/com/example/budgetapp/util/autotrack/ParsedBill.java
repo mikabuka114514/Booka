@@ -286,8 +286,15 @@ public final class ParsedBill {
             }
 
             // 2. 金额提取：只接受带货币符号/元/金额标签/整行金额特征的数字，不再抓页面上的任意数字
+            boolean zeroPaymentAnchor = AmountRules.hasZeroPaymentAnchor(extractLines);
             AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(extractLines);
-            if (cand != null) {
+            if (zeroPaymentAnchor && (cand == null || cand.priority >= 2)) {
+                // 全额立减免单页（「支付成功\n¥0.00」）：不得把下方原价/优惠金额误提成实付
+                cand = null;
+                bill.amount = 0d;
+                bill.amountLineIndex = -1;
+                bill.amountExplicit = true;
+            } else if (cand != null) {
                 bill.amount = cand.value;
                 bill.amountLineIndex = cand.lineIndex;
                 bill.amountPositiveSign = cand.positiveSign;
@@ -359,6 +366,10 @@ public final class ParsedBill {
                 bill.amountNegativeSign = false;
             } else if (semanticStatus == NormalizedTransaction.Status.SUCCESS
                     && (bill.type == 0 || bill.type == 1) && !bill.transferEvidence) {
+                if (zeroPaymentAnchor && bill.amount == 0d) {
+                    // 保持全额抵扣免单的 0 元实付语义，避免语义金额解析器回填原价
+                    bill.amountExplicit = true;
+                } else {
                 NormalizedTransaction.AmountBreakdown semanticAmounts =
                         TransactionAmountResolver.resolve(
                                 extractLines,
@@ -377,6 +388,7 @@ public final class ParsedBill {
                 } else {
                     bill.amount = Double.parseDouble(settled.toMajorString());
                     bill.amountExplicit = true;
+                }
                 }
             }
 

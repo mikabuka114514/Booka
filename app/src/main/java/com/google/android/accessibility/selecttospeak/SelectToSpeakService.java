@@ -1276,8 +1276,12 @@ public class SelectToSpeakService extends AccessibilityService {
             return true;
         }
 
-        //    只在渠道命中后触发，且内部有节流/同页冷却/失败退避/单飞保护，不会每个事件都截屏。
+        //    只在渠道命中后触发（未注册渠道仅当节点文本含银行详情线索时才允许进入），
+        //    避免普通第三方 App 空文本过渡帧反复触发离线 OCR。
         final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
+        if (routedChannel == null && (text == null || text.trim().isEmpty())) {
+            return false;
+        }
         boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
                 this, routedChannel, packageName, pageKey,
                 new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {

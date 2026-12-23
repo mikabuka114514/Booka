@@ -429,9 +429,17 @@ public final class ScreenOcrFallback {
                                         appContext, packageName, true);
                             } catch (Throwable ignored) {
                             }
+                            String rawPreview = textOutcome.rawText.replace('\n', '|');
+                            if (rawPreview.length() > 300) {
+                                rawPreview = rawPreview.substring(0, 300) + "...";
+                            }
                             Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
                                     + " amount=" + bill.amount + " state=" + bill.matchedState
                                     + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms");
+                            logIfEnabled(service, packageName, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
+                                    + " amount=" + bill.amount + " state=" + bill.matchedState
+                                    + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms"
+                                    + " 原文：" + rawPreview);
                             notifyResultAll(callback, bill, textOutcome.engineLabel, elapsed);
                         } catch (Throwable t) {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);

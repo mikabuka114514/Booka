@@ -2,6 +2,7 @@ package com.example.budgetapp.a11y
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -16,13 +17,13 @@ object A11yRuleRepository {
     private const val CURRENT_BUILTIN_VER = 3
     private const val RULES_FILE_NAME = "a11y_rules_v1.json"
 
-    // 金额提取正则：负向后行断言排除优惠/立减/原价等干扰金额，支持千分位逗号
+    // 金额提取正则：负向后行断言排除优惠/立减/原价等干扰金额（兼容负号与空白），支持千分位逗号
     private const val AMOUNT_REGEX_YUAN_SIGN =
-        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2})[¥￥]\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)"
+        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[-−+]?\\s{0,1})[¥￥]\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)"
     private const val AMOUNT_REGEX_DECIMAL_2 =
-        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[¥￥]?\\s{0,1})(?<![0-9.,])[¥￥]?\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})"
+        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[-−+]?\\s{0,1}[¥￥]?\\s{0,1})(?<![0-9.,])[¥￥]?\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})"
     private const val AMOUNT_REGEX_SIGNED_DECIMAL_2 =
-        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[-+]?[¥￥]?\\s{0,1})(?<![0-9.,])[-+]?\\s*[¥￥]?\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})"
+        "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[-−+＋]?\\s{0,1}[¥￥]?\\s{0,1})(?<![0-9.,])[-−+＋]?\\s*[¥￥]?\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})"
     private const val MERCHANT_REGEX_ALIPAY =
         "([\\u4e00-\\u9fa5A-Za-z0-9（）()·_-]{2,24}(?:平台商户|便利店|超市|商行|餐厅|餐饮|商店|旗舰店|专营店|专卖店|咖啡|茶饮|药房|医院|公司|中心|百货|小店))"
 
@@ -179,7 +180,7 @@ object A11yRuleRepository {
             incomeKeywords = listOf("已存入零钱"),
             amountSelector = FieldSelector(
                 FieldSelector.MODE_REGEX,
-                "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴)[：:\\s]{0,2})(?<![0-9.,])((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)\\s*元"
+                "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴)[：:\\s]{0,2}[-−+]?\\s{0,1})(?<![0-9.,])((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)\\s*元"
             ),
             remarkSelector = FieldSelector(FieldSelector.MODE_REGEX, "([^\\s，,。]{1,20}的红包)"),
             assetSelector = FieldSelector(),
@@ -372,7 +373,7 @@ object A11yRuleRepository {
             incomeKeywords = listOf("退款成功", "已全额退款"),
             amountSelector = FieldSelector(
                 FieldSelector.MODE_REGEX,
-                "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[¥￥]?\\s{0,1})(?<![0-9.,])(?:[¥￥]\\s*|(?=(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?\\s*元))((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)"
+                "(?<!(?:优惠|立减|已省|共省|立省|减免|抵扣|返现|原价|满减|直降|补贴|最高省|券减|红包减)[：:\\s]{0,2}[-−+]?\\s{0,1}[¥￥]?\\s{0,1})(?<![0-9.,])(?:[¥￥]\\s*|(?=(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?\\s*元))((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)"
             ),
             remarkSelector = FieldSelector(),
             assetSelector = FieldSelector(FieldSelector.MODE_ANCHOR_NEXT, "支付方式", 1),
@@ -806,6 +807,129 @@ object A11yRuleRepository {
         saveRulesInternal(context.applicationContext, updated)
         return updated
     }
+
+    /**
+     * 从热更新规则包 JSON（若包含 `a11yRules` 数组）按 ID 增量覆盖内置规则的提取配置：
+     * - 已有内置规则：更新正则、筛选词、选择器、类型模式与优先级，但**保留用户原有的 `enabled` 开关**；
+     * - 缺失且标记 `isBuiltIn = true` 的规则：作为新内置规则追加；
+     * - 用户自定义规则（`isBuiltIn == false`）：绝不覆盖、绝不删除。
+     */
+    /** 纯内存合并：用于单测直接验证“只覆盖内置提取配置、保留用户自定义规则与开关”。 */
+    internal fun mergeBuiltInOverlay(
+        existingRules: List<A11yRule>,
+        root: JSONObject
+    ): Pair<List<A11yRule>, Int> {
+        val arr = root.optJSONArray("a11yRules") ?: return existingRules to 0
+        if (arr.length() == 0) return existingRules to 0
+        val current = existingRules.toMutableList()
+        var updatedCount = 0
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val incoming = try {
+                A11yRule.fromJson(obj)
+            } catch (_: Throwable) {
+                continue
+            }
+            if (incoming.id.isBlank() || incoming.packageName.isBlank()) continue
+            val idx = current.indexOfFirst { it.id == incoming.id }
+            if (idx >= 0) {
+                val existing = current[idx]
+                if (!existing.isBuiltIn) continue
+                current[idx] = incoming.copy(
+                    isBuiltIn = true,
+                    enabled = existing.enabled
+                )
+                updatedCount++
+            } else if (incoming.isBuiltIn) {
+                current.add(incoming)
+                updatedCount++
+            }
+        }
+        return current to updatedCount
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun applyBuiltInOverlayFromJson(context: Context, root: JSONObject): Int {
+        val (merged, updatedCount) = mergeBuiltInOverlay(loadRules(context), root)
+        if (updatedCount > 0) {
+            saveRulesInternal(context.applicationContext, merged)
+        }
+        return updatedCount
+    }
+
+    /**
+     * 纯内存恢复内置规则：用于「恢复纯内置」时撤回远端 `a11yRules` 热更新覆盖：
+     * - 仅移除 `id` 明确出现在 `remoteOverlayIds` 且不在默认内置列表中的规则；
+     * - 即使某条自定义规则被误标 `isBuiltIn = true`（且不在远端覆盖包中），也不会被误删；
+     * - 默认内置规则恢复提取配置，保留用户原有 `enabled` 开关。
+     */
+    internal fun restoreBuiltInsToDefaults(
+        existingRules: List<A11yRule>,
+        remoteOverlayIds: Set<String> = emptySet()
+    ): List<A11yRule> {
+        val defaultMap = LinkedHashMap<String, A11yRule>()
+        for (def in getDefaultBuiltInRules()) {
+            defaultMap[def.id] = def
+        }
+        val restored = ArrayList<A11yRule>(existingRules.size)
+        for (rule in existingRules) {
+            if (!rule.isBuiltIn) {
+                restored.add(rule)
+                continue
+            }
+            val def = defaultMap[rule.id]
+            if (def != null) {
+                restored.add(def.copy(enabled = rule.enabled))
+            } else if (rule.id !in remoteOverlayIds) {
+                // 非默认 ID 但不在远端覆盖包中（例如被误标 isBuiltIn=true 的自定义规则）：保守保留
+                restored.add(rule)
+            }
+        }
+        return restored
+    }
+
+    @JvmStatic
+    @Synchronized
+    @JvmOverloads
+    fun restoreBuiltInsToDefaults(
+        context: Context,
+        remoteOverlayIds: Set<String> = emptySet()
+    ): List<A11yRule> {
+        val restored = restoreBuiltInsToDefaults(loadRules(context), remoteOverlayIds)
+        saveRulesInternal(context.applicationContext, restored)
+        return restored
+    }
+
+    /** 供单测/内部复用：直接以指定 filesDir 读写规则文件并刷新内存缓存。 */
+    internal fun saveRulesToDir(filesDir: File, rules: List<A11yRule>) {
+        updateCache(rules)
+        val file = File(filesDir, RULES_FILE_NAME)
+        val json = A11yRuleSet(
+            name = "布卡记账无障碍规则集",
+            version = 1,
+            updatedAt = System.currentTimeMillis(),
+            rules = rules
+        ).toJsonString(pretty = false)
+        file.writeText(json, Charsets.UTF_8)
+    }
+
+    internal fun restoreBuiltInsInDir(
+        filesDir: File,
+        remoteOverlayIds: Set<String> = emptySet()
+    ): List<A11yRule> {
+        val file = File(filesDir, RULES_FILE_NAME)
+        val current = if (file.exists()) {
+            A11yRuleSet.fromJsonString(file.readText(Charsets.UTF_8))?.rules ?: getDefaultBuiltInRules()
+        } else {
+            getDefaultBuiltInRules()
+        }
+        val restored = restoreBuiltInsToDefaults(current, remoteOverlayIds)
+        saveRulesToDir(filesDir, restored)
+        return restored
+    }
+
+    internal fun readCachedRulesForTest(): List<A11yRule>? = cachedRules
 
     @JvmStatic
     @Synchronized

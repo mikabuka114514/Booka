@@ -46,6 +46,11 @@ public class MyApplication extends Application {
     public void onCreate() {
         super.onCreate();
 
+        try {
+            com.example.budgetapp.recognition.RecognitionRulePackUpdater.applySavedOverride(this);
+        } catch (Throwable ignored) {
+        }
+
         // 清理旧版「待确认账单」队列残留：功能已整体移除，避免升级后仍占用本地存储。
         try {
             getSharedPreferences("pending_auto_track_prefs", MODE_PRIVATE).edit().clear().apply();

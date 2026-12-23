@@ -1184,8 +1184,8 @@ public final class AutoAccountingEngine {
         String pageText = !TextUtils.isEmpty(bill.rawText) ? bill.rawText : fallbackRaw;
         if (TextUtils.isEmpty(pageText)) return false;
 
-        List<AmountRules.AmountCandidate> candidates = AmountRules.findAmountCandidates(
-                Arrays.asList(pageText.split("\\r?\\n")));
+        List<String> pageLines = Arrays.asList(pageText.split("\\r?\\n"));
+        List<AmountRules.AmountCandidate> candidates = AmountRules.findAmountCandidates(pageLines);
         AmountRules.AmountCandidate signedPayment = null;
         int signedPaymentCount = 0;
         boolean inputMatchesDiscountAmount = false;
@@ -1200,8 +1200,19 @@ public final class AutoAccountingEngine {
             }
         }
         if (!inputMatchesDiscountAmount) return false;
-        // 页面明确显示原价/优惠金额，但没有唯一实扣值时，不允许高置信度自动落库。
-        if (signedPaymentCount != 1) return true;
+        // 支付宝碰一下全额立减等场景：页面顶部「支付成功」后紧跟无负号的 ¥0.00，
+        // 若直接放行会误把原价（如 ¥1.00）当成实付金额。
+        if (signedPaymentCount != 1) {
+            if (AmountRules.hasZeroPaymentAnchor(pageLines)) {
+                double previousAmount = bill.amount;
+                bill.amount = 0d;
+                Log.i(TAG, String.format(Locale.US,
+                        "金额校正：原价/优惠候选金额 %.2f → 页面实付 0.00 元（全额抵扣免单）",
+                        previousAmount));
+                return false;
+            }
+            return true;
+        }
         if (Math.abs(signedPayment.value - bill.amount) <= 0.005d) return false;
 
         double previousAmount = bill.amount;

@@ -46,6 +46,32 @@ public final class RecognitionRulePack {
     private static final Map<String, Set<String>> EXPENSE_TRIGGERS = new LinkedHashMap<>();
     private static final Map<String, Set<String>> INCOME_TRIGGERS = new LinkedHashMap<>();
 
+    // 热更新覆盖词表（仅作为内置触发词补充/兜底，不删默认短语、不放宽未知包）
+    private static volatile Set<String> remoteStrongSuccessPhrases = Collections.emptySet();
+    private static volatile Set<String> remoteRefundPhrases = Collections.emptySet();
+
+    public static void setRemotePhraseOverrides(Set<String> strongSuccess, Set<String> refund) {
+        remoteStrongSuccessPhrases = strongSuccess == null
+                ? Collections.emptySet()
+                : Collections.unmodifiableSet(new LinkedHashSet<>(strongSuccess));
+        remoteRefundPhrases = refund == null
+                ? Collections.emptySet()
+                : Collections.unmodifiableSet(new LinkedHashSet<>(refund));
+    }
+
+    public static void clearRemotePhraseOverrides() {
+        remoteStrongSuccessPhrases = Collections.emptySet();
+        remoteRefundPhrases = Collections.emptySet();
+    }
+
+    public static Set<String> getRemoteStrongSuccessPhrases() {
+        return remoteStrongSuccessPhrases;
+    }
+
+    public static Set<String> getRemoteRefundPhrases() {
+        return remoteRefundPhrases;
+    }
+
     /**
      * 仅收录足够强的支付/收款结果短语，避免“付款方式”“确认付款”等确认页按钮误触发。
      * 平台专属页面优先由 SelectToSpeakService 的处理器消费，这里只作为通用兜底。
@@ -106,7 +132,13 @@ public final class RecognitionRulePack {
         if (type != EXPENSE && type != INCOME) return new LinkedHashSet<>();
         Map<String, Set<String>> source = type == INCOME ? INCOME_TRIGGERS : EXPENSE_TRIGGERS;
         Set<String> found = packageName == null ? null : source.get(packageName);
-        return found == null ? new LinkedHashSet<>() : new LinkedHashSet<>(found);
+        if (found == null) return new LinkedHashSet<>();
+        Set<String> merged = new LinkedHashSet<>(found);
+        if (type == EXPENSE) {
+            merged.addAll(remoteStrongSuccessPhrases);
+            merged.addAll(remoteRefundPhrases);
+        }
+        return merged;
     }
 
     public static Set<String> getSupportedDefaultPackages() {
