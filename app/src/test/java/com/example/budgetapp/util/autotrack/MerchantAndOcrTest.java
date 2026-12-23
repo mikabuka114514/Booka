@@ -112,6 +112,30 @@ public class MerchantAndOcrTest {
     }
 
     @Test
+    public void merchant_missingValueDoesNotConsumeNextFieldLabel() {
+        String merchant = LabelValueExtractor.extractMerchantIdentity(Arrays.asList(
+                "商户简称",
+                "收单机构：财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)"
+        ));
+
+        assertEquals("", merchant);
+    }
+
+    @Test
+    public void productTitleIsExtractedSeparatelyAndNeverAsMerchant() {
+        List<String> lines = Arrays.asList(
+                "商品名称：霸王茶姬奶茶",
+                "支付成功",
+                "实付金额：18.00元"
+        );
+
+        assertEquals("", LabelValueExtractor.extractMerchantIdentity(lines));
+        assertEquals("霸王茶姬奶茶", LabelValueExtractor.extractProductTitle(lines));
+    }
+
+    @Test
     public void merchant_uuidTransactionIdIsNoise() {
         // 支付宝账单详情「交易详情」里的 UUID 交易号不得被当成商户名顶到确认窗标题
         assertEquals("", MerchantNameFilter.sanitize("0a11b388-0bb8-4fd4-953d-cd964e6e71f2"));
