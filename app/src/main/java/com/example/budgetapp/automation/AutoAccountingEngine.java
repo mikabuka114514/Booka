@@ -508,7 +508,7 @@ public final class AutoAccountingEngine {
                     p.note, p.summary, p.assetId, req.currencySymbol == null ? "¥" : req.currencySymbol,
                     req.photoPath == null ? "" : req.photoPath, p.time, null, -1,
                     p.draft.excludeFromBudget, p.draft.ledgerId > 0L ? p.draft.ledgerId : req.ledgerId, -1, p.draft.category, p.draft.subCategory,
-                    p.draft.excludeFromStats, "", false, false);
+                    p.draft.excludeFromStats, "", false, false, fp);
             if (tx == null) throw new IllegalStateException("账单未写入数据库");
             com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordUnreviewedAutoPost(app);
             result.transaction = tx;
