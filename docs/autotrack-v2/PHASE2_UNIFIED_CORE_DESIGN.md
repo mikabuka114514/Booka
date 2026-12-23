@@ -321,3 +321,11 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - Room short fingerprints now use `short:<shortKey>:<identityDigest>` primary keys; lookup queries every row under the short prefix and compares order/counterparty metadata. This prevents a same-amount purchase at a different merchant from overwriting another short fingerprint.
 
 This is source-level concurrency hardening. Room migration execution, multi-thread race integration tests and device process-death scenarios remain unverified until the user authorizes test/build execution.
+
+## 12. Unknown-status confirmation warning
+
+- A normalized live event with `Status.UNKNOWN` may still reach the confirmation queue when it has a defensible candidate amount and direction; it is never rewritten to `SUCCESS`.
+- The common confirmation-item builder now marks unknown status for manual review and shows: “来源未明确标记这笔交易已成功。请核对交易状态以及实际扣款/收款结果后再保存。”
+- Amount conflicts, selector-vs-settlement differences and unknown-status warnings are combined instead of one overwriting another, including the custom accessibility-rule callback.
+- Known pending, processing, failed, cancelled and refund-pending statuses continue to be blocked before confirmation creation.
+- This is a source-level behavior change only; no tests, builds or device replay were run.
