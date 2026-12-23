@@ -2607,31 +2607,20 @@ public class SelectToSpeakService extends AccessibilityService {
         boolean isPaySuccessPage = false;
         String merchantInfo = "";
         double amount = -1;
+        List<String> merchantLines = new ArrayList<>();
 
         for (int i = 0; i < allNodes.size(); i++) {
             AccessibilityNodeInfo node = allNodes.get(i);
             String text = node.getText() != null ? node.getText().toString().trim() : "";
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
+            if (!text.isEmpty()) merchantLines.add(text);
+            if (!desc.isEmpty() && !desc.equals(text)) merchantLines.add(desc);
 
             // 1. 识别“支付成功”标志
             if ("支付成功".equals(text) || "支付成功".equals(desc)) {
                 isPaySuccessPage = true;
 
-                // 2. 提取商户或收款人名称
-                // 向后搜索第一个符合条件的文本节点
-                if (merchantInfo.isEmpty()) {
-                    for (int j = i + 1; j < allNodes.size(); j++) {
-                        AccessibilityNodeInfo nextNode = allNodes.get(j);
-                        String nextText = nextNode.getText() != null ? nextNode.getText().toString().trim() : "";
-
-                        // 排除空节点、重复的"支付成功"，以及带金钱符号的金额节点
-                        if (!nextText.isEmpty() && !"支付成功".equals(nextText)
-                                && !nextText.contains("¥") && !nextText.contains("￥")) {
-                            merchantInfo = nextText; // 这里将完美抓取到“广东轻工职业技术大学”
-                            break;
-                        }
-                    }
-                }
+                // 商户不在状态词之后按阅读顺序猜测；循环结束后统一按明确字段标签解析。
             }
 
                     // 3. 提取金额（兼容日志中的全角 ￥ / 半角 ¥，以及 desc 或符号与数字拆分为相邻节点的情况）
@@ -2652,14 +2641,22 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
+        // 先使用“商户简称/商户名称/收款方”等明确标签；再回退到主金额附近且通过噪声校验的标题。
+        // 不把微信支付通道名、收单机构或付款方式当成商户。
+        merchantInfo = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                .extractMerchant(merchantLines);
+        if (merchantInfo.isEmpty()) {
+            merchantInfo = com.example.budgetapp.util.autotrack.MerchantRules
+                    .extractFromLines(merchantLines);
+        }
+
         // 4. 判定：确认是支付成功页且识别到合法金额
         if (isPaySuccessPage && amount > 0) {
             long now = System.currentTimeMillis();
             // 防抖
             if (now - lastWindowDismissTime < 2500) return true;
 
-            // 兜底值
-            if (merchantInfo.isEmpty()) merchantInfo = "微信支付";
+            // 商户未知时保留空值；统一引擎仍可从原始页面文本尝试字段级提取，不伪造“微信支付”为商户。
 
             // 防重复录入标识
             String signature = amount + "-0-" + merchantInfo;
@@ -2673,7 +2670,9 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 拼接时间戳与商户名，如：03-20 17:59 广东轻工职业技术大学
             SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-            final String recordIdentifier = sdf.format(new Date(now)) + " " + merchantInfo;
+            final String recordIdentifier = merchantInfo.isEmpty()
+                    ? sdf.format(new Date(now))
+                    : sdf.format(new Date(now)) + " " + merchantInfo;
 
             // 自动匹配资产账户（优先提取当前页支付方式，其次复用确认弹窗缓存的付款方式）
             int autoAssetId = resolveWeChatPaySuccessAssetId(allNodes, amount);
