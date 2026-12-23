@@ -25,8 +25,10 @@ public class AutoTrackFingerprintEntity {
     public long recordedAtMillis;
     /** elapsedRealtime at commit; -1 means unavailable and falls back to wall clock. */
     public long recordedElapsedMillis = -1L;
+    /** SHA-256 digest of normalized order ID; raw order IDs are never stored in this table. */
     @NonNull
     public String orderId = "";
+    /** SHA-256 digest of normalized counterparty; raw merchant/remark text is never stored here. */
     @NonNull
     public String counterparty = "";
     /** Transaction row id, or 0 when this fingerprint belongs to a non-standard ledger flow. */
