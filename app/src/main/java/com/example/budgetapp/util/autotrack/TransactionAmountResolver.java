@@ -87,7 +87,7 @@ public final class TransactionAmountResolver {
 
         for (AmountRules.AmountCandidate candidate : candidates) {
             if (candidate == null || !(candidate.value > 0d)) continue;
-            String context = contextFor(lines, candidate.lineIndex);
+            String context = contextFor(lines, candidate);
             NormalizedTransaction.AmountRole role = classify(candidate, context, status, direction);
             NormalizedTransaction.Money money;
             try {
@@ -169,18 +169,41 @@ public final class TransactionAmountResolver {
         return NormalizedTransaction.AmountRole.UNKNOWN;
     }
 
-    private static String contextFor(List<String> lines, int index) {
+    private static String contextFor(List<String> lines, AmountRules.AmountCandidate candidate) {
+        int index = candidate == null ? -1 : candidate.lineIndex;
         if (index < 0 || index >= lines.size()) return "";
-        StringBuilder value = new StringBuilder();
-        // Include at most two preceding non-empty label rows plus the amount row.
-        int from = Math.max(0, index - 2);
-        for (int i = from; i <= index; i++) {
-            String line = lines.get(i);
-            if (line == null || line.trim().isEmpty()) continue;
-            if (value.length() > 0) value.append(' ');
-            value.append(line.trim());
+        String line = lines.get(index) == null ? "" : lines.get(index).trim();
+        String local = line;
+        // If multiple amounts share one row, isolate the label nearest this candidate so
+        // "支付成功 ¥3.22 ... 立减券 -¥2.78" does not classify both amounts as discounts.
+        java.util.regex.Pattern token = java.util.regex.Pattern.compile(
+                "[+＋\\-－−]?\\s*[¥￥$]?\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)?");
+        java.util.regex.Matcher matcher = token.matcher(line);
+        int valueStart = -1;
+        int valueEnd = -1;
+        while (matcher.find()) {
+            double parsed = AmountRules.parseAmount(matcher.group());
+            if (parsed >= 0d && Math.abs(Math.abs(parsed) - candidate.value) <= 0.005d) {
+                valueStart = matcher.start();
+                valueEnd = matcher.end();
+                break;
+            }
         }
-        return value.toString();
+        if (valueStart >= 0) {
+            local = line.substring(Math.max(0, valueStart - 24), Math.min(line.length(), valueEnd + 4));
+        }
+
+        StringBuilder context = new StringBuilder(local);
+        // Only inherit preceding rows that contain labels but no numeric values. Stop at the
+        // previous amount row so an earlier "应付" or discount label cannot contaminate this one.
+        for (int i = index - 1, taken = 0; i >= 0 && taken < 2; i--) {
+            String previous = lines.get(i) == null ? "" : lines.get(i).trim();
+            if (previous.isEmpty()) continue;
+            if (previous.matches(".*\\d.*")) break;
+            context.insert(0, previous + " ");
+            taken++;
+        }
+        return context.toString();
     }
 
     private static boolean containsAny(String text, String[] terms) {
