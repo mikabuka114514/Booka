@@ -160,8 +160,9 @@ public final class TransactionFingerprintStore {
 
     /**
      * Build a fingerprint from separately recognized per-record identifiers.
-     * Both identifiers emit a shared id key (to match channels that label the same value
-     * differently) and the legacy order-key namespace (for already persisted entries).
+     * Both order IDs and transaction IDs use the same legacy key namespace, so two channels
+     * can match the same identifier even when they label it differently. Keeping one key per
+     * identifier also preserves the existing exact-key cardinality and persisted-key format.
      */
     public static Fingerprint buildWithIdentifiers(
             double amount, int type, String merchant, String remark,
@@ -194,12 +195,8 @@ public final class TransactionFingerprintStore {
     private static void addIdentifierKeys(List<String> keys, String identifier,
                                           long cents, int type, String currencyPart) {
         if (identifier == null || identifier.isEmpty()) return;
-        String legacy = sha256("order|" + identifier + "|" + cents + "|" + type + currencyPart);
-        // The unified key is case-insensitive so channels with different ID casing still match.
-        String unified = sha256("id|" + identifier.toLowerCase(Locale.ROOT)
-                + "|" + cents + "|" + type + currencyPart);
-        if (!keys.contains(legacy)) keys.add(legacy);
-        if (!keys.contains(unified)) keys.add(unified);
+        String key = sha256("order|" + identifier + "|" + cents + "|" + type + currencyPart);
+        if (!keys.contains(key)) keys.add(key);
     }
 
     private static String safeIdentifier(String value) {
