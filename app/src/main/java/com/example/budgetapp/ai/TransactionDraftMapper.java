@@ -411,6 +411,10 @@ public class TransactionDraftMapper {
 
     private static String normalizeStatus(String raw) {
         String s = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        // Keep refund terminal states ahead of the generic "success" matcher.
+        if (s.contains("refund_success") || s.contains("退款成功")) return "refund_success";
+        if (s.contains("refund_pending") || s.contains("退款处理中")
+                || s.contains("refund_processing")) return "refund_pending";
         if (s.contains("failed") || s.contains("取消") || s.contains("关闭") || s.contains("失败")) return "failed";
         if (s.contains("non_bill") || s.contains("not_bill") || s.contains("非账单")) return "non_bill";
         if (s.contains("success") || s.contains("成功") || s.contains("已完成") || s.contains("paid")) return "success";
