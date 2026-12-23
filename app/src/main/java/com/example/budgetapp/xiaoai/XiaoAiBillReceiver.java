@@ -188,12 +188,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                     logTrack(context, "小爱 → " + r.action + " / " + r.reason);
                     final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                     if (confirmItem != null) {
-                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                            if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                        .openConfirmPopup(context, confirmItem);
-                            }
-                        });
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                        .openConfirmPopup(context, confirmItem));
                     }
                 }
             }
