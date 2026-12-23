@@ -17,6 +17,14 @@ public class TransactionStatusResolverTest {
     }
 
     @Test
+    public void bankNotificationPaidStatusIsTerminalSuccess() {
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("您尾号4085的储蓄卡已付款12.00元"));
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve("已扣款 12.00 元"));
+    }
+
+    @Test
     public void terminalSuccessIsRecognized() {
         assertEquals(NormalizedTransaction.Status.SUCCESS,
                 TransactionStatusResolver.resolve("支付成功", "￥1.13"));
