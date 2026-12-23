@@ -432,13 +432,14 @@ public final class ParsedBill {
                 bill.matchedLabel = "仅识别到商品标题";
             }
 
-            // 4.0 提现页标题通常离主金额较远（顶部「零钱提现-到建设银行储蓄卡(4085)」），
-            //    上方的三行标题兜底抓不到时会落到渠道名「微信」；这里补一层提现语义标题。
-            if (bill.transferEvidence && (bill.merchant == null || bill.merchant.isEmpty()
-                    || (channel != null && bill.merchant.equals(channel.displayName)))) {
+            // 4.0 提现详情页的目标银行卡属于支付工具，不是商户。
+            // 只要页面同时具备提现/转账证据和明确提现标题，就让语义标题覆盖
+            // 通用标题或「提现银行」字段误提取出的银行卡名称。
+            if (bill.transferEvidence) {
                 String withdrawalTitle = extractWithdrawalTitle(extractLines);
                 if (!withdrawalTitle.isEmpty()) {
                     bill.merchant = withdrawalTitle;
+                    bill.matchedLabel = "提现详情标题";
                 }
             }
 
