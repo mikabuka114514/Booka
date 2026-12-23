@@ -377,7 +377,7 @@ public final class TransactionFingerprintStore {
             } else if (row.kind == AutoTrackFingerprintEntity.KIND_SHORT
                     && isShortWindowHit(row.recordedAtMillis, row.recordedElapsedMillis,
                             now, elapsed)
-                    && !shortEntryConflicts(row.orderId, row.counterparty, fp)) {
+                    && !shortEntryConflictsDigests(row.orderId, row.counterparty, fp)) {
                 return true;
             }
         }
@@ -401,8 +401,8 @@ public final class TransactionFingerprintStore {
             row.kind = AutoTrackFingerprintEntity.KIND_EXACT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
-            row.orderId = fp.orderId == null ? "" : fp.orderId;
-            row.counterparty = fp.counterparty == null ? "" : fp.counterparty;
+            row.orderId = digestOrderId(fp.orderId);
+            row.counterparty = digestCounterparty(fp.counterparty);
             row.transactionId = Math.max(0, transactionId);
             rows.add(row);
         }
@@ -414,8 +414,8 @@ public final class TransactionFingerprintStore {
             row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
-            row.orderId = fp.orderId == null ? "" : fp.orderId;
-            row.counterparty = fp.counterparty == null ? "" : fp.counterparty;
+            row.orderId = digestOrderId(fp.orderId);
+            row.counterparty = digestCounterparty(fp.counterparty);
             row.transactionId = Math.max(0, transactionId);
             rows.add(row);
         }
@@ -423,6 +423,31 @@ public final class TransactionFingerprintStore {
             db.autoTrackFingerprintDao().upsertAll(rows);
             db.autoTrackFingerprintDao().deleteOlderThan(now - EXACT_TTL_MS);
         }
+    }
+
+    /** Compare privacy-preserving metadata digests stored in Room. */
+    private static boolean shortEntryConflictsDigests(
+            String storedOrderDigest, String storedCounterpartyDigest, Fingerprint incoming) {
+        if (incoming == null) return false;
+        String orderDigest = digestOrderId(incoming.orderId);
+        String counterpartyDigest = digestCounterparty(incoming.counterparty);
+        if (storedOrderDigest != null && !storedOrderDigest.isEmpty()
+                && !orderDigest.isEmpty() && !storedOrderDigest.equals(orderDigest)) {
+            return true;
+        }
+        return storedCounterpartyDigest != null && !storedCounterpartyDigest.isEmpty()
+                && !counterpartyDigest.isEmpty()
+                && !storedCounterpartyDigest.equals(counterpartyDigest);
+    }
+
+    private static String digestOrderId(String orderId) {
+        String value = normalizeOidForCompare(orderId);
+        return value.isEmpty() ? "" : sha256("order-id|" + value);
+    }
+
+    private static String digestCounterparty(String counterparty) {
+        String value = normalizeText(counterparty);
+        return value.isEmpty() ? "" : sha256("counterparty|" + value);
     }
 
     /** 清空指纹库（测试/用户重置自动记账时使用）。 */
