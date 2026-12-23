@@ -320,6 +320,8 @@ public final class NormalizedTransaction {
     public final SourceKind sourceKind;
     public final String sourcePackage;
     public final String sourceLabel;
+    /** Issuing/source institution (for example the bank that sent an SMS), not the merchant or acquirer. */
+    public final String sourceInstitutionName;
     public final String channelId;
     public final String transactionId;
     public final String orderId;
@@ -339,6 +341,7 @@ public final class NormalizedTransaction {
         sourceKind = b.sourceKind;
         sourcePackage = safe(b.sourcePackage);
         sourceLabel = safe(b.sourceLabel);
+        sourceInstitutionName = safe(b.sourceInstitutionName);
         channelId = safe(b.channelId);
         transactionId = safe(b.transactionId);
         orderId = safe(b.orderId);
@@ -384,6 +387,7 @@ public final class NormalizedTransaction {
         private SourceKind sourceKind = SourceKind.UNKNOWN;
         private String sourcePackage = "";
         private String sourceLabel = "";
+        private String sourceInstitutionName = "";
         private String channelId = "";
         private String transactionId = "";
         private String orderId = "";
@@ -402,6 +406,7 @@ public final class NormalizedTransaction {
         public Builder sourceKind(SourceKind value) { sourceKind = value == null ? SourceKind.UNKNOWN : value; return this; }
         public Builder sourcePackage(String value) { sourcePackage = value; return this; }
         public Builder sourceLabel(String value) { sourceLabel = value; return this; }
+        public Builder sourceInstitutionName(String value) { sourceInstitutionName = value; return this; }
         public Builder channelId(String value) { channelId = value; return this; }
         public Builder transactionId(String value) { transactionId = value; return this; }
         public Builder orderId(String value) { orderId = value; return this; }

@@ -1,0 +1,133 @@
+package com.example.budgetapp.util.autotrack;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class NormalizedTransactionAdapterTest {
+
+    @Test
+    public void mapsMerchantAcquirerInstrumentAndIssuingBankSeparately() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 12.00d;
+        bill.type = 0;
+        bill.merchant = "淘宝平台商户";
+        bill.matchedLabel = "标签配对";
+        bill.account = "建设银行储蓄卡(4085)";
+        bill.acquirerName = "财付通支付科技有限公司";
+        bill.sourceInstitutionName = "中国建设银行";
+        bill.rawText = "支付成功\n实付金额 12.00元\n"
+                + "商户简称\n淘宝平台商户\n"
+                + "收单机构\n财付通支付科技有限公司\n"
+                + "支付方式\n建设银行储蓄卡(4085)";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "accessibility", "com.tencent.mm", "微信支付", 1000L);
+
+        assertEquals(NormalizedTransaction.SourceKind.ACCESSIBILITY, tx.sourceKind);
+        assertEquals(NormalizedTransaction.Status.SUCCESS, tx.status);
+        assertEquals(NormalizedTransaction.EventType.PAYMENT, tx.eventType);
+        assertEquals(1200L, tx.amounts.actualPaid.getMinorUnits());
+        assertEquals("淘宝平台商户", tx.merchant.shortName);
+        assertEquals("财付通支付科技有限公司", tx.merchant.acquirerName);
+        assertEquals("建设银行储蓄卡(4085)", tx.instrument.label);
+        assertEquals(NormalizedTransaction.InstrumentType.DEBIT_CARD, tx.instrument.type);
+        assertEquals("建设银行", tx.instrument.bankName);
+        assertEquals("4085", tx.instrument.maskedTail);
+        assertEquals("中国建设银行", tx.sourceInstitutionName);
+        assertEquals("微信支付", tx.sourceLabel);
+    }
+
+    @Test
+    public void pendingPaymentNeverPromotesLegacyAmountToSettledPaidAmount() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 1.13d;
+        bill.type = 0;
+        bill.rawText = "确认付款\n应付 1.13元\n请输入支付密码";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "accessibility", "com.xunmeng.pinduoduo", "拼多多", 1000L);
+
+        assertEquals(NormalizedTransaction.Status.PENDING, tx.status);
+        assertNull(tx.amounts.actualPaid);
+        assertFalse(tx.isReadyForUserConfirmation());
+    }
+
+    @Test
+    public void refundAmountStaysSeparateFromOrdinaryIncome() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 8.00d;
+        bill.type = 1;
+        bill.rawText = "退款成功\n退款金额 8.00元";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "notification", "com.eg.android.AlipayGphone", "支付宝", 1000L);
+
+        assertEquals(NormalizedTransaction.Status.REFUND_SUCCESS, tx.status);
+        assertEquals(NormalizedTransaction.EventType.REFUND, tx.eventType);
+        assertNotNull(tx.amounts.refund);
+        assertEquals(800L, tx.amounts.refund.getMinorUnits());
+        assertNull(tx.amounts.actualReceived);
+    }
+
+    @Test
+    public void bankSmsTemplateAmountCanBeProjectedWhenStatusVocabularyIsUnknown() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 12.00d;
+        bill.type = 0;
+        bill.sourceInstitutionName = "招商银行";
+        bill.rawText = "招商银行账户支出人民币12.00元";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "sms", "sms", "银行短信", 1000L);
+
+        assertEquals(NormalizedTransaction.SourceKind.SMS, tx.sourceKind);
+        assertEquals(NormalizedTransaction.Status.UNKNOWN, tx.status);
+        assertEquals(1200L, tx.amounts.actualPaid.getMinorUnits());
+        assertTrue(tx.requiresRealtimeConfirmation());
+        assertFalse(tx.isReadyForUserConfirmation());
+    }
+
+    @Test
+    public void unknownLiveSourceFailsSafeButExplicitImportDoesNotRequireRealtimePopup() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 2.00d;
+        bill.type = 0;
+        bill.rawText = "交易成功\n交易金额2.00元";
+
+        NormalizedTransaction unknown = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "new_live_source", "com.example.newpay", "未知支付应用", 1000L);
+        NormalizedTransaction statement = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "statement_import", "file", "账单导入", 1000L);
+        NormalizedTransaction manual = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "cloud_ai", "", "AI记账", 1000L);
+
+        assertEquals(NormalizedTransaction.SourceKind.UNKNOWN, unknown.sourceKind);
+        assertTrue(unknown.requiresRealtimeConfirmation());
+        assertFalse(statement.requiresRealtimeConfirmation());
+        assertFalse(manual.requiresRealtimeConfirmation());
+    }
+
+    @Test
+    public void withdrawalIsDistinctFromMerchantAndPaymentInstrument() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 100.00d;
+        bill.type = 2;
+        bill.transferEvidence = true;
+        bill.merchant = "零钱提现";
+        bill.account = "建设银行储蓄卡(4085)";
+        bill.rawText = "提现成功\n零钱提现\n转账金额100.00元\n提现到\n建设银行储蓄卡(4085)";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "accessibility", "com.tencent.mm", "微信", 1000L);
+
+        assertEquals(NormalizedTransaction.EventType.WITHDRAWAL, tx.eventType);
+        assertEquals(NormalizedTransaction.Direction.INTERNAL_TRANSFER, tx.direction);
+        assertEquals("零钱提现", tx.merchant.displayName);
+        assertEquals("建设银行储蓄卡(4085)", tx.instrument.label);
+    }
+}

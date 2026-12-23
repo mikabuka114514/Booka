@@ -19,6 +19,8 @@ import com.example.budgetapp.util.autotrack.LabelValueExtractor;
 import com.example.budgetapp.util.autotrack.MerchantNameFilter;
 import com.example.budgetapp.util.autotrack.MerchantRules;
 import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
 import com.example.budgetapp.util.autotrack.TimeRules;
 import com.example.budgetapp.util.autotrack.TransactionFingerprintStore;
@@ -72,6 +74,8 @@ public final class AutoAccountingEngine {
         public byte[] imageBytes;
         public String imageMime = "image/jpeg";
         public ParsedBill parsedBill;
+        /** Canonical semantic projection; parsedBill remains the compatibility input during migration. */
+        public NormalizedTransaction normalizedTransaction;
         public String photoPath = "";
         public String currencySymbol = "¥";
         public long receivedAt = 0L;
@@ -131,6 +135,7 @@ public final class AutoAccountingEngine {
         String merchant = "";
         String decisionSource = "";
         boolean aiUsed = false;
+        NormalizedTransaction normalizedTransaction;
     }
 
     private AutoAccountingEngine() {}
@@ -142,6 +147,10 @@ public final class AutoAccountingEngine {
         Context app = context.getApplicationContext();
         long now = request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
         Request req = request;
+        if (req.normalizedTransaction == null && req.parsedBill != null) {
+            req.normalizedTransaction = NormalizedTransactionAdapter.fromParsedBill(
+                    req.parsedBill, req.sourceKind, req.packageName, req.sourceName, now);
+        }
         String raw = req.rawText == null ? "" : req.rawText.trim();
         if (!claimRecentRequest(req, raw)) {
             results.add(ignored("同一页面/截图正在处理中，已跳过重复请求"));
@@ -328,6 +337,10 @@ public final class AutoAccountingEngine {
         Context app = context.getApplicationContext();
         long now = request != null && request.receivedAt > 0L ? request.receivedAt : System.currentTimeMillis();
         String raw = request != null && request.rawText != null ? request.rawText : "";
+        if (request != null && request.normalizedTransaction == null && request.parsedBill != null) {
+            request.normalizedTransaction = NormalizedTransactionAdapter.fromParsedBill(
+                    request.parsedBill, request.sourceKind, request.packageName, request.sourceName, now);
+        }
         for (TransactionDraft d : drafts) {
             if (d == null) continue;
             boolean aiUsed = d.aiGenerated;
@@ -421,7 +434,10 @@ public final class AutoAccountingEngine {
         // 产品规则：自动识别（实时入口：无障碍/截图/短信/小爱等）只负责给出建议，
         // 一律弹出确认窗由用户决定是否入账，绝不静默落库；用户显式导入/对话的高置信草稿按原策略写入账本，
         // 需要人工确认但不属于实时弹窗的结果直接跳过，不再进入任何待确认队列。
-        boolean realtimeConfirm = req.realtime;
+        // An unknown/live normalized source fails safe to confirmation even if a legacy caller
+        // accidentally clears req.realtime. Only explicit statement/manual workflows may opt out.
+        boolean realtimeConfirm = req.realtime || (p.normalizedTransaction != null
+                && p.normalizedTransaction.requiresRealtimeConfirmation());
         if (p.policy.action == AutoAccountingPolicy.Action.PENDING
                 || (realtimeConfirm && p.policy.action == AutoAccountingPolicy.Action.AUTO_POST)) {
             releaseQuietly(app, fp, fpNow, reserved);
@@ -487,6 +503,7 @@ public final class AutoAccountingEngine {
         Prepared p = new Prepared();
         p.local = local;
         p.aiUsed = aiUsed;
+        p.normalizedTransaction = req == null ? null : req.normalizedTransaction;
         if (d == null) return p;
         if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, local != null && local.decision != null ? local.decision.type : -1);
         TransactionDraft out = d;
