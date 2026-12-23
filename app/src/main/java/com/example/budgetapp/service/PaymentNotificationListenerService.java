@@ -7,7 +7,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.text.TextUtils;
 
 import com.example.budgetapp.automation.AutoAccountingEngine;
 import com.example.budgetapp.recognition.RecognitionRulePack;
@@ -31,8 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 支付/到账通知监听服务：实现“支付后 1–2 秒内触发记账确认”。
