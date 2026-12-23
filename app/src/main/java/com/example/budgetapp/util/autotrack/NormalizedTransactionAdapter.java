@@ -138,6 +138,26 @@ public final class NormalizedTransactionAdapter {
             String sourcePackage,
             String sourceLabel,
             long capturedAtMillis) {
+        return fromRecognizedFields(amount, type, merchant, summary, transactionTime,
+                timePrecision, rawText, sourceKind, sourcePackage, sourceLabel,
+                capturedAtMillis, "", "");
+    }
+
+    /** Same projection with per-record payment identifiers supplied by OCR/AI. */
+    public static NormalizedTransaction fromRecognizedFields(
+            double amount,
+            int type,
+            String merchant,
+            String summary,
+            long transactionTime,
+            int timePrecision,
+            String rawText,
+            String sourceKind,
+            String sourcePackage,
+            String sourceLabel,
+            long capturedAtMillis,
+            String orderId,
+            String transactionId) {
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
         bill.type = type;
@@ -145,6 +165,8 @@ public final class NormalizedTransactionAdapter {
         bill.remark = safe(summary);
         bill.time = transactionTime > 0L ? transactionTime : -1L;
         bill.timePrecision = timePrecision;
+        bill.orderId = safe(orderId);
+        bill.transactionId = safe(transactionId);
         bill.rawText = rawText == null ? "" : rawText;
         return fromParsedBill(
                 bill, sourceKind, sourcePackage, sourceLabel, capturedAtMillis);
