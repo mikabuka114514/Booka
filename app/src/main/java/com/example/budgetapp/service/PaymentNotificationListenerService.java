@@ -15,9 +15,17 @@ import com.example.budgetapp.ui.AutoTrackConfirmState;
 import com.example.budgetapp.util.AutoTrackLogManager;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmItem;
 import com.example.budgetapp.util.autotrack.ParsedBill;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.TransactionAmountResolver;
+import com.example.budgetapp.util.autotrack.TransactionStatusResolver;
+import com.example.budgetapp.util.autotrack.LabelValueExtractor;
+import com.example.budgetapp.util.autotrack.MerchantRules;
+import com.example.budgetapp.util.autotrack.MerchantNameFilter;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -44,17 +52,6 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                     RecognitionRulePack.PKG_IDLEFISH,
                     RecognitionRulePack.PKG_UNIONPAY
             ))
-    );
-
-    // 1. 明确带货币符号或“元”单位的金额
-    private static final Pattern EXPLICIT_AMOUNT_PATTERN = Pattern.compile(
-            "(?:[¥￥]|RMB|人民币)\\s*([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?"
-                    + "|([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\\.([0-9]{1,2}))?\\s*元"
-    );
-
-    // 2. 兜底：无符号/单位时仅接受带小数的数字，避免把“1笔钱”“2条消息”等计数词误当成金额
-    private static final Pattern DECIMAL_AMOUNT_PATTERN = Pattern.compile(
-            "(?<![0-9])([0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)\\.([0-9]{1,2})(?![0-9])"
     );
 
     private final Map<String, Long> recentMap = Collections.synchronizedMap(
@@ -89,8 +86,24 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         int direction = detectDirection(pkg, combined);
         if (direction < 0) return;
 
-        double amount = extractAmount(combined);
-        if (amount <= 0d) return;
+        List<String> notificationLines = new ArrayList<>();
+        for (String line : combined.split("\\r?\\n")) {
+            if (line != null && !line.trim().isEmpty()) notificationLines.add(line.trim());
+        }
+        NormalizedTransaction.Status status =
+                TransactionStatusResolver.resolve(notificationLines.toArray(new String[0]));
+        if (!TransactionStatusResolver.isTerminalSuccess(status)) return;
+        if (status == NormalizedTransaction.Status.REFUND_SUCCESS) return;
+
+        NormalizedTransaction.Direction txDirection = direction == 1
+                ? NormalizedTransaction.Direction.INCOME
+                : NormalizedTransaction.Direction.EXPENSE;
+        NormalizedTransaction.AmountBreakdown amounts = TransactionAmountResolver.resolve(
+                notificationLines, status, txDirection, "CNY", "payment_notification");
+        NormalizedTransaction.Money resolvedAmount = direction == 1
+                ? amounts.actualReceived : amounts.actualPaid;
+        if (amounts.conflict || resolvedAmount == null || resolvedAmount.getMinorUnits() <= 0L) return;
+        double amount = Double.parseDouble(resolvedAmount.toMajorString());
 
         long now = System.currentTimeMillis();
         String sig = pkg + "|" + title + "|" + body;
@@ -102,10 +115,17 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
         bill.type = direction;
-        bill.merchant = extractMerchant(title, body);
+        bill.merchant = extractMerchant(notificationLines);
+        bill.acquirerName = LabelValueExtractor.extractAcquirerName(notificationLines);
+        bill.account = LabelValueExtractor.extractPaymentInstrument(notificationLines);
         bill.rawText = combined;
-        bill.time = now;
-        bill.matchedState = direction == 1 ? "通知到账/收款" : "通知支付成功";
+        long[] parsedTime = com.example.budgetapp.util.autotrack.TimeRules
+                .parseBillTimeWithPrecision(notificationLines, now);
+        bill.time = parsedTime[0];
+        bill.timePrecision = (int) parsedTime[1];
+        bill.matchedState = status == NormalizedTransaction.Status.SUCCESS
+                ? (direction == 1 ? "通知到账/收款成功" : "通知支付成功")
+                : "通知交易状态未知";
 
         AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
         req.sourceKind = "NOTIFICATION";
@@ -163,39 +183,29 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         return -1;
     }
 
-    private static double extractAmount(String text) {
-        Matcher explicit = EXPLICIT_AMOUNT_PATTERN.matcher(text);
-        while (explicit.find()) {
-            String intPart = explicit.group(1) != null ? explicit.group(1) : explicit.group(3);
-            String decPart = explicit.group(1) != null ? explicit.group(2) : explicit.group(4);
-            double val = parseAmountParts(intPart, decPart);
-            if (val > 0d) return val;
+    private static String extractMerchant(List<String> lines) {
+        String merchant = LabelValueExtractor.extractMerchantIdentity(lines);
+        if (merchant.isEmpty()) merchant = LabelValueExtractor.extractStoreName(lines);
+        String product = LabelValueExtractor.extractProductTitle(lines);
+        String acquirer = LabelValueExtractor.extractAcquirerName(lines);
+        String instrument = LabelValueExtractor.extractPaymentInstrument(lines);
+        if (merchant.isEmpty()) {
+            merchant = MerchantRules.extractFromLines(lines);
+            if (sameAuxiliaryField(merchant, product)
+                    || sameAuxiliaryField(merchant, acquirer)
+                    || sameAuxiliaryField(merchant, instrument)
+                    || MerchantNameFilter.isChannelName(merchant)) {
+                merchant = "";
+            }
         }
-        Matcher decimal = DECIMAL_AMOUNT_PATTERN.matcher(text);
-        while (decimal.find()) {
-            double val = parseAmountParts(decimal.group(1), decimal.group(2));
-            if (val > 0d) return val;
-        }
-        return 0d;
+        return MerchantNameFilter.sanitize(merchant);
     }
 
-    private static double parseAmountParts(String intPart, String decPart) {
-        if (intPart == null) return 0d;
-        String cleanInt = intPart.replace(",", "").replace("，", "");
-        String num = decPart == null ? cleanInt : (cleanInt + "." + decPart);
-        try {
-            double val = Double.parseDouble(num);
-            if (val > 0d && val < 1_000_000d) return val;
-        } catch (NumberFormatException ignored) {
-        }
-        return 0d;
-    }
-
-    private static String extractMerchant(String title, String body) {
-        if (body.contains("杭州闲鱼信息技术有限公司")) {
-            return "杭州闲鱼信息技术有限公司";
-        }
-        return TextUtils.isEmpty(title) ? "" : title.trim();
+    private static boolean sameAuxiliaryField(String candidate, String auxiliary) {
+        if (candidate == null || auxiliary == null) return false;
+        String a = candidate.trim().replaceAll("\\s+", "");
+        String b = auxiliary.trim().replaceAll("\\s+", "");
+        return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
     private static String appLabel(String pkg) {
