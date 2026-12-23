@@ -100,6 +100,14 @@ public final class SmsBillParser {
             // 未命中规则或命中营销过滤规则：不记账
             return bill;
         }
+        return toParsedBill(body, m);
+    }
+
+    /** 纯字段映射，便于对银行名称/商户/付款账户的语义隔离进行 JVM 回归测试。 */
+    static ParsedBill toParsedBill(String body, SmsRuleEngine.Match m) {
+        ParsedBill bill = new ParsedBill();
+        bill.rawText = body != null ? body : "";
+        if (m == null || m.isFilter) return bill;
 
         bill.amount = m.amount;
         // 方向：规则表 d 字段（0支出/1收入/2转账/3其他），需归一化到 Transaction.type 的取值域
@@ -120,9 +128,6 @@ public final class SmsBillParser {
         bill.timePrecision = m.timePrecision;
         String account = m.account == null ? "" : m.account.trim();
         bill.account = account.equalsIgnoreCase(bankName) ? "" : account;
-        if (m.rule != null) {
-            bill.matchedState = bankName;
-        }
         return bill;
     }
 
