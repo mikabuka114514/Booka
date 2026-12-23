@@ -25,6 +25,10 @@ public final class AutoTrackConfirmItem {
     public double confidence = 0d;
     public String decisionSource = "";
     public String confirmReason = "";
+    /** True when amount evidence conflicts and the user must review the suggested amount. */
+    public boolean requiresAmountReview = false;
+    /** Human-readable warning shown when the confirmation popup opens. */
+    public String amountReviewWarning = "";
     public java.util.List<String> candidates = new ArrayList<>();
     /** 用户确认后是否应同步资产余额；历史账单文件导入为 false，实时记账为 true。 */
     public boolean affectsAssets = true;
