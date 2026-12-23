@@ -185,6 +185,7 @@ public final class AutoTrackConfirmRecoveryStore {
     @androidx.annotation.Keep
     public static final class RecoveryDraft {
         public String amountText = "";
+        public String confirmationReviewWarning = "";
         public int type;
         public String category = "";
         public String subCategory;
@@ -218,6 +219,7 @@ public final class AutoTrackConfirmRecoveryStore {
             if (state == null || !state.active) return null;
             RecoveryDraft out = new RecoveryDraft();
             out.amountText = safe(state.amountText);
+            out.confirmationReviewWarning = safe(state.confirmationReviewWarning);
             out.type = state.type;
             out.category = safe(state.category);
             out.subCategory = state.subCategory == null ? null : safe(state.subCategory);
@@ -271,7 +273,10 @@ public final class AutoTrackConfirmRecoveryStore {
             out.transactionTime = draft.transactionTime;
             out.ledgerId = draft.ledgerId;
             out.requiresAmountReview = true;
-            out.amountReviewWarning = "已从恢复草稿重建确认项，请重新核对金额和交易状态。";
+            String savedWarning = safe(draft.confirmationReviewWarning);
+            out.amountReviewWarning = savedWarning.isEmpty()
+                    ? "已从恢复草稿重建确认项，请重新核对金额和交易状态。"
+                    : savedWarning;
             out.excludeFromBudget = draft.excludeFromBudget;
             out.excludeFromStats = draft.excludeFromStats;
             out.refundInflow = draft.refundInflow;
@@ -290,6 +295,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.sessionVersion++;
             state.aiRecognizing = false;
             state.amountText = safe(amountText);
+            state.confirmationReviewWarning = safe(confirmationReviewWarning);
             state.type = type;
             state.category = safe(category);
             state.subCategory = subCategory == null ? null : safe(subCategory);
