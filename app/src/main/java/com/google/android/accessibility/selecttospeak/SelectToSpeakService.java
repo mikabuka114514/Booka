@@ -302,18 +302,19 @@ public class SelectToSpeakService extends AccessibilityService {
                 //（旧分支含商户名提取与 showConfirmWindow 确认弹窗）。
                 // 统一管道改为在旧分支全部未命中后、scanAndAnalyze 之前执行，见下方。
 
-                // ======= 自定义无障碍规则集（用户规则最高优先）=======
-                if (tryCustomA11yRules(rootNode, packageName, true)) {
-                    logHitSource(packageName, "自定义规则集(用户)");
-                    return;
-                }
-
-                // ======= 渠道专属 Parser 注册表（声明式，顺序即优先级）=======
+                // ======= 渠道专属 Parser 注册表（声明式，先于通用用户规则）=======
+                // 先让精确渠道解析器校验页面状态、实付金额与商户字段，避免宽泛用户规则抢先截断。
                 // 注册顺序与旧版 if 分支完全一致：支付宝 → 微信 → 拼多多 → 抖音 → 美团 → 京东 →
                 // 通义千问 → 云闪付 → 抖省省。新增渠道只在 buildParserRegistry() 追加一项。
                 if (parserRegistry == null) parserRegistry = buildParserRegistry();
                 if (parserRegistry.dispatch(rootNode, packageName)) {
                     logHitSource(packageName, "渠道 Parser");
+                    return;
+                }
+
+                // ======= 用户自定义无障碍规则（专用 Parser 未命中时作为兜底）=======
+                if (tryCustomA11yRules(rootNode, packageName, true)) {
+                    logHitSource(packageName, "自定义规则集(用户兜底)");
                     return;
                 }
 
@@ -439,7 +440,8 @@ public class SelectToSpeakService extends AccessibilityService {
             String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
             item.category = fixedCat;
             String remark = match.getRemark() != null ? match.getRemark().trim() : "";
-            item.note = remark.isEmpty() ? appName : remark;
+            // 备注缺失时保留空值；不能把“微信/支付宝/某银行”等应用名称伪装成商户或消费备注。
+            item.note = remark;
             item.remark = remark;
             item.transactionTime = match.getTimeMillis() > 0L ? match.getTimeMillis() : nowMs;
             item.decisionSource = "custom_a11y_rule:" + match.getRule().getName();
@@ -461,9 +463,11 @@ public class SelectToSpeakService extends AccessibilityService {
             StringBuilder sourceText = new StringBuilder();
             for (com.example.budgetapp.a11y.CapturedNode node : snapshot.getNodes()) {
                 String t = node.getText();
-                if (t != null && !t.isEmpty()) {
-                    if (sourceText.length() > 0) sourceText.append(" ");
-                    sourceText.append(t);
+                String desc = node.getDesc();
+                String value = t != null && !t.isEmpty() ? t : desc;
+                if (value != null && !value.isEmpty()) {
+                    if (sourceText.length() > 0) sourceText.append('\n');
+                    sourceText.append(value);
                     if (sourceText.length() > 800) break;
                 }
             }
