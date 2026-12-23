@@ -92,8 +92,12 @@ public final class AutoAccountingEngine {
         public String fixedCategorySource = "";
         public int fixedTypeHint = -1;
         public long ledgerId = 0L;
-        /** 同一张截图包含多条同额账单时，避免 15 秒短窗口误吞后续条目。 */
+        /** 同一张截图包含多条账单时，禁止复用共享原文提取的订单号/短指纹。 */
         public boolean skipShortFingerprint = false;
+        /** 批量条目没有独立订单号证据时，最终确认/保存不写入可能冲突的共享来源指纹。 */
+        public boolean disableSourceFingerprint = false;
+        /** 当前请求内的条目序号，用于区分同截图中的同额同方向流水。 */
+        public int batchIndex = -1;
     }
 
     public static final class Result {
@@ -291,9 +295,14 @@ public final class AutoAccountingEngine {
         if (aiUsed && aiDrafts != null && !aiDrafts.isEmpty()) {
             List<TransactionDraft> chosen = imageMulti ? aiDrafts : Collections.singletonList(
                     pickMatchingDraft(aiDrafts, local, req));
-            if (chosen.size() > 1) req.skipShortFingerprint = true;
+            if (chosen.size() > 1) {
+                req.skipShortFingerprint = true;
+                req.disableSourceFingerprint = true;
+            }
+            int batchIndex = 0;
             for (TransactionDraft d : chosen) {
                 if (d == null) continue;
+                req.batchIndex = chosen.size() > 1 ? batchIndex++ : -1;
                 results.add(processOne(app, req, d, local, raw, aiUsed, now));
             }
         } else {
@@ -313,8 +322,13 @@ public final class AutoAccountingEngine {
             }
             List<TransactionDraft> chosenFallbacks = imageMulti
                     ? fallbackDrafts : fallbackDrafts.subList(0, 1);
-            if (chosenFallbacks.size() > 1) req.skipShortFingerprint = true;
+            if (chosenFallbacks.size() > 1) {
+                req.skipShortFingerprint = true;
+                req.disableSourceFingerprint = true;
+            }
+            int batchIndex = 0;
             for (TransactionDraft d : chosenFallbacks) {
+                req.batchIndex = chosenFallbacks.size() > 1 ? batchIndex++ : -1;
                 results.add(processOne(app, req, d, local, raw, false, now));
             }
         }
@@ -355,17 +369,22 @@ public final class AutoAccountingEngine {
             request.normalizedTransaction = NormalizedTransactionAdapter.fromParsedBill(
                     request.parsedBill, request.sourceKind, request.packageName, request.sourceName, now);
         }
-        if (request != null && drafts.size() > 1) {
-            // One request-level normalized object cannot describe every item in a batch.
-            request.skipShortFingerprint = true;
+        Request activeRequest = request == null ? new Request() : request;
+        if (drafts.size() > 1) {
+            // One request-level normalized object and one source text cannot identify every
+            // item. Disable shared-source fingerprints and keep each item index distinct.
+            activeRequest.skipShortFingerprint = true;
+            activeRequest.disableSourceFingerprint = true;
         }
+        int batchIndex = 0;
         for (TransactionDraft d : drafts) {
             if (d == null) continue;
+            activeRequest.batchIndex = drafts.size() > 1 ? batchIndex++ : -1;
             boolean aiUsed = d.aiGenerated;
             LocalRef local = null;
             if (!aiUsed || d.userRuleApplied) local = localFromDraft(d);
             if (aiUsed) AutoAccountingClassifier.prepareDraft(app, d, -1);
-            results.add(processOne(app, request == null ? new Request() : request, d, local, raw, aiUsed, now));
+            results.add(processOne(app, activeRequest, d, local, raw, aiUsed, now));
         }
         return results;
     }
@@ -453,11 +472,18 @@ public final class AutoAccountingEngine {
                 }
             }
         }
-        TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
-                fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
-                p.time, precision, raw, req.currencySymbol);
-        if (req.skipShortFingerprint) {
-            fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
+        TransactionFingerprintStore.Fingerprint fp;
+        if (req.disableSourceFingerprint) {
+            // The raw page belongs to the whole batch, not to this draft. Extracting its order
+            // ID would assign the same exact key to every same-amount item in the screenshot.
+            fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
+        } else {
+            fp = TransactionFingerprintStore.build(
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                    p.time, precision, raw, req.currencySymbol);
+            if (req.skipShortFingerprint) {
+                fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
+            }
         }
         long fpNow = System.currentTimeMillis();
         // A successful transaction writes its Room fingerprint in the same database commit.
@@ -927,6 +953,8 @@ public final class AutoAccountingEngine {
             item.candidates.add(item.subCategory.isEmpty() ? item.category : item.category + "/" + item.subCategory);
         }
         item.sourceText = raw == null ? "" : raw;
+        item.batchIndex = req.batchIndex;
+        item.disableFingerprint = req.disableSourceFingerprint;
         item.excludeFromStats = p.draft.excludeFromStats;
         item.excludeFromBudget = p.draft.excludeFromBudget;
         item.refundInflow = p.draft.refundInflow || (p.local != null && p.local.decision != null && p.local.decision.refundInflow);
