@@ -412,7 +412,7 @@ public final class ParsedBill {
                 } else {
                     bill.merchant = merchantFromLabel;
                 }
-                bill.matchedLabel = "商户字段";
+                bill.matchedLabel = "标签配对";
             } else if (!storeName.isEmpty()) {
                 bill.merchant = storeName;
                 bill.matchedLabel = "门店/店铺字段";
