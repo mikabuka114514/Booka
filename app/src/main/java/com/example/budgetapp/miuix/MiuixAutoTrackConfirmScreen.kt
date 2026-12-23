@@ -1082,25 +1082,6 @@ private fun MiuixAutoTrackConfirmScreen(
                                         MiuixToastHelper.showShort(context, "金额错误")
                                         return@AutoTrackMainPage
                                     }
-                                    // 弹窗停留期间，另一通道（如短信/通知）可能已记录同一笔：保存前再查一次持久化指纹。
-                                    try {
-                                        val fp = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                            state.fingerprintExact, state.fingerprintShort,
-                                            state.fingerprintOrderId, state.fingerprintCounterparty
-                                        )
-                                        // 排除本通道弹窗时写入的自占位，其余命中（另一通道已记录同一笔）才跳过保存
-                                        if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore.isDuplicateExcludingReservation(
-                                                context.applicationContext, fp,
-                                                state.fingerprintReservedAt, System.currentTimeMillis()
-                                            )
-                                        ) {
-                                            MiuixToastHelper.showShort(context, "该笔账单已记录，已跳过重复保存")
-                                            SelectToSpeakService.dismissAutoTrackSession()
-                                            onDismissed()
-                                            return@AutoTrackMainPage
-                                        }
-                                    } catch (_: Throwable) {
-                                    }
                                     if (currentType == 2) {
                                         if (!config.isAssetsEnabled) {
                                             HapticUtils.reject(hostView)
@@ -1133,13 +1114,40 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val transferFingerprintEvidence = if (!state.sourceText.isNullOrBlank()) {
+                                            state.sourceText
+                                        } else if (!state.fingerprintOrderId.isNullOrBlank()) {
+                                            "订单号：${state.fingerprintOrderId}"
+                                        } else ""
                                         val transferFingerprint =
-                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                state.fingerprintExact,
-                                                state.fingerprintShort,
-                                                state.fingerprintOrderId,
-                                                state.fingerprintCounterparty
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
+                                                finalAmount,
+                                                2,
+                                                "$fromName -> $toName",
+                                                finalRemark,
+                                                "",
+                                                selectedAssetId,
+                                                transactionTime,
+                                                state.fingerprintTimePrecision,
+                                                transferFingerprintEvidence,
+                                                finalSymbol
                                             )
+                                        try {
+                                            if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                                    .isDuplicateExcludingReservation(
+                                                        context.applicationContext,
+                                                        transferFingerprint,
+                                                        state.fingerprintReservedAt,
+                                                        System.currentTimeMillis()
+                                                    )
+                                            ) {
+                                                SelectToSpeakService.dismissAutoTrackSession()
+                                                MiuixToastHelper.showShort(context, "该笔转账已由其他通道保存，已跳过重复入账")
+                                                onDismissed()
+                                                return@AutoTrackMainPage
+                                            }
+                                        } catch (_: Throwable) {
+                                        }
                                         val onTransferCommitted: () -> Unit = {
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
                                                 context.applicationContext,
@@ -1218,13 +1226,40 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val finalFingerprintEvidence = if (!state.sourceText.isNullOrBlank()) {
+                                            state.sourceText
+                                        } else if (!state.fingerprintOrderId.isNullOrBlank()) {
+                                            "订单号：${state.fingerprintOrderId}"
+                                        } else ""
                                         val finalFingerprint =
-                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                state.fingerprintExact,
-                                                state.fingerprintShort,
-                                                state.fingerprintOrderId,
-                                                state.fingerprintCounterparty
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
+                                                finalAmount,
+                                                currentType,
+                                                noteText,
+                                                finalRemark,
+                                                "",
+                                                assetIdInt,
+                                                transactionTime,
+                                                state.fingerprintTimePrecision,
+                                                finalFingerprintEvidence,
+                                                finalSymbol
                                             )
+                                        try {
+                                            if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                                    .isDuplicateExcludingReservation(
+                                                        context.applicationContext,
+                                                        finalFingerprint,
+                                                        state.fingerprintReservedAt,
+                                                        System.currentTimeMillis()
+                                                    )
+                                            ) {
+                                                SelectToSpeakService.dismissAutoTrackSession()
+                                                MiuixToastHelper.showShort(context, "该笔账单已由其他通道保存，已跳过重复入账")
+                                                onDismissed()
+                                                return@commitSave
+                                            }
+                                        } catch (_: Throwable) {
+                                        }
                                         val onSaveCommitted: () -> Unit = {
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
                                                 context.applicationContext,
