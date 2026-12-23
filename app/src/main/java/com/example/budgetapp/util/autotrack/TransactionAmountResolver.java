@@ -182,8 +182,13 @@ public final class TransactionAmountResolver {
         int valueStart = -1;
         int valueEnd = -1;
         while (matcher.find()) {
-            double parsed = AmountRules.parseAmount(matcher.group());
-            if (parsed != -1d && Math.abs(Math.abs(parsed) - candidate.value) <= 0.005d) {
+            double parsed = -1d;
+            try {
+                String numeric = matcher.group().replaceAll("[^0-9,.]", "").replace(",", "");
+                if (!numeric.isEmpty()) parsed = Double.parseDouble(numeric);
+            } catch (NumberFormatException ignored) {
+            }
+            if (parsed >= 0d && Math.abs(parsed - candidate.value) <= 0.005d) {
                 valueStart = matcher.start();
                 valueEnd = matcher.end();
                 break;
