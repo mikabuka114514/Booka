@@ -49,7 +49,16 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 RecognitionRulePack.PKG_ALIPAY,
                 RecognitionRulePack.PKG_WECHAT,
                 RecognitionRulePack.PKG_IDLEFISH,
-                RecognitionRulePack.PKG_UNIONPAY
+                RecognitionRulePack.PKG_UNIONPAY,
+                RecognitionRulePack.PKG_JD,
+                RecognitionRulePack.PKG_PINDUODUO,
+                RecognitionRulePack.PKG_DOUYIN,
+                RecognitionRulePack.PKG_TAOBAO,
+                RecognitionRulePack.PKG_MEITUAN,
+                RecognitionRulePack.PKG_MEITUAN_WAIMAI,
+                RecognitionRulePack.PKG_DOUSHENGSHENG,
+                RecognitionRulePack.PKG_ELEME,
+                RecognitionRulePack.PKG_DIGITAL_RMB
         ));
         // 复用应用内官方银行包名目录，覆盖国有行、股份制银行和已收录城商行通知。
         packages.addAll(BankAppCatalog.all().keySet());
