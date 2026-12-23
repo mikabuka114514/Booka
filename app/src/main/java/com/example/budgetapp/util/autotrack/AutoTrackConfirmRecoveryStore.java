@@ -353,6 +353,10 @@ public final class AutoTrackConfirmRecoveryStore {
                     if (restored.pending.size() >= AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS) break;
                 }
             }
+            if (restored.activeItem == null && restored.pending.isEmpty()) {
+                // Remove expired/empty snapshots so repeated app resumes do not decrypt stale data.
+                prefs.edit().remove(PREF_ENCRYPTED).commit();
+            }
             return restored;
         } catch (Throwable error) {
             // Keystore reset / corrupted ciphertext: discard only the recovery snapshot.
