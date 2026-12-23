@@ -58,6 +58,17 @@ public final class LabelValueExtractor {
             "门店名称", "店铺名称", "商家门店", "收款门店", "消费门店"
     };
 
+    /** 收单机构/收单方是资金清算服务方，不是消费者看到的实际商户。 */
+    private static final String[] ACQUIRER_LABELS = {
+            "收单机构", "收单方", "支付机构", "付款机构", "交易机构", "开户机构"
+    };
+
+    /** 支付方式/卡账户是资金工具，不是交易商户。 */
+    private static final String[] PAYMENT_INSTRUMENT_LABELS = {
+            "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
+            "到账账户", "收款方式", "扣费方式", "到账银行卡", "到账银行", "银行卡", "支付工具"
+    };
+
     /** 商品名称/商品说明只代表交易商品或摘要，不可自动升级为商户。 */
     private static final String[] PRODUCT_TITLE_LABELS = {
             "商品名称", "商品标题", "产品名称", "项目名称"
@@ -119,6 +130,16 @@ public final class LabelValueExtractor {
         return extractByLabels(lines, STORE_LABELS);
     }
 
+    /** 单独提取收单机构，供 MerchantIdentity.acquirerName 使用。 */
+    public static String extractAcquirerName(List<String> lines) {
+        return extractByLabels(lines, ACQUIRER_LABELS);
+    }
+
+    /** 单独提取付款工具/银行卡标签，供 PaymentInstrument 使用。 */
+    public static String extractPaymentInstrument(List<String> lines) {
+        return extractByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+    }
+
     /** 单独提取商品标题/商品说明，禁止把它直接作为 merchant。 */
     public static String extractProductTitle(List<String> lines) {
         return extractByLabels(lines, PRODUCT_TITLE_LABELS);
@@ -140,6 +161,8 @@ public final class LabelValueExtractor {
         if (matchesFieldLabel(value, EXPLICIT_MERCHANT_LABELS)
                 || matchesFieldLabel(value, STORE_LABELS)
                 || matchesFieldLabel(value, PRODUCT_TITLE_LABELS)
+                || matchesFieldLabel(value, ACQUIRER_LABELS)
+                || matchesFieldLabel(value, PAYMENT_INSTRUMENT_LABELS)
                 || matchesFieldLabel(value, FIELD_LABEL_BARRIERS)
                 || matchesFieldLabel(value, REMARK_LABELS)) return true;
         return false;
