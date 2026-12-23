@@ -36,6 +36,7 @@ import com.example.budgetapp.database.TransactionDao;
 import com.example.budgetapp.recognition.RecognitionRulePack;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.AutoAssetManager;
+import com.example.budgetapp.util.autotrack.AutoTrackConfirmQueue;
 import com.example.budgetapp.util.KeywordManager;
 
 import java.text.SimpleDateFormat;
@@ -61,7 +62,16 @@ public class SelectToSpeakService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static volatile boolean isWindowShowing = false;
     private static volatile boolean isConfirmActivityVisible = false;
-    private static volatile long lastWindowLaunchTime = 0;
+    private static volatile long lastWindowLaunchTime = 0L;
+
+    // Live confirmation prompts are queued in memory so SMS/notification events never replace
+    // the draft currently being reviewed (including a minimized confirmation sheet).
+    private static final Object PENDING_CONFIRM_LOCK = new Object();
+    private static final AutoTrackConfirmQueue PENDING_CONFIRM_QUEUE = new AutoTrackConfirmQueue();
+    private static final Handler CONFIRM_QUEUE_HANDLER = new Handler(Looper.getMainLooper());
+    private static final long CONFIRM_QUEUE_DISPATCH_DELAY_MS = 180L;
+    private static volatile String activeConfirmPromptSignature = "";
+    private static volatile Context pendingConfirmContext;
     private volatile boolean scanPending = false;
     private View keepAliveView;
     private long lastRecordTime = 0;
@@ -1885,6 +1895,12 @@ public class SelectToSpeakService extends AccessibilityService {
                     ? leafCategory
                     : (amountDisplay + " · " + leafCategory);
         }
+        int queuedCount = PENDING_CONFIRM_QUEUE.size();
+        if (queuedCount > 0) {
+            amountDisplay = amountDisplay.isEmpty()
+                    ? ("待确认 " + queuedCount + " 笔")
+                    : (amountDisplay + " · 待确认 " + queuedCount + " 笔");
+        }
         com.example.budgetapp.ui.MinimizedAutoTrackHandle.show(
                 appContext,
                 amountDisplay,
@@ -1904,25 +1920,118 @@ public class SelectToSpeakService extends AccessibilityService {
 
     public static void setConfirmActivityVisible(boolean visible) {
         isConfirmActivityVisible = visible;
+        com.example.budgetapp.ui.AutoTrackConfirmState state =
+                com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+        if (visible) {
+            isWindowShowing = true;
+            return;
+        }
+        if (state.active) {
+            // The Activity may have been minimized or backgrounded. The current draft remains
+            // active, so queued prompts must wait until the user saves or dismisses it.
+            isWindowShowing = false;
+            return;
+        }
+        isWindowShowing = false;
+        scheduleNextPendingConfirmation();
     }
 
     /**
-     * 打开确认弹窗：把识别结果回填到 {@link com.example.budgetapp.ui.AutoTrackConfirmState}
-     * 并启动确认 Activity，用户可编辑分类 / 账户后保存；取消则直接丢弃。
+     * Receives every live prompt. When a confirmation draft is already active, the new prompt
+     * is appended instead of resetting the singleton state and overwriting the user's edits.
      */
     public static void openConfirmPopup(
             Context context, com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item) {
         if (context == null || item == null) return;
         Context appContext = context.getApplicationContext();
         int type = item.type >= 0 ? item.type : 0;
-        // A-03：同页 10 分钟内只弹一次，签名带支付访问标识，用于区分连续两笔同额真实消费。
         long nowElapsed = SystemClock.elapsedRealtime();
         String promptSig = buildPromptSignature(item.packageName, item.amount, type, item.sourceText);
         if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)) {
             Log.i(TAG, "openConfirmPopup: 同一页面已在抑制窗口内弹过，跳过");
             return;
         }
+
+        AutoTrackConfirmQueue.EnqueueResult enqueueResult = null;
+        int pendingCount = 0;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            pendingConfirmContext = appContext;
+            com.example.budgetapp.ui.AutoTrackConfirmState state =
+                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+            boolean currentDraftActive = state.active || isConfirmActivityVisible || isWindowShowing;
+            if (currentDraftActive) {
+                if (promptSig.equals(activeConfirmPromptSignature)
+                        || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
+                    Log.i(TAG, "openConfirmPopup: 当前或待确认队列中已存在相同交易，跳过重复提示");
+                    return;
+                }
+                enqueueResult = PENDING_CONFIRM_QUEUE.enqueue(promptSig, item);
+                pendingCount = PENDING_CONFIRM_QUEUE.size();
+            } else {
+                activeConfirmPromptSignature = promptSig;
+                // Reserve the current slot before leaving the lock. A concurrent callback will
+                // enqueue behind this item instead of opening a second Activity.
+                isWindowShowing = true;
+            }
+        }
+
+        if (enqueueResult != null) {
+            if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.ENQUEUED) {
+                Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
+                CONFIRM_QUEUE_HANDLER.post(() ->
+                        Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
+                                Toast.LENGTH_SHORT).show());
+            } else if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.FULL) {
+                Log.w(TAG, "自动记账待确认队列已满，拒绝继续堆积");
+                CONFIRM_QUEUE_HANDLER.post(() ->
+                        Toast.makeText(appContext,
+                                "待确认队列已满（最多 " + AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS
+                                        + " 笔），请先处理现有账单",
+                                Toast.LENGTH_LONG).show());
+            }
+            return;
+        }
+
         rememberPromptSignature(appContext, promptSig, nowElapsed);
+        presentConfirmPopup(appContext, item, promptSig);
+    }
+
+    /** Dispatches the next queued item only after the previous Activity has fully left. */
+    private static void scheduleNextPendingConfirmation() {
+        CONFIRM_QUEUE_HANDLER.postDelayed(
+                SelectToSpeakService::dispatchNextPendingConfirmation,
+                CONFIRM_QUEUE_DISPATCH_DELAY_MS);
+    }
+
+    private static void dispatchNextPendingConfirmation() {
+        Context appContext;
+        AutoTrackConfirmQueue.Entry entry;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            com.example.budgetapp.ui.AutoTrackConfirmState state =
+                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+            if (isConfirmActivityVisible || isWindowShowing || state.active) return;
+            appContext = pendingConfirmContext;
+            if (appContext == null) return;
+            entry = PENDING_CONFIRM_QUEUE.poll();
+            if (entry == null) return;
+            activeConfirmPromptSignature = entry.key;
+            isWindowShowing = true;
+        }
+
+        long nowElapsed = SystemClock.elapsedRealtime();
+        rememberPromptSignature(appContext, entry.key, nowElapsed);
+        // A queued item has already passed duplicate checks against the queue. Do not apply the
+        // same-page suppression a second time: that could discard a distinct payment received
+        // while another confirmation was open.
+        presentConfirmPopup(appContext, entry.item, entry.key);
+    }
+
+    private static void presentConfirmPopup(
+            Context appContext,
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item,
+            String promptSig) {
+        if (appContext == null || item == null) return;
+        int type = item.type >= 0 ? item.type : 0;
         com.example.budgetapp.ui.AutoTrackConfirmState confirmState =
                 com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
         String cat = item.category != null ? item.category : "";
@@ -1939,7 +2048,8 @@ public class SelectToSpeakService extends AccessibilityService {
         if (item.excludeFromStats) confirmState.excludeFromStats = true;
         if (item.refundInflow) confirmState.refundInflow = true;
         try {
-            confirmState.freezeSuggested(cat, sub, item.aiUsed, item.decisionSource == null ? "" : item.decisionSource);
+            confirmState.freezeSuggested(cat, sub, item.aiUsed,
+                    item.decisionSource == null ? "" : item.decisionSource);
         } catch (Throwable ignored) {
         }
         confirmState.setSourceContext(item.sourceText != null ? item.sourceText : "",
@@ -1959,23 +2069,29 @@ public class SelectToSpeakService extends AccessibilityService {
             confirmState.fingerprintReservedAt = System.currentTimeMillis();
         } catch (Throwable ignored) {
         }
-        // A-02：在 startActivity 之前先置位窗口展示状态与单调时钟，避免 startActivity 到 Activity.onCreate
-        // 之间到达的扫描再次判定 isWindowShowing=false 而重复弹窗/重复记账。
+
         isWindowShowing = true;
-        lastWindowLaunchTime = nowElapsed;
+        lastWindowLaunchTime = SystemClock.elapsedRealtime();
         try {
-            Intent intent = new Intent(appContext, com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
+            Intent intent = new Intent(appContext,
+                    com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
             if (item.requiresAmountReview && item.amountReviewWarning != null
                     && !item.amountReviewWarning.trim().isEmpty()) {
-                android.widget.Toast.makeText(appContext, item.amountReviewWarning,
-                        android.widget.Toast.LENGTH_LONG).show();
+                Toast.makeText(appContext, item.amountReviewWarning, Toast.LENGTH_LONG).show();
             }
         } catch (Exception e) {
-            isWindowShowing = false;
-            lastWindowLaunchTime = 0L;
-            Log.e("AutoTrackService", "openConfirmPopup failed", e);
+            Log.e(TAG, "openConfirmPopup failed", e);
+            confirmState.clear();
+            synchronized (PENDING_CONFIRM_LOCK) {
+                if (promptSig != null && promptSig.equals(activeConfirmPromptSignature)) {
+                    activeConfirmPromptSignature = "";
+                }
+                isWindowShowing = false;
+                isConfirmActivityVisible = false;
+            }
+            scheduleNextPendingConfirmation();
         }
     }
 
@@ -1985,10 +2101,16 @@ public class SelectToSpeakService extends AccessibilityService {
 
     public static void dismissAutoTrackSession() {
         dismissMinimizedHandle();
+        boolean activityStillVisible = isConfirmActivityVisible;
         com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
-        isWindowShowing = false;
-        isConfirmActivityVisible = false;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            activeConfirmPromptSignature = "";
+            isWindowShowing = false;
+        }
+        // Do not mark the Activity invisible here. The Activity's onDestroy callback owns that
+        // transition; dispatching before it finishes could overlap two confirmation sheets.
         lastWindowDismissTime = System.currentTimeMillis();
+        if (!activityStillVisible) scheduleNextPendingConfirmation();
     }
 
     // 内部类，用于同时记录数值和识别到的符号
