@@ -50,6 +50,7 @@ public final class AutoTrackConfirmRecoveryStore {
                 new ArrayList<>();
     }
 
+    @androidx.annotation.Keep
     private static final class Snapshot {
         int version = SNAPSHOT_VERSION;
         long savedAt;
@@ -59,6 +60,7 @@ public final class AutoTrackConfirmRecoveryStore {
         List<RecoveryEntry> pending = new ArrayList<>();
     }
 
+    @androidx.annotation.Keep
     private static final class RecoveryEntry {
         String key = "";
         long queuedAt;
@@ -66,6 +68,7 @@ public final class AutoTrackConfirmRecoveryStore {
     }
 
     /** Whitelisted prompt fields only. No raw source text, screenshot path or photo URI. */
+    @androidx.annotation.Keep
     private static final class RecoveryItem {
         String packageName = "";
         String appName = "";
@@ -174,6 +177,7 @@ public final class AutoTrackConfirmRecoveryStore {
     }
 
     /** Editable confirmation fields, encrypted together with the active prompt. */
+    @androidx.annotation.Keep
     public static final class RecoveryDraft {
         public String amountText = "";
         public int type;
