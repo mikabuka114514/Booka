@@ -2072,6 +2072,9 @@ public class SelectToSpeakService extends AccessibilityService {
                             snapshot.activeItem.assetId, snapshot.activeItem.currencySymbol,
                             snapshot.activeItem.transactionTime);
                 }
+                state.confirmationReviewWarning = snapshot.activeItem.requiresAmountReview
+                        && snapshot.activeItem.amountReviewWarning != null
+                        ? snapshot.activeItem.amountReviewWarning.trim() : "";
                 state.active = true;
                 isWindowShowing = true;
                 isConfirmActivityVisible = false;
@@ -2276,6 +2279,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 ? item.currencySymbol : "¥";
         confirmState.reset(item.amount, type, cat, item.note != null ? item.note : "",
                 item.assetId, symbol, item.transactionTime);
+        confirmState.confirmationReviewWarning = item.requiresAmountReview
+                && item.amountReviewWarning != null ? item.amountReviewWarning.trim() : "";
         confirmState.ledgerId = item.ledgerId;
         if (sub != null) confirmState.subCategory = sub;
         if (item.remark != null) confirmState.remark = item.remark;
@@ -2315,10 +2320,6 @@ public class SelectToSpeakService extends AccessibilityService {
                     com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
-            if (item.requiresAmountReview && item.amountReviewWarning != null
-                    && !item.amountReviewWarning.trim().isEmpty()) {
-                Toast.makeText(appContext, item.amountReviewWarning, Toast.LENGTH_LONG).show();
-            }
         } catch (Exception e) {
             Log.e(TAG, "openConfirmPopup failed; keep the prompt recoverable", e);
             // Activity launch failure is not a user dismissal. Keep the current item active,
