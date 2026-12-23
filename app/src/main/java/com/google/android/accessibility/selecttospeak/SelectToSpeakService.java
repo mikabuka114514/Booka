@@ -1005,6 +1005,12 @@ public class SelectToSpeakService extends AccessibilityService {
 
     /** 同页防重签名：包名 + 当前支付访问标识 + 金额/方向 + 页面文本摘要。 */
     private static String buildPromptSignature(String packageName, double amount, int type, String sourceText) {
+        return buildPromptSignature(packageName, amount, type, sourceText, -1);
+    }
+
+    /** 同一批次里同额同方向的多条记录必须保留独立队列身份。 */
+    private static String buildPromptSignature(String packageName, double amount, int type,
+                                                String sourceText, int batchIndex) {
         String pkg = packageName == null ? "" : packageName;
         String visitTag;
         try {
@@ -1014,7 +1020,8 @@ public class SelectToSpeakService extends AccessibilityService {
             visitTag = pkg;
         }
         int textHash = sourceText == null ? 0 : sourceText.trim().hashCode();
-        return pkg + "|" + visitTag + "|" + amount + "|" + type + "|" + textHash;
+        return pkg + "|" + visitTag + "|" + amount + "|" + type + "|" + textHash
+                + (batchIndex >= 0 ? "|batch:" + batchIndex : "");
     }
 
     /** 进程重启后仍保留「同页 10 分钟不重复弹窗」抑制：内存单调时钟 + SharedPreferences 墙钟双保险。 */
@@ -1474,10 +1481,21 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     private static com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint buildConfirmFingerprint(
-            String exactKey, String shortKey, String orderId, String counterparty,
+            String exactKey, String shortKey, String orderId, String transactionId, String counterparty,
             double amount, int type, String note,
             int assetId, long transactionTime, int timePrecision,
-            String currencySymbol, String sourceText) {
+            String currencySymbol, String sourceText, boolean disableFingerprint) {
+        if (disableFingerprint) {
+            // The source text belongs to the whole batch, not to this item.
+            return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                    "", "", "", "");
+        }
+        if ((orderId != null && !orderId.isEmpty())
+                || (transactionId != null && !transactionId.isEmpty())) {
+            return com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                    amount, type, note, "", "", assetId, transactionTime, timePrecision,
+                    orderId, transactionId, currencySymbol);
+        }
         if ((exactKey != null && !exactKey.isEmpty()) || (shortKey != null && !shortKey.isEmpty())) {
             return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
                     exactKey, shortKey, orderId, counterparty);
@@ -2075,6 +2093,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 state.confirmationReviewWarning = snapshot.activeItem.requiresAmountReview
                         && snapshot.activeItem.amountReviewWarning != null
                         ? snapshot.activeItem.amountReviewWarning.trim() : "";
+                state.disableFingerprint = snapshot.activeItem.disableFingerprint;
+                state.batchIndex = snapshot.activeItem.batchIndex;
+                state.fingerprintTransactionId = snapshot.activeItem.fingerprintTransactionId == null
+                        ? "" : snapshot.activeItem.fingerprintTransactionId;
                 state.active = true;
                 isWindowShowing = true;
                 isConfirmActivityVisible = false;
@@ -2137,7 +2159,8 @@ public class SelectToSpeakService extends AccessibilityService {
         Context appContext = context.getApplicationContext();
         int type = item.type >= 0 ? item.type : 0;
         long nowElapsed = SystemClock.elapsedRealtime();
-        String promptSig = buildPromptSignature(item.packageName, item.amount, type, item.sourceText);
+        String promptSig = buildPromptSignature(item.packageName, item.amount, type,
+                item.sourceText, item.batchIndex);
         if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)) {
             Log.i(TAG, "openConfirmPopup: 同一页面已在抑制窗口内弹过，跳过");
             return;
@@ -2219,6 +2242,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 buildConfirmFingerprint(entry.item.fingerprintExact,
                         entry.item.fingerprintShort,
                         entry.item.fingerprintOrderId,
+                        entry.item.fingerprintTransactionId,
                         entry.item.fingerprintCounterparty,
                         entry.item.amount,
                         entry.item.type,
@@ -2227,7 +2251,8 @@ public class SelectToSpeakService extends AccessibilityService {
                         entry.item.transactionTime,
                         entry.item.fingerprintTimePrecision,
                         entry.item.currencySymbol,
-                        entry.item.sourceText != null ? entry.item.sourceText : "");
+                        entry.item.sourceText != null ? entry.item.sourceText : "",
+                        entry.item.disableFingerprint);
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             boolean duplicate = false;
             try {
@@ -2281,6 +2306,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 item.assetId, symbol, item.transactionTime);
         confirmState.confirmationReviewWarning = item.requiresAmountReview
                 && item.amountReviewWarning != null ? item.amountReviewWarning.trim() : "";
+        confirmState.disableFingerprint = item.disableFingerprint;
+        confirmState.batchIndex = item.batchIndex;
+        confirmState.fingerprintTransactionId = item.fingerprintTransactionId == null
+                ? "" : item.fingerprintTransactionId;
         confirmState.ledgerId = item.ledgerId;
         if (sub != null) confirmState.subCategory = sub;
         if (item.remark != null) confirmState.remark = item.remark;
@@ -2298,11 +2327,13 @@ public class SelectToSpeakService extends AccessibilityService {
         try {
             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fp =
                     buildConfirmFingerprint(item.fingerprintExact, item.fingerprintShort,
-                            item.fingerprintOrderId, item.fingerprintCounterparty,
+                            item.fingerprintOrderId, item.fingerprintTransactionId,
+                            item.fingerprintCounterparty,
                             item.amount, type, item.note != null ? item.note : "",
                             item.assetId, item.transactionTime,
                             item.fingerprintTimePrecision, item.currencySymbol,
-                            item.sourceText != null ? item.sourceText : "");
+                            item.sourceText != null ? item.sourceText : "",
+                            item.disableFingerprint);
             confirmState.fingerprintExact = fp.exactKeySpec();
             confirmState.fingerprintShort = fp.shortKey;
             confirmState.fingerprintOrderId = fp.orderId;
