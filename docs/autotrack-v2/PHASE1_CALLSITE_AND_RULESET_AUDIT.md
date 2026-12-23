@@ -1,0 +1,123 @@
+# AutoTrack V2.0 — Call-Site and Rule-Set Audit
+
+Baseline: `dev/main` at `1182f989ff102468ebca311c87aae01366fc27f4`
+Audit branch: `feature/autotrack-v2.0`
+
+## 1. Realtime entry-point trace
+
+The following capture paths were source-inspected. These are source-level findings; on-device runtime behavior has not yet been exercised.
+
+| Entry point | Source | Engine request / route | Realtime confirmation |
+|---|---|---|---|
+| Accessibility unified parser | `SelectToSpeakService.deliverUnifiedBill()` | `AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; opens confirm popup on `confirmItem`. |
+| Legacy accessibility channel parsers | `SelectToSpeakService.postConfirmWindow() → captureConfirmWindowSnapshot() → showConfirmWindow()` | `AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; legacy parsers are routed through the engine. |
+| User-defined accessibility rules | `SelectToSpeakService.tryCustomA11yRules()` | Builds `AutoTrackConfirmItem` directly; does not call engine | Directly calls `openConfirmPopup()`. This still requires a user action, but it bypasses channel parsers and the shared field-normalization pipeline. |
+| Payment notifications | `PaymentNotificationListenerService` | Builds a request and calls `processAsync()` | Explicitly sets `req.realtime = true`; callback opens popup. |
+| Bank SMS | `SmsBillReceiver` | `SmsBillParser → AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; callback opens popup. |
+| XiaoAi / wallet broadcasts and screenshot fallback | `XiaoAiBillReceiver.submitViaAutoEngine()` | Calls synchronous `AutoAccountingEngine.process()` | Explicitly sets `req.realtime = true`; popup is opened when a confirm item is returned. |
+| Quick screenshot capture | `ScreenCaptureService.handleCaptured()` | `AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; callback opens popup. |
+| Statement-file batch import | `AutoAccountingBatchProcessor` | Calls `AutoAccountingEngine.prepare()`, not the realtime `process()` persistence path | Sets `req.realtime = false`; this is a separate import workflow. Its UI-level preview/approval boundary should be checked before changing import behavior. |
+
+## 2. Confirmation gate findings
+
+### Confirmed in inspected source
+
+- `AutoAccountingEngine.Request.realtime` defaults to `true`.
+- All inspected realtime capture call sites explicitly set it to `true`.
+- `AutoAccountingPolicy.evaluate()` currently returns `PENDING` for eligible candidates after validation and confidence checks; it does not return `AUTO_POST` for the inspected live path.
+- In `AutoAccountingEngine`, even if policy were to return `AUTO_POST`, a realtime request is converted into `CONFIRM_POPUP` and returned before `persistTransactionSync()`.
+- Legacy accessibility channel handlers are funneled through `postConfirmWindow()` and then the realtime engine.
+- User-defined accessibility rules bypass the engine, but the inspected implementation constructs a confirmation item and directly invokes `openConfirmPopup()`; it does not directly save the transaction.
+- The only inspected `realtime=false` request is in statement batch preparation, which calls `prepare()` and later uses the explicit batch-import path.
+
+### Residual risk / audit boundary
+
+The engine still contains a non-realtime auto-persistence branch. It calls `persistTransactionSync()` when its policy allows posting and `req.realtime` is false. The reviewed import processor uses `prepare()`, but every future caller must preserve the default `realtime=true` unless it is an explicit, separately approved import/conversation workflow. A repository-wide static scan and tests are still required before claiming that no live caller can set this flag incorrectly.
+
+## 3. User-rule execution-order issue
+
+In `SelectToSpeakService`, execution order is:
+
+1. User-defined accessibility rules.
+2. Channel-specific Parser registry.
+3. Unified parser pipeline.
+4. Built-in accessibility rules as fallback.
+5. Generic scan/analysis.
+
+A user-defined rule that matches returns immediately. It therefore prevents later channel parsers and the unified pipeline from validating or correcting amount, merchant, transaction status, or payment method.
+
+Additional observations:
+
+- If a matched rule has an empty remark selector, the current custom-rule handler sets `item.note = appName`. This can display a payment app name such as WeChat/Alipay instead of the actual merchant.
+- `A11yRule` exposes a `triggerMode` field with a `TRIGGER_FORCE_SILENT` constant, but the inspected custom-rule handler does not branch on `triggerMode`; it directly opens the confirmation popup. Treat the serialized setting as ineffective until it is explicitly wired and tested.
+- The accessibility rule engine's field extraction parses the configured selector result directly. It does not pass that result through the shared `AmountRules.findPrimaryAmount()` discount-aware candidate selection. A broad currency regex can therefore capture an original amount or discount amount if it appears first in the page text.
+
+## 4. Supplied JSON rule-set comparison
+
+The four prior user-supplied rule sets were read and compared by rule ID:
+
+| File | Rules | Enabled |
+|---|---:|---:|
+| `buka_a11y_ruleset_optimized.json` | 21 | 18 |
+| `buka_a11y_ruleset_all_enabled.json` | 21 | 21 |
+| `buka_a11y_ruleset_precision_popup.json` | 21 | 21 |
+| `buka_a11y_ruleset_precision_popup_fixed.json` | 21 | 21 |
+
+### High-risk differences
+
+Three rules are disabled in the repository defaults and in the optimized set:
+
+- `builtin_wechat_payment_confirm`: matches the page containing `立即支付`, which is a pre-payment confirmation page.
+- `builtin_wechat_transfer_pending`: matches `待确认收款`, which is not proof that the recipient has received the transfer.
+- `builtin_qwen_payment_confirm`: matches `确认付款`, which is also a pre-payment confirmation state.
+
+The supplied `all_enabled`, `precision_popup`, and `precision_popup_fixed` sets enable all three. Some versions add negative status guards, but they still deliberately match pending/pre-payment pages. A confirmation popup reduces silent-booking risk, but a user can still confirm an event that has not completed. These should remain disabled by default unless product requirements explicitly support pre-payment reminders as a separate non-transaction draft type.
+
+### Functional differences worth preserving selectively
+
+- The precision set improves Pinduoduo order-detail extraction by anchoring the regex to `实付` and excluding several non-final order states.
+- The precision set changes the WeChat bill-detail merchant selector from a generic product field to the explicit `商户简称` field.
+- The precision set adds success-state and non-pending conditions to Alipay/Pinduoduo order-detail matching.
+- The precision set also tightens some match conditions (for example adding `付款方式` or `交易成功`), which can reduce false positives but may miss legitimate layouts if the label is absent or the page text differs.
+
+### Important import behavior
+
+`A11yRuleRepository.importRuleSetJson()` merges by rule ID; an imported rule with an existing ID replaces the stored rule with that ID. Therefore, importing one of these sets in merge mode can re-enable repository built-ins that are disabled by default. The visible rule name is not the switch: runtime matching filters on the actual `enabled` boolean.
+
+`precision_popup_fixed.json` differs from `precision_popup.json` only in the display names of the three confirmation/pending rules. It does not change their `enabled=true` values or the matching behavior.
+
+## 5. Existing code guidance versus current behavior
+
+`AGENTS.md` contains older descriptions that say high-confidence accessibility matches may silently post. The inspected current `AutoAccountingPolicy` and realtime engine path instead require a confirmation popup for eligible realtime captures. The documentation needs to be aligned with current behavior, but only after all callers and tests are complete.
+
+The same project guidance says default triggers should use strong completed-payment phrases and should not use neutral buttons/fields such as `确认付款`. This supports keeping pre-payment rules disabled.
+
+## 6. CI and test baseline
+
+- The repository has 95 unit-test source/resource entries under `app/src/test`.
+- `.github/workflows/android-ci.yml` is a manually dispatched signed-release workflow. It requires signing secrets and publishes a GitHub Release; it must not be used merely to run baseline unit tests.
+- No push-triggered unit-test workflow was present on the audited base commit.
+- Build configuration uses JDK 21, Gradle 9.3.1, Android Gradle Plugin 9.1.1, compileSdk 37, version 4.3.1 / versionCode 125.
+- A branch-scoped, no-signing unit-test workflow is added separately to obtain a safe baseline test result.
+
+## 7. Phase-1 decisions
+
+1. Do not import the supplied JSON sets wholesale.
+2. Keep pre-payment and pending-transfer rules disabled as transaction detectors.
+3. Preserve the improved semantic selectors (paid amount, merchant short name, completed status) as candidates for curated rule updates.
+4. Route user-defined rule output through the same normalized draft / merchant / amount / status validation path as channel parsers, while retaining user priority only for explicitly user-owned fields.
+5. Keep every realtime source confirmation-only; test the flag at the engine boundary, not only at individual callers.
+6. Add regression cases for high-confidence confirmation, unpaid/pending states, discount-vs-paid amount, missing merchant, and rule-import merge behavior.
+
+## 8. Phase-1 checklist
+
+- [x] Repository baseline and isolated branch.
+- [x] Main capture/parser/decision/confirmation entry points located.
+- [x] Realtime caller paths inspected: accessibility, notifications, SMS, XiaoAi, screenshot.
+- [x] Statement import separated from realtime capture.
+- [x] Four supplied JSON rule sets compared by ID and fields.
+- [x] Import merge semantics and built-in disabled defaults inspected.
+- [x] Safe test workflow definition prepared.
+- [ ] Run baseline unit tests and capture the actual CI result.
+- [ ] Finish the full channel registry coverage table with each parser and its test fixture.
+- [ ] Compare replay fixtures against each channel's expected merchant, amount, and state.
