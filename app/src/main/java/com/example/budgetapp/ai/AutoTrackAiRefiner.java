@@ -58,6 +58,7 @@ public final class AutoTrackAiRefiner {
         public String note = "";
         public int assetId;
         public long time;
+        public com.example.budgetapp.util.autotrack.NormalizedTransaction normalizedTransaction;
     }
 
     /**
@@ -214,6 +215,8 @@ public final class AutoTrackAiRefiner {
         result.note = refinedNote;
         result.assetId = draft.assetId;
         result.time = draft.date;
+        result.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                .fromTransactionDraft(draft, "AI_REFINE", System.currentTimeMillis());
         return result;
     }
 
