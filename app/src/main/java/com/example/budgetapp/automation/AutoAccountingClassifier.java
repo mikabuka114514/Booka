@@ -12,6 +12,8 @@ import com.example.budgetapp.recognition.CategoryTreeMapper;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.util.CategoryManager;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,6 +37,7 @@ public final class AutoAccountingClassifier {
 
     public static final class Classification {
         public final List<TransactionDraft> drafts = new ArrayList<>();
+        public final List<NormalizedTransaction> normalizedTransactions = new ArrayList<>();
         public boolean aiUsed = false;
         public String error = "";
         public String rawReply = "";
@@ -124,7 +127,13 @@ public final class AutoAccountingClassifier {
                     CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
             out.drafts.addAll(drafts);
             out.aiUsed = true;
-            for (TransactionDraft d : out.drafts) prepareDraft(context, d, knownType);
+            long capturedAt = System.currentTimeMillis();
+            for (TransactionDraft d : out.drafts) {
+                prepareDraft(context, d, knownType);
+                NormalizedTransaction tx = NormalizedTransactionAdapter
+                        .fromTransactionDraft(d, "AI_TEXT", capturedAt);
+                if (tx != null) out.normalizedTransactions.add(tx);
+            }
             return out;
         } catch (Throwable t) {
             out.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
@@ -184,7 +193,13 @@ public final class AutoAccountingClassifier {
                     TextUtils.isEmpty(mimeType) ? "image/jpeg" : mimeType);
             out.drafts.addAll(drafts);
             out.aiUsed = true;
-            for (TransactionDraft d : out.drafts) prepareDraft(context, d, -1);
+            long capturedAt = System.currentTimeMillis();
+            for (TransactionDraft d : out.drafts) {
+                prepareDraft(context, d, -1);
+                NormalizedTransaction tx = NormalizedTransactionAdapter
+                        .fromTransactionDraft(d, "SCREENSHOT", capturedAt);
+                if (tx != null) out.normalizedTransactions.add(tx);
+            }
             return out;
         } catch (Throwable t) {
             out.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
