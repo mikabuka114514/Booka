@@ -646,13 +646,25 @@ public class SelectToSpeakService extends AccessibilityService {
                         confirmItem.matchedRuleKeyword = ruleName;
                         if (selectorAmountReviewRequired) {
                             confirmItem.requiresAmountReview = true;
-                            confirmItem.amountReviewWarning = selectorAmountWarning;
+                            String selectorWarning = selectorAmountWarning == null ? "" : selectorAmountWarning.trim();
+                            if (!TextUtils.isEmpty(selectorWarning)
+                                    && (TextUtils.isEmpty(confirmItem.amountReviewWarning)
+                                    || !confirmItem.amountReviewWarning.contains(selectorWarning))) {
+                                confirmItem.amountReviewWarning = TextUtils.isEmpty(confirmItem.amountReviewWarning)
+                                        ? selectorWarning
+                                        : confirmItem.amountReviewWarning + "；" + selectorWarning;
+                            }
                         }
                         if (Math.abs(selectorAmount - confirmItem.amount) > 0.011d) {
                             confirmItem.requiresAmountReview = true;
-                            confirmItem.amountReviewWarning = String.format(Locale.CHINA,
+                            String mismatchWarning = String.format(Locale.CHINA,
                                     "自定义规则金额 %.2f 元与统一引擎结算金额 %.2f 元不一致，请核对后再保存。",
                                     selectorAmount, confirmItem.amount);
+                            if (TextUtils.isEmpty(confirmItem.amountReviewWarning)) {
+                                confirmItem.amountReviewWarning = mismatchWarning;
+                            } else if (!confirmItem.amountReviewWarning.contains(mismatchWarning)) {
+                                confirmItem.amountReviewWarning += "；" + mismatchWarning;
+                            }
                         }
                         handler.post(() -> openConfirmPopup(SelectToSpeakService.this, confirmItem));
                     } else if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(
