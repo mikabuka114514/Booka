@@ -21,7 +21,7 @@ The order in `SelectToSpeakService.buildParserRegistry()` is significant: the fi
 |---:|---|---|
 | 1 | Alipay — `com.eg.android.AlipayGphone` | Transfer detail, bill detail, pay-success page |
 | 2 | WeChat — `com.tencent.mm` | Payment-method pre-scan; list-page guard; red-packet special/receive page; received/pending transfer; QR transfer; merchant mini-app payment; pay-success; merchant transfer; bill detail |
-| 3 | Pinduoduo — `com.xunmeng.pinduoduo` | Order detail and payment page |
+| 3 | Pinduoduo — `com.xunmeng.pinduoduo` | Order detail and payment page; the legacy password/confirm-page handler blocks pre-payment candidates unless terminal success is present |
 | 4 | Douyin / Lite — `com.ss.android.ugc.aweme`, `com.ss.android.ugc.aweme.lite` | Payment page |
 | 5 | Meituan — `com.sankuai.meituan` and controlled subpackages | Pay-success page |
 | 6 | JD Mall — `com.jingdong.app.mall` | Pay-success page |
@@ -135,3 +135,14 @@ For every channel fixture, assert all of the following:
 - [x] Batch import preview boundary confirmed in `SettingsActivity.showImportPreview()`.
 - [ ] Baseline Gradle unit-test workflow completed and result recorded.
 - [ ] Add a per-channel test plan with fixtures before implementing parser refactors.
+
+
+## 10. V2.0 implementation update (source-only)
+
+- Realtime confirmation callbacks from accessibility, notification, SMS, screenshot and XiaoAi now enter the shared bounded FIFO confirmation queue. Caller-level guards that used to discard arrivals while another confirmation was active have been removed.
+- The queue is recoverable through a sanitized Android Keystore AES-GCM snapshot. Raw page/SMS/OCR text and photo/screenshot URIs are not stored. Active drafts are restored from MainActivity resume as well as AccessibilityService connection.
+- Notification parsing now uses the shared amount/status/merchant/time resolvers before it reaches the common engine; bank SMS preserves issuing institution separately from merchant/account.
+- User-defined accessibility rules now run after dedicated and generic channel parsers and submit rule candidates through the common realtime engine. The selector result is treated as a hint and checked against shared settled amount/status evidence.
+- Transfer persistence reads accounts, updates both balances and inserts the transfer transaction inside one Room transaction. Save failures are reported to the active confirmation UI for retry.
+
+This section describes source changes only. No unit-tests, Gradle test task, Gradle build or APK install has been run for the latest branch. Every channel row in section 7 remains subject to fixture replay and device acceptance before release.
