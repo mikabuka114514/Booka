@@ -188,3 +188,25 @@ The new workflow is active, but no Actions run is currently recorded for the V2.
 ## Safety boundary
 
 No runtime application source, imported user rule collection, release version, signing material, or default branch was changed in this phase. The work on this branch is audit documentation plus a test-only workflow. Do not merge or install it as a V2.0 release until the tests and device replay are complete.
+
+
+## I. Additional accessibility-rule path findings
+
+The user-rule path was inspected in `SelectToSpeakService.tryCustomA11yRules` and `A11yRuleEngine`:
+
+1. User-defined rules are evaluated before the channel Parser registry. On the first match, the service constructs an `AutoTrackConfirmItem`, opens the popup directly, and returns from the scan. A later WeChat/Alipay/PDD parser cannot improve or reconcile that result.
+2. If a matched rule has no remark selector value, the current code assigns `appName` to `item.note`. This can turn a payment provider/app label such as “微信” into the transaction description instead of resolving a merchant from the page.
+3. This path does not submit its candidate through `AutoAccountingEngine`; it therefore skips the shared amount reconciliation, unified merchant normalization, common decision diagnostics and cross-source fingerprint checks. It still opens a confirmation popup, so this is not evidence of a silent ledger write; it is a recognition/consistency gap.
+4. The rule model serializes `triggerMode` and defines `TRIGGER_FORCE_SILENT = 2`. The inspected `tryCustomA11yRules` implementation does not branch on this field and unconditionally opens a confirmation popup. V2.0 should remove or hard-deprecate the silent trigger option for live rules so a later implementation cannot accidentally interpret it as permission to bypass confirmation.
+5. `A11yRuleEngine.captureSnapshot` stores at most 180 text-bearing nodes and traverses at most 32 levels, while the global sensitive-page guard allows up to 2500 nodes / 64 levels. A rule snapshot can therefore be truncated even when the page passed the global safety scan. The snapshot model should carry an explicit truncation flag; a field not found in a truncated snapshot must be treated as unknown, not absent.
+
+Required V2.0 behavior: a user rule is a source of evidence/hints, not a terminal parser that blocks channel-specific parsers. Missing/weak merchant or ambiguous amount must fall through to a channel parser or the shared normalizer. Every live candidate must then go through the same realtime engine and confirmation UI.
+
+## J. Additional channel-specific code risks
+
+- The legacy WeChat success parser takes the first non-empty text node after “支付成功” that is not a currency-formatted amount. This is not a semantic merchant field selection and can consume unrelated page text.
+- The legacy Pinduoduo password-page handler sets a page flag from password-related UI text, reads the first currency/decimal-looking amount, and submits a confirmation candidate without requiring a terminal success state in that handler. The global sensitive-page guard blocks recognized password/security controls first, but plain-text variants and page transitions still require explicit status checks. V2.0 must never treat a pay/confirm/password page as a completed transaction; only a verified terminal success event may produce a paid transaction candidate.
+- `A11yRuleEngine.MODE_REGEX` extracts the first regex capture from the complete text. It does not apply the shared `AmountRules` discount-context ranking. A custom selector that matches a currency symbol can therefore pick a coupon/original-price candidate if it appears first in node order.
+- The generic `ParsedBill` model currently keeps a single `double amount`, a single `merchant`, a `remark`, and a raw `account`; amount breakdown and merchant sub-roles are not first-class normalized fields. V2.0 should add a normalized envelope/semantic submodels before removing old compatibility fields.
+
+These findings are recorded for implementation prioritization; runtime source remains unchanged in this audit commit.
