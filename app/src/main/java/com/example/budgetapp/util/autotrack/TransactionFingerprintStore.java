@@ -355,14 +355,17 @@ public final class TransactionFingerprintStore {
         for (String exact : fp.exactKeys) {
             if (exact != null && !exact.isEmpty()) keys.add("exact:" + exact);
         }
+        String shortPrefix = "__no_short_fingerprint__%";
         if (fp.shortKey != null && !fp.shortKey.isEmpty()) {
-            keys.add("short:" + fp.shortKey);
+            // Several distinct same-amount transactions can share the same shortKey.
+            // Query all identity-suffixed rows so order/counterparty conflict checks remain possible.
+            shortPrefix = "short:" + fp.shortKey + ":%";
         }
-        if (keys.isEmpty()) return false;
+        if (keys.isEmpty() && shortPrefix.startsWith("__no_short")) return false;
 
         long elapsed = currentElapsed();
         List<AutoTrackFingerprintEntity> stored =
-                db.autoTrackFingerprintDao().findByKeys(keys);
+                db.autoTrackFingerprintDao().findForDuplicateCheck(keys, shortPrefix);
         if (stored == null) return false;
         for (AutoTrackFingerprintEntity row : stored) {
             if (row == null) continue;
@@ -404,7 +407,9 @@ public final class TransactionFingerprintStore {
         }
         if (fp.shortKey != null && !fp.shortKey.isEmpty()) {
             AutoTrackFingerprintEntity row = new AutoTrackFingerprintEntity();
-            row.fingerprintKey = "short:" + fp.shortKey;
+            String identity = sha256((fp.orderId == null ? "" : fp.orderId)
+                    + "|" + (fp.counterparty == null ? "" : fp.counterparty));
+            row.fingerprintKey = "short:" + fp.shortKey + ":" + identity;
             row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
