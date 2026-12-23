@@ -2675,11 +2675,20 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 统一金额候选器根据“实付/原价/优惠/立减”等上下文重新排序，
-        // 避免循环中后出现的原价或优惠金额覆盖真正实付；没有可靠候选时才保留旧节点兜底值。
-        com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
-                com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(merchantLines);
-        if (primaryAmount != null) amount = primaryAmount.value;
+        // 使用统一语义金额解析器区分实付/应付/原价/优惠/退款等角色；
+        // 不再用“最后一个货币金额”覆盖实付，也不把普通应付金额当成已支付金额。
+        com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown wechatAmounts =
+                com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
+                        merchantLines,
+                        com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS,
+                        com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
+                        "CNY",
+                        "wechat_success_page");
+        if (wechatAmounts.conflict || !wechatAmounts.hasActualPaid()) {
+            amount = -1d;
+        } else {
+            amount = Double.parseDouble(wechatAmounts.actualPaid.toMajorString());
+        }
 
         // 先使用“商户简称/商户名称/收款方”等明确标签；再回退到主金额附近且通过噪声校验的标题。
         // 不把微信支付通道名、收单机构或付款方式当成商户。
@@ -4930,6 +4939,7 @@ public class SelectToSpeakService extends AccessibilityService {
         String note = "";
         double amount = -1;
         StringBuilder statusEvidence = new StringBuilder();
+        List<String> amountLines = new ArrayList<>();
 
         for (int i = 0; i < allNodes.size(); i++) {
             AccessibilityNodeInfo node = allNodes.get(i);
@@ -4939,6 +4949,7 @@ public class SelectToSpeakService extends AccessibilityService {
             if (!content.isEmpty()) {
                 if (statusEvidence.length() > 0) statusEvidence.append('\n');
                 statusEvidence.append(content);
+                amountLines.add(content);
             }
 
             // 1. 页面特征锁：包含订单编号
@@ -4946,17 +4957,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 isPddOrderPage = true;
             }
 
-            // 2. 提取实付金额 (从类似 "实付使用...16.34元,实付,16.35元" 的文本中提取)
-            if (content.contains("实付") && content.contains("元") && amount == -1) {
-                try {
-                    // 正则寻找 "实付" 后面跟着的金额
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("实付.*?(\\d+(?:\\.\\d{1,2})?)\\s*元").matcher(content);
-                    // 【核心逻辑】：使用 while 循环获取最后一次匹配的结果，完美避开前面的抵扣/减免金额
-                    while (m.find()) {
-                        amount = Double.parseDouble(m.group(1));
-                    }
-                } catch (Exception e) {}
-            }
+            // 金额统一在整页扫描结束后按字段语义解析，当前循环只收集证据。
 
             // 3. 提取商品名称作为备注
             if (content.contains("商品名称：")) {
@@ -4984,6 +4985,19 @@ public class SelectToSpeakService extends AccessibilityService {
                 Log.i(TAG, "拼多多订单详情未确认交易成功（状态=" + status + "），跳过记账候选");
                 return true;
             }
+
+            com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown amounts =
+                    com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
+                            amountLines,
+                            status,
+                            com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
+                            "CNY",
+                            "pinduoduo_order_detail");
+            if (amounts.conflict || !amounts.hasActualPaid()) {
+                Log.i(TAG, "拼多多订单详情没有唯一明确实付金额，跳过记账候选");
+                return true;
+            }
+            amount = Double.parseDouble(amounts.actualPaid.toMajorString());
         }
 
         if (isPddOrderPage && amount > 0) {
