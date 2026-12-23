@@ -1,6 +1,7 @@
 name: AutoTrack V2.0 Unit Tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/autotrack-v2.0
