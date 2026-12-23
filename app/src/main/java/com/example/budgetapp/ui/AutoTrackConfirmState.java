@@ -6,6 +6,11 @@ package com.example.budgetapp.ui;
 public class AutoTrackConfirmState {
     public boolean active = false;
     public String amountText = "";
+    /** Persistent source/amount review warning shown inside the confirmation form. */
+    public String confirmationReviewWarning = "";
+    /** True when a batch draft has no per-item source identity suitable for deduplication. */
+    public boolean disableFingerprint = false;
+    public int batchIndex = -1;
     public int type = 0; // 0支出, 1收入, 2转账, 3负债, 4借出
     public String category = "";
     public String subCategory = null;
@@ -44,7 +49,10 @@ public class AutoTrackConfirmState {
     public String fingerprintShort = "";
     /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
     public String fingerprintOrderId = "";
+    public String fingerprintTransactionId = "";
     public String fingerprintCounterparty = "";
+    /** Source time precision used to rebuild the fingerprint from the user's final edited fields. */
+    public int fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
     /** 统一管道 reserve 占位时写入短窗口表的时间戳；确认窗复核重复时据此排除自占位。 */
     public long fingerprintReservedAt = 0L;
 
@@ -88,6 +96,9 @@ public class AutoTrackConfirmState {
         this.sessionVersion++;
         this.aiRecognizing = false;
         this.amountText = String.valueOf(amount);
+        this.confirmationReviewWarning = "";
+        this.disableFingerprint = false;
+        this.batchIndex = -1;
         this.type = type;
         this.category = category != null ? category : "";
         this.subCategory = null;
@@ -118,7 +129,9 @@ public class AutoTrackConfirmState {
         this.fingerprintExact = "";
         this.fingerprintShort = "";
         this.fingerprintOrderId = "";
+        this.fingerprintTransactionId = "";
         this.fingerprintCounterparty = "";
+        this.fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
         this.fingerprintReservedAt = 0L;
     }
 
@@ -143,6 +156,9 @@ public class AutoTrackConfirmState {
     public synchronized void clear() {
         this.active = false;
         this.aiRecognizing = false;
+        this.confirmationReviewWarning = "";
+        this.disableFingerprint = false;
+        this.batchIndex = -1;
         this.photoPath = null;
         this.subCategory = null;
         this.selectedAssetId = -1;
@@ -161,7 +177,9 @@ public class AutoTrackConfirmState {
         this.fingerprintExact = "";
         this.fingerprintShort = "";
         this.fingerprintOrderId = "";
+        this.fingerprintTransactionId = "";
         this.fingerprintCounterparty = "";
+        this.fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
         this.fingerprintReservedAt = 0L;
     }
 }

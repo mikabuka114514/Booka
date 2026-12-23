@@ -25,6 +25,10 @@ public final class AutoTrackConfirmItem {
     public double confidence = 0d;
     public String decisionSource = "";
     public String confirmReason = "";
+    /** True when amount evidence conflicts and the user must review the suggested amount. */
+    public boolean requiresAmountReview = false;
+    /** Human-readable warning shown when the confirmation popup opens. */
+    public String amountReviewWarning = "";
     public java.util.List<String> candidates = new ArrayList<>();
     /** 用户确认后是否应同步资产余额；历史账单文件导入为 false，实时记账为 true。 */
     public boolean affectsAssets = true;
@@ -38,13 +42,29 @@ public final class AutoTrackConfirmItem {
     public String fingerprintShort = "";
     /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
     public String fingerprintOrderId = "";
+    public String fingerprintTransactionId = "";
     public String fingerprintCounterparty = "";
+    /** Batch entries without per-item order identity must not use shared-page dedup keys. */
+    public boolean disableFingerprint = false;
+    /** Stable within the source batch; distinguishes equal-amount siblings in the prompt queue. */
+    public int batchIndex = -1;
+    /** Precision of the source transaction time used to derive exact fingerprint keys. */
+    public int fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
     public String visitId = "";
     public boolean excludeFromStats = false;
     public boolean excludeFromBudget = false;
     public boolean refundInflow = false;
 
     public AutoTrackConfirmItem() {
+    }
+
+    public static AutoTrackConfirmItem fromDecision(DecisionEngine.Decision decision, NormalizedTransaction tx,
+                                                    String finalNote, int assetId, String packageName,
+                                                    String appName, String sourceText,
+                                                    String fingerprintExact, String fingerprintShort) {
+        return fromDecision(decision, NormalizedTransactionAdapter.toLegacyParsedBill(tx),
+                finalNote, assetId, packageName, appName, sourceText,
+                fingerprintExact, fingerprintShort);
     }
 
     public static AutoTrackConfirmItem fromDecision(DecisionEngine.Decision decision, ParsedBill bill,

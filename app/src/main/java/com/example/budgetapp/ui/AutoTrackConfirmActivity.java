@@ -80,6 +80,25 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (AutoTrackConfirmState.getInstance().active) {
+            SelectToSpeakService.setConfirmActivityVisible(true);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        // A live draft leaving the foreground (e.g. Home/app switch) is still active and
+        // should become resumable/minimizable. A dismissed/saved draft stays marked visible
+        // until onDestroy so the next queued Activity cannot overlap this one.
+        if (AutoTrackConfirmState.getInstance().active) {
+            SelectToSpeakService.setConfirmActivityVisible(false);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         SelectToSpeakService.setConfirmActivityVisible(false);

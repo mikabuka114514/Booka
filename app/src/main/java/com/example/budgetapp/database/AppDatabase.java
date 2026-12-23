@@ -15,12 +15,14 @@ import java.util.concurrent.Executors;
         LedgerMemberEntity.class, SplitExpenseEntity.class, PendingOpEntity.class, BigItem.class,
         EntryTemplate.class, AssetSnapshot.class, SavingPlan.class, SavingPlanEntry.class,
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
-        ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class},
-        version = 44, exportSchema = true)
+        ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class,
+        AutoTrackFingerprintEntity.class},
+        version = 45, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
     public abstract AssetAccountDao assetAccountDao();
+    public abstract AutoTrackFingerprintDao autoTrackFingerprintDao();
 
     public abstract GoalDao goalDao();
     
@@ -610,6 +612,24 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // 44 -> 45：保存后去重指纹与账单/余额写入共享同一 Room 事务，关闭跨存储崩溃窗口。
+    static final Migration MIGRATION_44_45 = new Migration(44, 45) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS `auto_track_fingerprints` (" +
+                    "`fingerprintKey` TEXT NOT NULL, " +
+                    "`kind` INTEGER NOT NULL, " +
+                    "`recordedAtMillis` INTEGER NOT NULL, " +
+                    "`recordedElapsedMillis` INTEGER NOT NULL, " +
+                    "`orderId` TEXT NOT NULL, " +
+                    "`counterparty` TEXT NOT NULL, " +
+                    "`transactionId` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`fingerprintKey`))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_track_fingerprints_recordedAtMillis` " +
+                    "ON `auto_track_fingerprints` (`recordedAtMillis`)");
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -663,10 +683,11 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
-                                    MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44
+                                    MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
+                                    MIGRATION_44_45
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
-                            // 2→44 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            // 2→45 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
                             .fallbackToDestructiveMigrationOnDowngrade()
                             .fallbackToDestructiveMigrationFrom(1)
                             .build();

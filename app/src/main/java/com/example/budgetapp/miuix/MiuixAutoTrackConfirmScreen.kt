@@ -271,6 +271,7 @@ private fun MiuixAutoTrackConfirmScreen(
     var tagList by remember { mutableStateOf(TagManager.parseTags(state.tags)) }
     var similarMatch by remember { mutableStateOf<SemanticDuplicateMatcher.SimilarMatch?>(null) }
     var dismissedSimilarKey by remember { mutableStateOf<String?>(null) }
+    var saveInProgress by remember { mutableStateOf(false) }
     LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
         val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
         if (parsedAmount <= 0.0) {
@@ -467,6 +468,21 @@ private fun MiuixAutoTrackConfirmScreen(
         state.excludeFromStats = excludeFromStats
         state.isReimbursable = isReimbursable
         state.tags = TagManager.encodeTags(tagList)
+    }
+
+    // Save the latest Compose editor values before Android backgrounds or recreates the Activity.
+    // The recovery store encrypts this snapshot with an Android Keystore AES-GCM key.
+    DisposableEffect(activity) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && state.active) {
+                saveDraftToState()
+                SelectToSpeakService.persistActiveConfirmationRecovery()
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+        }
     }
 
     fun runAiRefine(userHint: String = "") {
@@ -715,7 +731,7 @@ private fun MiuixAutoTrackConfirmScreen(
     }
 
     fun triggerMinimize() {
-        if (isMinimizing) return
+        if (isMinimizing || saveInProgress) return
         isMinimizing = true
         saveDraftToState()
         scope.launch {
@@ -730,7 +746,11 @@ private fun MiuixAutoTrackConfirmScreen(
 
     controller.onMinimizeRequest = { triggerMinimize() }
 
-    val dismissSession: () -> Unit = {
+    val dismissSession: () -> Unit = dismiss@{
+        if (saveInProgress) {
+            MiuixToastHelper.showShort(context, "账单正在保存，请稍候")
+            return@dismiss
+        }
         HapticUtils.tap(hostView)
         // 关闭确认窗后保留页面内容指纹（5 分钟内同页不再重复弹窗），
         // 否则同一页面在关闭后会立刻被无障碍事件再次识别、反复骚扰。
@@ -953,6 +973,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 showAiCorrection = hasAiRefined,
                                 onAiCorrection = { showAiCorrectionDialog() },
                                 similarMatch = visibleSimilarMatch,
+                                reviewWarning = state.confirmationReviewWarning,
                                 onDismissSimilar = {
                                     visibleSimilarMatch?.let { m ->
                                         dismissedSimilarKey = "${m.existing.id}_${currentType}_${amountText.trim()}"
@@ -1055,30 +1076,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                 maxBodyHeight = maxBodyHeight,
                                 onCancel = dismissSession,
                                 onSave = {
+                                    if (saveInProgress) return@AutoTrackMainPage
                                     val finalAmount = amountText.trim().toDoubleOrNull()
                                     if (finalAmount == null || finalAmount <= 0.0) {
                                         HapticUtils.reject(hostView)
                                         MiuixToastHelper.showShort(context, "金额错误")
                                         return@AutoTrackMainPage
-                                    }
-                                    // 弹窗停留期间，另一通道（如短信/通知）可能已记录同一笔：保存前再查一次持久化指纹。
-                                    try {
-                                        val fp = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                            state.fingerprintExact, state.fingerprintShort,
-                                            state.fingerprintOrderId, state.fingerprintCounterparty
-                                        )
-                                        // 排除本通道弹窗时写入的自占位，其余命中（另一通道已记录同一笔）才跳过保存
-                                        if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore.isDuplicateExcludingReservation(
-                                                context.applicationContext, fp,
-                                                state.fingerprintReservedAt, System.currentTimeMillis()
-                                            )
-                                        ) {
-                                            MiuixToastHelper.showShort(context, "该笔账单已记录，已跳过重复保存")
-                                            SelectToSpeakService.dismissAutoTrackSession()
-                                            onDismissed()
-                                            return@AutoTrackMainPage
-                                        }
-                                    } catch (_: Throwable) {
                                     }
                                     if (currentType == 2) {
                                         if (!config.isAssetsEnabled) {
@@ -1108,23 +1111,74 @@ private fun MiuixAutoTrackConfirmScreen(
                                             TagManager.mergeTagsWithRemark(tagList, finalRemark)
                                         )
                                         val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
+                                        saveInProgress = true
+                                        saveDraftToState()
+                                        SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val onTransferSaved: () -> Unit = {
-                                            try {
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
-                                                    context.applicationContext,
-                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                        state.fingerprintExact,
-                                                        state.fingerprintShort,
-                                                        state.fingerprintOrderId,
-                                                        state.fingerprintCounterparty
-                                                    ),
-                                                    System.currentTimeMillis()
+                                        val transferFingerprint =
+                                            if (state.disableFingerprint) {
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    "", "", "", ""
                                                 )
-                                            } catch (_: Throwable) {
+                                            } else {
+                                                val identified =
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                                                        finalAmount,
+                                                        2,
+                                                        "$fromName -> $toName",
+                                                        finalRemark,
+                                                        "",
+                                                        selectedAssetId,
+                                                        transactionTime,
+                                                        state.fingerprintTimePrecision,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintTransactionId,
+                                                        finalSymbol
+                                                    )
+                                                if (state.batchIndex >= 0) {
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                        identified.exactKeySpec(), "",
+                                                        identified.orderId, identified.counterparty
+                                                    )
+                                                } else identified
                                             }
+                                        try {
+                                            if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                                    .isDuplicateExcludingReservation(
+                                                        context.applicationContext,
+                                                        transferFingerprint,
+                                                        state.fingerprintReservedAt,
+                                                        System.currentTimeMillis()
+                                                    )
+                                            ) {
+                                                SelectToSpeakService.dismissAutoTrackSession()
+                                                MiuixToastHelper.showShort(context, "该笔转账已由其他通道保存，已跳过重复入账")
+                                                onDismissed()
+                                                return@AutoTrackMainPage
+                                            }
+                                        } catch (_: Throwable) {
+                                        }
+                                        val onTransferCommitted: () -> Unit = {
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
+                                                context.applicationContext,
+                                                transferFingerprint,
+                                                System.currentTimeMillis()
+                                            )
+                                        }
+                                        val onTransferSaved: () -> Unit = {
                                             SelectToSpeakService.dismissAutoTrackSession()
                                             MiuixToastHelper.showShort(context, "转账已记录")
+                                            onDismissed()
+                                        }
+                                        val onTransferFailed: () -> Unit = {
+                                            saveInProgress = false
+                                            saveDraftToState()
+                                            SelectToSpeakService.persistActiveConfirmationRecovery()
+                                            MiuixToastHelper.showShort(context, "转账保存失败，账单已保留，请重试")
+                                        }
+                                        val onTransferDuplicate: () -> Unit = {
+                                            SelectToSpeakService.dismissAutoTrackSession()
+                                            MiuixToastHelper.showShort(context, "该笔转账已由其他通道保存，已跳过重复入账")
                                             onDismissed()
                                         }
                                         SelectToSpeakService.saveTransferToDatabase(
@@ -1138,7 +1192,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                             excludeFromBudget,
                                             excludeFromStats,
                                             finalTags,
-                                            onTransferSaved
+                                            state.ledgerId,
+                                            onTransferSaved,
+                                            onTransferFailed,
+                                            onTransferDuplicate,
+                                            onTransferCommitted,
+                                            transferFingerprint
                                         )
                                         return@AutoTrackMainPage
                                     }
@@ -1171,22 +1230,63 @@ private fun MiuixAutoTrackConfirmScreen(
                                     val assetIdInt = if (config.isAssetsEnabled) selectedAssetId else 0
                                     val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
 
-                                    val commitSave: () -> Unit = {
+                                    val commitSave: () -> Unit = commitSave@{
+                                        if (saveInProgress) return@commitSave
+                                        saveInProgress = true
+                                        saveDraftToState()
+                                        SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val onSaved: () -> Unit = {
-                                            try {
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
-                                                    context.applicationContext,
-                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                        state.fingerprintExact,
-                                                        state.fingerprintShort,
-                                                        state.fingerprintOrderId,
-                                                        state.fingerprintCounterparty
-                                                    ),
-                                                    System.currentTimeMillis()
+                                        val finalFingerprint =
+                                            if (state.disableFingerprint) {
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    "", "", "", ""
                                                 )
-                                            } catch (_: Throwable) {
+                                            } else {
+                                                val identified =
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                                                        finalAmount,
+                                                        currentType,
+                                                        noteText,
+                                                        finalRemark,
+                                                        "",
+                                                        assetIdInt,
+                                                        transactionTime,
+                                                        state.fingerprintTimePrecision,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintTransactionId,
+                                                        finalSymbol
+                                                    )
+                                                if (state.batchIndex >= 0) {
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                        identified.exactKeySpec(), "",
+                                                        identified.orderId, identified.counterparty
+                                                    )
+                                                } else identified
                                             }
+                                        try {
+                                            if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                                                    .isDuplicateExcludingReservation(
+                                                        context.applicationContext,
+                                                        finalFingerprint,
+                                                        state.fingerprintReservedAt,
+                                                        System.currentTimeMillis()
+                                                    )
+                                            ) {
+                                                SelectToSpeakService.dismissAutoTrackSession()
+                                                MiuixToastHelper.showShort(context, "该笔账单已由其他通道保存，已跳过重复入账")
+                                                onDismissed()
+                                                return@commitSave
+                                            }
+                                        } catch (_: Throwable) {
+                                        }
+                                        val onSaveCommitted: () -> Unit = {
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
+                                                context.applicationContext,
+                                                finalFingerprint,
+                                                System.currentTimeMillis()
+                                            )
+                                        }
+                                        val onSaved: () -> Unit = {
                                             // 【准确率度量】对比“初始建议快照”与用户最终提交，记录一次采纳事件。
                                             try {
                                                 if (!state.suggestedCategory.isNullOrEmpty()) {
@@ -1206,6 +1306,17 @@ private fun MiuixAutoTrackConfirmScreen(
                                             }
                                             SelectToSpeakService.dismissAutoTrackSession()
                                             MiuixToastHelper.showShort(context, "已记账")
+                                            onDismissed()
+                                        }
+                                        val onSaveFailed: () -> Unit = {
+                                            saveInProgress = false
+                                            saveDraftToState()
+                                            SelectToSpeakService.persistActiveConfirmationRecovery()
+                                            MiuixToastHelper.showShort(context, "保存失败，账单已保留，请重试")
+                                        }
+                                        val onSaveDuplicate: () -> Unit = {
+                                            SelectToSpeakService.dismissAutoTrackSession()
+                                            MiuixToastHelper.showShort(context, "该笔账单已由其他通道保存，已跳过重复入账")
                                             onDismissed()
                                         }
                                         SelectToSpeakService.saveTransactionToDatabase(
@@ -1231,7 +1342,11 @@ private fun MiuixAutoTrackConfirmScreen(
                                             finalTags,
                                             pendingReimburse,
                                             state.refundInflow,
-                                            onSaved
+                                            onSaved,
+                                            onSaveFailed,
+                                            onSaveDuplicate,
+                                            onSaveCommitted,
+                                            finalFingerprint
                                         )
                                     }
 
@@ -1848,6 +1963,7 @@ private fun AutoTrackMainPage(
     onAiCorrection: () -> Unit = {},
     similarMatch: SemanticDuplicateMatcher.SimilarMatch? = null,
     onDismissSimilar: () -> Unit = {},
+    reviewWarning: String = "",
     isCurrencyEnabled: Boolean,
     currencySymbol: String,
     onCurrencyClick: () -> Unit,
@@ -1950,6 +2066,45 @@ private fun AutoTrackMainPage(
                 .padding(top = 2.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (reviewWarning.isNotBlank()) {
+                val reviewBg = if (isDark) Color(0xFF42270E).copy(alpha = 0.90f) else Color(0xFFFFF3E0)
+                val reviewBorder = if (isDark) Color(0xFFFFB74D).copy(alpha = 0.65f) else Color(0xFFFF9800).copy(alpha = 0.72f)
+                val reviewAccent = if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
+                val reviewText = if (isDark) Color(0xFFFFE0B2) else Color(0xFFBF360C)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(reviewBg)
+                        .border(1.dp, reviewBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 11.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(reviewAccent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "!",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color(0xFF2B1605) else Color.White
+                        )
+                    }
+                    Text(
+                        text = reviewWarning,
+                        modifier = Modifier.weight(1f),
+                        color = reviewText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
             // ===== 相似账单强提示横幅 =====
             AnimatedVisibility(
                 visible = similarMatch != null,
