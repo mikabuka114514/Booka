@@ -440,8 +440,21 @@ public final class AutoAccountingEngine {
         if (precision == TimeRules.PRECISION_NONE && p.dateExplicit) {
             precision = TimeRules.PRECISION_MINUTE;
         }
+        double fingerprintAmount = p.draft.amount;
+        boolean sharedProjectionAcrossBatch = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
+        if (p.normalizedTransaction != null && !sharedProjectionAcrossBatch) {
+            NormalizedTransaction.Money canonicalSettlement =
+                    p.normalizedTransaction.suggestedSettlementAmount();
+            if (canonicalSettlement != null && canonicalSettlement.getMinorUnits() > 0L) {
+                try {
+                    fingerprintAmount = Double.parseDouble(canonicalSettlement.toMajorString());
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
         TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
-                p.draft.amount, p.draft.type, p.merchant, p.summary, "", p.assetId,
+                fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
                 p.time, precision, raw, req.currencySymbol);
         if (req.skipShortFingerprint) {
             fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
