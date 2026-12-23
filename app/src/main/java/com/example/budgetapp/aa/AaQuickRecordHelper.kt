@@ -149,6 +149,12 @@ object AaQuickRecordHelper {
 
         // Keep the AA expense and the cross-source idempotency key in one Room commit.
         db.runInTransaction(java.lang.Runnable {
+            if (fingerprint != null
+                && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
+                    .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())
+            ) {
+                throw com.example.budgetapp.util.autotrack.DuplicateFingerprintException()
+            }
             db.aaLedgerDao().upsertExpense(entity)
             if (fingerprint != null) {
                 com.example.budgetapp.util.autotrack.TransactionFingerprintStore.recordInDatabase(
