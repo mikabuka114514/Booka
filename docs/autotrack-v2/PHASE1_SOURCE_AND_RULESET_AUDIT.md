@@ -42,8 +42,8 @@ This confirms the main live-capture entry points found in the source. Explicit i
 
 `PaymentNotificationListenerService` currently:
 
-- detects direction locally, then resolves transaction status with `TransactionStatusResolver`;
-- resolves `actualPaid` / `actualReceived` with `TransactionAmountResolver` and rejects conflicts or missing settlement amounts;
+- detects direction locally, then resolves transaction status with `TransactionStatusResolver`; pending, processing, failed, cancelled and refund-pending notifications are rejected, while `UNKNOWN` is not upgraded to success;
+- resolves `actualPaid` / `actualReceived` with `TransactionAmountResolver` and rejects conflicts or missing settlement amounts; when status is `UNKNOWN` but the settlement role and direction are explicit, the candidate reaches the confirmation UI with a manual status-review warning;
 - extracts merchant/store, acquirer and payment instrument separately with shared `LabelValueExtractor`, `MerchantRules` and `MerchantNameFilter` helpers;
 - preserves issuing bank as `sourceInstitutionName` and transaction time precision from `TimeRules`;
 - constructs a compatibility `ParsedBill` and routes it through the common engine with `realtime=true`.
