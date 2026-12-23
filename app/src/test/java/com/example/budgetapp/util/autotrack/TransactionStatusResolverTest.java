@@ -47,6 +47,23 @@ public class TransactionStatusResolverTest {
     }
 
     @Test
+    public void terminalSuccessOverridesOtherParticipantsPendingPayment() {
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve(
+                        "你已支付 ¥30.00",
+                        "其他成员待支付 ¥30.00"));
+    }
+
+    @Test
+    public void settledDepositOverridesStaleProcessingText() {
+        assertEquals(NormalizedTransaction.Status.SUCCESS,
+                TransactionStatusResolver.resolve(
+                        "银行处理中",
+                        "银行告知已到账",
+                        "提现成功"));
+    }
+
+    @Test
     public void missingStatusStaysUnknown() {
         assertEquals(NormalizedTransaction.Status.UNKNOWN,
                 TransactionStatusResolver.resolve("订单编号 123", "实付金额 ¥88.00"));
