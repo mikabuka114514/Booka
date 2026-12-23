@@ -731,7 +731,7 @@ private fun MiuixAutoTrackConfirmScreen(
     }
 
     fun triggerMinimize() {
-        if (isMinimizing) return
+        if (isMinimizing || saveInProgress) return
         isMinimizing = true
         saveDraftToState()
         scope.launch {
@@ -746,7 +746,11 @@ private fun MiuixAutoTrackConfirmScreen(
 
     controller.onMinimizeRequest = { triggerMinimize() }
 
-    val dismissSession: () -> Unit = {
+    val dismissSession: () -> Unit = dismiss@{
+        if (saveInProgress) {
+            MiuixToastHelper.showShort(context, "账单正在保存，请稍候")
+            return@dismiss
+        }
         HapticUtils.tap(hostView)
         // 关闭确认窗后保留页面内容指纹（5 分钟内同页不再重复弹窗），
         // 否则同一页面在关闭后会立刻被无障碍事件再次识别、反复骚扰。
