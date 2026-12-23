@@ -2,16 +2,17 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="8dp">
+    android:padding="4dp">
 
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/bg_widget_card"
+        android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="6dp">
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -21,6 +22,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:includeFontPadding="false"
                 android:text="今日预算"
                 android:textSize="11sp"
                 android:textColor="@color/text_secondary" />
@@ -29,6 +31,7 @@
                 android:id="@+id/tv_widget_budget_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:includeFontPadding="false"
                 android:text="¥0.00"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -39,17 +42,24 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
+            android:includeFontPadding="false"
             android:text="¥0.00"
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
-            android:maxLines="1" />
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="18sp"
+            android:autoSizeStepGranularity="1sp" />
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="4dp"
-            android:layout_marginTop="2dp">
+            android:layout_marginTop="4dp">
 
             <ProgressBar
                 android:id="@+id/pb_widget_budget_safe"
