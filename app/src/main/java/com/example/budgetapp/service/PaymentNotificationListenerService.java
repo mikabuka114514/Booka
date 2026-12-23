@@ -20,6 +20,7 @@ import com.example.budgetapp.util.autotrack.TransactionStatusResolver;
 import com.example.budgetapp.util.autotrack.LabelValueExtractor;
 import com.example.budgetapp.util.autotrack.MerchantRules;
 import com.example.budgetapp.util.autotrack.MerchantNameFilter;
+import com.example.budgetapp.util.autotrack.BankAppCatalog;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
 import java.util.ArrayList;
@@ -42,14 +43,18 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
     private static final long DEDUP_WINDOW_MS = 60_000L;
     private static final int MAX_DEDUP_ENTRIES = 64;
 
-    private static final Set<String> ALLOWED_PACKAGES = Collections.unmodifiableSet(
-            new LinkedHashSet<>(Arrays.asList(
-                    RecognitionRulePack.PKG_ALIPAY,
-                    RecognitionRulePack.PKG_WECHAT,
-                    RecognitionRulePack.PKG_IDLEFISH,
-                    RecognitionRulePack.PKG_UNIONPAY
-            ))
-    );
+    private static final Set<String> ALLOWED_PACKAGES;
+    static {
+        Set<String> packages = new LinkedHashSet<>(Arrays.asList(
+                RecognitionRulePack.PKG_ALIPAY,
+                RecognitionRulePack.PKG_WECHAT,
+                RecognitionRulePack.PKG_IDLEFISH,
+                RecognitionRulePack.PKG_UNIONPAY
+        ));
+        // 复用应用内官方银行包名目录，覆盖国有行、股份制银行和已收录城商行通知。
+        packages.addAll(BankAppCatalog.all().keySet());
+        ALLOWED_PACKAGES = Collections.unmodifiableSet(packages);
+    }
 
     private final Map<String, Long> recentMap = Collections.synchronizedMap(
             new LinkedHashMap<String, Long>(32, 0.75f, true) {
@@ -112,8 +117,10 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
         bill.type = direction;
-        bill.merchant = extractMerchant(notificationLines);
+        String bankName = BankAppCatalog.displayName(pkg);
+        bill.merchant = extractMerchant(notificationLines, bankName);
         bill.acquirerName = LabelValueExtractor.extractAcquirerName(notificationLines);
+        bill.sourceInstitutionName = bankName == null ? "" : bankName;
         bill.account = LabelValueExtractor.extractPaymentInstrument(notificationLines);
         bill.rawText = combined;
         long[] parsedTime = com.example.budgetapp.util.autotrack.TimeRules
@@ -177,10 +184,24 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         for (String kw : expenseTriggers) {
             if (text.contains(kw)) return 0;
         }
+
+        if (BankAppCatalog.isBankApp(pkg)) {
+            String[] bankIncome = {
+                    "到账", "入账", "转入", "收款", "收入", "存入",
+                    "工资入账", "利息入账", "退款到账", "资金转入"
+            };
+            for (String kw : bankIncome) if (text.contains(kw)) return 1;
+
+            String[] bankExpense = {
+                    "消费", "扣款", "支出", "支付", "付款", "转出",
+                    "提现", "缴费", "还款", "扣费"
+            };
+            for (String kw : bankExpense) if (text.contains(kw)) return 0;
+        }
         return -1;
     }
 
-    private static String extractMerchant(List<String> lines) {
+    private static String extractMerchant(List<String> lines, String sourceInstitution) {
         String merchant = LabelValueExtractor.extractMerchantIdentity(lines);
         if (merchant.isEmpty()) merchant = LabelValueExtractor.extractStoreName(lines);
         String product = LabelValueExtractor.extractProductTitle(lines);
@@ -191,6 +212,7 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
             if (sameAuxiliaryField(merchant, product)
                     || sameAuxiliaryField(merchant, acquirer)
                     || sameAuxiliaryField(merchant, instrument)
+                    || sameAuxiliaryField(merchant, sourceInstitution)
                     || MerchantNameFilter.isChannelName(merchant)) {
                 merchant = "";
             }
@@ -210,7 +232,8 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         if (RecognitionRulePack.PKG_WECHAT.equals(pkg)) return "微信";
         if (RecognitionRulePack.PKG_IDLEFISH.equals(pkg)) return "闲鱼";
         if (RecognitionRulePack.PKG_UNIONPAY.equals(pkg)) return "云闪付";
-        return pkg;
+        String bankName = BankAppCatalog.displayName(pkg);
+        return bankName == null ? pkg : bankName;
     }
 
     private static String safeString(CharSequence cs) {
