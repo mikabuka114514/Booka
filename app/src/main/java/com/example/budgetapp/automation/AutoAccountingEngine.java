@@ -473,7 +473,9 @@ public final class AutoAccountingEngine {
             }
         }
         String normalizedOrderId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.orderId;
+        if (TextUtils.isEmpty(normalizedOrderId) && p.draft != null) normalizedOrderId = p.draft.orderId;
         String normalizedTransactionId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.transactionId;
+        if (TextUtils.isEmpty(normalizedTransactionId) && p.draft != null) normalizedTransactionId = p.draft.transactionId;
         boolean hasPerItemIdentity = !TextUtils.isEmpty(normalizedOrderId)
                 || !TextUtils.isEmpty(normalizedTransactionId);
         TransactionFingerprintStore.Fingerprint fp;
@@ -981,6 +983,9 @@ public final class AutoAccountingEngine {
         item.batchIndex = req.batchIndex;
         item.fingerprintTransactionId = p.normalizedTransaction == null
                 ? "" : p.normalizedTransaction.transactionId;
+        if (TextUtils.isEmpty(item.fingerprintTransactionId) && p.draft != null) {
+            item.fingerprintTransactionId = p.draft.transactionId;
+        }
         item.excludeFromStats = p.draft.excludeFromStats;
         item.excludeFromBudget = p.draft.excludeFromBudget;
         item.refundInflow = p.draft.refundInflow || (p.local != null && p.local.decision != null && p.local.decision.refundInflow);
@@ -992,7 +997,9 @@ public final class AutoAccountingEngine {
         try {
             TransactionFingerprintStore.Fingerprint fp;
             String orderId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.orderId;
+            if (TextUtils.isEmpty(orderId) && p.draft != null) orderId = p.draft.orderId;
             String transactionId = p.normalizedTransaction == null ? "" : p.normalizedTransaction.transactionId;
+            if (TextUtils.isEmpty(transactionId) && p.draft != null) transactionId = p.draft.transactionId;
             if (req.disableSourceFingerprint && TextUtils.isEmpty(orderId)
                     && TextUtils.isEmpty(transactionId)) {
                 fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
