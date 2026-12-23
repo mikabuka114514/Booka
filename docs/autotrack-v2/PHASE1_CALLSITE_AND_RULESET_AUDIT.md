@@ -27,7 +27,7 @@ The following capture paths were source-inspected. These are source-level findin
 - `AutoAccountingPolicy.evaluate()` currently returns `PENDING` for eligible candidates after validation and confidence checks; it does not return `AUTO_POST` for the inspected live path.
 - In `AutoAccountingEngine`, even if policy were to return `AUTO_POST`, a realtime request is converted into `CONFIRM_POPUP` and returned before `persistTransactionSync()`.
 - Legacy accessibility channel handlers are funneled through `postConfirmWindow()` and then the realtime engine.
-- User-defined accessibility rules bypass the engine, but the inspected implementation constructs a confirmation item and directly invokes `openConfirmPopup()`; it does not directly save the transaction.
+- User-defined accessibility rules previously bypassed the engine. On the current V2.0 branch they now run only after dedicated and generic channel parsers, convert the candidate to a `ParsedBill` compatibility object, and submit it to `AutoAccountingEngine.processAsync()` with `realtime=true`. Rule category/type/account values are hints only; shared amount/status/category/fingerprint validation remains authoritative.
 - The only inspected `realtime=false` request is in statement batch preparation, which calls `prepare()` and later uses the explicit batch-import path.
 
 ### Residual risk / audit boundary
@@ -101,11 +101,11 @@ The same project guidance says default triggers should use strong completed-paym
 
 ## 6. CI and test baseline
 
-- The repository has 95 unit-test source/resource entries under `app/src/test`.
+- The repository has 95 unit-test source/resource entries under `app/src/test`; this is a file/resource count, not an executed test count.
 - `.github/workflows/android-ci.yml` is a manually dispatched signed-release workflow. It requires signing secrets and publishes a GitHub Release; it must not be used merely to run baseline unit tests.
-- No push-triggered unit-test workflow was present on the audited base commit.
-- Build configuration uses JDK 21, Gradle 9.3.1, Android Gradle Plugin 9.1.1, compileSdk 37, version 4.3.1 / versionCode 125.
-- A branch-scoped, no-signing unit-test workflow is added separately to obtain a safe baseline test result.
+- `.github/workflows/autotrack-v2-tests.yml` is now manual-only (`workflow_dispatch`). Push and pull-request triggers were removed on explicit user instruction so code commits do not start `unit-tests`.
+- The user explicitly instructed not to run `unit-tests`, Gradle tests or Gradle builds. Consequently the current branch's compile/test status is unverified. Do not report these source changes as compiled or passing.
+- Build configuration uses JDK 21, Android Gradle Plugin 9.1.1 and compileSdk 37; exact Gradle wrapper configuration remains in the repository.
 
 ## 7. Phase-1 decisions
 
@@ -128,3 +128,16 @@ The same project guidance says default triggers should use strong completed-paym
 - [ ] Run baseline unit tests and capture the actual CI result.
 - [ ] Finish the full channel registry coverage table with each parser and its test fixture.
 - [ ] Compare replay fixtures against each channel's expected merchant, amount, and state.
+
+
+## 9. V2.0 implementation update after the original audit
+
+Source changes added after this audit include:
+
+- A bounded FIFO confirmation queue shared by live accessibility, notification, SMS, screenshot and XiaoAi entries. The queue preserves enqueue order, checks cross-source fingerprints before presenting queued items and surfaces overflow instead of replacing an existing draft.
+- Android Keystore AES-GCM recovery for a whitelisted active draft and pending entries. Raw notification/OCR/page text and photo/screenshot URIs are not stored in the recovery snapshot. Recovery is attempted from both AccessibilityService connection and MainActivity resume.
+- Database save APIs report failure back to the confirmation UI. Transfer reads, balance mutations and transaction insert are grouped in a Room transaction. A post-commit fingerprint callback runs before the UI success callback; a small cross-store crash window remains because the fingerprint uses SharedPreferences.
+- Save/cancel/minimize are serialized while a database write is in progress.
+- User-defined accessibility rules have moved to the common engine fallback and no longer run ahead of the generic channel router.
+
+These are implementation-level changes only. Test/build execution and per-device replay remain intentionally outstanding under the user's current instruction.
