@@ -156,3 +156,10 @@ The unknown-status and amount-evidence warnings are now rendered inside the conf
 ## 12. Identifier field mapping
 
 The normalized-model bridge now carries separately labeled order IDs and payment/bank transaction IDs. Parser output retains both fields, the adapter fills missing values from source text for legacy-constructed bills, and the exact-fingerprint label recognizer includes payment transaction-serial labels. A source fixture was added; it has not been run. This is a source-level mapping improvement, not runtime verification.
+
+## 13. Per-record AI identifiers and batch-safe confirmation
+
+- AI/OCR `TransactionDraft` order IDs and payment/bank transaction IDs now enter the normalized V2 envelope. Identifiers already extracted from the source page take precedence; a per-draft AI ID fills only a missing field.
+- Multi-record requests keep a stable `batchIndex` in the prompt signature and confirmation state. A batch item with its own valid ID can retain an exact Room fingerprint; an item without per-record identity disables fingerprinting rather than reusing the whole screenshot/page's shared order text.
+- Confirmation, queued duplicate recheck, editable save fingerprint and encrypted recovery all carry the separate transaction-ID field. Batch saves suppress short-window keys to avoid conflating same-amount siblings.
+- Recovery serialization now copies `fingerprintTransactionId` from the active UI state. Regression source cases were added but remain unexecuted. No tests, Gradle tasks or builds were run.
