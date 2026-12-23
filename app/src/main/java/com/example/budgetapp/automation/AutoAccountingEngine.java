@@ -599,10 +599,18 @@ public final class AutoAccountingEngine {
                     : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
             if (!isBlank(rawForMerchant)) {
                 List<String> rawLines = Arrays.asList(rawForMerchant.split("\\r?\\n"));
-                String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchant(rawLines));
+                String labelMerchant = sanitizeTitle(LabelValueExtractor.extractMerchantIdentity(rawLines));
                 if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
+                if (isBlank(labelMerchant)) {
+                    labelMerchant = sanitizeTitle(LabelValueExtractor.extractStoreName(rawLines));
+                    if (MerchantNameFilter.isChannelName(labelMerchant)) labelMerchant = "";
+                }
+                String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawLines));
                 String titleMerchant = sanitizeTitle(MerchantRules.extractFromLines(rawLines));
-                if (MerchantNameFilter.isChannelName(titleMerchant)) titleMerchant = "";
+                if (MerchantNameFilter.isChannelName(titleMerchant)
+                        || (!isBlank(productTitle) && productTitle.equals(titleMerchant))) {
+                    titleMerchant = "";
+                }
                 if (!isBlank(labelMerchant)
                         && (isBlank(titleMerchant) || !ParsedBill.Parser.isCorporateEntityName(labelMerchant))) {
                     p.merchant = labelMerchant;
@@ -613,7 +621,7 @@ public final class AutoAccountingEngine {
         }
         p.summary = sanitizeTitle(out.summary);
         p.note = !isBlank(p.merchant) ? p.merchant : (!isBlank(out.note) ? sanitizeTitle(out.note) : p.summary);
-        if (isBlank(p.note)) p.note = !isBlank(req.appName) ? req.appName : req.sourceName;
+        if (isBlank(p.note)) p.note = "";
         p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
         p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
                 : (local != null && local.decision != null && !TextUtils.isEmpty(local.decision.decisionSource)
