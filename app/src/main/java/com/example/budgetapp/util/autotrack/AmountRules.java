@@ -394,7 +394,7 @@ public final class AmountRules {
         List<AmountCandidate> deduped = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (AmountCandidate c : out) {
-            String key = c.lineIndex + "|" + c.value;
+            String key = c.lineIndex + "|" + c.value + "|" + c.matchStart + "|" + c.matchEnd;
             if (seen.add(key)) deduped.add(c);
         }
         return deduped;
