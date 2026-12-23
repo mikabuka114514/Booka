@@ -69,6 +69,10 @@ public final class NormalizedTransactionAdapter {
                 ? safe(bill.account) : LabelValueExtractor.extractPaymentInstrument(lines);
         String bankName = extractBankName(instrumentLabel);
         String sourceInstitution = bill == null ? "" : safe(bill.sourceInstitutionName);
+        String orderId = bill == null ? "" : safe(bill.orderId);
+        if (orderId.isEmpty()) orderId = LabelValueExtractor.extractOrderId(lines);
+        String transactionId = bill == null ? "" : safe(bill.transactionId);
+        if (transactionId.isEmpty()) transactionId = LabelValueExtractor.extractTransactionId(lines);
         String paymentProvider = bill != null && bill.channel != null
                 ? safe(bill.channel.displayName) : "";
 
