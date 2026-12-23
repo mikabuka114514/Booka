@@ -329,3 +329,12 @@ This is source-level concurrency hardening. Room migration execution, multi-thre
 - Amount conflicts, selector-vs-settlement differences and unknown-status warnings are combined instead of one overwriting another, including the custom accessibility-rule callback.
 - Known pending, processing, failed, cancelled and refund-pending statuses continue to be blocked before confirmation creation.
 - This is a source-level behavior change only; no tests, builds or device replay were run.
+
+
+## 13. Persistent confirmation review notice
+
+- Review warnings are now copied into `AutoTrackConfirmState` and rendered as an in-form banner above the confirmation fields, rather than relying only on a transient Toast.
+- The encrypted recovery draft stores the review-warning string with the editable fields. Both normal queue presentation and cold-start recovery restore it before the confirmation Activity is created.
+- Clearing or starting a new confirmation resets the warning; save failures and minimization preserve it with the active draft.
+- The previous duplicate Toast was removed from the normal presentation path. Cold-start recovery still shows its separate “draft restored” notice in addition to the persistent in-form review message.
+- This is a source-only UI/recovery improvement; compilation and device behavior remain unverified.
