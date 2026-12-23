@@ -418,11 +418,13 @@ public class AutoTrackLogManager {
         return level;
     }
 
-    private static boolean isAccessibilityPageDump(String message) {
-        return message != null && message.contains("[自动记账] 页面刷新");
+    static boolean isAccessibilityPageDump(String message) {
+        if (message == null) return false;
+        return message.contains("[自动记账] 页面刷新")
+                || (message.startsWith("►►► [") && message.contains("] 页面刷新 ("));
     }
 
-    private static String inferLevelFromMessage(String message) {
+    static String inferLevelFromMessage(String message) {
         if (message == null) return LEVEL_INFO;
         // 无障碍页面刷新日志包含第三方应用屏幕原文，不能按正文关键词误判级别
         if (isAccessibilityPageDump(message)) {
@@ -443,7 +445,7 @@ public class AutoTrackLogManager {
         return LEVEL_INFO;
     }
 
-    private static String inferModuleFromPackageOrTag(String packageName, String tag, String msg) {
+    static String inferModuleFromPackageOrTag(String packageName, String tag, String msg) {
         // 无障碍页面刷新日志固定归类为「无障碍」，避免屏幕原文误触发其他模块标签
         if (isAccessibilityPageDump(msg)) {
             return MODULE_A11Y;

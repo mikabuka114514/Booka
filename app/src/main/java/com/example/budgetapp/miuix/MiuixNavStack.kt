@@ -89,6 +89,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.StatsSections> { content(it as T) }
         entry<MiuixSettingsRoute.AccuracyMetrics> { content(it as T) }
         entry<MiuixSettingsRoute.AutoTrackDiagnostics> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackAllowlist> { content(it as T) }
                 entry<MiuixSettingsRoute.TagManager> { content(it as T) }
         entry<MiuixSettingsRoute.RecordManagement> { content(it as T) }
         entry<MiuixSettingsRoute.AutoTrack> { content(it as T) }
@@ -133,6 +134,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object StatsSections : MiuixSettingsRoute
     data object AccuracyMetrics : MiuixSettingsRoute
     data object AutoTrackDiagnostics : MiuixSettingsRoute
+    data object AutoTrackAllowlist : MiuixSettingsRoute
         data object TagManager : MiuixSettingsRoute
     data object RecordManagement : MiuixSettingsRoute
     data object AutoTrack : MiuixSettingsRoute

@@ -2,6 +2,7 @@ package com.example.budgetapp.util;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -40,5 +41,16 @@ public class AutoTrackLogManagerTest {
         assertFalse(AutoTrackLogManager.isVendorNoiseLine(
                 "AccessibilityDelegate", "something else"));
         assertFalse(AutoTrackLogManager.isVendorNoiseLine("AutoTrack", "页面刷新"));
+    }
+
+    @Test
+    public void pageRefreshSnapshot_classifiedAsInfoAndA11yDespiteBodyKeywords() {
+        String sample = "►►► [应用商店] 页面刷新 (85 节点) ◄◄◄\n"
+                + "    ↳ TextView | T: [支持通控背景同步，修复异常和网络连接错误]";
+        assertTrue(AutoTrackLogManager.isAccessibilityPageDump(sample));
+        assertEquals(AutoTrackLogManager.LEVEL_INFO,
+                AutoTrackLogManager.inferLevelFromMessage(sample));
+        assertEquals(AutoTrackLogManager.MODULE_A11Y,
+                AutoTrackLogManager.inferModuleFromPackageOrTag("com.app.market", "AutoTrack", sample));
     }
 }

@@ -636,6 +636,7 @@ fun MiuixSettingsScreen(
                 MiuixSettingsRoute.StatsSections -> MiuixStatsSectionsScreen(onBack = popPage)
                 MiuixSettingsRoute.AccuracyMetrics -> MiuixAccuracyMetricsScreen(onBack = popPage)
                 MiuixSettingsRoute.AutoTrackDiagnostics -> MiuixAutoTrackDiagnosticsScreen(onBack = popPage)
+                MiuixSettingsRoute.AutoTrackAllowlist -> MiuixAutoTrackAllowlistScreen(onBack = popPage)
                             MiuixSettingsRoute.TagManager -> MiuixTagManagerScreen(
                     viewModel = financeViewModel,
                     onBack = popPage

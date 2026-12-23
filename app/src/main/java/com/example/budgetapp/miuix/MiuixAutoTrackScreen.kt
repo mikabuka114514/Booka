@@ -47,6 +47,16 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
             )
         )
     }
+    val assistantConfig = remember { com.example.budgetapp.util.AssistantConfig(context) }
+    var allowlistLabel by remember {
+        mutableStateOf(
+            if (assistantConfig.isAllowlistModeEnabled) {
+                "智能白名单 · 已自选 ${assistantConfig.allowlistPackages.size} 个"
+            } else {
+                "全部第三方应用"
+            }
+        )
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -57,6 +67,11 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 captureLabel = com.example.budgetapp.capture.CaptureSettings.modeLabel(
                     com.example.budgetapp.capture.CaptureSettings.getMode(context)
                 )
+                allowlistLabel = if (assistantConfig.isAllowlistModeEnabled) {
+                    "智能白名单 · 已自选 ${assistantConfig.allowlistPackages.size} 个"
+                } else {
+                    "全部第三方应用"
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -81,6 +96,11 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         title = "记账助手设置",
                         summary = "无障碍读屏、银行短信、截图与小爱等自动记账通道",
                         onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
+                    )
+                    ArrowPreference(
+                        title = "监听范围",
+                        summary = allowlistLabel,
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackAllowlist) }
                     )
                 }
             }

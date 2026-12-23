@@ -210,6 +210,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AccuracyMetrics)
         ),
         SettingsSearchItem(
+            title = "无障碍监听范围",
+            path = "记账与 AI",
+            keywords = "无障碍 白名单 监听 应用 省电 耗电 allowlist",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrackAllowlist)
+        ),
+        SettingsSearchItem(
             title = "无障碍诊断",
             path = "记账与 AI",
             keywords = "无障碍 诊断 自检 解析 失败 统计 OCR 遮挡 valueLines",

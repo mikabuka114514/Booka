@@ -121,8 +121,11 @@ public class SelectToSpeakService extends AccessibilityService {
     // 更新金额匹配正则：捕获金额前的1-3位非数字符号
     private final Pattern amountWithSymbolPattern = Pattern.compile("([^0-9\\s]{1,3})?\\s*([0-9,]+(\\.\\d{1,2})?)");
 
-    // 内部类，用于同时记录数值和识别到的符号
+    // 分层扫描节流：已注册支付渠道保持 80ms/180ms 快响应，其他放行 App 放宽以降低日常耗电
     private static final long MIN_SCAN_INTERVAL_MS = 180L;
+    private static final long OTHER_PKG_MIN_SCAN_INTERVAL_MS = 500L;
+    private static final long FAST_SCAN_DEBOUNCE_MS = 80L;
+    private static final long OTHER_PKG_SCAN_DEBOUNCE_MS = 200L;
     private long lastScanStartTime = 0L;
 
     /** 最近一分钟窗口内的事件回调数与实际扫描次数（仅用于诊断统计，无额外存储）。 */
@@ -260,10 +263,10 @@ public class SelectToSpeakService extends AccessibilityService {
 
                 String packageName = rootNode.getPackageName() != null ? rootNode.getPackageName().toString() : "";
 
-                // A-01：排除本应用、空包名与系统界面；不再限制应用包名白名单，
-                // 任何应用（包括未注册渠道的银行 App）都进入统一解析/通用解析。
-                if (packageName.isEmpty() || getPackageName().equals(packageName)
-                        || SKIP_SYSTEM_PACKAGES.contains(packageName)) {
+                // A-01：运行期按「智能白名单 / 全部第三方应用」动态过滤（默认智能白名单）；
+                // 系统界面、选择器、桌面与本应用始终跳过。
+                if (!com.example.budgetapp.util.autotrack.AutoTrackPackagePolicy.shouldMonitorPackage(
+                        SelectToSpeakService.this, packageName, config, getPackageName(), SKIP_SYSTEM_PACKAGES)) {
                     return;
                 }
 
@@ -928,6 +931,12 @@ public class SelectToSpeakService extends AccessibilityService {
         if (config == null) config = new AssistantConfig(this);
         if (!config.isEnabled()) return;
 
+        // 1.2 运行期动态监听范围判定（默认智能白名单，可随时切回全部第三方应用）
+        if (!com.example.budgetapp.util.autotrack.AutoTrackPackagePolicy.shouldMonitorPackage(
+                this, packageName, config, getPackageName(), SKIP_SYSTEM_PACKAGES)) {
+            return;
+        }
+
         // 诊断统计：只统计通过开关后真正被处理的事件回调数
         countEventForRate();
 
@@ -975,10 +984,12 @@ public class SelectToSpeakService extends AccessibilityService {
 
         if (!scanPending) {
             scanPending = true;
-            long delay = 80L;
+            boolean isFast = com.example.budgetapp.util.autotrack.AutoTrackPackagePolicy.isFastChannel(packageName);
+            long minInterval = isFast ? MIN_SCAN_INTERVAL_MS : OTHER_PKG_MIN_SCAN_INTERVAL_MS;
+            long delay = isFast ? FAST_SCAN_DEBOUNCE_MS : OTHER_PKG_SCAN_DEBOUNCE_MS;
             long sinceLast = SystemClock.elapsedRealtime() - lastScanStartTime;
-            if (lastScanStartTime > 0 && sinceLast < MIN_SCAN_INTERVAL_MS) {
-                delay = Math.max(delay, MIN_SCAN_INTERVAL_MS - sinceLast);
+            if (lastScanStartTime > 0 && sinceLast < minInterval) {
+                delay = Math.max(delay, minInterval - sinceLast);
             }
             handler.postDelayed(scanRunnable, delay);
         }
@@ -986,8 +997,8 @@ public class SelectToSpeakService extends AccessibilityService {
 
     // ==================== 统一规则管道 ====================
 
-    // 不在 serviceInfo.packageNames 中写死包名列表，也不在 onAccessibilityEvent 里做包名白名单拦截：
-    // 任意应用（含未注册 ChannelRegistry 的银行 App）都进入统一解析/通用规则；注册渠道只用于提供更精准的解析规则。
+    // 不在 accessibility_service_config.xml / serviceInfo.packageNames 中写死包名列表：
+    // 统一在运行时交由 AutoTrackPackagePolicy 动态放行（默认宽松智能白名单，可随时切回全部第三方应用）。
 
     /**
      * 最近一次无障碍事件的窗口类名（Activity）。

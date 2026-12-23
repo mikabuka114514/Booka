@@ -20,6 +20,8 @@ public class AssistantConfig {
     private static final String KEY_ENABLE = "key_enable_auto_track";
     private static final String KEY_ENABLE_ASSETS = "key_enable_assets_module";
     private static final String KEY_DEFAULT_ASSET_ID = "key_default_asset_id";
+    private static final String KEY_AUTO_TRACK_ALLOWLIST_MODE = "key_auto_track_allowlist_mode";
+    private static final String KEY_AUTO_TRACK_ALLOWLIST_PACKAGES = "key_auto_track_allowlist_packages";
 
     // 关键字管理 Key
     private static final String KEY_KEYWORDS_EXPENSE = "key_keywords_expense";
@@ -218,6 +220,47 @@ public class AssistantConfig {
 
     public void setDetailsEnabled(boolean enabled) {
         prefs.edit().putBoolean("enable_details_module", enabled).apply();
+    }
+
+    // --- 无障碍监听范围：智能白名单（默认开启） ---
+    public boolean isAllowlistModeEnabled() {
+        return prefs.getBoolean(KEY_AUTO_TRACK_ALLOWLIST_MODE, true);
+    }
+
+    public void setAllowlistModeEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_TRACK_ALLOWLIST_MODE, enabled).apply();
+    }
+
+    public Set<String> getAllowlistPackages() {
+        Set<String> stored = prefs.getStringSet(KEY_AUTO_TRACK_ALLOWLIST_PACKAGES, null);
+        return stored == null ? new HashSet<>() : new HashSet<>(stored);
+    }
+
+    public void addAllowlistPackage(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) return;
+        Set<String> current = getAllowlistPackages();
+        current.add(packageName.trim());
+        prefs.edit().putStringSet(KEY_AUTO_TRACK_ALLOWLIST_PACKAGES, current).apply();
+    }
+
+    public void removeAllowlistPackage(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) return;
+        Set<String> current = getAllowlistPackages();
+        if (current.remove(packageName.trim())) {
+            prefs.edit().putStringSet(KEY_AUTO_TRACK_ALLOWLIST_PACKAGES, current).apply();
+        }
+    }
+
+    public void setAllowlistPackages(Set<String> packages) {
+        Set<String> copy = new HashSet<>();
+        if (packages != null) {
+            for (String pkg : packages) {
+                if (pkg != null && !pkg.trim().isEmpty()) {
+                    copy.add(pkg.trim());
+                }
+            }
+        }
+        prefs.edit().putStringSet(KEY_AUTO_TRACK_ALLOWLIST_PACKAGES, copy).apply();
     }
 
 }
