@@ -177,7 +177,7 @@ public final class AutoAccountingBatchProcessor {
             req.affectsAssets = false;
             req.rawText = item.raw;
             req.receivedAt = now;
-            AutoAccountingEngine.Prepared p = AutoAccountingEngine.prepare(app, req, draft, item.local, aiUsed, now);
+            AutoAccountingEngine.Prepared p = AutoAccountingEngine.prepare(app, req, draft, item.local, aiUsed, now, item.raw);
             if (p.policy == null) { outcome.skipped++; continue; }
             if (p.policy.action == AutoAccountingPolicy.Action.IGNORE) {
                 if ("重复账单".equals(p.policy.reason)) outcome.duplicate++;
