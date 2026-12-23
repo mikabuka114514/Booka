@@ -171,6 +171,10 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
 
     /** 基于本地强触发词判定收支方向；返回 0=支出，1=收入，-1=非账单/未知。 */
     private static int detectDirection(String pkg, String text) {
+        if (text.contains("退款成功") || text.contains("退款到账")
+                || text.contains("钱款已退回") || text.contains("已退款")) {
+            return 1;
+        }
         if (text.contains("杭州闲鱼信息技术有限公司") || text.contains("闲鱼")
                 && (text.contains("到账") || text.contains("转账") || text.contains("收款"))) {
             return 1;
