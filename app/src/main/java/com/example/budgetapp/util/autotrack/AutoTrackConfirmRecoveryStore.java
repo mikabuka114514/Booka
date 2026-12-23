@@ -259,6 +259,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.fingerprintExact = safe(state.fingerprintExact);
             out.fingerprintShort = safe(state.fingerprintShort);
             out.fingerprintOrderId = safe(state.fingerprintOrderId);
+            out.fingerprintTransactionId = safe(state.fingerprintTransactionId);
             out.fingerprintCounterparty = safe(state.fingerprintCounterparty);
             out.fingerprintTimePrecision = state.fingerprintTimePrecision;
             out.fingerprintReservedAt = state.fingerprintReservedAt;
