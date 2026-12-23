@@ -634,17 +634,21 @@ object MiuixImportDialogs {
                                             val newCat = draft.category?.trim().orEmpty()
                                             val newSub = draft.subCategory?.trim().orEmpty()
                                             val reason = draft.classificationReason?.trim().orEmpty()
-                                            val isChanged = newCat.isNotEmpty() && newCat != item.currentCategory
-                                            if (isChanged && !item.manualModified) {
-                                                item.transaction.category = newCat
-                                                item.transaction.subCategory = newSub
+                                            val isChanged = if (!item.manualModified) {
+                                                applyAiProofreadDraft(item.transaction, item.currentCategory, draft)
+                                            } else {
+                                                false
+                                            }
+                                            if (isChanged) {
                                                 changed++
+                                                val displayNewCat = newCat.ifEmpty { item.currentCategory }
+                                                val displayNewSub = if (newCat.isNotEmpty()) newSub else item.subCategory
                                                 items[i] = PreviewItem(
                                                     index = item.index,
                                                     transaction = item.transaction,
                                                     originalCategory = item.originalCategory,
-                                                    currentCategory = newCat,
-                                                    subCategory = newSub,
+                                                    currentCategory = displayNewCat,
+                                                    subCategory = displayNewSub,
                                                     reason = reason,
                                                     aiModified = true,
                                                     manualModified = false,
@@ -1244,5 +1248,43 @@ object MiuixImportDialogs {
         ) {
             Text(text = text, color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+
+    /**
+     * 将 AI 校对结果应用到单条预览交易，返回是否发生实际变更。
+     * - 改为转账（type=2 / isTransfer）时同步置位 excludeFromStats 与 excludeFromBudget。
+     * - 从“资产互转”（type=2）改回普通收支（type=0/1）时同步清除排除位，避免误清其他来源的排除标记。
+     */
+    internal fun applyAiProofreadDraft(
+        tx: Transaction,
+        currentCategory: String,
+        draft: TransactionDraft
+    ): Boolean {
+        val newCat = draft.category?.trim().orEmpty()
+        val newSub = draft.subCategory?.trim().orEmpty()
+        val isTransfer = draft.type == 2 || draft.isTransfer
+        val revertTransfer = !isTransfer &&
+            (draft.type == 0 || draft.type == 1) &&
+            tx.type == 2 &&
+            currentCategory == "资产互转" &&
+            newCat.isNotEmpty() &&
+            newCat != "资产互转"
+        val typeChanged = (isTransfer && tx.type != 2) || revertTransfer
+        val isChanged = (newCat.isNotEmpty() && newCat != currentCategory) || typeChanged
+        if (!isChanged) return false
+        if (newCat.isNotEmpty()) {
+            tx.category = newCat
+            tx.subCategory = newSub
+        }
+        if (isTransfer) {
+            tx.type = 2
+            tx.excludeFromStats = true
+            tx.excludeFromBudget = true
+        } else if (revertTransfer) {
+            tx.type = draft.type
+            tx.excludeFromStats = false
+            tx.excludeFromBudget = false
+        }
+        return true
     }
 }

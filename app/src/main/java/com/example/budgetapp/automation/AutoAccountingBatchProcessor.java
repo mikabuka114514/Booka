@@ -61,12 +61,19 @@ public final class AutoAccountingBatchProcessor {
     public static void processAsync(Context context, BackupData data, String sourceName,
                                     ImportBatchManager.SourceInfo sourceInfo, boolean useAi,
                                     boolean deduplicate, Callback callback) {
+        processAsync(context, data, sourceName, sourceInfo, useAi, deduplicate, "", callback);
+    }
+
+    public static void processAsync(Context context, BackupData data, String sourceName,
+                                    ImportBatchManager.SourceInfo sourceInfo, boolean useAi,
+                                    boolean deduplicate, String accountHolderName, Callback callback) {
         final Context app = context == null ? null : context.getApplicationContext();
         final BackupData snapshot = data;
+        final String holder = accountHolderName == null ? "" : accountHolderName;
         EXECUTOR.execute(() -> {
             Outcome out;
             try {
-                out = process(app, snapshot, sourceName, sourceInfo, useAi, deduplicate);
+                out = process(app, snapshot, sourceName, sourceInfo, useAi, deduplicate, holder);
             } catch (Throwable t) {
                 Log.e(TAG, "batch auto accounting failed", t);
                 out = new Outcome();
@@ -93,6 +100,13 @@ public final class AutoAccountingBatchProcessor {
     /** 同步执行（后台线程），可控制是否使用 AI 以及是否跳过重复账单。 */
     public static Outcome process(Context context, BackupData data, String sourceName,
                                   ImportBatchManager.SourceInfo sourceInfo, boolean useAi, boolean deduplicate) {
+        return process(context, data, sourceName, sourceInfo, useAi, deduplicate, "");
+    }
+
+    /** 同步执行（后台线程），可控制是否使用 AI、是否跳过重复账单，以及传入账户持有人姓名用于同名互转识别。 */
+    public static Outcome process(Context context, BackupData data, String sourceName,
+                                  ImportBatchManager.SourceInfo sourceInfo, boolean useAi,
+                                  boolean deduplicate, String accountHolderName) {
         Outcome outcome = new Outcome();
         if (context == null || data == null || data.records == null || data.records.isEmpty()) {
             outcome.message = "没有可导入的账单";
@@ -113,7 +127,7 @@ public final class AutoAccountingBatchProcessor {
             item.id = String.valueOf(items.size());
             item.raw = (trim(t.note) + " " + trim(t.remark) + " " + trim(t.category)).trim();
             BankStatementRuleClassifier.MatchResult ruleHit =
-                    BankStatementRuleClassifier.classify(t, "", null);
+                    BankStatementRuleClassifier.classify(t, accountHolderName, null);
             if (ruleHit.isMatched()) {
                 BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
             }
@@ -187,11 +201,6 @@ public final class AutoAccountingBatchProcessor {
             }
             if (p.policy.action == AutoAccountingPolicy.Action.PENDING) {
                 // 批量导入低置信度/兜底分类条目不再静默丢弃，保留兜底分类入账，避免整批流水看似未生效。
-            }
-            if (p.draft.type == 2 || p.draft.isTransfer) {
-                t.type = 2;
-                t.excludeFromStats = true;
-                t.excludeFromBudget = true;
             }
             if (p.draft.type == 2 || p.draft.isTransfer) {
                 t.type = 2;

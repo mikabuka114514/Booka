@@ -119,6 +119,35 @@ public class BankStatementRuleClassifierTest {
     }
 
     @Test
+    public void classifyCcbStatementExamples() {
+        Transaction yuebaoOut = tx(1, 50.0, "银联入账 余额宝转出到卡 /蚂蚁（杭州", "银联入账 余额宝转出到卡 /蚂蚁（杭州 [建设银行(1234)]");
+        BankStatementRuleClassifier.MatchResult r1 = BankStatementRuleClassifier.classify(yuebaoOut, "张三", null);
+        assertEquals(BankStatementRuleClassifier.MatchKind.CASH_SWEEP, r1.kind);
+        assertEquals(2, r1.type);
+        assertTrue(r1.excludeFromStats);
+        assertTrue(r1.excludeFromBudget);
+
+        Transaction withdraw = tx(1, 171.23, "支付机构提现 邓振轩支付宝余额提现 /邓振轩", "支付机构提现 邓振轩支付宝余额提现 [建设银行(1234)]");
+        BankStatementRuleClassifier.MatchResult r2 = BankStatementRuleClassifier.classify(withdraw, "张三", null);
+        assertEquals(BankStatementRuleClassifier.MatchKind.SELF_TRANSFER, r2.kind);
+        assertEquals(2, r2.type);
+        assertEquals("资产互转", r2.category);
+        assertTrue(r2.excludeFromStats);
+        assertTrue(r2.excludeFromBudget);
+
+        Transaction vipshop = tx(0, 34.99, "消费 浙江唯品会支付服务有限公司-唯品", "消费 浙江唯品会支付服务有限公司-唯品 [建设银行(1234)]");
+        BankStatementRuleClassifier.MatchResult r3 = BankStatementRuleClassifier.classify(vipshop, "张三", null);
+        assertEquals(BankStatementRuleClassifier.MatchKind.MERCHANT_KEYWORD, r3.kind);
+        assertEquals("购物", r3.category);
+
+        Transaction vipRefund = tx(1, 34.99, "消费退货 浙江唯品会支付服务有限公司-广州", "消费退货 浙江唯品会支付服务有限公司-广州 [建设银行(1234)]");
+        BankStatementRuleClassifier.MatchResult r4 = BankStatementRuleClassifier.classify(vipRefund, "张三", null);
+        assertEquals(BankStatementRuleClassifier.MatchKind.IMPLICIT_REFUND, r4.kind);
+        assertTrue(r4.isRefund);
+        assertEquals("购物", r4.category);
+    }
+
+    @Test
     public void deduplicateGroupsIdenticalMerchants() {
         List<BankStatementRuleClassifier.DedupeGroup> groups = BankStatementRuleClassifier.buildDeduplicatedGroups(
                 Arrays.asList("0", "1", "2"),

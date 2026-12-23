@@ -66,7 +66,8 @@ public final class BankStatementRuleClassifier {
 
     /** 同名/内部现金流转摘要关键词。 */
     private static final String[] INTERNAL_TRANSFER_SUMMARY_KEYWORDS = {
-            "数字人民币自动兑换", "数字人民币兑出", "数字人民币兑入", "柜台存现", "ATM存现"
+            "数字人民币自动兑换", "数字人民币兑出", "数字人民币兑入", "柜台存现", "ATM存现",
+            "支付机构提现", "支付宝余额提现", "微信零钱提现", "零钱提现", "余额提现"
     };
 
     /** 银行营销返现/红包/体验金收益关键词。 */
@@ -228,7 +229,7 @@ public final class BankStatementRuleClassifier {
             new KeywordEntry("购物", "日用百货", "通用商超结算主体",
                     "康成投资"),
             new KeywordEntry("购物", "网购拼单", "综合电商平台",
-                    "淘宝平台商户", "拼多多平台商户", "京东商城平台商户"),
+                    "淘宝平台商户", "拼多多平台商户", "京东商城平台商户", "唯品会"),
             new KeywordEntry("人情", "红包转账", "社交红包/转账",
                     "微信红包", "微信转账"),
             new KeywordEntry("居家", "", "运营商/物业缴费",

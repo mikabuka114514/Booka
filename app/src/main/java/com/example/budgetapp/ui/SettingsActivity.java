@@ -156,8 +156,10 @@ public class SettingsActivity extends AppCompatActivity {
                         .getTransactionsByRange(minDate - pad, maxDate + pad);
                 dedupeResult = com.example.budgetapp.importbatch.BankStatementPdfParser
                         .filterSettlementDuplicates(result.transactions, existing);
+                preclassifyBankTransactions(result.transactions, result.accountHolderName);
             }
             final com.example.budgetapp.importbatch.BankStatementPdfParser.DedupeResult finalDedupe = dedupeResult;
+            final String accountHolderName = result.accountHolderName;
 
             runOnUiThread(() -> {
                 if (result.status == com.example.budgetapp.importbatch.BankStatementPdfParser.Status.PASSWORD_REQUIRED
@@ -198,23 +200,47 @@ public class SettingsActivity extends AppCompatActivity {
                 List<Transaction> skippedDups = finalDedupe != null ? finalDedupe.skipped : new ArrayList<>();
                 String label = result.bankName + "流水(PDF)";
                 if (!skippedDups.isEmpty()) {
-                    showBankPdfDedupeDialog(uri, label, toImport, skippedDups);
+                    showBankPdfDedupeDialog(uri, label, toImport, skippedDups, accountHolderName);
                     return;
                 }
                 BackupData data = new BackupData();
                 data.records = new ArrayList<>(toImport);
                 data.assets = new ArrayList<>();
                 ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, label, data, label);
-                showImportPreview(label, data, info, null);
+                showImportPreview(label, data, info, null, accountHolderName);
             });
         }).start();
+    }
+
+    private void preclassifyBankTransactions(List<Transaction> transactions, String accountHolderName) {
+        if (transactions == null || transactions.isEmpty()) return;
+        for (Transaction t : transactions) {
+            if (t == null) continue;
+            com.example.budgetapp.importbatch.BankStatementRuleClassifier.MatchResult ruleHit =
+                    com.example.budgetapp.importbatch.BankStatementRuleClassifier.classify(
+                            t, accountHolderName, null);
+            if (ruleHit.isMatched()) {
+                com.example.budgetapp.importbatch.BankStatementRuleClassifier.applyToTransaction(t, ruleHit);
+                continue;
+            }
+            if (t.type == 0 || t.type == 1) {
+                String text = ((t.note == null ? "" : t.note) + " " + (t.remark == null ? "" : t.remark)).trim();
+                com.example.budgetapp.recognition.DefaultCategoryRules.Match defMatch =
+                        com.example.budgetapp.recognition.DefaultCategoryRules.match(this, text, t.type);
+                if (defMatch != null && defMatch.category != null && !defMatch.category.isEmpty()) {
+                    t.category = defMatch.category;
+                    t.subCategory = defMatch.subCategory == null ? "" : defMatch.subCategory;
+                }
+            }
+        }
     }
 
     private void showBankPdfDedupeDialog(
             android.net.Uri uri,
             String label,
             List<Transaction> kept,
-            List<Transaction> skippedDups
+            List<Transaction> skippedDups,
+            String accountHolderName
     ) {
         com.example.budgetapp.miuix.MiuixImportDialogs.showBankPdfDedupeDialog(
                 this,
@@ -237,7 +263,7 @@ public class SettingsActivity extends AppCompatActivity {
                     int skippedRemain = skippedDups.size() - restored.size();
                     data.importSummary = "跳过疑似重复 " + skippedRemain + " 笔，手动恢复 " + restored.size() + " 笔";
                     ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, label, data, data.importSummary);
-                    showImportPreview(label, data, info, null);
+                    showImportPreview(label, data, info, null, accountHolderName);
                 }
         );
     }
@@ -583,6 +609,12 @@ public class SettingsActivity extends AppCompatActivity {
      */
     private void showImportPreview(
             String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo, Runnable onConfirm) {
+        showImportPreview(sourceName, data, sourceInfo, onConfirm, "");
+    }
+
+    private void showImportPreview(
+            String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo,
+            Runnable onConfirm, String accountHolderName) {
         if (isFinishing() || isDestroyed()) return;
         java.util.List<Transaction> records = data != null && data.records != null
                 ? data.records : java.util.Collections.emptyList();
@@ -627,7 +659,7 @@ public class SettingsActivity extends AppCompatActivity {
                     com.example.budgetapp.util.ImportProgressNotifier.start(
                             getApplicationContext(), sourceName, "正在写入 " + records.size() + " 笔账单...");
                     com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
-                            getApplicationContext(), data, sourceName, sourceInfo, false, dedupe,
+                            getApplicationContext(), data, sourceName, sourceInfo, false, dedupe, accountHolderName,
                             outcome -> runOnUiThread(() -> {
                                 if (outcome == null) {
                                     com.example.budgetapp.util.ImportProgressNotifier.fail(
