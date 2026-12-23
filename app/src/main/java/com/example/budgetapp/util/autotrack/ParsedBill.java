@@ -488,6 +488,8 @@ public final class ParsedBill {
             long[] parsedTime = TimeRules.parseBillTimeWithPrecision(extractLines, System.currentTimeMillis());
             bill.time = parsedTime[0];
             bill.timePrecision = (int) parsedTime[1];
+            bill.orderId = LabelValueExtractor.extractOrderId(extractLines);
+            bill.transactionId = LabelValueExtractor.extractTransactionId(extractLines);
 
             return bill;
         }
