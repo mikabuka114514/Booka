@@ -56,6 +56,7 @@ public class NormalizedTransactionAdapterTest {
 
         assertEquals(NormalizedTransaction.Status.PENDING, tx.status);
         assertNull(tx.amounts.actualPaid);
+        assertNull(tx.suggestedSettlementAmount());
         assertFalse(tx.isReadyForUserConfirmation());
     }
 
@@ -73,6 +74,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.EventType.REFUND, tx.eventType);
         assertNotNull(tx.amounts.refund);
         assertEquals(800L, tx.amounts.refund.getMinorUnits());
+        assertEquals(800L, tx.suggestedSettlementAmount().getMinorUnits());
         assertNull(tx.amounts.actualReceived);
     }
 
@@ -90,6 +92,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.SourceKind.SMS, tx.sourceKind);
         assertEquals(NormalizedTransaction.Status.UNKNOWN, tx.status);
         assertEquals(1200L, tx.amounts.actualPaid.getMinorUnits());
+        assertEquals(1200L, tx.suggestedSettlementAmount().getMinorUnits());
         assertTrue(tx.requiresRealtimeConfirmation());
         assertFalse(tx.isReadyForUserConfirmation());
     }
@@ -206,10 +209,12 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.EventType.TOP_UP, topUp.eventType);
         assertEquals(NormalizedTransaction.Status.SUCCESS, topUp.status);
         assertEquals(5000L, topUp.amounts.actualPaid.getMinorUnits());
+        assertEquals(5000L, topUp.suggestedSettlementAmount().getMinorUnits());
         assertTrue(topUp.isReadyForUserConfirmation());
         assertEquals(NormalizedTransaction.EventType.REPAYMENT, repayment.eventType);
         assertEquals(NormalizedTransaction.Status.SUCCESS, repayment.status);
         assertEquals(20000L, repayment.amounts.actualPaid.getMinorUnits());
+        assertEquals(20000L, repayment.suggestedSettlementAmount().getMinorUnits());
         assertTrue(repayment.isReadyForUserConfirmation());
     }
 
@@ -228,6 +233,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.Status.SUCCESS, tx.status);
         assertEquals(NormalizedTransaction.EventType.TOP_UP, tx.eventType);
         assertEquals(4900L, tx.amounts.actualPaid.getMinorUnits());
+        assertEquals(4900L, tx.suggestedSettlementAmount().getMinorUnits());
         assertTrue(tx.amounts.conflict);
         assertFalse(tx.isReadyForUserConfirmation());
     }
