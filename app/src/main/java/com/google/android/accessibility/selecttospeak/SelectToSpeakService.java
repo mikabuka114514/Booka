@@ -2642,6 +2642,14 @@ public class SelectToSpeakService extends AccessibilityService {
      * 专门适配微信支付成功页面
      * 提取商户/收款人信息作为记录标识
      */
+    private static boolean isSameMerchantAuxiliaryField(String merchant, String auxiliary) {
+        if (merchant == null || auxiliary == null) return false;
+        String m = merchant.trim().replaceAll("\\s+", "");
+        String a = auxiliary.trim().replaceAll("\\s+", "");
+        if (m.isEmpty() || a.isEmpty()) return false;
+        return m.equalsIgnoreCase(a) || (a.length() >= 6 && (a.contains(m) || m.contains(a)));
+    }
+
     private boolean handleWeChatPaySuccessPage(AccessibilityNodeInfo root) {
         if (root == null) return false;
 
@@ -2710,13 +2718,16 @@ public class SelectToSpeakService extends AccessibilityService {
         }
         String wechatProductTitle = com.example.budgetapp.util.autotrack.LabelValueExtractor
                 .extractProductTitle(merchantLines);
+        String wechatAcquirer = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                .extractAcquirerName(merchantLines);
+        String wechatPaymentInstrument = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                .extractPaymentInstrument(merchantLines);
         if (merchantInfo.isEmpty()) {
             merchantInfo = com.example.budgetapp.util.autotrack.MerchantRules
                     .extractFromLines(merchantLines);
-            if ((!wechatProductTitle.isEmpty() && !merchantInfo.isEmpty()
-                    && (wechatProductTitle.equals(merchantInfo)
-                        || wechatProductTitle.contains(merchantInfo)
-                        || merchantInfo.contains(wechatProductTitle)))
+            if (isSameMerchantAuxiliaryField(merchantInfo, wechatProductTitle)
+                    || isSameMerchantAuxiliaryField(merchantInfo, wechatAcquirer)
+                    || isSameMerchantAuxiliaryField(merchantInfo, wechatPaymentInstrument)
                     || com.example.budgetapp.util.autotrack.MerchantNameFilter.isChannelName(merchantInfo)) {
                 merchantInfo = "";
             }
