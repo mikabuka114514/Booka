@@ -362,6 +362,7 @@ public final class TransactionFingerprintStore {
             shortPrefix = "short:" + fp.shortKey + ":%";
         }
         if (keys.isEmpty() && shortPrefix.startsWith("__no_short")) return false;
+        if (keys.isEmpty()) keys.add("__no_exact_fingerprint__");
 
         long elapsed = currentElapsed();
         List<AutoTrackFingerprintEntity> stored =
