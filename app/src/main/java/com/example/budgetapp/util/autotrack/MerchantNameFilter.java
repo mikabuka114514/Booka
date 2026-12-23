@@ -134,7 +134,9 @@ public final class MerchantNameFilter {
         if (ORDER_CODE.matcher(s).find()) return true;
         if (UUID_LIKE.matcher(s).find()) return true;
         if (HEX_LONG_ID.matcher(s).matches()) return true;
-        if (LONG_DIGITS.matcher(s).find()) return true;
+        // A valid shop/store name may contain a short branch number, e.g.
+        // "蜜雪冰城952494店". Reject pure long numeric tokens, not digits embedded in a name.
+        if (LONG_DIGITS.matcher(s).matches()) return true;
         if (MASKED_ACCOUNT.matcher(s.replace(" ", "").replace('＊', '*')).matches()) return true;
         if (URL.matcher(s).find()) return true;
         if (PHONE.matcher(s).find()) return true;
