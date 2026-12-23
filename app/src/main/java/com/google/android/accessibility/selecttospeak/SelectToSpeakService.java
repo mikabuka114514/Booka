@@ -4295,7 +4295,7 @@ public class SelectToSpeakService extends AccessibilityService {
                             @Override
                             public void onFailure(String reason) {
                                 handler.post(() -> {
-                                    if (config == null || !config.isEnabled() || isWindowShowing) return;
+                                    if (config == null || !config.isEnabled()) return;
                                     String currentPackage = "";
                                     try {
                                         AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
