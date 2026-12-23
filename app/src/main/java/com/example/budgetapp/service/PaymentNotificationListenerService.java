@@ -94,8 +94,18 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         }
         NormalizedTransaction.Status status =
                 TransactionStatusResolver.resolve(notificationLines.toArray(new String[0]));
-        if (!TransactionStatusResolver.isTerminalSuccess(status)) return;
+        if (status == NormalizedTransaction.Status.PENDING
+                || status == NormalizedTransaction.Status.PROCESSING
+                || status == NormalizedTransaction.Status.FAILED
+                || status == NormalizedTransaction.Status.CANCELLED
+                || status == NormalizedTransaction.Status.REFUND_PENDING) {
+            return;
+        }
         boolean refundSuccess = status == NormalizedTransaction.Status.REFUND_SUCCESS;
+        // Some bank/wallet notifications contain a labelled settlement amount and a clear
+        // direction but omit a terminal-success phrase. Keep those as explicitly unverified
+        // candidates for user review; never upgrade UNKNOWN to SUCCESS here.
+        boolean statusNeedsReview = status == NormalizedTransaction.Status.UNKNOWN;
 
         NormalizedTransaction.Direction txDirection = refundSuccess || direction == 1
                 ? NormalizedTransaction.Direction.INCOME
@@ -130,7 +140,7 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         bill.timePrecision = (int) parsedTime[1];
         bill.matchedState = refundSuccess
                 ? "退款成功"
-                : (direction == 1 ? "通知到账/收款成功" : "通知支付成功");
+                : (statusNeedsReview ? "" : (direction == 1 ? "通知到账/收款成功" : "通知支付成功"));
 
         AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
         req.sourceKind = "NOTIFICATION";
@@ -148,6 +158,11 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 if (r == null) continue;
                 final AutoTrackConfirmItem confirmItem = r.confirmItem;
                 if (confirmItem != null) {
+                    if (statusNeedsReview) {
+                        confirmItem.requiresAmountReview = true;
+                        confirmItem.amountReviewWarning =
+                                "通知中没有明确的交易成功状态，但方向与结算金额已通过校验。请确认该笔交易确实已完成后再保存。";
+                    }
                     new Handler(Looper.getMainLooper()).post(
                             () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
                 }
