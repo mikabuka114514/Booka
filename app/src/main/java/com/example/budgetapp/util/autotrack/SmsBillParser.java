@@ -77,7 +77,8 @@ public final class SmsBillParser {
      */
     public static boolean isBankSms(Context ctx, String body) {
         SmsRuleEngine.Match m = SmsRuleEngine.match(ctx, body);
-        return m != null && !m.isFilter && m.amount > 0;
+        return m != null && !m.isFilter && m.amount > 0
+                && !isRejectedRealtimeStatus(TransactionStatusResolver.resolve(body));
     }
 
     /**
@@ -107,7 +108,10 @@ public final class SmsBillParser {
     static ParsedBill toParsedBill(String body, SmsRuleEngine.Match m) {
         ParsedBill bill = new ParsedBill();
         bill.rawText = body != null ? body : "";
-        if (m == null || m.isFilter) return bill;
+        if (m == null || m.isFilter
+                || isRejectedRealtimeStatus(TransactionStatusResolver.resolve(body))) {
+            return bill;
+        }
 
         bill.amount = m.amount;
         // 方向：规则表 d 字段（0支出/1收入/2转账/3其他），需归一化到 Transaction.type 的取值域
@@ -129,6 +133,14 @@ public final class SmsBillParser {
         String account = m.account == null ? "" : m.account.trim();
         bill.account = account.equalsIgnoreCase(bankName) ? "" : account;
         return bill;
+    }
+
+    private static boolean isRejectedRealtimeStatus(NormalizedTransaction.Status status) {
+        return status == NormalizedTransaction.Status.PENDING
+                || status == NormalizedTransaction.Status.PROCESSING
+                || status == NormalizedTransaction.Status.FAILED
+                || status == NormalizedTransaction.Status.CANCELLED
+                || status == NormalizedTransaction.Status.REFUND_PENDING;
     }
 
     /**
