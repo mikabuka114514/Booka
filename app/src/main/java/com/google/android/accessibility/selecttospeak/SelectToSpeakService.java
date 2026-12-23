@@ -457,7 +457,7 @@ public class SelectToSpeakService extends AccessibilityService {
                         ? node.getText().trim() : (node.getDesc() == null ? "" : node.getDesc().trim());
                 if (!value.isEmpty()) amountLines.add(value);
             }
-            int ruleType = match.getTxType() >= 0 ? match.getTxType() : 0;
+            int ruleType = match.getTxType();
             com.example.budgetapp.util.autotrack.NormalizedTransaction.Status ruleStatus =
                     com.example.budgetapp.util.autotrack.TransactionStatusResolver
                             .resolve(amountLines.toArray(new String[0]));
