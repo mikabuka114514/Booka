@@ -1,0 +1,213 @@
+package com.example.budgetapp.util.autotrack;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.Locale;
+
+/**
+ * Resolves raw amount candidates into semantic amount roles.
+ *
+ * <p>This class is intentionally conservative: AMOUNT_DUE, ORIGINAL, DISCOUNT, COUPON,
+ * PLATFORM_SUBSIDY, REFUND and FEE never populate actualPaid. Multiple distinct paid values
+ * are reported as a conflict and leave actualPaid unset; the resolver never sums discounts.</p>
+ */
+public final class TransactionAmountResolver {
+
+    private static final String[] DUE_WORDS = {
+            "应付", "待支付金额", "待付款金额", "需支付", "尚需支付", "还需支付"
+    };
+    private static final String[] ORIGINAL_WORDS = {
+            "原价", "商品原价", "订单原价", "划线价"
+    };
+    private static final String[] COUPON_WORDS = {
+            "优惠券", "立减券", "券抵扣", "优惠券抵扣", "平台券", "店铺券", "红包抵扣"
+    };
+    private static final String[] SUBSIDY_WORDS = {
+            "平台补贴", "商家补贴", "政府补贴", "补贴金额"
+    };
+    private static final String[] DISCOUNT_WORDS = {
+            "优惠", "已优惠", "立减", "满减", "减免", "折扣", "抵扣",
+            "已省", "本单已省", "累计为你省", "累计节省", "累计已省",
+            "为你省", "节省", "省下"
+    };
+    private static final String[] REFUND_WORDS = {
+            "退款金额", "退款成功", "退款到账", "退回金额", "钱款已退回", "已退款"
+    };
+    private static final String[] FEE_WORDS = {
+            "服务费", "手续费", "运费", "附加费", "费用"
+    };
+    private static final String[] PAID_WORDS = {
+            "实付款", "实付金额", "实际支付", "实际付款", "实付", "已支付", "已付款",
+            "支付成功", "付款成功", "扣款成功", "消费成功", "支付金额"
+    };
+    private static final String[] RECEIVED_WORDS = {
+            "实收金额", "实收", "到账金额", "收款金额", "收入金额",
+            "收款成功", "已收款", "收款到账", "到账成功", "已到账", "已存入零钱"
+    };
+
+    private TransactionAmountResolver() {
+    }
+
+    public static NormalizedTransaction.AmountBreakdown resolve(
+            List<String> lines,
+            NormalizedTransaction.Status status,
+            NormalizedTransaction.Direction direction) {
+        return resolve(lines, status, direction, "CNY", "shared_text_parser");
+    }
+
+    public static NormalizedTransaction.AmountBreakdown resolve(
+            List<String> lines,
+            NormalizedTransaction.Status status,
+            NormalizedTransaction.Direction direction,
+            String currencyCode,
+            String source) {
+        NormalizedTransaction.AmountBreakdown.Builder out =
+                NormalizedTransaction.AmountBreakdown.builder();
+        if (lines == null || lines.isEmpty()) {
+            return out.resolutionReason("没有金额文本").build();
+        }
+
+        List<AmountRules.AmountCandidate> candidates = AmountRules.findAmountCandidates(lines);
+        if (candidates.isEmpty()) {
+            return out.resolutionReason("没有有效金额候选").build();
+        }
+
+        List<NormalizedTransaction.Money> paid = new ArrayList<>();
+        List<NormalizedTransaction.Money> received = new ArrayList<>();
+        List<NormalizedTransaction.Money> due = new ArrayList<>();
+        List<NormalizedTransaction.Money> original = new ArrayList<>();
+        List<NormalizedTransaction.Money> discounts = new ArrayList<>();
+        List<NormalizedTransaction.Money> coupons = new ArrayList<>();
+        List<NormalizedTransaction.Money> subsidies = new ArrayList<>();
+        List<NormalizedTransaction.Money> refunds = new ArrayList<>();
+        List<NormalizedTransaction.Money> fees = new ArrayList<>();
+
+        for (AmountRules.AmountCandidate candidate : candidates) {
+            if (candidate == null || !(candidate.value > 0d)) continue;
+            String context = contextFor(lines, candidate.lineIndex);
+            NormalizedTransaction.AmountRole role = classify(candidate, context, status, direction);
+            NormalizedTransaction.Money money;
+            try {
+                money = NormalizedTransaction.Money.parseMajor(
+                        String.format(Locale.US, "%.2f", candidate.value), currencyCode);
+            } catch (RuntimeException e) {
+                out.addEvidence(new NormalizedTransaction.AmountEvidence(
+                        null, NormalizedTransaction.AmountRole.UNKNOWN,
+                        context, candidate.line, source, candidate.lineIndex, 0d,
+                        "金额格式或币种精度无效"));
+                continue;
+            }
+
+            String exclusion = isNonPaidRole(role)
+                    ? "该金额语义不是本笔实际支付金额" : "";
+            out.addEvidence(new NormalizedTransaction.AmountEvidence(
+                    money, role, context, candidate.line, source, candidate.lineIndex,
+                    candidate.priority <= 1 ? 0.90d : (candidate.priority <= 3 ? 0.78d : 0.55d),
+                    exclusion));
+
+            switch (role) {
+                case ACTUAL_PAID: paid.add(money); break;
+                case ACTUAL_RECEIVED: received.add(money); break;
+                case AMOUNT_DUE: due.add(money); break;
+                case ORIGINAL: original.add(money); break;
+                case DISCOUNT: discounts.add(money); break;
+                case COUPON: coupons.add(money); break;
+                case PLATFORM_SUBSIDY: subsidies.add(money); break;
+                case REFUND: refunds.add(money); break;
+                case FEE: fees.add(money); break;
+                default: break;
+            }
+        }
+
+        boolean conflict = hasMultipleValues(paid) || hasMultipleValues(received);
+        out.actualPaid(singleValue(paid))
+                .actualReceived(singleValue(received))
+                .amountDue(singleValue(due))
+                .originalAmount(singleValue(original))
+                .discount(singleValue(discounts))
+                .coupon(singleValue(coupons))
+                .platformSubsidy(singleValue(subsidies))
+                .refund(singleValue(refunds))
+                .fee(singleValue(fees))
+                .conflict(conflict)
+                .resolutionReason(conflict
+                        ? "存在多个不同的实付/实收候选，金额保持未知"
+                        : (singleValue(paid) != null ? "找到明确实付金额"
+                        : (singleValue(received) != null ? "找到明确实收金额"
+                        : "未找到可确认的实付/实收金额")));
+        return out.build();
+    }
+
+    private static NormalizedTransaction.AmountRole classify(
+            AmountRules.AmountCandidate candidate,
+            String context,
+            NormalizedTransaction.Status status,
+            NormalizedTransaction.Direction direction) {
+        if (containsAny(context, REFUND_WORDS)) return NormalizedTransaction.AmountRole.REFUND;
+        if (containsAny(context, DUE_WORDS)) return NormalizedTransaction.AmountRole.AMOUNT_DUE;
+        if (containsAny(context, ORIGINAL_WORDS)) return NormalizedTransaction.AmountRole.ORIGINAL;
+        if (containsAny(context, COUPON_WORDS)) return NormalizedTransaction.AmountRole.COUPON;
+        if (containsAny(context, SUBSIDY_WORDS)) return NormalizedTransaction.AmountRole.PLATFORM_SUBSIDY;
+        if (containsAny(context, DISCOUNT_WORDS)) return NormalizedTransaction.AmountRole.DISCOUNT;
+        if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
+        if (containsAny(context, RECEIVED_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
+        if (containsAny(context, PAID_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+
+        if (status == NormalizedTransaction.Status.SUCCESS
+                && direction == NormalizedTransaction.Direction.EXPENSE
+                && candidate.negativeSign) {
+            return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+        }
+        if (status == NormalizedTransaction.Status.SUCCESS
+                && direction == NormalizedTransaction.Direction.INCOME
+                && candidate.positiveSign) {
+            return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
+        }
+        return NormalizedTransaction.AmountRole.UNKNOWN;
+    }
+
+    private static String contextFor(List<String> lines, int index) {
+        if (index < 0 || index >= lines.size()) return "";
+        StringBuilder value = new StringBuilder();
+        // Include at most two preceding non-empty label rows plus the amount row.
+        int from = Math.max(0, index - 2);
+        for (int i = from; i <= index; i++) {
+            String line = lines.get(i);
+            if (line == null || line.trim().isEmpty()) continue;
+            if (value.length() > 0) value.append(' ');
+            value.append(line.trim());
+        }
+        return value.toString();
+    }
+
+    private static boolean containsAny(String text, String[] terms) {
+        if (text == null || text.isEmpty()) return false;
+        for (String term : terms) {
+            if (term != null && !term.isEmpty() && text.contains(term)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isNonPaidRole(NormalizedTransaction.AmountRole role) {
+        return role == NormalizedTransaction.AmountRole.AMOUNT_DUE
+                || role == NormalizedTransaction.AmountRole.ORIGINAL
+                || role == NormalizedTransaction.AmountRole.DISCOUNT
+                || role == NormalizedTransaction.AmountRole.COUPON
+                || role == NormalizedTransaction.AmountRole.PLATFORM_SUBSIDY
+                || role == NormalizedTransaction.AmountRole.REFUND
+                || role == NormalizedTransaction.AmountRole.FEE
+                || role == NormalizedTransaction.AmountRole.UNKNOWN;
+    }
+
+    private static NormalizedTransaction.Money singleValue(List<NormalizedTransaction.Money> values) {
+        Set<NormalizedTransaction.Money> unique = new LinkedHashSet<>(values);
+        return unique.size() == 1 ? unique.iterator().next() : null;
+    }
+
+    private static boolean hasMultipleValues(List<NormalizedTransaction.Money> values) {
+        return new LinkedHashSet<>(values).size() > 1;
+    }
+}
