@@ -46,6 +46,37 @@ public final class LabelValueExtractor {
             // 其后一行往往是「测评」「详情」等内容标签，会被误当成商户名。
     };
 
+    /** 只表示交易对手/商户身份的标签；不把商品标题、付款方式或收单机构当商户。 */
+    private static final String[] EXPLICIT_MERCHANT_LABELS = {
+            "收款方", "商户简称", "商户名", "商户名称", "收款方全称", "商户全称",
+            "付款商家", "收款商户", "商家", "交易对方", "交易对象", "交易对手",
+            "对方户名", "对方名称"
+    };
+
+    /** 门店/店铺属于商户的展示层级，保留独立字段。 */
+    private static final String[] STORE_LABELS = {
+            "门店名称", "店铺名称", "商家门店", "收款门店", "消费门店"
+    };
+
+    /** 商品名称/商品说明只代表交易商品或摘要，不可自动升级为商户。 */
+    private static final String[] PRODUCT_TITLE_LABELS = {
+            "商品名称", "商品说明", "商品标题", "产品名称", "项目名称"
+    };
+
+    /** 相邻字段标签清单：取“标签→值”时遇到这些标签必须停止，不能把下一个标签当成值。 */
+    private static final String[] FIELD_LABEL_BARRIERS = {
+            "收单机构", "收单方", "支付机构", "付款机构", "交易机构", "开户机构",
+            "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
+            "到账账户", "收款方式", "扣费方式", "提现到", "提现银行", "退款至",
+            "转出至", "入账账户", "转入账户", "到账银行卡", "到账银行", "银行卡",
+            "付款信息", "支付工具", "商品名称", "商品说明", "商品标题", "产品名称",
+            "项目名称", "门店名称", "店铺名称", "交易时间", "支付时间", "创建时间",
+            "付款时间", "收款时间", "到账时间", "退款时间", "实付金额", "实际支付",
+            "应付金额", "订单金额", "交易金额", "优惠金额", "优惠", "立减",
+            "交易状态", "当前状态", "交易类型", "交易币种", "交易单号", "订单编号",
+            "订单号", "流水号", "备注", "交易摘要", "交易附言"
+    };
+
     /** 备注类标签（按优先级排列）。转账/付款备注通常比平台公司抬头更能说明这笔钱是什么。 */
     private static final String[] REMARK_LABELS = {
             "转账备注", "转账说明", "付款备注", "收款理由", "订单备注",
@@ -75,14 +106,43 @@ public final class LabelValueExtractor {
      * @return 命中的商户名，未命中返回空串
      */
     public static String extractMerchant(List<String> lines) {
-        if (lines == null || lines.isEmpty()) return "";
-        for (String label : MERCHANT_LABELS) {
-            // 命中标签后仍要校验值：微信账单的「商品说明」经常写成
-            // 「客服QQ：xxx；订单号：xxx」，这类噪声不能当商户名，继续尝试下一个标签。
-            String v = MerchantNameFilter.sanitize(extract(lines, java.util.Collections.singleton(label)));
-            if (!v.isEmpty()) return v;
+        return extractMerchantIdentity(lines);
+    }
+
+    /** 只提取明确的商户/交易对手字段，不读取商品标题或商品说明。 */
+    public static String extractMerchantIdentity(List<String> lines) {
+        return extractByLabels(lines, EXPLICIT_MERCHANT_LABELS);
+    }
+
+    /** 单独提取门店/店铺名称，供 MerchantIdentity.storeName 使用。 */
+    public static String extractStoreName(List<String> lines) {
+        return extractByLabels(lines, STORE_LABELS);
+    }
+
+    /** 单独提取商品标题/商品说明，禁止把它直接作为 merchant。 */
+    public static String extractProductTitle(List<String> lines) {
+        return extractByLabels(lines, PRODUCT_TITLE_LABELS);
+    }
+
+    private static String extractByLabels(List<String> lines, String[] labels) {
+        if (lines == null || lines.isEmpty() || labels == null) return "";
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            String value = MerchantNameFilter.sanitize(
+                    extract(lines, java.util.Collections.singleton(label)));
+            if (!value.isEmpty()) return value;
         }
         return "";
+    }
+
+    private static boolean isKnownFieldLabel(String value) {
+        if (value == null || value.isEmpty()) return false;
+        for (String label : EXPLICIT_MERCHANT_LABELS) if (value.equals(label)) return true;
+        for (String label : STORE_LABELS) if (value.equals(label)) return true;
+        for (String label : PRODUCT_TITLE_LABELS) if (value.equals(label)) return true;
+        for (String label : FIELD_LABEL_BARRIERS) if (value.equals(label)) return true;
+        for (String label : REMARK_LABELS) if (value.equals(label)) return true;
+        return false;
     }
 
     /**
@@ -105,7 +165,7 @@ public final class LabelValueExtractor {
             for (int j = i + 1; j < lines.size() && j <= i + 3; j++) {
                 String value = normalize(lines.get(j));
                 if (value.isEmpty() || OcrLineCleaner.isNoiseId(value)) continue;
-                if (isPureLabel(value, labels)) break; // 连续两个标签，说明该标签没有值
+                if (isPureLabel(value, labels) || isKnownFieldLabel(value)) break; // 下一个字段标签出现，说明当前字段没有值
                 if (value.length() > MAX_VALUE_LEN) break;
                 return value;
             }
