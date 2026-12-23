@@ -49,8 +49,10 @@ public final class HyperAiOcrEngine {
      */
     public static List<OcrLineBox> recognize(Context context, Bitmap bitmap) {
         if (bitmap == null || bitmap.isRecycled()) return null;
+        HyperAiBridgeHolder.clearIfDead();
         IBinder bridge = HyperAiBridgeHolder.getBridge();
         if (bridge == null || !bridge.isBinderAlive()) {
+            HyperAiBridgeHolder.clearIfDead();
             sLastError = "bridge unavailable";
             return null;
         }
@@ -79,6 +81,7 @@ public final class HyperAiOcrEngine {
             }
             return parseResult(json);
         } catch (Throwable t) {
+            HyperAiBridgeHolder.clearIfDead();
             sLastError = t.getClass().getSimpleName() + ": " + t.getMessage();
             Log.w(TAG, "HyperAI OCR call failed: " + sLastError);
             return null;

@@ -1021,6 +1021,41 @@ public class SelectToSpeakService extends AccessibilityService {
     private static volatile String lastPromptSignature = "";
     private static volatile long lastPromptTime = 0L;
     private static volatile long lastPromptElapsed = 0L;
+    /** 跨来源（如无障碍与小爱记账）短窗口防重：避免同一笔账单因 sourceText 不同而重复弹窗。 */
+    private static final long CROSS_SOURCE_PROMPT_SUPPRESS_MS = 120_000L;
+    private static final int MAX_RECENT_CROSS_SOURCE_PROMPTS = 32;
+    private static final java.util.LinkedHashMap<String, Long> RECENT_CROSS_SOURCE_PROMPTS =
+            new java.util.LinkedHashMap<String, Long>(MAX_RECENT_CROSS_SOURCE_PROMPTS + 1, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Long> eldest) {
+                    return size() > MAX_RECENT_CROSS_SOURCE_PROMPTS;
+                }
+            };
+
+    private static String buildCrossSourcePromptKey(String packageName, double amount, int type, int batchIndex) {
+        if (batchIndex >= 0 || !(amount > 0d) || Double.isNaN(amount) || Double.isInfinite(amount)) return "";
+        String pkg = packageName == null ? "" : packageName.trim();
+        if (pkg.isEmpty()) return "";
+        long amountCents = Math.round(amount * 100d);
+        return pkg + "|" + amountCents + "|" + type;
+    }
+
+    private static boolean isCrossSourcePromptSuppressed(String key, long nowElapsed) {
+        if (key == null || key.isEmpty()) return false;
+        synchronized (RECENT_CROSS_SOURCE_PROMPTS) {
+            Long last = RECENT_CROSS_SOURCE_PROMPTS.get(key);
+            if (last == null) return false;
+            long dt = nowElapsed - last;
+            return dt >= 0L && dt < CROSS_SOURCE_PROMPT_SUPPRESS_MS;
+        }
+    }
+
+    private static void rememberCrossSourcePrompt(String key, long nowElapsed) {
+        if (key == null || key.isEmpty()) return;
+        synchronized (RECENT_CROSS_SOURCE_PROMPTS) {
+            RECENT_CROSS_SOURCE_PROMPTS.put(key, nowElapsed);
+        }
+    }
 
     /** 同页防重签名：包名 + 当前支付访问标识 + 金额/方向 + 页面文本摘要。 */
     private static String buildPromptSignature(String packageName, double amount, int type, String sourceText) {
@@ -1264,6 +1299,12 @@ public class SelectToSpeakService extends AccessibilityService {
             wechatUnreadable = childCount > 0
                     && !com.example.budgetapp.util.autotrack.NodeTextCollector.hasReadableText(rootNode);
         }
+        //    只在渠道命中后触发（未注册渠道仅当节点文本含银行详情线索时才允许进入），
+        //    避免普通第三方 App 空文本过渡帧反复触发重试与离线 OCR。
+        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
+        if (routedChannel == null && (text == null || text.trim().isEmpty())) {
+            return false;
+        }
         if (wechatUnreadable) {
             if (scheduleWeChatUnreadableRetryIfEligible(pageKey)) {
                 return true;
@@ -1274,13 +1315,6 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         } else if ((text == null || text.isEmpty()) && scheduleNodeRetryIfEligible(pageKey)) {
             return true;
-        }
-
-        //    只在渠道命中后触发（未注册渠道仅当节点文本含银行详情线索时才允许进入），
-        //    避免普通第三方 App 空文本过渡帧反复触发离线 OCR。
-        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
-        if (routedChannel == null && (text == null || text.trim().isEmpty())) {
-            return false;
         }
         boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
                 this, routedChannel, packageName, pageKey,
@@ -2251,8 +2285,10 @@ public class SelectToSpeakService extends AccessibilityService {
         long nowElapsed = SystemClock.elapsedRealtime();
         String promptSig = buildPromptSignature(item.packageName, item.amount, type,
                 item.sourceText, item.batchIndex);
-        if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)) {
-            Log.i(TAG, "openConfirmPopup: 同一页面已在抑制窗口内弹过，跳过");
+        String crossSourceKey = buildCrossSourcePromptKey(item.packageName, item.amount, type, item.batchIndex);
+        if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)
+                || isCrossSourcePromptSuppressed(crossSourceKey, nowElapsed)) {
+            Log.i(TAG, "openConfirmPopup: 同一页面或短窗口内跨来源已弹过相同账单，跳过");
             return;
         }
 
@@ -2299,6 +2335,7 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         rememberPromptSignature(appContext, promptSig, nowElapsed);
+        rememberCrossSourcePrompt(crossSourceKey, nowElapsed);
         presentConfirmPopup(appContext, item, promptSig);
     }
 
@@ -5258,6 +5295,8 @@ public class SelectToSpeakService extends AccessibilityService {
         flattenNodes(root, allNodes); // 展平节点树
 
         boolean isTargetPage = false;
+        boolean isListPage = false;
+        int signedAmountCount = 0;
         String note = "";
         String timeString = "";
         String paymentMethod = "";
@@ -5269,6 +5308,14 @@ public class SelectToSpeakService extends AccessibilityService {
             String text = node.getText() != null ? node.getText().toString().trim() : "";
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
             String content = !text.isEmpty() ? text : desc;
+
+            // 历史交易记录列表页包含多笔金额，禁止按单笔详情页解析。
+            if ("交易记录".equals(content) || "账单列表".equals(content)) {
+                isListPage = true;
+            }
+            if (content.matches("^[-+]¥\\d+\\.\\d{2}$")) {
+                signedAmountCount++;
+            }
 
             // 1. 识别页面核心特征：包含“云闪付交易详情”或“云闪付APP”
             if ("云闪付交易详情".equals(content) || "云闪付APP".equals(content)) {
@@ -5332,8 +5379,11 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 判定：确认是云闪付交易详情页，并且成功解析到了金额
-        if (isTargetPage && amount >= 0) {
+        // 判定：确认是单笔云闪付交易详情页，并且成功解析到了有效正金额
+        if (isListPage || signedAmountCount >= 2) {
+            return false;
+        }
+        if (isTargetPage && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 

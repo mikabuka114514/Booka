@@ -536,7 +536,9 @@ public final class AutoAccountingEngine {
         if (p.policy.action == AutoAccountingPolicy.Action.PENDING
                 || (realtimeConfirm && p.policy.action == AutoAccountingPolicy.Action.AUTO_POST)) {
             releaseQuietly(app, fp, fpNow, reserved);
-            if (realtimeConfirm) {
+            boolean invalidA11yAmount = SOURCE_ACCESSIBILITY.equals(req.sourceKind)
+                    && (p.draft.amount < 0d || Double.isNaN(p.draft.amount) || Double.isInfinite(p.draft.amount));
+            if (realtimeConfirm && !invalidA11yAmount) {
                 AutoTrackConfirmItem item = buildConfirmItem(app, req, p, raw);
                 result.amount = item.amount;
                 result.action = "CONFIRM_POPUP";
