@@ -166,6 +166,16 @@ public final class LabelValueExtractor {
         return "";
     }
 
+    /** 只提取订单号，不把交易流水号混入订单 ID。 */
+    public static String extractOrderId(List<String> lines) {
+        return extractRawFieldByLabels(lines, ORDER_ID_LABELS);
+    }
+
+    /** 只提取银行/支付侧交易号或流水号，不把订单号混入交易 ID。 */
+    public static String extractTransactionId(List<String> lines) {
+        return extractRawFieldByLabels(lines, TRANSACTION_ID_LABELS);
+    }
+
     /** 单独提取商品标题/商品说明，禁止把它直接作为 merchant。 */
     public static String extractProductTitle(List<String> lines) {
         return extractByLabels(lines, PRODUCT_TITLE_LABELS);
