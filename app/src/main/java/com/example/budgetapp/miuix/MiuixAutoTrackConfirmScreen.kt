@@ -1115,25 +1115,33 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val transferFingerprintEvidence = buildString {
-                                            if (!state.fingerprintOrderId.isNullOrBlank()) {
-                                                append("订单号：").append(state.fingerprintOrderId).append('\n')
-                                            }
-                                            if (!state.sourceText.isNullOrBlank()) append(state.sourceText)
-                                        }.trim()
                                         val transferFingerprint =
-                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
-                                                finalAmount,
-                                                2,
-                                                "$fromName -> $toName",
-                                                finalRemark,
-                                                "",
-                                                selectedAssetId,
-                                                transactionTime,
-                                                state.fingerprintTimePrecision,
-                                                transferFingerprintEvidence,
-                                                finalSymbol
-                                            )
+                                            if (state.disableFingerprint) {
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    "", "", "", ""
+                                                )
+                                            } else {
+                                                val identified =
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                                                        finalAmount,
+                                                        2,
+                                                        "$fromName -> $toName",
+                                                        finalRemark,
+                                                        "",
+                                                        selectedAssetId,
+                                                        transactionTime,
+                                                        state.fingerprintTimePrecision,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintTransactionId,
+                                                        finalSymbol
+                                                    )
+                                                if (state.batchIndex >= 0) {
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                        identified.exactKeySpec(), "",
+                                                        identified.orderId, identified.counterparty
+                                                    )
+                                                } else identified
+                                            }
                                         try {
                                             if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
                                                     .isDuplicateExcludingReservation(
@@ -1228,25 +1236,33 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val finalFingerprintEvidence = buildString {
-                                            if (!state.fingerprintOrderId.isNullOrBlank()) {
-                                                append("订单号：").append(state.fingerprintOrderId).append('\n')
-                                            }
-                                            if (!state.sourceText.isNullOrBlank()) append(state.sourceText)
-                                        }.trim()
                                         val finalFingerprint =
-                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
-                                                finalAmount,
-                                                currentType,
-                                                noteText,
-                                                finalRemark,
-                                                "",
-                                                assetIdInt,
-                                                transactionTime,
-                                                state.fingerprintTimePrecision,
-                                                finalFingerprintEvidence,
-                                                finalSymbol
-                                            )
+                                            if (state.disableFingerprint) {
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    "", "", "", ""
+                                                )
+                                            } else {
+                                                val identified =
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
+                                                        finalAmount,
+                                                        currentType,
+                                                        noteText,
+                                                        finalRemark,
+                                                        "",
+                                                        assetIdInt,
+                                                        transactionTime,
+                                                        state.fingerprintTimePrecision,
+                                                        state.fingerprintOrderId,
+                                                        state.fingerprintTransactionId,
+                                                        finalSymbol
+                                                    )
+                                                if (state.batchIndex >= 0) {
+                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                        identified.exactKeySpec(), "",
+                                                        identified.orderId, identified.counterparty
+                                                    )
+                                                } else identified
+                                            }
                                         try {
                                             if (com.example.budgetapp.util.autotrack.TransactionFingerprintStore
                                                     .isDuplicateExcludingReservation(
