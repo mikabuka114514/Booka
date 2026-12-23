@@ -880,7 +880,7 @@ public final class AutoAccountingEngine {
             if (TextUtils.isEmpty(item.amountReviewWarning)) {
                 item.amountReviewWarning = statusWarning;
             } else {
-                item.amountReviewWarning = statusWarning + "\\n" + item.amountReviewWarning;
+                item.amountReviewWarning = statusWarning + "；" + item.amountReviewWarning;
             }
         }
 
