@@ -4956,7 +4956,7 @@ public class SelectToSpeakService extends AccessibilityService {
         flattenNodes(root, allNodes); // 展平节点树
 
         boolean isPddOrderPage = false;
-        String note = "";
+        String merchant = "";
         double amount = -1;
         StringBuilder statusEvidence = new StringBuilder();
         List<String> amountLines = new ArrayList<>();
@@ -4979,22 +4979,15 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 金额统一在整页扫描结束后按字段语义解析，当前循环只收集证据。
 
-            // 3. 提取商品名称作为备注
-            if (content.contains("商品名称：")) {
-                try {
-                    // 以“单价”作为切分点，把前面的商品名称完整切下来
-                    String[] parts = content.split("[,，]单价");
-                    if (parts.length > 0) {
-                        String namePart = parts[0].replace("商品名称：", "").trim();
-                        // 名字太长会让记账界面不美观，做个截断
-                        if (namePart.length() > 18) {
-                            note = namePart.substring(0, 16) + "...";
-                        } else {
-                            note = namePart;
-                        }
-                    }
-                } catch (Exception e) {}
-            }
+            // 商品名称保留在原始文本中供摘要字段使用，不作为商户名称。
+        }
+
+        // 商户只取明确的交易对手/店铺字段；缺失时保留空值，不把商品名或“拼多多”冒充商户。
+        merchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                .extractMerchantIdentity(amountLines);
+        if (merchant.isEmpty()) {
+            merchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
+                    .extractStoreName(amountLines);
         }
 
         // 4. 订单页只有出现明确终态成功才允许产生已付款候选。
@@ -5024,10 +5017,10 @@ public class SelectToSpeakService extends AccessibilityService {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
-            if (note.isEmpty()) note = "拼多多购物";
+            // 不用商品名称或支付应用名回填商户。
 
             // 防抖签名 (使用最新的 5分钟/300000ms 防重复)
-            String signature = "pdd_order-" + amount + "-" + note;
+            String signature = "pdd_order-" + amount + "-" + merchant;
             if (now - lastRecordTime < 300000 && signature.equals(lastContentSignature)) return true;
 
             lastRecordTime = now;
@@ -5035,7 +5028,9 @@ public class SelectToSpeakService extends AccessibilityService {
 
             // 构造记录标识：时间 + 商品名称
             SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-            final String recordIdentifier = sdf.format(new Date(now)) + " " + note;
+            final String recordIdentifier = merchant.isEmpty()
+                    ? sdf.format(new Date(now))
+                    : sdf.format(new Date(now)) + " " + merchant;
 
             final double finalAmount = amount;
             final long finalTimestamp = now;
