@@ -218,6 +218,18 @@ Expected:
 6. Add golden replay coverage and compare per-channel metrics against the Phase 1 baseline.
 7. Only then build/install an internal test APK; do not merge or publish a release before manual device replay confirms the invariants.
 
-## Current implementation status
+## Implementation progress (2026-12-23)
 
-This document is the Phase 2 implementation contract. No runtime source code has been modified in Phase 1. The Gradle baseline workflow exists but has not yet run; the first executable code change should be small, covered by a focused JVM test, and then built by the branch test workflow before expanding to other channels.
+The initial compatibility bridge has now been added on `feature/autotrack-v2.0`:
+
+- `NormalizedTransactionAdapter` projects an accepted legacy `ParsedBill` into the V2 envelope.
+- It keeps amount roles separate, refuses to promote legacy amounts on pending/failed/cancelled pages, and only uses the legacy parser amount as a fallback when no competing due/original/discount/coupon/subsidy/refund/fee amount is present.
+- Merchant short/display/legal/store/product identities, acquirer, payment instrument, issuing/source institution, and transaction time are retained in separate fields.
+- `AutoAccountingEngine.Request` now carries an optional `NormalizedTransaction`; when a caller supplies a `ParsedBill`, the engine creates the projection and passes it through `Prepared`.
+- The realtime gate combines the legacy realtime flag with the canonical source policy. Unknown source kinds fail safe to confirmation; only explicit statement-import and manual/AI source kinds are classified as non-realtime.
+- A focused JVM regression suite covers merchant/acquirer/card/source-bank separation, pending payment rejection, refunds, bank SMS compatibility, unknown-source fail-safe behavior, and withdrawals.
+- The shared terminal-status resolver now recognizes completed withdrawals, transfers, top-ups and repayments as successful terminal events.
+
+This is an incremental bridge, not a completed migration. Channel parsers still emit `ParsedBill`, classification/persistence still consumes the compatibility `TransactionDraft`, and image/OCR-only flows that do not provide a `ParsedBill` are not yet projected into the canonical model. Do not remove the legacy fields until those paths have dedicated adapters and replay coverage.
+
+The branch Actions workflow runs `:app:testDebugUnitTest` for each runtime-code commit. Record the final result for each tested commit from the Actions job and XML reports; do not infer a pass from an in-progress job.
