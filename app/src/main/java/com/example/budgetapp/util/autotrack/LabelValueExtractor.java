@@ -130,14 +130,28 @@ public final class LabelValueExtractor {
         return extractByLabels(lines, STORE_LABELS);
     }
 
-    /** 单独提取收单机构，供 MerchantIdentity.acquirerName 使用。 */
+    /** 单独提取收单机构，保留其原始名称，不套用商户噪声过滤词表。 */
     public static String extractAcquirerName(List<String> lines) {
-        return extractByLabels(lines, ACQUIRER_LABELS);
+        return extractRawFieldByLabels(lines, ACQUIRER_LABELS);
     }
 
-    /** 单独提取付款工具/银行卡标签，供 PaymentInstrument 使用。 */
+    /** 单独提取付款工具/银行卡标签，保留“零钱/余额”等正常账户名称。 */
     public static String extractPaymentInstrument(List<String> lines) {
-        return extractByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+        return extractRawFieldByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+    }
+
+    private static String extractRawFieldByLabels(List<String> lines, String[] labels) {
+        if (lines == null || lines.isEmpty() || labels == null) return "";
+        for (String label : labels) {
+            if (label == null || label.isEmpty()) continue;
+            String value = extract(lines, java.util.Collections.singleton(label));
+            if (value == null) continue;
+            value = value.trim();
+            if (!value.isEmpty() && value.length() <= 80 && !isKnownFieldLabel(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 
     /** 单独提取商品标题/商品说明，禁止把它直接作为 merchant。 */
