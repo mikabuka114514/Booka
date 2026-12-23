@@ -71,6 +71,7 @@ public class SelectToSpeakService extends AccessibilityService {
     private static final Handler CONFIRM_QUEUE_HANDLER = new Handler(Looper.getMainLooper());
     private static final long CONFIRM_QUEUE_DISPATCH_DELAY_MS = 180L;
     private static volatile String activeConfirmPromptSignature = "";
+    private static volatile com.example.budgetapp.util.autotrack.AutoTrackConfirmItem activeConfirmItem;
     private static volatile Context pendingConfirmContext;
     private volatile boolean scanPending = false;
     private View keepAliveView;
@@ -792,6 +793,7 @@ public class SelectToSpeakService extends AccessibilityService {
         } catch (Exception e) {
             Log.e(TAG, "Service init failed", e);
         }
+        restoreConfirmationRecovery(getApplicationContext());
     }
 
     @Override
@@ -1880,6 +1882,7 @@ public class SelectToSpeakService extends AccessibilityService {
             String sym = isCurrencyEnabled ? state.currencySymbol : "¥";
             amountDisplay = sym + amt;
         }
+        persistConfirmationRecovery();
         String leafCategory = state.type == 2
                 ? "转账"
                 : (!android.text.TextUtils.isEmpty(state.subCategory)
@@ -1911,6 +1914,97 @@ public class SelectToSpeakService extends AccessibilityService {
 
     public static void dismissMinimizedHandle() {
         com.example.budgetapp.ui.MinimizedAutoTrackHandle.dismiss();
+    }
+
+    /** Called by the Compose confirmation screen after syncing its editable fields to state. */
+    public static void persistActiveConfirmationRecovery() {
+        persistConfirmationRecovery();
+    }
+
+    private static void persistConfirmationRecovery() {
+        Context context = pendingConfirmContext;
+        if (context == null) return;
+        try {
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmRecoveryStore.save(
+                    context,
+                    activeConfirmPromptSignature,
+                    activeConfirmItem,
+                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance(),
+                    PENDING_CONFIRM_QUEUE.snapshot());
+        } catch (Throwable t) {
+            Log.w(TAG, "persistConfirmationRecovery failed", t);
+        }
+    }
+
+    /**
+     * Restores encrypted, sanitized prompts after a cold process start. If the singleton already
+     * contains an active draft, this is only a service reconnection and must not replace it.
+     */
+    private static void restoreConfirmationRecovery(Context context) {
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        boolean launchRecoveredActive = false;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            pendingConfirmContext = appContext;
+            com.example.budgetapp.ui.AutoTrackConfirmState state =
+                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+            if (state.active) {
+                // Accessibility service reconnect in the same process: preserve the live draft.
+                isWindowShowing = true;
+                return;
+            }
+
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmRecoveryStore.RestoredSnapshot snapshot =
+                    com.example.budgetapp.util.autotrack.AutoTrackConfirmRecoveryStore.load(appContext);
+            PENDING_CONFIRM_QUEUE.restore(snapshot.pending);
+            activeConfirmItem = null;
+            activeConfirmPromptSignature = "";
+
+            if (snapshot.activeItem != null) {
+                activeConfirmItem = snapshot.activeItem;
+                activeConfirmPromptSignature = snapshot.activeKey == null
+                        ? "" : snapshot.activeKey;
+                if (snapshot.activeDraft != null) {
+                    snapshot.activeDraft.apply(state);
+                } else {
+                    state.reset(snapshot.activeItem.amount, snapshot.activeItem.type,
+                            snapshot.activeItem.category, snapshot.activeItem.note,
+                            snapshot.activeItem.assetId, snapshot.activeItem.currencySymbol,
+                            snapshot.activeItem.transactionTime);
+                }
+                state.active = true;
+                isWindowShowing = true;
+                isConfirmActivityVisible = false;
+                launchRecoveredActive = true;
+            } else {
+                isWindowShowing = false;
+                isConfirmActivityVisible = false;
+            }
+        }
+
+        if (launchRecoveredActive) {
+            try {
+                Intent intent = new Intent(appContext,
+                        com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                appContext.startActivity(intent);
+                Toast.makeText(appContext,
+                        "已恢复上次未完成的账单，请重新核对后确认",
+                        Toast.LENGTH_LONG).show();
+            } catch (Throwable t) {
+                Log.e(TAG, "Unable to reopen recovered confirmation", t);
+                com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
+                synchronized (PENDING_CONFIRM_LOCK) {
+                    activeConfirmItem = null;
+                    activeConfirmPromptSignature = "";
+                    isWindowShowing = false;
+                }
+                persistConfirmationRecovery();
+                scheduleNextPendingConfirmation();
+            }
+        } else {
+            scheduleNextPendingConfirmation();
+        }
     }
 
     public static void setConfirmActivityVisible(boolean visible) {
@@ -1973,6 +2067,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
         if (enqueueResult != null) {
             if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.ENQUEUED) {
+                persistConfirmationRecovery();
                 Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
                 CONFIRM_QUEUE_HANDLER.post(() ->
                         Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
@@ -2011,6 +2106,7 @@ public class SelectToSpeakService extends AccessibilityService {
             entry = PENDING_CONFIRM_QUEUE.poll();
             if (entry == null) return;
             activeConfirmPromptSignature = entry.key;
+            activeConfirmItem = entry.item;
             isWindowShowing = true;
         }
 
@@ -2035,9 +2131,11 @@ public class SelectToSpeakService extends AccessibilityService {
                 synchronized (PENDING_CONFIRM_LOCK) {
                     if (entry.key.equals(activeConfirmPromptSignature)) {
                         activeConfirmPromptSignature = "";
+                        activeConfirmItem = null;
                         isWindowShowing = false;
                     }
                 }
+                persistConfirmationRecovery();
                 scheduleNextPendingConfirmation();
                 return;
             }
@@ -2058,6 +2156,7 @@ public class SelectToSpeakService extends AccessibilityService {
             String promptSig) {
         if (appContext == null || item == null) return;
         int type = item.type >= 0 ? item.type : 0;
+        activeConfirmItem = item;
         com.example.budgetapp.ui.AutoTrackConfirmState confirmState =
                 com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
         String cat = item.category != null ? item.category : "";
@@ -2097,6 +2196,7 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         isWindowShowing = true;
+        persistConfirmationRecovery();
         lastWindowLaunchTime = SystemClock.elapsedRealtime();
         try {
             Intent intent = new Intent(appContext,
@@ -2113,10 +2213,12 @@ public class SelectToSpeakService extends AccessibilityService {
             synchronized (PENDING_CONFIRM_LOCK) {
                 if (promptSig != null && promptSig.equals(activeConfirmPromptSignature)) {
                     activeConfirmPromptSignature = "";
+                    activeConfirmItem = null;
                 }
                 isWindowShowing = false;
                 isConfirmActivityVisible = false;
             }
+            persistConfirmationRecovery();
             scheduleNextPendingConfirmation();
         }
     }
@@ -2131,8 +2233,10 @@ public class SelectToSpeakService extends AccessibilityService {
         com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
         synchronized (PENDING_CONFIRM_LOCK) {
             activeConfirmPromptSignature = "";
+            activeConfirmItem = null;
             isWindowShowing = false;
         }
+        persistConfirmationRecovery();
         // Do not mark the Activity invisible here. The Activity's onDestroy callback owns that
         // transition; dispatching before it finishes could overlap two confirmation sheets.
         lastWindowDismissTime = System.currentTimeMillis();
@@ -5749,7 +5853,9 @@ public class SelectToSpeakService extends AccessibilityService {
         lastContentSignature = "";
         lastWindowDismissTime = 0L;
         lastWindowLaunchTime = 0L;
-        isWindowShowing = false;
+        // A service reconnect/unbind is not a user dismissal. Keep the active draft and queued
+        // prompts; they are independent of the AccessibilityService instance lifecycle.
+        isWindowShowing = com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active;
         isConfirmActivityVisible = false;
         lastPromptSignature = "";
         lastPromptTime = 0L;
@@ -5778,9 +5884,7 @@ public class SelectToSpeakService extends AccessibilityService {
             com.example.budgetapp.util.autotrack.PaymentVisitTracker.reset();
         } catch (Throwable ignored) {
         }
-        try {
-            com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
-        } catch (Throwable ignored) {
-        }
+        // Do not clear AutoTrackConfirmState here. This method also runs on service unbind and
+        // reconnect, neither of which means the user dismissed the confirmation.
     }
 }
