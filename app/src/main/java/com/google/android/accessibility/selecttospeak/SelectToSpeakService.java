@@ -323,22 +323,21 @@ public class SelectToSpeakService extends AccessibilityService {
                     return;
                 }
 
-                // ======= 用户自定义无障碍规则（专用 Parser 未命中时作为兜底）=======
-                if (tryCustomA11yRules(rootNode, packageName, true)) {
-                    logHitSource(packageName, "自定义规则集(用户兜底)");
-                    return;
-                }
-
-                // ======= 统一规则管道 =======
-                // 只在旧分支全部未命中后执行，避免遮蔽已有优化（见上方说明）。
-                // 依据：apk_analysis/自动记账规则汇总报告.md 第三节「触发→路由→解析→决策→落库」。
-                // 渠道规则逐字取自四份反编译报告的「已确认」项，见 util/autotrack/ChannelRegistry。
+                // ======= 统一规则管道（专用 Parser 未命中后优先执行）=======
+                // 先让 ChannelRouter / 通用 Parser 使用完整渠道字段；只有这些路径都未接管时，
+                // 才允许用户自定义规则提供分类/账户提示，避免宽泛 selector 截断更强的渠道证据。
                 if (tryUnifiedPipeline(rootNode, packageName)) {
                     logHitSource(packageName, "统一管道");
                     return;
                 }
 
-                // ======= 内置无障碍规则集（兜底，不遮蔽渠道 Parser 与统一管道）=======
+                // ======= 用户自定义无障碍规则（专用与通用 Parser 均未命中时兜底）=======
+                if (tryCustomA11yRules(rootNode, packageName, true)) {
+                    logHitSource(packageName, "自定义规则集(用户兜底)");
+                    return;
+                }
+
+                // ======= 内置无障碍规则集（最终兜底）=======
                 if (tryCustomA11yRules(rootNode, packageName, false)) {
                     logHitSource(packageName, "内置规则集(兜底)");
                     return;
