@@ -43,6 +43,8 @@ public final class AutoTrackConfirmItem {
     /** 短窗口冲突否决用：本笔交易的订单号与归一化交易对方。 */
     public String fingerprintOrderId = "";
     public String fingerprintCounterparty = "";
+    /** Precision of the source transaction time used to derive exact fingerprint keys. */
+    public int fingerprintTimePrecision = com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE;
     public String visitId = "";
     public boolean excludeFromStats = false;
     public boolean excludeFromBudget = false;
