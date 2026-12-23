@@ -1114,11 +1114,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val transferFingerprintEvidence = if (!state.sourceText.isNullOrBlank()) {
-                                            state.sourceText
-                                        } else if (!state.fingerprintOrderId.isNullOrBlank()) {
-                                            "订单号：${state.fingerprintOrderId}"
-                                        } else ""
+                                        val transferFingerprintEvidence = buildString {
+                                            if (!state.fingerprintOrderId.isNullOrBlank()) {
+                                                append("订单号：").append(state.fingerprintOrderId).append('\n')
+                                            }
+                                            if (!state.sourceText.isNullOrBlank()) append(state.sourceText)
+                                        }.trim()
                                         val transferFingerprint =
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
                                                 finalAmount,
@@ -1226,11 +1227,12 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
-                                        val finalFingerprintEvidence = if (!state.sourceText.isNullOrBlank()) {
-                                            state.sourceText
-                                        } else if (!state.fingerprintOrderId.isNullOrBlank()) {
-                                            "订单号：${state.fingerprintOrderId}"
-                                        } else ""
+                                        val finalFingerprintEvidence = buildString {
+                                            if (!state.fingerprintOrderId.isNullOrBlank()) {
+                                                append("订单号：").append(state.fingerprintOrderId).append('\n')
+                                            }
+                                            if (!state.sourceText.isNullOrBlank()) append(state.sourceText)
+                                        }.trim()
                                         val finalFingerprint =
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
                                                 finalAmount,
