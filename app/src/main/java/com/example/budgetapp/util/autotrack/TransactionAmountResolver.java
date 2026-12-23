@@ -1,7 +1,6 @@
 package com.example.budgetapp.util.autotrack;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -91,8 +90,9 @@ public final class TransactionAmountResolver {
             NormalizedTransaction.AmountRole role = classify(candidate, context, status, direction);
             NormalizedTransaction.Money money;
             try {
-                money = NormalizedTransaction.Money.parseMajor(
-                        String.format(Locale.US, "%.2f", candidate.value), currencyCode);
+                String majorText = java.math.BigDecimal.valueOf(candidate.value)
+                        .stripTrailingZeros().toPlainString();
+                money = NormalizedTransaction.Money.parseMajor(majorText, currencyCode);
             } catch (RuntimeException e) {
                 out.addEvidence(new NormalizedTransaction.AmountEvidence(
                         null, NormalizedTransaction.AmountRole.UNKNOWN,
