@@ -469,6 +469,21 @@ private fun MiuixAutoTrackConfirmScreen(
         state.tags = TagManager.encodeTags(tagList)
     }
 
+    // Save the latest Compose editor values before Android backgrounds or recreates the Activity.
+    // The recovery store encrypts this snapshot with an Android Keystore AES-GCM key.
+    DisposableEffect(activity) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && state.active) {
+                saveDraftToState()
+                SelectToSpeakService.persistActiveConfirmationRecovery()
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+        }
+    }
+
     fun runAiRefine(userHint: String = "") {
         if (aiRefining) return
         val cfg = AiConfig.load(context)
