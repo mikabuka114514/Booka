@@ -541,6 +541,12 @@ public final class AutoAccountingEngine {
                     + (TextUtils.isEmpty(p.draft.subCategory) ? "" : "/" + p.draft.subCategory)
                     + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence));
             return result;
+        } catch (com.example.budgetapp.util.autotrack.DuplicateFingerprintException duplicate) {
+            releaseQuietly(app, fp, fpNow, reserved);
+            result.action = "DUPLICATE";
+            result.reason = "交易已由其他通道在数据库事务中提交，已跳过重复入账";
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 跳过并发重复交易");
+            return result;
         } catch (Throwable t) {
             Log.e(TAG, "auto post failed, skip instead", t);
             releaseQuietly(app, fp, fpNow, reserved);
