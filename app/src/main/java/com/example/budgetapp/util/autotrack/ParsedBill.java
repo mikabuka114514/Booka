@@ -49,6 +49,10 @@ public final class ParsedBill {
     public boolean amountNegativeSign = false;
     /** 是否命中明确的本人账户互转特征（「账户互转」「资金划转」等，或转账+收付款账户标签）。 */
     public boolean transferEvidence = false;
+    /** 页面明确标注的订单编号；未识别为空串。 */
+    public String orderId = "";
+    /** 页面明确标注的支付/银行交易号或流水号；未识别为空串。 */
+    public String transactionId = "";
     /** 账户/付款方式（标签配对或渠道账户词），未识别为空串。 */
     public String account = "";
     /** 收单机构/资金清算方，与商户身份分离。 */
