@@ -13,7 +13,6 @@ import com.google.gson.Gson;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import javax.crypto.Cipher;
@@ -298,7 +297,8 @@ public final class AutoTrackConfirmRecoveryStore {
                     if (entry == null || entry.item == null || entry.key == null) continue;
                     RecoveryEntry stored = new RecoveryEntry();
                     stored.key = entry.key;
-                    stored.queuedAt = snapshot.savedAt;
+                    stored.queuedAt = entry.enqueuedAt > 0L
+                            ? entry.enqueuedAt : snapshot.savedAt;
                     stored.item = RecoveryItem.from(entry.item);
                     snapshot.pending.add(stored);
                     if (snapshot.pending.size() >= AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS) break;
@@ -349,7 +349,7 @@ public final class AutoTrackConfirmRecoveryStore {
                             || entry.key.trim().isEmpty()) continue;
                     if (!ageWithin(entry.queuedAt, now, PENDING_TTL_MS)) continue;
                     restored.pending.add(AutoTrackConfirmQueue.Entry.of(
-                            entry.key, entry.item.toItem()));
+                            entry.key, entry.item.toItem(), entry.queuedAt));
                     if (restored.pending.size() >= AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS) break;
                 }
             }
