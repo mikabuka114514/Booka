@@ -296,7 +296,7 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - The engine checks the Room fingerprint ledger before taking the legacy SharedPreferences reservation. Queue dispatch checks both stores on a worker thread before showing a queued prompt.
 - Final save checks the Room ledger again from inside the same write transaction. If another channel commits after the confirmation sheet appears, ordinary saves, transfers and AA expenses abort before changing balances/rows and return a dedicated duplicate outcome rather than a generic save failure.
 - The confirmation UI rebuilds its fingerprint from the user's final edited amount, direction, selected account, timestamp precision, currency and counterparty/remark. The original order ID is retained for recovery and exact-key reconstruction.
-- Short-key rows use a hashed order/counterparty identity suffix, so two distinct transactions with the same short amount/type/account key do not overwrite one another. The Room lookup queries the short-key prefix and applies the existing order/counterparty conflict rules.
+- Short-key rows use a hashed order/counterparty identity suffix, so two distinct transactions with the same short amount/type/account key do not overwrite one another. The Room lookup queries the short-key prefix and applies the existing order/counterparty conflict rules. Order ID and counterparty metadata columns store SHA-256 digests only, not raw values; the underlying Room database itself is not encrypted by this change.
 - SharedPreferences remains as a compatibility mirror and short-lived reservation layer; a crash after Room commit but before the mirror write no longer loses the durable dedup key.
 
 ### Remaining durability validation
