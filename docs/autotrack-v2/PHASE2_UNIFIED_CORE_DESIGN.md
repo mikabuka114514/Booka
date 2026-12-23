@@ -294,6 +294,9 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - AA split-expense rows and their fingerprints share one Room transaction; cloud sync enqueue is a post-commit best-effort side effect.
 - Explicit non-realtime auto-post also passes the fingerprint to the atomic transaction API.
 - The engine checks the Room fingerprint ledger before taking the legacy SharedPreferences reservation. Queue dispatch checks both stores on a worker thread before showing a queued prompt.
+- Final save checks the Room ledger again from inside the same write transaction. If another channel commits after the confirmation sheet appears, ordinary saves, transfers and AA expenses abort before changing balances/rows and return a dedicated duplicate outcome rather than a generic save failure.
+- The confirmation UI rebuilds its fingerprint from the user's final edited amount, direction, selected account, timestamp precision, currency and counterparty/remark. The original order ID is retained for recovery and exact-key reconstruction.
+- Short-key rows use a hashed order/counterparty identity suffix, so two distinct transactions with the same short amount/type/account key do not overwrite one another. The Room lookup queries the short-key prefix and applies the existing order/counterparty conflict rules.
 - SharedPreferences remains as a compatibility mirror and short-lived reservation layer; a crash after Room commit but before the mirror write no longer loses the durable dedup key.
 
 ### Remaining durability validation
@@ -308,3 +311,13 @@ No tests or Gradle builds were run for this implementation update, in accordance
 - Normalized counterparty/display identity, acquirer, payment instrument, source institution and product title are preferred during confirmation preparation.
 - Normalized transaction time and precision feed fingerprint generation; the normalized settlement amount is preferred over the legacy draft amount for fingerprint identity.
 - `ParsedBill` remains the channel transport compatibility layer and `TransactionDraft` remains the classification/UI bridge. A complete canonical-only migration is still outstanding; channel adapters and consumers must migrate incrementally with replay fixtures.
+
+## 11. Final-save concurrency and edited-fingerprint hardening
+
+- The active confirmation session now retains the source time precision alongside the original order/counterparty identity, including through encrypted recovery.
+- Before saving, the UI derives a fresh fingerprint from final edited fields rather than reusing the pre-edit hash. This keeps amount/type/account/date/currency changes aligned with the exact ledger write.
+- The old preference-only pre-save check based on the original candidate was removed; the current final fingerprint is checked against the compatibility store, and the authoritative Room check runs again inside the database transaction.
+- Ordinary transactions, transfers and AA split expenses throw a dedicated `DuplicateFingerprintException` before mutating records/balances when the Room key already exists. UI receives a separate duplicate callback, dismisses the already-saved candidate and reports that another channel recorded it.
+- Room short fingerprints now use `short:<shortKey>:<identityDigest>` primary keys; lookup queries every row under the short prefix and compares order/counterparty metadata. This prevents a same-amount purchase at a different merchant from overwriting another short fingerprint.
+
+This is source-level concurrency hardening. Room migration execution, multi-thread race integration tests and device process-death scenarios remain unverified until the user authorizes test/build execution.
