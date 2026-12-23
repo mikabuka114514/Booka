@@ -1464,13 +1464,15 @@ public class SelectToSpeakService extends AccessibilityService {
     private static com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint buildConfirmFingerprint(
             String exactKey, String shortKey, String orderId, String counterparty,
             double amount, int type, String note,
-            int assetId, long transactionTime, String sourceText) {
+            int assetId, long transactionTime, int timePrecision,
+            String currencySymbol, String sourceText) {
         if ((exactKey != null && !exactKey.isEmpty()) || (shortKey != null && !shortKey.isEmpty())) {
             return new com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
                     exactKey, shortKey, orderId, counterparty);
         }
         return com.example.budgetapp.util.autotrack.TransactionFingerprintStore.build(
-                amount, type, note, "", "", assetId, transactionTime, sourceText);
+                amount, type, note, "", "", assetId, transactionTime,
+                timePrecision, sourceText, currencySymbol);
     }
 
 
@@ -2208,6 +2210,8 @@ public class SelectToSpeakService extends AccessibilityService {
                         entry.item.note != null ? entry.item.note : "",
                         entry.item.assetId,
                         entry.item.transactionTime,
+                        entry.item.fingerprintTimePrecision,
+                        entry.item.currencySymbol,
                         entry.item.sourceText != null ? entry.item.sourceText : "");
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             boolean duplicate = false;
@@ -2280,6 +2284,7 @@ public class SelectToSpeakService extends AccessibilityService {
                             item.fingerprintOrderId, item.fingerprintCounterparty,
                             item.amount, type, item.note != null ? item.note : "",
                             item.assetId, item.transactionTime,
+                            item.fingerprintTimePrecision, item.currencySymbol,
                             item.sourceText != null ? item.sourceText : "");
             confirmState.fingerprintExact = fp.exactKeySpec();
             confirmState.fingerprintShort = fp.shortKey;
