@@ -444,6 +444,18 @@ public final class AutoAccountingEngine {
             fp = new TransactionFingerprintStore.Fingerprint(fp.exactKeySpec(), "");
         }
         long fpNow = System.currentTimeMillis();
+        // A successful transaction writes its Room fingerprint in the same database commit.
+        // Check this durable ledger before the preference reservation so a process death between
+        // Room commit and the legacy preference mirror cannot reopen the same payment.
+        try {
+            if (TransactionFingerprintStore.isPersistedDuplicate(app, fp, fpNow)) {
+                result.action = "DUPLICATE";
+                result.reason = "该交易已在数据库中确认入账，已跳过重复候选";
+                return result;
+            }
+        } catch (Throwable fingerprintReadError) {
+            Log.w(TAG, "Room fingerprint lookup failed; continue with legacy reservation", fingerprintReadError);
+        }
         boolean reserved = false;
         try {
             if (fp.isUsable()) {
