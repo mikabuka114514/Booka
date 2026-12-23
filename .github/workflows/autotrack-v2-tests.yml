@@ -1,27 +1,8 @@
 name: AutoTrack V2.0 Unit Tests
 
 on:
+  # Tests are manual-only by request. Code pushes must not start the full unit-test suite.
   workflow_dispatch:
-  push:
-    branches:
-      - feature/autotrack-v2.0
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/autotrack-v2-tests.yml"
-  pull_request:
-    branches:
-      - dev/main
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/autotrack-v2-tests.yml"
 
 permissions:
   contents: read
