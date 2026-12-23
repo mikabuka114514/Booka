@@ -20,6 +20,7 @@ public class NormalizedTransactionAdapterTest {
         bill.account = "建设银行储蓄卡(4085)";
         bill.acquirerName = "财付通支付科技有限公司";
         bill.sourceInstitutionName = "中国建设银行";
+        bill.channel = new ChannelRule.Builder("wechat", "微信支付").build();
         bill.rawText = "支付成功\n实付金额 12.00元\n"
                 + "商户简称\n淘宝平台商户\n"
                 + "收单机构\n财付通支付科技有限公司\n"
@@ -34,6 +35,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(1200L, tx.amounts.actualPaid.getMinorUnits());
         assertEquals("淘宝平台商户", tx.merchant.shortName);
         assertEquals("财付通支付科技有限公司", tx.merchant.acquirerName);
+        assertEquals("微信支付", tx.merchant.paymentProvider);
         assertEquals("建设银行储蓄卡(4085)", tx.instrument.label);
         assertEquals(NormalizedTransaction.InstrumentType.DEBIT_CARD, tx.instrument.type);
         assertEquals("建设银行", tx.instrument.bankName);
@@ -110,6 +112,34 @@ public class NormalizedTransactionAdapterTest {
         assertTrue(unknown.requiresRealtimeConfirmation());
         assertFalse(statement.requiresRealtimeConfirmation());
         assertFalse(manual.requiresRealtimeConfirmation());
+    }
+
+
+    @Test
+    public void topUpAndRepaymentAreNotCollapsedIntoGenericTransfer() {
+        ParsedBill topUpBill = new ParsedBill();
+        topUpBill.amount = 50.00d;
+        topUpBill.type = 2;
+        topUpBill.transferEvidence = true;
+        topUpBill.rawText = "充值成功\\n充值金额50.00元";
+
+        ParsedBill repaymentBill = new ParsedBill();
+        repaymentBill.amount = 200.00d;
+        repaymentBill.type = 2;
+        repaymentBill.transferEvidence = true;
+        repaymentBill.rawText = "还款成功\\n还款金额200.00元";
+
+        NormalizedTransaction topUp = NormalizedTransactionAdapter.fromParsedBill(
+                topUpBill, "accessibility", "com.example.wallet", "钱包", 1000L);
+        NormalizedTransaction repayment = NormalizedTransactionAdapter.fromParsedBill(
+                repaymentBill, "accessibility", "com.example.bank", "银行", 1000L);
+
+        assertEquals(NormalizedTransaction.EventType.TOP_UP, topUp.eventType);
+        assertEquals(NormalizedTransaction.Status.SUCCESS, topUp.status);
+        assertEquals(5000L, topUp.amounts.actualPaid.getMinorUnits());
+        assertEquals(NormalizedTransaction.EventType.REPAYMENT, repayment.eventType);
+        assertEquals(NormalizedTransaction.Status.SUCCESS, repayment.status);
+        assertEquals(20000L, repayment.amounts.actualPaid.getMinorUnits());
     }
 
     @Test

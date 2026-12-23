@@ -69,6 +69,8 @@ public final class NormalizedTransactionAdapter {
                 ? safe(bill.account) : LabelValueExtractor.extractPaymentInstrument(lines);
         String bankName = extractBankName(instrumentLabel);
         String sourceInstitution = bill == null ? "" : safe(bill.sourceInstitutionName);
+        String paymentProvider = bill != null && bill.channel != null
+                ? safe(bill.channel.displayName) : "";
 
         String shortName = explicitMerchant;
         String legalName = ParsedBill.Parser.isCorporateEntityName(rawMerchant) ? rawMerchant : "";
@@ -81,7 +83,7 @@ public final class NormalizedTransactionAdapter {
                 new NormalizedTransaction.MerchantIdentity(
                         rawMerchant, shortName, displayName, legalName, storeName,
                         !explicitMerchant.isEmpty() ? explicitMerchant : displayName,
-                        productTitle, pageTitle, "", acquirer);
+                        productTitle, pageTitle, paymentProvider, acquirer);
 
         NormalizedTransaction.PaymentInstrument instrument =
                 new NormalizedTransaction.PaymentInstrument(
@@ -203,6 +205,13 @@ public final class NormalizedTransactionAdapter {
             return NormalizedTransaction.EventType.REFUND;
         }
         if (bill == null) return NormalizedTransaction.EventType.UNKNOWN;
+        // These labels carry a stronger business meaning than the generic type=2 flow code.
+        if (containsAny(lines, "充值成功", "充值到账", "已充值", "充值金额")) {
+            return NormalizedTransaction.EventType.TOP_UP;
+        }
+        if (containsAny(lines, "还款成功", "信用卡还款", "贷款还款", "分期还款", "还款金额")) {
+            return NormalizedTransaction.EventType.REPAYMENT;
+        }
         if (bill.type == 2 || bill.transferEvidence) {
             return containsAny(lines, "提现", "零钱提现", "提现到银行卡")
                     ? NormalizedTransaction.EventType.WITHDRAWAL
