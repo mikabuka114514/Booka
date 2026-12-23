@@ -398,6 +398,23 @@ public final class AutoAccountingEngine {
     private static Result processOne(Context app, Request req, TransactionDraft d,
                                      LocalRef local, String raw, boolean aiUsed, long now) {
         Prepared p = prepare(app, req, d, local, aiUsed, now);
+        // OCR-only and AI-generated drafts may not have a ParsedBill. Give each draft its
+        // own canonical projection instead of reusing another item from a multi-bill image.
+        if (p != null && p.normalizedTransaction == null && d != null) {
+            String label = !isBlank(req.sourceName) ? req.sourceName : req.appName;
+            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                    d.amount,
+                    d.type,
+                    d.merchant,
+                    d.summary,
+                    p.time,
+                    d.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                    raw,
+                    req.sourceKind,
+                    req.packageName,
+                    label,
+                    now);
+        }
         Result result = toResult(p);
         if (p == null || p.policy == null) {
             result.action = "IGNORED";

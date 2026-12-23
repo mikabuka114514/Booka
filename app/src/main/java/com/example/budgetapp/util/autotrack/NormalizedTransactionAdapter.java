@@ -115,6 +115,35 @@ public final class NormalizedTransactionAdapter {
                 .build();
     }
 
+    /**
+     * Projects an OCR/AI-recognized draft when the source did not produce a ParsedBill.
+     * This does not declare the draft settled: status still comes exclusively from the
+     * supplied source text, and an UNKNOWN/PENDING status is not ready for confirmation.
+     */
+    public static NormalizedTransaction fromRecognizedFields(
+            double amount,
+            int type,
+            String merchant,
+            String summary,
+            long transactionTime,
+            int timePrecision,
+            String rawText,
+            String sourceKind,
+            String sourcePackage,
+            String sourceLabel,
+            long capturedAtMillis) {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = amount;
+        bill.type = type;
+        bill.merchant = safe(merchant);
+        bill.remark = safe(summary);
+        bill.time = transactionTime > 0L ? transactionTime : -1L;
+        bill.timePrecision = timePrecision;
+        bill.rawText = rawText == null ? "" : rawText;
+        return fromParsedBill(
+                bill, sourceKind, sourcePackage, sourceLabel, capturedAtMillis);
+    }
+
     private static NormalizedTransaction.AmountBreakdown applyLegacyAmount(
             NormalizedTransaction.AmountBreakdown detected,
             ParsedBill bill,

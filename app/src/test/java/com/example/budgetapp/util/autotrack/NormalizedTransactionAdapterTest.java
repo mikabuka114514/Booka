@@ -115,6 +115,73 @@ public class NormalizedTransactionAdapterTest {
     }
 
 
+
+    @Test
+    public void ocrOnlySuccessfulPaymentProjectsWithoutParsedBill() {
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromRecognizedFields(
+                50.00d,
+                0,
+                "便利店",
+                "饮料",
+                1000L,
+                TimeRules.PRECISION_MINUTE,
+                "支付成功\\n实付金额50.00元\\n收款方\\n便利店",
+                "screen_capture",
+                "com.example.wallet",
+                "快捷截屏",
+                2000L);
+
+        assertEquals(NormalizedTransaction.SourceKind.SCREENSHOT, tx.sourceKind);
+        assertEquals(NormalizedTransaction.Status.SUCCESS, tx.status);
+        assertEquals(NormalizedTransaction.EventType.PAYMENT, tx.eventType);
+        assertEquals(5000L, tx.amounts.actualPaid.getMinorUnits());
+        assertEquals("便利店", tx.merchant.displayName);
+        assertTrue(tx.isReadyForUserConfirmation());
+        assertTrue(tx.requiresRealtimeConfirmation());
+    }
+
+    @Test
+    public void ocrOnlyPendingCheckoutCannotPromoteRecognizedDraftAmount() {
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromRecognizedFields(
+                50.00d,
+                0,
+                "便利店",
+                "饮料",
+                1000L,
+                TimeRules.PRECISION_MINUTE,
+                "确认支付\\n应付50.00元\\n请输入支付密码",
+                "screen_capture",
+                "com.xunmeng.pinduoduo",
+                "快捷截屏",
+                2000L);
+
+        assertEquals(NormalizedTransaction.Status.PENDING, tx.status);
+        assertNull(tx.amounts.actualPaid);
+        assertFalse(tx.isReadyForUserConfirmation());
+        assertTrue(tx.requiresRealtimeConfirmation());
+    }
+
+    @Test
+    public void ocrOnlyUnknownStatusRemainsNotReadyEvenWhenLegacyDraftHasAmount() {
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromRecognizedFields(
+                12.00d,
+                0,
+                "未知商户",
+                "",
+                -1L,
+                TimeRules.PRECISION_NONE,
+                "订单编号12345\\n金额12.00元",
+                "new_live_source",
+                "com.example.newpay",
+                "新支付应用",
+                2000L);
+
+        assertEquals(NormalizedTransaction.Status.UNKNOWN, tx.status);
+        assertNotNull(tx.amounts.actualPaid);
+        assertFalse(tx.isReadyForUserConfirmation());
+        assertTrue(tx.requiresRealtimeConfirmation());
+    }
+
     @Test
     public void topUpAndRepaymentAreNotCollapsedIntoGenericTransfer() {
         ParsedBill topUpBill = new ParsedBill();
