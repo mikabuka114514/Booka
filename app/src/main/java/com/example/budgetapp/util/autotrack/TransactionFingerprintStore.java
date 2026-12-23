@@ -194,7 +194,9 @@ public final class TransactionFingerprintStore {
                                           long cents, int type, String currencyPart) {
         if (identifier == null || identifier.isEmpty()) return;
         String legacy = sha256("order|" + identifier + "|" + cents + "|" + type + currencyPart);
-        String unified = sha256("id|" + identifier + "|" + cents + "|" + type + currencyPart);
+        // The unified key is case-insensitive so channels with different ID casing still match.
+        String unified = sha256("id|" + identifier.toLowerCase(Locale.ROOT)
+                + "|" + cents + "|" + type + currencyPart);
         if (!keys.contains(legacy)) keys.add(legacy);
         if (!keys.contains(unified)) keys.add(unified);
     }
