@@ -506,6 +506,11 @@ public class SelectToSpeakService extends AccessibilityService {
                 finalAmount = primaryAmount.value;
             }
 
+            if (ruleType < 0 || ruleType > 2) {
+                Log.i(TAG, "用户自定义规则未能确定收支方向，交由后续解析器处理");
+                return false;
+            }
+
             String cooldownKey = match.getRule().getId() + "|"
                     + String.format(Locale.US, "%.2f", finalAmount);
             // The matcher cooldown runs before semantic amount resolution. Re-check with the
@@ -522,10 +527,6 @@ public class SelectToSpeakService extends AccessibilityService {
             }
             customRuleCooldowns.put(cooldownKey, nowMs);
 
-            if (ruleType < 0 || ruleType > 2) {
-                Log.i(TAG, "用户自定义规则未能确定收支方向，交由后续解析器处理");
-                return false;
-            }
             String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
             String remark = match.getRemark() != null ? match.getRemark().trim() : "";
             // 备注缺失时保留空值；不能把“微信/支付宝/某银行”等应用名称伪装成商户或消费备注。
