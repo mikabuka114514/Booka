@@ -69,7 +69,7 @@ public class NormalizedTransactionAdapterTest {
                 "饮料",
                 -1L,
                 TimeRules.PRECISION_NONE,
-                "支付成功\\n实付金额 12.00元",
+                "支付成功\n实付金额 12.00元",
                 "screenshot",
                 "com.example.wallet",
                 "截图识别",
@@ -86,7 +86,7 @@ public class NormalizedTransactionAdapterTest {
         ParsedBill bill = new ParsedBill();
         bill.amount = 12.00d;
         bill.type = 0;
-        bill.rawText = "支付成功\\n实付金额 12.00元\\n订单编号：SOURCEORDER123456";
+        bill.rawText = "支付成功\n实付金额 12.00元\n订单编号：SOURCEORDER123456";
         NormalizedTransaction source = NormalizedTransactionAdapter.fromParsedBill(
                 bill, "accessibility", "com.example.wallet", "钱包", 1000L);
 
@@ -278,7 +278,7 @@ public class NormalizedTransactionAdapterTest {
         bill.amount = 50.00d; // legacy parser / AI suggestion
         bill.type = 2;
         bill.transferEvidence = true;
-        bill.rawText = "充值成功\\n充值金额49.00元"; // explicit page amount
+        bill.rawText = "充值成功\n充值金额49.00元"; // explicit page amount
 
         NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
                 bill, "accessibility", "com.example.wallet", "钱包", 1000L);
