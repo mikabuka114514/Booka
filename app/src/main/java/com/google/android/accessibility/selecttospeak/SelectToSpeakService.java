@@ -5040,7 +5040,7 @@ public class SelectToSpeakService extends AccessibilityService {
             lastRecordTime = now;
             lastContentSignature = signature;
 
-            // 构造记录标识：时间 + 商品名称
+            // 构造记录标识：时间 + 已识别商户（不使用商品标题作为商户）
             SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
             final String recordIdentifier = merchant.isEmpty()
                     ? sdf.format(new Date(now))
