@@ -143,3 +143,7 @@ Source changes added after this audit include:
 - The confirmation UI rebuilds the fingerprint from final user-edited fields and performs a pre-save compatibility-store check. The authoritative duplicate check is repeated inside the Room transaction for normal transactions, transfers and AA split expenses; duplicate commits have a dedicated UI outcome and roll back before financial mutations.
 
 These are implementation-level changes only. Test/build execution and per-device replay remain intentionally outstanding under the user's current instruction.
+
+## 10. Unknown transaction status review
+
+Realtime candidates whose normalized status remains `UNKNOWN` can still be shown for explicit human verification when direction and a usable settlement amount are present. The confirmation now displays a status warning and marks the candidate for review; it does not promote the event to `SUCCESS`. Known pending/processing/failed/cancelled/refund-pending states remain blocked. User-defined accessibility-rule amount warnings are appended to the status warning rather than replacing it. This change has not been compiled or exercised on-device.
