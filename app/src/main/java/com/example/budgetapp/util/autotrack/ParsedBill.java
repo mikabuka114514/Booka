@@ -53,6 +53,8 @@ public final class ParsedBill {
     public String account = "";
     /** 收单机构/资金清算方，与商户身份分离。 */
     public String acquirerName = "";
+    /** 银行短信来源机构/发信银行，不得作为交易商户。 */
+    public String sourceInstitutionName = "";
     /** 原始文本，便于排查。 */
     public String rawText = "";
     /** 是否被判定为重复账单。 */
