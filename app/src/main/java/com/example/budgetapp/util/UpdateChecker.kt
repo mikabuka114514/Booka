@@ -114,7 +114,7 @@ object UpdateChecker {
      */
     suspend fun check(currentVersion: String, force: Boolean = false): Result = withContext(Dispatchers.IO) {
         val current = normalizeVersion(currentVersion)
-        try {
+        val result = try {
             val releases = fetchReleasesWithCache(force)
             val info = pickLatest(releases)
             if (info != null) compare(current, info) else Result.Failed("没有找到应用版本发布")
@@ -123,6 +123,12 @@ object UpdateChecker {
         } catch (t: Throwable) {
             Result.Failed(t.message ?: t.javaClass.simpleName)
         }
+        when (result) {
+            is Result.UpdateAvailable -> Log.i(TAG, "check result: update available current=$current latest=${result.latestVersion}")
+            is Result.UpToDate -> Log.i(TAG, "check result: up to date current=$current latest=${result.latestVersion}")
+            is Result.Failed -> Log.w(TAG, "check result: failed current=$current ($result.message)")
+        }
+        result
     }
 
     /**

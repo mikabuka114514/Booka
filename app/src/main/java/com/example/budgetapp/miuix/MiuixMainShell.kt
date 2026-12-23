@@ -350,8 +350,10 @@ private fun MiuixMainShell(
                     onSelect = { destId -> controller.selectTab(destId) }
                 )
             }
-            }
 
+            // 弹窗必须放在 Scaffold 的内容 lambda 内：Miuix 的 OverlayDialog 依赖 Scaffold
+            // 提供的 LocalRootDialogStates / LocalDialogStates 与 MiuixPopupHost 才能渲染。
+            // 放到 Scaffold 外层会写进没有宿主消费的默认列表，弹窗永远不显示。
             ReleaseHighlightsDialog(
                 show = pendingReleaseHighlight != null,
                 highlight = pendingReleaseHighlight,
@@ -369,6 +371,7 @@ private fun MiuixMainShell(
                     }
                 }
             )
+            }
         }
     }
 }
