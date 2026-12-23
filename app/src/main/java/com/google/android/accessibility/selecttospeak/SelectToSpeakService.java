@@ -2641,6 +2641,12 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
+        // 统一金额候选器根据“实付/原价/优惠/立减”等上下文重新排序，
+        // 避免循环中后出现的原价或优惠金额覆盖真正实付；没有可靠候选时才保留旧节点兜底值。
+        com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
+                com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(merchantLines);
+        if (primaryAmount != null) amount = primaryAmount.value;
+
         // 先使用“商户简称/商户名称/收款方”等明确标签；再回退到主金额附近且通过噪声校验的标题。
         // 不把微信支付通道名、收单机构或付款方式当成商户。
         merchantInfo = com.example.budgetapp.util.autotrack.LabelValueExtractor
