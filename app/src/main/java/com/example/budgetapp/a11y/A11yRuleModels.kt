@@ -87,7 +87,7 @@ data class A11yRule(
     val assetSelector: FieldSelector = FieldSelector(),
     val timeSelector: FieldSelector = FieldSelector(),
     val fixedCategory: String = "",
-    /** 0 = 跟随全局, 1 = 强制弹窗确认, 2 = 强制静默入库 */
+    /** 0 = 跟随全局, 1 = 强制弹窗确认；历史值 2 会在 JSON 导入时迁移为 1。 */
     val triggerMode: Int = 0,
     val cooldownSeconds: Int = 5
 ) {
