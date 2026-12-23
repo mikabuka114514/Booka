@@ -1940,7 +1940,8 @@ public class SelectToSpeakService extends AccessibilityService {
             pendingConfirmContext = appContext;
             com.example.budgetapp.ui.AutoTrackConfirmState state =
                     com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-            boolean currentDraftActive = state.active || isConfirmActivityVisible || isWindowShowing;
+            boolean currentDraftActive = state.active || isConfirmActivityVisible
+                    || isWindowShowing || !PENDING_CONFIRM_QUEUE.isEmpty();
             if (currentDraftActive) {
                 if (promptSig.equals(activeConfirmPromptSignature)
                         || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
