@@ -30,6 +30,33 @@ public class TransactionFingerprintStoreTest {
     }
 
     @Test
+    public void perRecordIdentifiersKeepOneExactKeyEachAndAcceptShortNumericSerials() {
+        TransactionFingerprintStore.Fingerprint both =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "ORDERABC123456", "12345678", "¥");
+
+        assertEquals(2, both.exactKeys.size());
+
+        TransactionFingerprintStore.Fingerprint transactionOnly =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "12345678", "¥");
+        assertTrue(transactionOnly.hasExact());
+        assertEquals(1, transactionOnly.exactKeys.size());
+        assertEquals("12345678", transactionOnly.orderId);
+
+        TransactionFingerprintStore.Fingerprint dateLikeSerial =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "20261223", "¥");
+        assertFalse(dateLikeSerial.hasExact());
+    }
+
+    @Test
     public void exactFingerprintUsesOrderIdAmountAndType() {
         TransactionFingerprintStore.Fingerprint a = TransactionFingerprintStore.build(
                 10.41, 2, "余额宝-单次转入", "", "建设银行储蓄卡(4085)", 0,
