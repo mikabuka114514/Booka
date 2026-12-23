@@ -446,28 +446,36 @@ public class SelectToSpeakService extends AccessibilityService {
             }
 
             double finalAmount = match.getAmount();
-            if (ruleType == 0 || ruleType == 1) {
+            boolean amountReviewRequired = false;
+            String amountReviewWarning = "";
+            if (ruleType == 0 || ruleType == 1 || ruleType == 2) {
+                com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction direction =
+                        ruleType == 1
+                                ? com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.INCOME
+                                : (ruleType == 2
+                                    ? com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.INTERNAL_TRANSFER
+                                    : com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE);
                 com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown ruleAmounts =
                         com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
-                                amountLines,
-                                ruleStatus,
-                                ruleType == 1
-                                        ? com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.INCOME
-                                        : com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
-                                "CNY",
-                                "custom_a11y_rule");
+                                amountLines, ruleStatus, direction, "CNY", "custom_a11y_rule");
                 com.example.budgetapp.util.autotrack.NormalizedTransaction.Money settled =
                         ruleType == 1 ? ruleAmounts.actualReceived : ruleAmounts.actualPaid;
                 if (ruleAmounts.conflict || settled == null) {
-                    Log.i(TAG, "用户自定义规则金额无法通过统一实付/实收校验，跳过规则并继续解析");
+                    Log.i(TAG, "用户自定义规则金额无法通过统一结算金额校验，跳过规则并继续解析");
                     return false;
                 }
                 finalAmount = Double.parseDouble(settled.toMajorString());
+                if (Math.abs(finalAmount - match.getAmount()) > 0.011d) {
+                    amountReviewRequired = true;
+                    amountReviewWarning = String.format(Locale.CHINA,
+                            "自定义规则金额 %.2f 元与页面结算金额 %.2f 元不一致，已按页面结算字段预填，请核对后再保存。",
+                            match.getAmount(), finalAmount);
+                }
             } else {
                 com.example.budgetapp.util.autotrack.AmountRules.AmountCandidate primaryAmount =
                         com.example.budgetapp.util.autotrack.AmountRules.findPrimaryAmount(amountLines);
                 if (primaryAmount == null || Math.abs(primaryAmount.value - match.getAmount()) > 0.011d) {
-                    Log.i(TAG, "用户自定义规则转账金额缺少唯一主候选，跳过规则并继续解析");
+                    Log.i(TAG, "用户自定义规则金额缺少唯一主候选，跳过规则并继续解析");
                     return false;
                 }
                 finalAmount = primaryAmount.value;
@@ -486,6 +494,8 @@ public class SelectToSpeakService extends AccessibilityService {
             item.packageName = packageName;
             item.appName = appName;
             item.amount = finalAmount;
+            item.requiresAmountReview = amountReviewRequired;
+            item.amountReviewWarning = amountReviewWarning;
             item.type = ruleType;
             String fixedCat = match.getFixedCategory() != null ? match.getFixedCategory().trim() : "";
             item.category = fixedCat;
