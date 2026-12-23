@@ -397,7 +397,11 @@ public final class AmountRules {
      */
     public static AmountCandidate findPrimaryAmount(List<String> lines) {
         List<AmountCandidate> list = findAmountCandidates(lines);
-        return list.isEmpty() ? null : list.get(0);
+        if (list.isEmpty()) return null;
+        // 候选集合中如果只剩原价/优惠/立减/累计节省等干扰金额，
+        // 不得把“最后兜底候选”冒充实付；上层应保留金额未知并等待更可靠来源。
+        AmountCandidate best = list.get(0);
+        return best.priority >= 6 ? null : best;
     }
 
     /** 按行拆分文本（保留顺序、去掉空行）。 */
