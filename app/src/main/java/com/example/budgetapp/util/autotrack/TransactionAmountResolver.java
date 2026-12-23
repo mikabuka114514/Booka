@@ -183,7 +183,7 @@ public final class TransactionAmountResolver {
         int valueEnd = -1;
         while (matcher.find()) {
             double parsed = AmountRules.parseAmount(matcher.group());
-            if (parsed >= 0d && Math.abs(Math.abs(parsed) - candidate.value) <= 0.005d) {
+            if (parsed != -1d && Math.abs(Math.abs(parsed) - candidate.value) <= 0.005d) {
                 valueStart = matcher.start();
                 valueEnd = matcher.end();
                 break;
