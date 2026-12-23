@@ -107,7 +107,7 @@ The following need explicit sample-based pass/fail fixtures. "Generic parser ava
 | Didi / 12306 | Fare/paid amount, booking or ticket status, refunds and cancellations |
 | Bank apps | Different banks, debit/credit cards, signed and unsigned amounts, available balance vs transaction amount, funds purchase/loan repayment exclusions |
 | Bank SMS | Multi-bank template replay, refunds/reversals, duplicate SMS and messages with multiple amounts |
-| Notifications | Notification expansion/updates, app-generated summaries, original amount/discount labels, event time and merchant title false positives |
+| Notifications | Notification expansion/updates, app-generated summaries, original amount/discount labels, event time and merchant title false positives; verify the new UNKNOWN-status manual-review path on bank/wallet devices |
 | Cross-source dedup | Same transaction observed through accessibility + notification + bank SMS, with same-day repeated same-amount purchases kept distinct |
 
 ## 8. Universal acceptance requirements
