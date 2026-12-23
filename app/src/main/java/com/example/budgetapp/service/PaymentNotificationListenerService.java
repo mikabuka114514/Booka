@@ -95,15 +95,16 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         NormalizedTransaction.Status status =
                 TransactionStatusResolver.resolve(notificationLines.toArray(new String[0]));
         if (!TransactionStatusResolver.isTerminalSuccess(status)) return;
-        if (status == NormalizedTransaction.Status.REFUND_SUCCESS) return;
+        boolean refundSuccess = status == NormalizedTransaction.Status.REFUND_SUCCESS;
 
-        NormalizedTransaction.Direction txDirection = direction == 1
+        NormalizedTransaction.Direction txDirection = refundSuccess || direction == 1
                 ? NormalizedTransaction.Direction.INCOME
                 : NormalizedTransaction.Direction.EXPENSE;
         NormalizedTransaction.AmountBreakdown amounts = TransactionAmountResolver.resolve(
                 notificationLines, status, txDirection, "CNY", "payment_notification");
-        NormalizedTransaction.Money resolvedAmount = direction == 1
-                ? amounts.actualReceived : amounts.actualPaid;
+        NormalizedTransaction.Money resolvedAmount = refundSuccess
+                ? amounts.refund
+                : (direction == 1 ? amounts.actualReceived : amounts.actualPaid);
         if (amounts.conflict || resolvedAmount == null || resolvedAmount.getMinorUnits() <= 0L) return;
         double amount = Double.parseDouble(resolvedAmount.toMajorString());
 
@@ -112,11 +113,11 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         if (isDuplicate(sig, now)) return;
 
         Context ctx = getApplicationContext();
-        log(ctx, pkg, "通知监听命中：" + (direction == 1 ? "收入" : "支出") + " ¥" + amount);
+        log(ctx, pkg, "通知监听命中：" + (refundSuccess ? "退款" : (direction == 1 ? "收入" : "支出")) + " ¥" + amount);
 
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
-        bill.type = direction;
+        bill.type = refundSuccess ? 1 : direction;
         String bankName = BankAppCatalog.displayName(pkg);
         bill.merchant = extractMerchant(notificationLines, bankName);
         bill.acquirerName = LabelValueExtractor.extractAcquirerName(notificationLines);
@@ -127,9 +128,9 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 .parseBillTimeWithPrecision(notificationLines, now);
         bill.time = parsedTime[0];
         bill.timePrecision = (int) parsedTime[1];
-        bill.matchedState = status == NormalizedTransaction.Status.SUCCESS
-                ? (direction == 1 ? "通知到账/收款成功" : "通知支付成功")
-                : "通知交易状态未知";
+        bill.matchedState = refundSuccess
+                ? "退款成功"
+                : (direction == 1 ? "通知到账/收款成功" : "通知支付成功");
 
         AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
         req.sourceKind = "NOTIFICATION";
