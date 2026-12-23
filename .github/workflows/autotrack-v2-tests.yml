@@ -32,6 +32,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # v3 defaults may still request the removed legacy "tools" package.
+          # Set an explicit supported package list so sdkmanager setup is deterministic.
+          packages: "platform-tools"
 
       - name: Install compile SDK
         run: |
