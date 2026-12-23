@@ -11,7 +11,7 @@ The following capture paths were source-inspected. These are source-level findin
 |---|---|---|---|
 | Accessibility unified parser | `SelectToSpeakService.deliverUnifiedBill()` | `AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; opens confirm popup on `confirmItem`. |
 | Legacy accessibility channel parsers | `SelectToSpeakService.postConfirmWindow() → captureConfirmWindowSnapshot() → showConfirmWindow()` | `AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; legacy parsers are routed through the engine. |
-| User-defined accessibility rules | `SelectToSpeakService.tryCustomA11yRules()` | Builds `AutoTrackConfirmItem` directly; does not call engine | Directly calls `openConfirmPopup()`. This still requires a user action, but it bypasses channel parsers and the shared field-normalization pipeline. |
+| User-defined accessibility rules | `A11yRuleEngine` candidate → `ParsedBill` compatibility adapter → `AutoAccountingEngine.processAsync()` | Explicit `realtime=true`; category/type/account remain user hints, amount/status/fingerprint are rechecked by the shared engine | Runs after dedicated and generic channel parsing. Unknown direction, blocking status, ambiguous amount or duplicate candidates do not bypass the common gate. |
 | Payment notifications | `PaymentNotificationListenerService` | Builds a request and calls `processAsync()` | Explicitly sets `req.realtime = true`; callback opens popup. |
 | Bank SMS | `SmsBillReceiver` | `SmsBillParser → AutoAccountingEngine.processAsync()` | Explicitly sets `req.realtime = true`; callback opens popup. |
 | XiaoAi / wallet broadcasts and screenshot fallback | `XiaoAiBillReceiver.submitViaAutoEngine()` | Calls synchronous `AutoAccountingEngine.process()` | Explicitly sets `req.realtime = true`; popup is opened when a confirm item is returned. |
@@ -34,23 +34,30 @@ The following capture paths were source-inspected. These are source-level findin
 
 The engine still contains a non-realtime auto-persistence branch. It calls `persistTransactionSync()` when its policy allows posting and `req.realtime` is false. The reviewed import processor uses `prepare()`, but every future caller must preserve the default `realtime=true` unless it is an explicit, separately approved import/conversation workflow. A repository-wide static scan and tests are still required before claiming that no live caller can set this flag incorrectly.
 
-## 3. User-rule execution-order issue
+## 3. User-rule execution order and current migration status
 
-In `SelectToSpeakService`, execution order is:
+The current `SelectToSpeakService` order is:
 
-1. User-defined accessibility rules.
-2. Channel-specific Parser registry.
-3. Unified parser pipeline.
-4. Built-in accessibility rules as fallback.
-5. Generic scan/analysis.
+1. Legacy high-confidence handlers retained for existing page-specific flows.
+2. Dedicated `ParserRegistry` channel handlers.
+3. Generic `tryUnifiedPipeline()` / `ChannelRouter` parsing.
+4. User-defined accessibility rules as a fallback.
+5. Built-in accessibility rules as the final fallback.
+6. Generic scan/analysis.
 
-A user-defined rule that matches returns immediately. It therefore prevents later channel parsers and the unified pipeline from validating or correcting amount, merchant, transaction status, or payment method.
+A user rule can no longer pre-empt a dedicated or generic channel parser. When a rule is the first viable fallback, its selector values are treated as evidence/hints rather than a terminal transaction result:
 
-Additional observations:
+- `A11yRuleEngine` refuses matching when its node snapshot is truncated.
+- Non-terminal status and unresolved transaction direction are rejected before dispatch.
+- `TransactionAmountResolver` validates actual paid/received amount; ambiguous or missing settlement amounts fall through.
+- The rule result is converted to a `ParsedBill` compatibility object and submitted with `realtime=true` to `AutoAccountingEngine.processAsync()`.
+- Fixed category, transaction direction and matched asset are request hints. The engine still builds a normalized projection, validates the category tree, applies the realtime gate, performs fingerprint deduplication and returns the shared confirmation item.
+- The selector amount is compared with the engine's final amount; a difference is explicitly marked for manual review.
+- An empty remark remains empty; the app name is not fabricated as merchant or purchase description.
 
-- If a matched rule has an empty remark selector, the current custom-rule handler sets `item.note = appName`. This can display a payment app name such as WeChat/Alipay instead of the actual merchant.
-- `A11yRule` exposes a `triggerMode` field with a `TRIGGER_FORCE_SILENT` constant, but the inspected custom-rule handler does not branch on `triggerMode`; it directly opens the confirmation popup. Treat the serialized setting as ineffective until it is explicitly wired and tested.
-- The accessibility rule engine's field extraction parses the configured selector result directly. It does not pass that result through the shared `AmountRules.findPrimaryAmount()` discount-aware candidate selection. A broad currency regex can therefore capture an original amount or discount amount if it appears first in the page text.
+`A11yRule` still serializes a `triggerMode` field and legacy `TRIGGER_FORCE_SILENT` constant. The live rule path intentionally ignores silent mode and remains confirmation-only. The UI/model flag should be deprecated or removed in a dedicated compatibility change so it cannot be misinterpreted by a future caller.
+
+The unified core is now shared by user-rule fallback results, but channel parsers still emit `ParsedBill` and classification/persistence still consume `TransactionDraft`; this is not yet a fully canonical-only persistence migration.
 
 ## 4. Supplied JSON rule-set comparison
 
@@ -105,7 +112,7 @@ The same project guidance says default triggers should use strong completed-paym
 1. Do not import the supplied JSON sets wholesale.
 2. Keep pre-payment and pending-transfer rules disabled as transaction detectors.
 3. Preserve the improved semantic selectors (paid amount, merchant short name, completed status) as candidates for curated rule updates.
-4. Route user-defined rule output through the same normalized draft / merchant / amount / status validation path as channel parsers, while retaining user priority only for explicitly user-owned fields.
+4. Route user-defined rule output through the same normalized draft / merchant / amount / status validation path as channel parsers, while retaining user priority only for explicitly user-owned fields. **Implemented on the V2.0 branch; device replay remains pending.**
 5. Keep every realtime source confirmation-only; test the flag at the engine boundary, not only at individual callers.
 6. Add regression cases for high-confidence confirmation, unpaid/pending states, discount-vs-paid amount, missing merchant, and rule-import merge behavior.
 
