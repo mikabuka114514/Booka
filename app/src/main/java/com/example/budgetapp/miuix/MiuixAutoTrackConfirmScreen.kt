@@ -973,6 +973,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 showAiCorrection = hasAiRefined,
                                 onAiCorrection = { showAiCorrectionDialog() },
                                 similarMatch = visibleSimilarMatch,
+                                reviewWarning = state.confirmationReviewWarning,
                                 onDismissSimilar = {
                                     visibleSimilarMatch?.let { m ->
                                         dismissedSimilarKey = "${m.existing.id}_${currentType}_${amountText.trim()}"
@@ -1946,6 +1947,7 @@ private fun AutoTrackMainPage(
     onAiCorrection: () -> Unit = {},
     similarMatch: SemanticDuplicateMatcher.SimilarMatch? = null,
     onDismissSimilar: () -> Unit = {},
+    reviewWarning: String = "",
     isCurrencyEnabled: Boolean,
     currencySymbol: String,
     onCurrencyClick: () -> Unit,
@@ -2048,6 +2050,45 @@ private fun AutoTrackMainPage(
                 .padding(top = 2.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (reviewWarning.isNotBlank()) {
+                val reviewBg = if (isDark) Color(0xFF42270E).copy(alpha = 0.90f) else Color(0xFFFFF3E0)
+                val reviewBorder = if (isDark) Color(0xFFFFB74D).copy(alpha = 0.65f) else Color(0xFFFF9800).copy(alpha = 0.72f)
+                val reviewAccent = if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
+                val reviewText = if (isDark) Color(0xFFFFE0B2) else Color(0xFFBF360C)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(reviewBg)
+                        .border(1.dp, reviewBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 11.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(reviewAccent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "!",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color(0xFF2B1605) else Color.White
+                        )
+                    }
+                    Text(
+                        text = reviewWarning,
+                        modifier = Modifier.weight(1f),
+                        color = reviewText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
             // ===== 相似账单强提示横幅 =====
             AnimatedVisibility(
                 visible = similarMatch != null,
