@@ -1133,15 +1133,17 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val transferFingerprint =
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                state.fingerprintExact,
+                                                state.fingerprintShort,
+                                                state.fingerprintOrderId,
+                                                state.fingerprintCounterparty
+                                            )
                                         val onTransferCommitted: () -> Unit = {
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
                                                 context.applicationContext,
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                    state.fingerprintExact,
-                                                    state.fingerprintShort,
-                                                    state.fingerprintOrderId,
-                                                    state.fingerprintCounterparty
-                                                ),
+                                                transferFingerprint,
                                                 System.currentTimeMillis()
                                             )
                                         }
@@ -1170,7 +1172,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             state.ledgerId,
                                             onTransferSaved,
                                             onTransferFailed,
-                                            onTransferCommitted
+                                            onTransferCommitted,
+                                            transferFingerprint
                                         )
                                         return@AutoTrackMainPage
                                     }
@@ -1209,15 +1212,17 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val finalFingerprint =
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                state.fingerprintExact,
+                                                state.fingerprintShort,
+                                                state.fingerprintOrderId,
+                                                state.fingerprintCounterparty
+                                            )
                                         val onSaveCommitted: () -> Unit = {
                                             com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
                                                 context.applicationContext,
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                    state.fingerprintExact,
-                                                    state.fingerprintShort,
-                                                    state.fingerprintOrderId,
-                                                    state.fingerprintCounterparty
-                                                ),
+                                                finalFingerprint,
                                                 System.currentTimeMillis()
                                             )
                                         }
@@ -1274,7 +1279,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             state.refundInflow,
                                             onSaved,
                                             onSaveFailed,
-                                            onSaveCommitted
+                                            onSaveCommitted,
+                                            finalFingerprint
                                         )
                                     }
 
