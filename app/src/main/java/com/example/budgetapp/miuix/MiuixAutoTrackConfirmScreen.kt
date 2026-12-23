@@ -1129,20 +1129,19 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val onTransferCommitted: () -> Unit = {
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
+                                                context.applicationContext,
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    state.fingerprintExact,
+                                                    state.fingerprintShort,
+                                                    state.fingerprintOrderId,
+                                                    state.fingerprintCounterparty
+                                                ),
+                                                System.currentTimeMillis()
+                                            )
+                                        }
                                         val onTransferSaved: () -> Unit = {
-                                            try {
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
-                                                    context.applicationContext,
-                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                        state.fingerprintExact,
-                                                        state.fingerprintShort,
-                                                        state.fingerprintOrderId,
-                                                        state.fingerprintCounterparty
-                                                    ),
-                                                    System.currentTimeMillis()
-                                                )
-                                            } catch (_: Throwable) {
-                                            }
                                             SelectToSpeakService.dismissAutoTrackSession()
                                             MiuixToastHelper.showShort(context, "转账已记录")
                                             onDismissed()
@@ -1165,7 +1164,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             excludeFromStats,
                                             finalTags,
                                             onTransferSaved,
-                                            onTransferFailed
+                                            onTransferFailed,
+                                            onTransferCommitted
                                         )
                                         return@AutoTrackMainPage
                                     }
@@ -1204,20 +1204,19 @@ private fun MiuixAutoTrackConfirmScreen(
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)
+                                        val onSaveCommitted: () -> Unit = {
+                                            com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
+                                                context.applicationContext,
+                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
+                                                    state.fingerprintExact,
+                                                    state.fingerprintShort,
+                                                    state.fingerprintOrderId,
+                                                    state.fingerprintCounterparty
+                                                ),
+                                                System.currentTimeMillis()
+                                            )
+                                        }
                                         val onSaved: () -> Unit = {
-                                            try {
-                                                com.example.budgetapp.util.autotrack.TransactionFingerprintStore.record(
-                                                    context.applicationContext,
-                                                    com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
-                                                        state.fingerprintExact,
-                                                        state.fingerprintShort,
-                                                        state.fingerprintOrderId,
-                                                        state.fingerprintCounterparty
-                                                    ),
-                                                    System.currentTimeMillis()
-                                                )
-                                            } catch (_: Throwable) {
-                                            }
                                             // 【准确率度量】对比“初始建议快照”与用户最终提交，记录一次采纳事件。
                                             try {
                                                 if (!state.suggestedCategory.isNullOrEmpty()) {
@@ -1269,7 +1268,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             pendingReimburse,
                                             state.refundInflow,
                                             onSaved,
-                                            onSaveFailed
+                                            onSaveFailed,
+                                            onSaveCommitted
                                         )
                                     }
 
