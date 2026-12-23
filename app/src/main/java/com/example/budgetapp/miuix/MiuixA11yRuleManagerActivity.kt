@@ -579,7 +579,9 @@ private fun MiuixA11yRuleEditorScreen(
     var mustContainText by remember { mutableStateOf(initialRule.mustContainTexts.joinToString(", ")) }
     var mustNotContainText by remember { mutableStateOf(initialRule.mustNotContainTexts.joinToString(", ")) }
     var txTypeMode by remember { mutableIntStateOf(initialRule.txTypeMode) }
-    var triggerMode by remember { mutableIntStateOf(initialRule.triggerMode) }
+    var triggerMode by remember {
+        mutableIntStateOf(A11yRule.normalizeRealtimeTriggerMode(initialRule.triggerMode))
+    }
     var fixedCategory by remember { mutableStateOf(initialRule.fixedCategory) }
     var priorityText by remember { mutableStateOf(initialRule.priority.toString()) }
     var cooldownText by remember { mutableStateOf(initialRule.cooldownSeconds.toString()) }
