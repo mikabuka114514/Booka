@@ -223,6 +223,7 @@ The following items were added after the original Phase-1 audit:
 - Recovery runs on accessibility-service connection and `MainActivity.onPostResume()`, so drafts can be restored even while the accessibility service is disabled. Service unbind/reconnect no longer clears an active confirmation draft.
 - Save APIs distinguish success/failure callbacks. Transfer account reads, two-sided balance updates and transaction insertion are within one Room transaction. A post-commit callback writes the transaction fingerprint before the UI success callback.
 - Save-in-progress locks prevent repeat save, cancel or minimize while the database operation is pending.
+- XiaoAi broadcasts use the dedicated `SOURCE_XIAOAI` kind, and the normalized adapter maps this to `SourceKind.XIAOAI` rather than generic accessibility.
 
 These are source changes only. No unit tests or Gradle build were run per user instruction. There is a small residual crash window between the Room commit and the subsequent SharedPreferences fingerprint write; fully atomic cross-store idempotency would require storing the transaction identity in the same Room transaction or a database-backed outbox.
 
