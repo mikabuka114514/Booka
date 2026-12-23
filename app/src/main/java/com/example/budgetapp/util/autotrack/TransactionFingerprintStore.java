@@ -170,7 +170,9 @@ public final class TransactionFingerprintStore {
         long cents = Math.round(Math.abs(amount) * 100d);
         String counterparty = normalizeCounterparty(merchant, remark);
         String cleanOrderId = safeIdentifier(orderId);
-        String cleanTransactionId = safeIdentifier(transactionId);
+        // Bank/payment流水号 are often 6-9 numeric digits; the explicit field label supplies
+        // context, so do not apply the stricter order-number minimum used to reject date strings.
+        String cleanTransactionId = safeTransactionIdentifier(transactionId);
         String currency = normalizeText(currencySymbol);
         String currencyPart = currency.isEmpty() ? "" : "|" + currency;
 
@@ -206,6 +208,12 @@ public final class TransactionFingerprintStore {
         return id;
     }
 
+    private static String safeTransactionIdentifier(String value) {
+        String id = value == null ? "" : value.trim();
+        if (id.length() < 6 || id.length() > 64 || DATE_LIKE_ID.matcher(id).matches()) return "";
+        return id.matches("[A-Za-z0-9_-]+") ? id : "";
+    }
+
     /** 兼容旧签名：未提供时间精度时只信任订单号，不再用可能被 0 填充的时间生成永久指纹。 */
     public static Fingerprint build(double amount, int type, String merchant, String remark,
                                     String account, int assetId, long billTime, String rawText) {
@@ -218,9 +226,15 @@ public final class TransactionFingerprintStore {
         return extractFirstIdentifier(rawText, ORDER_ID_PATTERN);
     }
 
-    /** 从页面文本提取支付/银行流水号。 */
+    /** 从页面文本提取支付/银行流水号；明确的流水号字段允许 6 位以上数字。 */
     public static String extractTransactionId(String rawText) {
-        return extractFirstIdentifier(rawText, TRANSACTION_ID_PATTERN);
+        if (rawText == null || rawText.isEmpty()) return "";
+        Matcher m = TRANSACTION_ID_PATTERN.matcher(rawText);
+        while (m.find()) {
+            String id = m.group(1) == null ? "" : m.group(1).trim();
+            if (!safeTransactionIdentifier(id).isEmpty()) return id;
+        }
+        return "";
     }
 
     private static String extractFirstIdentifier(String rawText, Pattern pattern) {
