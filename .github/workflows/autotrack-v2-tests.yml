@@ -1,0 +1,62 @@
+name: AutoTrack V2.0 Unit Tests
+
+on:
+  # Tests are manual-only by request. Code pushes must not start the full unit-test suite.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autotrack-v2-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # v3 defaults may still request the removed legacy "tools" package.
+          # Set an explicit supported package list so sdkmanager setup is deterministic.
+          packages: "platform-tools"
+
+      - name: Install compile SDK
+        run: |
+          yes | sdkmanager --licenses
+          # API 37 platform package uses the 37.0 package path.
+          sdkmanager "platforms;android-37.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run debug unit tests
+        env:
+          CI: "true"
+          TZ: Asia/Tokyo
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autotrack-v2-unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
