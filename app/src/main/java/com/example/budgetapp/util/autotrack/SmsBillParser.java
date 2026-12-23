@@ -108,14 +108,20 @@ public final class SmsBillParser {
             // 未知/其他方向：优先用短信正文方向词兜底；仍无法判定则保持 -1（isValid()=false，不落库）
             bill.type = inferDirectionFromText(body);
         }
-        bill.merchant = m.merchant != null && !m.merchant.isEmpty()
-                ? m.merchant
-                : (m.rule != null && m.rule.bank != null ? m.rule.bank : "银行短信");
+        String bankName = m.rule != null && m.rule.bank != null ? m.rule.bank.trim() : "";
+        bill.sourceInstitutionName = bankName;
+        String merchant = m.merchant == null ? "" : m.merchant.trim();
+        if (!merchant.isEmpty() && (merchant.equalsIgnoreCase(bankName)
+                || MerchantNameFilter.isChannelName(merchant))) {
+            merchant = "";
+        }
+        bill.merchant = MerchantNameFilter.sanitize(merchant);
         bill.time = m.time;
         bill.timePrecision = m.timePrecision;
-        bill.account = m.account != null ? m.account : "";
+        String account = m.account == null ? "" : m.account.trim();
+        bill.account = account.equalsIgnoreCase(bankName) ? "" : account;
         if (m.rule != null) {
-            bill.matchedState = m.rule.bank;
+            bill.matchedState = bankName;
         }
         return bill;
     }
