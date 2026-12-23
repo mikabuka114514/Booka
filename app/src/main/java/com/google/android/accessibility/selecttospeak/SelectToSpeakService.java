@@ -619,6 +619,7 @@ public class SelectToSpeakService extends AccessibilityService {
             ruleRequest.realtime = true;
             ruleRequest.receivedAt = nowMs;
             ruleRequest.assetIdHint = Math.max(0, ruleAssetId);
+            ruleRequest.fixedTypeHint = ruleType;
             ruleRequest.fixedCategoryHint = fixedCat;
             ruleRequest.fixedCategorySource = "用户分类规则·" + match.getRule().getName();
             ruleRequest.currencySymbol = getSharedPreferences("app_prefs", MODE_PRIVATE)
