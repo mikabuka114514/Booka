@@ -435,8 +435,11 @@ public final class AutoAccountingEngine {
             return result;
         }
 
-        int precision = local != null && local.dateExplicit ? local.timePrecision
-                : (p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE);
+        int precision = local != null && local.dateExplicit
+                ? local.timePrecision : normalizedTimePrecision(p.normalizedTransaction);
+        if (precision == TimeRules.PRECISION_NONE && p.dateExplicit) {
+            precision = TimeRules.PRECISION_MINUTE;
+        }
         TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
                 p.draft.amount, p.draft.type, p.merchant, p.summary, "", p.assetId,
                 p.time, precision, raw, req.currencySymbol);
@@ -549,6 +552,10 @@ public final class AutoAccountingEngine {
         if (!aiUsed) {
             out = d;
         }
+        // Canonical direction is the transaction-type authority. A user-owned rule hint may
+        // override it, but legacy draft parsing may not silently flip a structured channel event.
+        int normalizedType = normalizedType(p.normalizedTransaction);
+        if (normalizedType >= 0) out.type = normalizedType;
         if (req != null && req.fixedTypeHint >= 0 && req.fixedTypeHint <= 2) {
             out.type = req.fixedTypeHint;
             out.userRuleApplied = true;
@@ -572,10 +579,22 @@ public final class AutoAccountingEngine {
                 out.merchant = sanitizeTitle(local.decision.merchant);
             }
         }
+        if (isBlank(out.merchant) && p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null) {
+            String canonicalCounterparty = p.normalizedTransaction.merchant.counterpartyName;
+            if (isBlank(canonicalCounterparty)) {
+                canonicalCounterparty = p.normalizedTransaction.merchant.displayName;
+            }
+            out.merchant = sanitizeTitle(canonicalCounterparty);
+        }
         if (isBlank(out.merchant) && req.parsedBill != null) {
             out.merchant = sanitizeTitle(req.parsedBill.merchant);
         }
         if (isBlank(out.merchant) && !isBlank(out.note)) out.merchant = out.note;
+        if (isBlank(out.summary) && p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null) {
+            out.summary = sanitizeTitle(p.normalizedTransaction.merchant.productTitle);
+        }
         if (isBlank(out.note)) out.note = !isBlank(out.merchant) ? out.merchant : out.summary;
         if (isBlank(out.summary) && local != null && local.draft != null) {
             out.summary = sanitizeTitle(local.draft.summary);
@@ -583,8 +602,13 @@ public final class AutoAccountingEngine {
 
         boolean localExplicit = local != null && local.dateExplicit;
         boolean aiExplicit = aiUsed && out.dateExplicit && out.date > 0L;
-        p.dateExplicit = aiExplicit || localExplicit;
-        p.time = aiExplicit ? out.date : (localExplicit ? local.time : now);
+        boolean normalizedTimeExplicit = p.normalizedTransaction != null
+                && p.normalizedTransaction.transactionTime != null
+                && p.normalizedTransaction.transactionTime.isExplicit();
+        p.dateExplicit = aiExplicit || localExplicit || normalizedTimeExplicit;
+        p.time = aiExplicit ? out.date
+                : (localExplicit ? local.time
+                : (normalizedTimeExplicit ? p.normalizedTransaction.transactionTime.epochMillis : now));
         if (p.time <= 0L) p.time = now;
 
         // Create per-draft semantic projection before policy evaluation so OCR/AI evidence
@@ -705,11 +729,27 @@ public final class AutoAccountingEngine {
                 : (req.parsedBill != null && !isBlank(req.parsedBill.rawText) ? req.parsedBill.rawText : req.rawText);
         List<String> rawMerchantLines = isBlank(rawForMerchant)
                 ? Collections.emptyList() : Arrays.asList(rawForMerchant.split("\\r?\\n"));
-        String acquirerName = LabelValueExtractor.extractAcquirerName(rawMerchantLines);
-        String paymentInstrument = LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
-        String sourceInstitution = req.parsedBill == null ? ""
-                : sanitizeTitle(req.parsedBill.sourceInstitutionName);
-        String productTitle = sanitizeTitle(LabelValueExtractor.extractProductTitle(rawMerchantLines));
+        String acquirerName = p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null
+                && !isBlank(p.normalizedTransaction.merchant.acquirerName)
+                ? p.normalizedTransaction.merchant.acquirerName
+                : LabelValueExtractor.extractAcquirerName(rawMerchantLines);
+        String paymentInstrument = p.normalizedTransaction != null
+                && p.normalizedTransaction.instrument != null
+                && !isBlank(p.normalizedTransaction.instrument.label)
+                ? p.normalizedTransaction.instrument.label
+                : LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
+        String sourceInstitution = p.normalizedTransaction != null
+                ? sanitizeTitle(p.normalizedTransaction.sourceInstitutionName)
+                : "";
+        if (isBlank(sourceInstitution) && req.parsedBill != null) {
+            sourceInstitution = sanitizeTitle(req.parsedBill.sourceInstitutionName);
+        }
+        String productTitle = p.normalizedTransaction != null
+                && p.normalizedTransaction.merchant != null
+                && !isBlank(p.normalizedTransaction.merchant.productTitle)
+                ? sanitizeTitle(p.normalizedTransaction.merchant.productTitle)
+                : sanitizeTitle(LabelValueExtractor.extractProductTitle(rawMerchantLines));
 
         p.merchant = sanitizeTitle(out.merchant);
         if (equalsField(p.merchant, acquirerName) || equalsField(p.merchant, paymentInstrument)
@@ -1031,6 +1071,27 @@ public final class AutoAccountingEngine {
         if (req.assetIdHint > 0) {
             decision.assetId = req.assetIdHint;
             if (local.draft != null) local.draft.assetId = req.assetIdHint;
+        }
+    }
+
+    private static int normalizedType(NormalizedTransaction normalized) {
+        if (normalized == null || normalized.direction == null) return -1;
+        switch (normalized.direction) {
+            case EXPENSE: return 0;
+            case INCOME: return 1;
+            case INTERNAL_TRANSFER: return 2;
+            default: return -1;
+        }
+    }
+
+    private static int normalizedTimePrecision(NormalizedTransaction normalized) {
+        if (normalized == null || normalized.transactionTime == null
+                || !normalized.transactionTime.isExplicit()) return TimeRules.PRECISION_NONE;
+        switch (normalized.transactionTime.precision) {
+            case DATE: return TimeRules.PRECISION_DATE;
+            case MINUTE: return TimeRules.PRECISION_MINUTE;
+            case SECOND: return TimeRules.PRECISION_SECOND;
+            default: return TimeRules.PRECISION_NONE;
         }
     }
 
