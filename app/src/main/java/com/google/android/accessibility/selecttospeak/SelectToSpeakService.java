@@ -1975,6 +1975,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 state.active = true;
                 isWindowShowing = true;
                 isConfirmActivityVisible = false;
+                lastWindowLaunchTime = SystemClock.elapsedRealtime();
                 launchRecoveredActive = true;
             } else {
                 isWindowShowing = false;
@@ -1993,14 +1994,12 @@ public class SelectToSpeakService extends AccessibilityService {
                         Toast.LENGTH_LONG).show();
             } catch (Throwable t) {
                 Log.e(TAG, "Unable to reopen recovered confirmation", t);
-                com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
-                synchronized (PENDING_CONFIRM_LOCK) {
-                    activeConfirmItem = null;
-                    activeConfirmPromptSignature = "";
-                    isWindowShowing = false;
-                }
+                // Keep the encrypted active draft intact and expose the minimized handle so
+                // the user can reopen it manually instead of silently losing the transaction.
+                isConfirmActivityVisible = false;
+                isWindowShowing = false;
+                showMinimizedHandle(appContext);
                 persistConfirmationRecovery();
-                scheduleNextPendingConfirmation();
             }
         } else {
             scheduleNextPendingConfirmation();
