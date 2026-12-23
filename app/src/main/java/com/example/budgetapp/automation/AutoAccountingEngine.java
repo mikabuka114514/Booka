@@ -425,6 +425,14 @@ public final class AutoAccountingEngine {
             result.reason = p.policy.reason;
             return result;
         }
+        if (p.normalizedTransaction != null
+                && p.normalizedTransaction.blocksConfirmationByStatus()) {
+            result.action = "IGNORED";
+            result.reason = "交易状态未完成或已失败，已阻止生成确认弹窗";
+            log(app, (req.sourceName == null ? "" : req.sourceName) + " 跳过："
+                    + result.reason + " / " + p.normalizedTransaction.status);
+            return result;
+        }
 
         int precision = local != null && local.dateExplicit ? local.timePrecision
                 : (p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE);

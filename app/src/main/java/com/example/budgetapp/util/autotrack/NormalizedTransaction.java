@@ -363,6 +363,19 @@ public final class NormalizedTransaction {
         return sourceKind != SourceKind.STATEMENT_IMPORT && sourceKind != SourceKind.MANUAL;
     }
 
+    /**
+     * Known non-terminal or failed outcomes must never produce a live confirmation candidate.
+     * UNKNOWN is deliberately not blocked: trusted SMS/templates may omit a success phrase and
+     * still need a human review rather than being silently discarded.
+     */
+    public boolean blocksConfirmationByStatus() {
+        return status == Status.PENDING
+                || status == Status.PROCESSING
+                || status == Status.FAILED
+                || status == Status.CANCELLED
+                || status == Status.REFUND_PENDING;
+    }
+
     /** Returns true only for a terminal transaction with an explicit matching settlement amount. */
     public boolean isReadyForUserConfirmation() {
         if (status != Status.SUCCESS && status != Status.REFUND_SUCCESS) return false;

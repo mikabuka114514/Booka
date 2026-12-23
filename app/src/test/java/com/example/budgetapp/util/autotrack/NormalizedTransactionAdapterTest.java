@@ -125,7 +125,7 @@ public class NormalizedTransactionAdapterTest {
                 "饮料",
                 1000L,
                 TimeRules.PRECISION_MINUTE,
-                "支付成功\\n实付金额50.00元\\n收款方\\n便利店",
+                "支付成功\n实付金额50.00元\n收款方\n便利店",
                 "screen_capture",
                 "com.example.wallet",
                 "快捷截屏",
@@ -149,7 +149,7 @@ public class NormalizedTransactionAdapterTest {
                 "饮料",
                 1000L,
                 TimeRules.PRECISION_MINUTE,
-                "确认支付\\n应付50.00元\\n请输入支付密码",
+                "确认支付\n应付50.00元\n请输入支付密码",
                 "screen_capture",
                 "com.xunmeng.pinduoduo",
                 "快捷截屏",
@@ -158,6 +158,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.Status.PENDING, tx.status);
         assertNull(tx.amounts.actualPaid);
         assertFalse(tx.isReadyForUserConfirmation());
+        assertTrue(tx.blocksConfirmationByStatus());
         assertTrue(tx.requiresRealtimeConfirmation());
     }
 
@@ -170,7 +171,7 @@ public class NormalizedTransactionAdapterTest {
                 "",
                 -1L,
                 TimeRules.PRECISION_NONE,
-                "订单编号12345\\n金额12.00元",
+                "订单编号12345\n金额12.00元",
                 "new_live_source",
                 "com.example.newpay",
                 "新支付应用",
@@ -179,6 +180,7 @@ public class NormalizedTransactionAdapterTest {
         assertEquals(NormalizedTransaction.Status.UNKNOWN, tx.status);
         assertNotNull(tx.amounts.actualPaid);
         assertFalse(tx.isReadyForUserConfirmation());
+        assertFalse(tx.blocksConfirmationByStatus());
         assertTrue(tx.requiresRealtimeConfirmation());
     }
 

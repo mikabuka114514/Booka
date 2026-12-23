@@ -83,6 +83,40 @@ public class NormalizedTransactionTest {
         assertFalse(pending.isReadyForUserConfirmation());
     }
 
+
+    @Test
+    public void knownNonTerminalAndFailedStatusesBlockConfirmationButUnknownDoesNot() {
+        NormalizedTransaction.Status[] blocked = {
+                NormalizedTransaction.Status.PENDING,
+                NormalizedTransaction.Status.PROCESSING,
+                NormalizedTransaction.Status.FAILED,
+                NormalizedTransaction.Status.CANCELLED,
+                NormalizedTransaction.Status.REFUND_PENDING
+        };
+        for (NormalizedTransaction.Status status : blocked) {
+            NormalizedTransaction tx = NormalizedTransaction.builder()
+                    .eventType(NormalizedTransaction.EventType.PAYMENT)
+                    .status(status)
+                    .direction(NormalizedTransaction.Direction.EXPENSE)
+                    .build();
+            assertTrue(status.name(), tx.blocksConfirmationByStatus());
+        }
+
+        NormalizedTransaction unknown = NormalizedTransaction.builder()
+                .eventType(NormalizedTransaction.EventType.PAYMENT)
+                .status(NormalizedTransaction.Status.UNKNOWN)
+                .direction(NormalizedTransaction.Direction.EXPENSE)
+                .build();
+        NormalizedTransaction success = NormalizedTransaction.builder()
+                .eventType(NormalizedTransaction.EventType.PAYMENT)
+                .status(NormalizedTransaction.Status.SUCCESS)
+                .direction(NormalizedTransaction.Direction.EXPENSE)
+                .build();
+
+        assertFalse(unknown.blocksConfirmationByStatus());
+        assertFalse(success.blocksConfirmationByStatus());
+    }
+
     @Test
     public void conflictingAmountEvidenceBlocksConfirmationUntilResolved() {
         NormalizedTransaction.AmountBreakdown amounts =
