@@ -66,6 +66,21 @@ object LocalReceiptParser {
         "交易说明", "付款给",
     )
 
+    // Prevent a shorter merchant prefix such as "付款方" from consuming a different
+    // semantic field such as "付款方式 红包" and returning the suffix "式 红包".
+    private val nonCounterpartyFieldLabels = listOf(
+        "付款方式", "支付方式", "收款方式", "退款方式", "交易方式",
+        "付款卡", "收款卡", "付款账户", "到账账户", "支付工具",
+    )
+
+    private fun isNonCounterpartyFieldLine(line: String): Boolean {
+        val value = line.trim()
+        return nonCounterpartyFieldLabels.any { label ->
+            value == label || value.startsWith("$label ") || value.startsWith("$label：")
+                || value.startsWith("$label:")
+        }
+    }
+
     private val categoryKeywords: Map<String, List<String>> = linkedMapOf(
         "餐饮" to listOf(
             "餐", "饭", "面", "粉", "火锅", "烧烤", "奶茶", "咖啡", "星巴克", "瑞幸", "蜜雪", "麦当劳",
@@ -471,6 +486,7 @@ object LocalReceiptParser {
     private fun extractMerchantAfterAttachedLabel(lines: List<String>): String {
         val labels = merchantLabels.sortedByDescending { it.length }
         for (line in lines) {
+            if (isNonCounterpartyFieldLine(line)) continue
             for (label in labels) {
                 if (!line.startsWith(label)) continue
                 val rest = line.substring(label.length).trimStart(':', '：', ' ', '\u3000', '\t')
