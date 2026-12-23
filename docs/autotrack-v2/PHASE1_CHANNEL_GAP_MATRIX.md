@@ -7,13 +7,13 @@ This matrix records source-level observations from the current branch. "Observed
 
 | Entry point | Capture / parser | Confirmation route observed | Phase-1 risks / work required |
 |---|---|---|---|
-| Accessibility payment pages | `SelectToSpeakService`, `ParserRegistry`, `ChannelRouter`, `ParsedBill.Parser`, legacy per-channel handlers | Realtime request is routed through `AutoAccountingEngine`; realtime pending results produce `CONFIRM_POPUP` | Custom A11y rules can short-circuit channel parsers; legacy handlers have inconsistent merchant/amount extraction. Need enumerate all registered channels and trace each parser. |
+| Accessibility payment pages | `SelectToSpeakService`, `ParserRegistry`, `ChannelRouter`, `ParsedBill.Parser`, legacy per-channel handlers | Realtime request is routed through `AutoAccountingEngine`; user-rule fallback results now also enter the same engine | Dedicated and generic channel parsing run before custom-rule fallback. Legacy per-channel handlers still need app-specific replay; custom selectors remain fallback evidence and may still produce low-confidence fields. |
 | WeChat Pay | Legacy success/detail page handlers plus shared parser utilities | Realtime confirmation path | Merchant fallback based on nearby/first non-amount text is too permissive; amount selection must distinguish paid amount from discount and other displayed amounts. |
 | Alipay | Success-page handler, shared amount rules, OCR fallback | Realtime confirmation path | Discount reconciliation exists but needs conflict/ambiguous candidate tests; verify OCR fallback cannot promote a discount/original amount to paid amount. |
 | Pinduoduo | Payment-password and order-detail handlers | Realtime confirmation path | Payment-password page uses a weak first-amount candidate strategy; order-detail path needs robust paid-amount and transaction-time extraction. |
 | UnionPay | Channel registry/router and generic/legacy parser routing | Expected to use realtime engine when parsed | Dedicated end-to-end trace still required; confirm package/class coverage and distinguish UnionPay transaction details from card/bank provider labels. |
-| Bank SMS | `SmsBillReceiver` → `SmsBillParser` → `SmsRuleEngine` → `AutoAccountingEngine` | `req.realtime=true`; callback opens confirmation UI for a confirm item | Parser may use bank name as merchant fallback; SMS-specific templates, refunds, reversals, pending statuses and duplicate correlation need replay coverage. |
-| Payment notifications | `PaymentNotificationListenerService` extracts direction/amount/merchant → `AutoAccountingEngine` | `req.realtime=true`; callback opens confirmation UI for a confirm item | Amount extraction uses local regex/heuristics and a `double`; merchant is inferred from title/body. Needs semantic amount labels, stronger merchant filtering, event-time extraction, and cross-source dedup. |
+| Bank SMS | `SmsBillReceiver` → `SmsBillParser` → `SmsRuleEngine` → `AutoAccountingEngine` | `req.realtime=true`; callback opens the shared confirmation queue | SMS mapping keeps `sourceInstitutionName` separate, clears a bank name when it was mis-extracted as merchant/account, and rejects terminal failure/pending states. Device replay for refunds, reversals, banks and duplicate SMS remains outstanding. |
+| Payment notifications | `PaymentNotificationListenerService` → `TransactionStatusResolver` / `TransactionAmountResolver` / `LabelValueExtractor` → `ParsedBill` → `AutoAccountingEngine` | `req.realtime=true`; callback opens the shared confirmation queue | Amount roles, terminal status, merchant/acquirer/instrument separation and transaction-time precision now use shared resolvers. Notification-signature dedup remains a separate 60-second first layer; cross-source fingerprint and queued recheck exist but require device replay. |
 | Other payment apps | `ChannelRegistry`, `ChannelRouter`, generic parsers | Depends on parser path; expected realtime engine for accessibility | Need full registry inventory and channel-specific status/field tests; do not assume generic parser is adequate for every app. |
 
 ## Confirmation and persistence invariant
@@ -29,11 +29,11 @@ This is a source-level observation, not a proof that every caller sets `req.real
 
 ## Important implementation mismatches to resolve
 
-1. Notification parsing is a separate lightweight path and does not yet visibly reuse the same semantic amount/merchant extraction as accessibility parsing.
-2. SMS parsing has a mature rule engine, but its fallback merchant may be the bank name rather than the actual counterparty.
-3. The notification listener has a 60-second exact notification-signature dedup map, while the shared transaction fingerprint store is a separate mechanism. Cross-source dedup behavior needs verification.
-4. The SMS receiver logs an `AUTO_POSTED` action branch, although the inspected realtime engine path should return a confirmation item instead. This may be defensive logging, but must be reconciled by tests.
-5. The README's general silent-posting description is not sufficient to establish behavior for each request source. SourceKind/realtime flags must be traced at every entry point.
+1. Payment notifications now use the shared `TransactionStatusResolver`, `TransactionAmountResolver`, `LabelValueExtractor`, `MerchantRules`, `MerchantNameFilter` and `TimeRules`; the transport adapter still constructs `ParsedBill`, so the canonical envelope remains a projection rather than the sole persistence model.
+2. SMS parsing preserves the bank as `sourceInstitutionName`; a missing counterparty is left blank rather than replacing it with the sender bank. Bank-specific template coverage still needs real message replay.
+3. The notification listener retains a 60-second exact notification-signature dedup layer. The common engine adds transaction fingerprints, and the confirmation queue rechecks a queued item after a preceding save; true cross-source behavior still needs device replay.
+4. The SMS receiver's `AUTO_POSTED` log branch is defensive legacy handling; the inspected live request sets `realtime=true`, and the common engine returns confirmation items before persistence.
+5. Documentation-only descriptions do not prove live behavior. Source-level realtime gates have been audited, but per-channel device replay remains outstanding.
 
 ## Required Phase-1 test matrix
 
