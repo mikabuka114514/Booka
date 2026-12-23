@@ -338,3 +338,11 @@ This is source-level concurrency hardening. Room migration execution, multi-thre
 - Clearing or starting a new confirmation resets the warning; save failures and minimization preserve it with the active draft.
 - The previous duplicate Toast was removed from the normal presentation path. Cold-start recovery still shows its separate “draft restored” notice in addition to the persistent in-form review message.
 - This is a source-only UI/recovery improvement; compilation and device behavior remain unverified.
+
+## 14. Canonical source identifiers
+
+- `ParsedBill` now retains separately labeled `orderId` and `transactionId` values.
+- `LabelValueExtractor` distinguishes order labels (merchant/order number) from payment/bank serial labels (transaction number, business serial, voucher number); all such labels are registered as extraction boundaries so one field cannot consume the next.
+- `NormalizedTransactionAdapter` projects both identifiers into the V2 envelope, with extraction fallback for legacy callers that construct `ParsedBill` manually.
+- `TransactionFingerprintStore` recognizes the additional transaction-serial labels for cross-channel exact-key deduplication. The canonical fields remain distinct even though either labeled source identifier can contribute to the legacy exact fingerprint.
+- A regression case was added for an order number and bank transaction serial coexisting on one SMS/page. It has not been executed; no tests, Gradle tasks or builds were run.
