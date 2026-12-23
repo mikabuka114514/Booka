@@ -42,22 +42,21 @@ This confirms the main live-capture entry points found in the source. Explicit i
 
 `PaymentNotificationListenerService` currently:
 
-- decides direction from trigger words;
-- extracts a numeric amount with local regex helpers;
-- infers the merchant from notification title/body;
-- constructs a `ParsedBill` and routes it through the shared engine.
+- detects direction locally, then resolves transaction status with `TransactionStatusResolver`;
+- resolves `actualPaid` / `actualReceived` with `TransactionAmountResolver` and rejects conflicts or missing settlement amounts;
+- extracts merchant/store, acquirer and payment instrument separately with shared `LabelValueExtractor`, `MerchantRules` and `MerchantNameFilter` helpers;
+- preserves issuing bank as `sourceInstitutionName` and transaction time precision from `TimeRules`;
+- constructs a compatibility `ParsedBill` and routes it through the common engine with `realtime=true`.
 
-This is not yet semantically equivalent to the shared page parser. It must distinguish the explicitly paid amount from original price, discounts, rewards, and unrelated numbers. Merchant extraction must not accept the payment app, payment provider, or acquiring institution as the merchant simply because it appears in the notification.
-
-The listener has its own 60-second exact notification-signature dedup map. Cross-source correlation with accessibility/SMS/XiaoAi is still a separate requirement.
+The earlier regex-only amount description is stale. Notification ingestion now uses the shared semantic resolvers, but its transport is still `ParsedBill` and its exact 60-second notification-signature dedup map remains a source-specific first layer. Cross-source fingerprint correlation and queue-time recheck exist in source; end-to-end behavior still requires real notification/accessibility/SMS replay.
 
 ### Bank SMS
 
 `SmsBillReceiver` correctly uses `req.realtime = true`. `SmsBillParser` delegates template extraction to `SmsRuleEngine`, which is stronger than a generic number regex.
 
-One issue remains: when the SMS rule does not extract a counterparty, `SmsBillParser` may fall back to the bank name. That is a source/institution label, not necessarily the transaction merchant. V2.0 should preserve it as the bank/source field and leave merchant blank or unresolved rather than silently treating the bank as the merchant.
+The current `SmsBillParser.toParsedBill()` preserves the matched bank as `sourceInstitutionName`. When the rule's merchant is the issuing bank or a channel name, it clears that value; the same bank name is also removed from the payment-account field. Missing merchant remains unresolved rather than being replaced by the sender institution.
 
-The supplied log contains no notification-listener or bank-SMS processing records. Source-level routing was checked, but live notification/SMS behavior still needs device replay.
+The supplied log contains no notification-listener or bank-SMS processing records. Source-level routing and field isolation were checked, but live notification/SMS behavior still needs device replay.
 
 ## C. Sensitive-page guard and the 4.2.3 log
 
@@ -170,7 +169,7 @@ A branch-only workflow was added at `.github/workflows/autotrack-v2-tests.yml`:
 
 The existing `android-ci.yml` is a manual release workflow: it asks for a release tag, requires signing secrets, builds a signed Release APK and publishes a GitHub Release. It is deliberately not used for baseline-only tests.
 
-The new workflow is active, but no Actions run is currently recorded for the V2.0 branch. The workflow file currently exists only on `feature/autotrack-v2.0`; GitHub requires it to exist on the default branch before the manual Run workflow button/API dispatch is available. We are deliberately not adding it to `dev/main` without the user's explicit authorization. The configured `pull_request` trigger targeting `dev/main` can run when a PR is opened; no PR has been created. Therefore the Gradle baseline tests have **not** yet been executed and must not be reported as passing.
+The V2.0 workflow was changed per the user's explicit instruction to manual-only (`workflow_dispatch`); its `push` and `pull_request` triggers were removed so code commits do not start the unit-test job. The user also explicitly instructed not to run `unit-tests` or Gradle builds. No test run or build has been started for the latest commits. The source-level changes and static checks must not be reported as compiled/tested or passing. The workflow remains on the feature branch; `dev/main` is untouched.
 
 ## H. Phase-1 completion checklist
 
@@ -190,23 +189,39 @@ The new workflow is active, but no Actions run is currently recorded for the V2.
 No runtime application source, imported user rule collection, release version, signing material, or default branch was changed in this phase. The work on this branch is audit documentation plus a test-only workflow. Do not merge or install it as a V2.0 release until the tests and device replay are complete.
 
 
-## I. Additional accessibility-rule path findings
+## I. Additional accessibility-rule path findings and current fixes
 
-The user-rule path was inspected in `SelectToSpeakService.tryCustomA11yRules` and `A11yRuleEngine`:
+The user-rule path was re-inspected in `SelectToSpeakService.tryCustomA11yRules`, `A11yRuleEngine` and `AutoAccountingEngine`:
 
-1. User-defined rules are evaluated before the channel Parser registry. On the first match, the service constructs an `AutoTrackConfirmItem`, opens the popup directly, and returns from the scan. A later WeChat/Alipay/PDD parser cannot improve or reconcile that result.
-2. If a matched rule has no remark selector value, the current code assigns `appName` to `item.note`. This can turn a payment provider/app label such as “微信” into the transaction description instead of resolving a merchant from the page.
-3. This path does not submit its candidate through `AutoAccountingEngine`; it therefore skips the shared amount reconciliation, unified merchant normalization, common decision diagnostics and cross-source fingerprint checks. It still opens a confirmation popup, so this is not evidence of a silent ledger write; it is a recognition/consistency gap.
-4. The rule model serializes `triggerMode` and defines `TRIGGER_FORCE_SILENT = 2`. The inspected `tryCustomA11yRules` implementation does not branch on this field and unconditionally opens a confirmation popup. V2.0 should remove or hard-deprecate the silent trigger option for live rules so a later implementation cannot accidentally interpret it as permission to bypass confirmation.
-5. `A11yRuleEngine.captureSnapshot` stores at most 180 text-bearing nodes and traverses at most 32 levels, while the global sensitive-page guard allows up to 2500 nodes / 64 levels. A rule snapshot can therefore be truncated even when the page passed the global safety scan. The snapshot model should carry an explicit truncation flag; a field not found in a truncated snapshot must be treated as unknown, not absent.
+1. Execution order is now legacy high-confidence handlers → dedicated `ParserRegistry` handlers → generic `tryUnifiedPipeline()` / `ChannelRouter` → user-defined rule fallback → built-in rule fallback.
+2. A user-rule fallback no longer constructs a final `AutoTrackConfirmItem` and opens the popup directly. It creates a `ParsedBill` compatibility candidate and submits it to `AutoAccountingEngine.processAsync()` with `realtime=true`.
+3. User-rule category, direction and matched asset are request hints. They do not replace source text, transaction status or settlement amount evidence. The shared engine builds a normalized projection, checks status/amount conflicts, validates category membership, fingerprints the candidate and returns the common confirmation item.
+4. Unknown transaction direction is rejected instead of defaulting to expense. Non-terminal status is rejected. A candidate with no unambiguous settled amount falls through to later parsing. A selector amount that differs from the engine's final amount is explicitly marked for manual review.
+5. An empty remark remains empty; the app name is not fabricated as merchant or purchase description. Merchant identity is extracted from the snapshot with the shared label/merchant filters.
+6. `A11yRuleEngine.captureSnapshot` stores at most 180 text-bearing nodes and 32 levels. `A11yNodeSnapshot.truncated` is explicit, and `matchAndExtract()` rejects truncated snapshots before evaluating rules. This is already implemented; large-page fixtures/device replay remain outstanding.
+7. `A11yRule` still serializes a legacy `triggerMode` field and `TRIGGER_FORCE_SILENT` constant. The live path ignores silent mode and always routes to `realtime=true`; deprecate/remove the obsolete UI/model option in a compatibility-safe change so no future caller mistakes it for permission to bypass confirmation.
 
-Required V2.0 behavior: a user rule is a source of evidence/hints, not a terminal parser that blocks channel-specific parsers. Missing/weak merchant or ambiguous amount must fall through to a channel parser or the shared normalizer. Every live candidate must then go through the same realtime engine and confirmation UI.
+The custom-rule fallback now shares the common engine, but channel parsers still emit `ParsedBill` and classification/persistence still consume `TransactionDraft`; this is not yet a canonical-only parser/persistence migration.
 
 ## J. Additional channel-specific code risks
 
 - The legacy WeChat success parser takes the first non-empty text node after “支付成功” that is not a currency-formatted amount. This is not a semantic merchant field selection and can consume unrelated page text.
 - The legacy Pinduoduo password-page handler sets a page flag from password-related UI text, reads the first currency/decimal-looking amount, and submits a confirmation candidate without requiring a terminal success state in that handler. The global sensitive-page guard blocks recognized password/security controls first, but plain-text variants and page transitions still require explicit status checks. V2.0 must never treat a pay/confirm/password page as a completed transaction; only a verified terminal success event may produce a paid transaction candidate.
-- `A11yRuleEngine.MODE_REGEX` extracts the first regex capture from the complete text. It does not apply the shared `AmountRules` discount-context ranking. A custom selector that matches a currency symbol can therefore pick a coupon/original-price candidate if it appears first in node order.
+- `A11yRuleEngine.MODE_REGEX` still produces the first selector candidate from its captured text. The user-rule fallback now sends the full snapshot text and candidate to `TransactionAmountResolver` / the normalized engine; conflicts are rejected or explicitly marked for review. The selector itself is not yet a semantic amount-role parser, so app-specific selectors still need replay fixtures.
 - The generic `ParsedBill` model currently keeps a single `double amount`, a single `merchant`, a `remark`, and a raw `account`; amount breakdown and merchant sub-roles are not first-class normalized fields. V2.0 should add a normalized envelope/semantic submodels before removing old compatibility fields.
 
 These findings are recorded for implementation prioritization; runtime source remains unchanged in this audit commit.
+
+
+## K. Subsequent V2.0 branch work (2026-12-23)
+
+The following items were added after the original Phase-1 audit:
+
+- Live confirmation prompts use a bounded FIFO queue (100 entries). Accessibility, payment notification, SMS, screenshot and XiaoAi callers route into the shared `openConfirmPopup()` without their own `confirm-active` drop guards.
+- Queued entries retain original enqueue timestamps and are rechecked against persistent transaction fingerprints immediately before display, allowing a preceding confirmed save to suppress a later cross-source duplicate.
+- An Android Keystore AES-GCM recovery snapshot stores whitelisted active-draft and pending-item fields. It excludes raw source text, OCR text, photo URIs and screenshot paths; active draft TTL is 48 hours and pending item TTL is 24 hours.
+- Recovery runs on accessibility-service connection and `MainActivity.onPostResume()`, so drafts can be restored even while the accessibility service is disabled. Service unbind/reconnect no longer clears an active confirmation draft.
+- Save APIs distinguish success/failure callbacks. Transfer account reads, two-sided balance updates and transaction insertion are within one Room transaction. A post-commit callback writes the transaction fingerprint before the UI success callback.
+- Save-in-progress locks prevent repeat save, cancel or minimize while the database operation is pending.
+
+These are source changes only. No unit tests or Gradle build were run per user instruction. There is a small residual crash window between the Room commit and the subsequent SharedPreferences fingerprint write; fully atomic cross-store idempotency would require storing the transaction identity in the same Room transaction or a database-backed outbox.
