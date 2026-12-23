@@ -9,8 +9,10 @@ import java.util.List;
 
 @Dao
 public interface AutoTrackFingerprintDao {
-    @Query("SELECT * FROM auto_track_fingerprints WHERE fingerprintKey IN (:keys)")
-    List<AutoTrackFingerprintEntity> findByKeys(List<String> keys);
+    @Query("SELECT * FROM auto_track_fingerprints " +
+            "WHERE fingerprintKey IN (:keys) OR fingerprintKey LIKE :shortPrefix")
+    List<AutoTrackFingerprintEntity> findForDuplicateCheck(
+            List<String> keys, String shortPrefix);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void upsertAll(List<AutoTrackFingerprintEntity> entries);
