@@ -40,7 +40,10 @@ public final class TransactionAmountResolver {
     };
     private static final String[] PAID_WORDS = {
             "实付款", "实付金额", "实际支付", "实际付款", "实付", "已支付", "已付款",
-            "支付成功", "付款成功", "扣款成功", "消费成功", "支付金额"
+            "支付成功", "付款成功", "扣款成功", "已扣款", "消费成功", "付款完成", "支付金额"
+    };
+    private static final String[] GENERIC_SETTLED_WORDS = {
+            "交易成功", "交易完成", "已完成"
     };
     private static final String[] RECEIVED_WORDS = {
             "实收金额", "实收", "到账金额", "收款金额", "收入金额",
@@ -155,6 +158,13 @@ public final class TransactionAmountResolver {
         if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
         if (containsAny(context, RECEIVED_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
         if (containsAny(context, PAID_WORDS)) return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+        if (containsAny(context, GENERIC_SETTLED_WORDS)) {
+            return direction == NormalizedTransaction.Direction.INCOME
+                    ? NormalizedTransaction.AmountRole.ACTUAL_RECEIVED
+                    : (direction == NormalizedTransaction.Direction.EXPENSE
+                    ? NormalizedTransaction.AmountRole.ACTUAL_PAID
+                    : NormalizedTransaction.AmountRole.UNKNOWN);
+        }
 
         if (status == NormalizedTransaction.Status.SUCCESS
                 && direction == NormalizedTransaction.Direction.EXPENSE
