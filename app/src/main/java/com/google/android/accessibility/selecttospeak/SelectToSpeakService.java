@@ -2323,8 +2323,16 @@ public class SelectToSpeakService extends AccessibilityService {
         });
     }
 
-    /** 带成功回调的异步入口：仅在数据库事务真正提交成功后回调（主线程），供待确认队列确认后移除条目。 */
+    /** 带成功回调的异步入口：仅在数据库事务真正提交成功后回调（主线程）。 */
     public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved) {
+        saveTransactionToDatabase(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow, onSaved, null);
+    }
+
+    /** 带成功/失败回调的异步写入；失败时保留确认草稿，允许用户重试。 */
+    public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
@@ -2332,11 +2340,14 @@ public class SelectToSpeakService extends AccessibilityService {
                         assetId, currencySymbol, photoPath, transactionTime, targetObject,
                         liabilityLoanType, excludeFromBudget, ledgerId, learnSource, suggestedCat,
                         suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow);
-                if (saved != null && onSaved != null) {
-                    new Handler(Looper.getMainLooper()).post(onSaved);
+                if (saved != null) {
+                    if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
+                } else if (onFailed != null) {
+                    new Handler(Looper.getMainLooper()).post(onFailed);
                 }
             } catch (Throwable t) {
                 Log.e("AutoTrackService", "saveTransactionToDatabase failed", t);
+                if (onFailed != null) new Handler(Looper.getMainLooper()).post(onFailed);
             }
         });
     }
@@ -2545,52 +2556,71 @@ public class SelectToSpeakService extends AccessibilityService {
                                               String remark, long transactionTime, String currencySymbol,
                                               boolean excludeFromBudget, boolean excludeFromStats, String tags,
                                               Runnable onSaved) {
+        saveTransferToDatabase(context, amount, fromAssetId, toAssetId, remark, transactionTime,
+                currencySymbol, excludeFromBudget, excludeFromStats, tags, onSaved, null);
+    }
+
+    /** 转账失败也回调主线程；账户读取、余额更新与交易写入全部在同一 Room 事务内。 */
+    public static void saveTransferToDatabase(Context context, double amount, int fromAssetId, int toAssetId,
+                                              String remark, long transactionTime, String currencySymbol,
+                                              boolean excludeFromBudget, boolean excludeFromStats, String tags,
+                                              Runnable onSaved, Runnable onFailed) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
                 AppDatabase db = AppDatabase.getDatabase(appContext);
-                AssetAccount from = db.assetAccountDao().getAssetByIdSync(fromAssetId);
-                AssetAccount to = db.assetAccountDao().getAssetByIdSync(toAssetId);
-                if (from == null || to == null || from.id == to.id) return;
-
-            Transaction t = new Transaction();
-            t.date = transactionTime > 0L ? transactionTime : System.currentTimeMillis();
-            t.type = 2;
-            t.category = "资产互转";
-            t.subCategory = "";
-            t.amount = amount;
-            t.note = (from.name != null ? from.name : "") + " -> " + (to.name != null ? to.name : "");
-            t.remark = remark != null ? remark : "";
-            t.assetId = from.id;
-            t.currencySymbol = currencySymbol != null ? currencySymbol : "¥";
-            t.excludeFromBudget = excludeFromBudget;
-            t.excludeFromStats = excludeFromStats;
-            t.tags = tags != null ? tags : "";
-            t.ledgerId = com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(appContext);
-
+                final Transaction[] savedHolder = new Transaction[1];
                 db.runInTransaction(() -> {
+                    AssetAccount from = db.assetAccountDao().getAssetByIdSync(fromAssetId);
+                    AssetAccount to = db.assetAccountDao().getAssetByIdSync(toAssetId);
+                    if (from == null || to == null || from.id == to.id) {
+                        throw new IllegalStateException("转账账户不存在或不能相同，请重新选择账户");
+                    }
+
+                    Transaction t = new Transaction();
+                    t.date = transactionTime > 0L ? transactionTime : System.currentTimeMillis();
+                    t.type = 2;
+                    t.category = "资产互转";
+                    t.subCategory = "";
+                    t.amount = amount;
+                    t.note = (from.name != null ? from.name : "") + " -> "
+                            + (to.name != null ? to.name : "");
+                    t.remark = remark != null ? remark : "";
+                    t.assetId = from.id;
+                    t.currencySymbol = currencySymbol != null ? currencySymbol : "¥";
+                    t.excludeFromBudget = excludeFromBudget;
+                    t.excludeFromStats = excludeFromStats;
+                    t.tags = tags != null ? tags : "";
+                    t.ledgerId = com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(appContext);
+
                     if (from.type == 1) from.amount += amount;
                     else from.amount -= amount;
                     if (to.type == 1) to.amount -= amount;
                     else to.amount += amount;
                     db.assetAccountDao().update(from);
                     db.assetAccountDao().update(to);
-                    db.transactionDao().insert(t);
+                    long newId = db.transactionDao().insertAndReturnId(t);
+                    if (newId > 0L && newId <= Integer.MAX_VALUE) t.id = (int) newId;
+                    savedHolder[0] = t;
                 });
+
+                Transaction saved = savedHolder[0];
+                if (saved == null) throw new IllegalStateException("转账未写入数据库");
                 try {
-                    if (t.tags != null && !t.tags.isEmpty()) {
+                    if (saved.tags != null && !saved.tags.isEmpty()) {
                         com.example.budgetapp.util.TagManager.recordUsedTags(
                                 appContext,
-                                com.example.budgetapp.util.TagManager.parseTags(t.tags));
+                                com.example.budgetapp.util.TagManager.parseTags(saved.tags));
                     }
                 } catch (Throwable ignored) {
                 }
                 com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
-                com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, t);
+                com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(appContext, saved);
                 if (onSaved != null) new Handler(Looper.getMainLooper()).post(onSaved);
             } catch (Throwable e) {
                 Log.e("AutoTrackService", "saveTransferToDatabase failed", e);
+                if (onFailed != null) new Handler(Looper.getMainLooper()).post(onFailed);
             }
         });
     }
