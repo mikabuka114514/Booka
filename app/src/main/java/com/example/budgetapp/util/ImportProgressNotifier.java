@@ -1,6 +1,7 @@
 package com.example.budgetapp.util;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -42,6 +43,7 @@ public final class ImportProgressNotifier {
     private static final int NOTIFICATION_ID = 0x7A21;
     private static final String PIC_KEY = "miui.focus.pic_logo";
     private static final String ISLAND_URI = "content://miui.statusbar.notification.public";
+    private static volatile Class<?> sReturnActivityClass;
 
     private ImportProgressNotifier() {
     }
@@ -99,6 +101,9 @@ public final class ImportProgressNotifier {
             boolean failed
     ) {
         if (context == null) return;
+        if (context instanceof Activity) {
+            sReturnActivityClass = context.getClass();
+        }
         Context app = context.getApplicationContext();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS)
@@ -124,11 +129,20 @@ public final class ImportProgressNotifier {
         }
         String content = stageText == null ? "" : stageText;
 
-        Intent openIntent = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
-        if (openIntent == null) {
-            openIntent = new Intent(app, MainActivity.class);
+        Intent openIntent;
+        Class<?> targetClass = sReturnActivityClass;
+        if (targetClass != null) {
+            openIntent = new Intent(app, targetClass);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        } else {
+            openIntent = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+            if (openIntent == null) {
+                openIntent = new Intent(app, MainActivity.class);
+            }
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         }
-        openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 app, 1, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
