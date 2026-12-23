@@ -220,16 +220,19 @@ Expected:
 
 ## Implementation progress (2026-12-23)
 
-The initial compatibility bridge has now been added on `feature/autotrack-v2.0`:
+The compatibility bridge on `feature/autotrack-v2.0` now covers both parser-produced bills and OCR/AI-only drafts:
 
-- `NormalizedTransactionAdapter` projects an accepted legacy `ParsedBill` into the V2 envelope.
-- It keeps amount roles separate, refuses to promote legacy amounts on pending/failed/cancelled pages, and only uses the legacy parser amount as a fallback when no competing due/original/discount/coupon/subsidy/refund/fee amount is present.
-- Merchant short/display/legal/store/product identities, acquirer, payment instrument, issuing/source institution, and transaction time are retained in separate fields.
-- `AutoAccountingEngine.Request` now carries an optional `NormalizedTransaction`; when a caller supplies a `ParsedBill`, the engine creates the projection and passes it through `Prepared`.
-- The realtime gate combines the legacy realtime flag with the canonical source policy. Unknown source kinds fail safe to confirmation; only explicit statement-import and manual/AI source kinds are classified as non-realtime.
-- A focused JVM regression suite covers merchant/acquirer/card/source-bank separation, pending payment rejection, refunds, bank SMS compatibility, unknown-source fail-safe behavior, and withdrawals.
-- The shared terminal-status resolver now recognizes completed withdrawals, transfers, top-ups and repayments as successful terminal events.
+- `NormalizedTransactionAdapter.fromParsedBill()` projects accepted legacy `ParsedBill` records into the V2 envelope.
+- `fromRecognizedFields()` projects OCR/AI drafts that do not have a `ParsedBill`; the engine creates one projection per recognized draft so multi-bill screenshots do not reuse another item’s normalized data.
+- Amount roles remain separate. The legacy amount is not promoted on pending/failed/cancelled/refund-pending pages, or when competing original/due/discount/coupon/subsidy/refund/fee amounts make it ambiguous.
+- Merchant short/display/legal/store/product identities, payment provider, acquirer, payment instrument, issuing/source institution and transaction time remain distinct fields.
+- `AutoAccountingEngine.Request` carries an optional `NormalizedTransaction`; parser-produced bills are projected at request intake, while OCR/AI drafts are projected per draft in `processOne()`.
+- The canonical source policy requires confirmation for live and unknown sources. Only explicit statement-import and manual/AI source kinds are classified as non-realtime.
+- `NormalizedTransaction.blocksConfirmationByStatus()` and the engine gate reject known pending, processing, failed, cancelled and refund-pending states before fingerprint reservation or confirmation UI creation. UNKNOWN is deliberately not discarded: sources such as bank SMS may lack a terminal-success phrase but still need human review.
+- The status resolver recognizes terminal withdrawal, transfer, top-up and repayment phrases as success; the adapter maps top-up and repayment separately from generic transfer.
+- Regression coverage includes OCR-only success/pending/unknown cases, source and merchant identity separation, refunds, withdrawals, transfers, top-ups, repayments and confirmation readiness.
 
-This is an incremental bridge, not a completed migration. Channel parsers still emit `ParsedBill`, classification/persistence still consumes the compatibility `TransactionDraft`, and image/OCR-only flows that do not provide a `ParsedBill` are not yet projected into the canonical model. Do not remove the legacy fields until those paths have dedicated adapters and replay coverage.
+The migration remains incremental. Channel parsers still emit the compatibility `ParsedBill`, and classification/persistence still consume `TransactionDraft`; the canonical model is currently a semantic projection and safety input, not yet the sole persistence model. User-defined accessibility rules that open their own confirmation item still need to be routed through the same canonical request path. Per-app device replay and a real APK install test have not yet been completed.
 
-The branch Actions workflow runs `:app:testDebugUnitTest` for each runtime-code commit. Record the final result for each tested commit from the Actions job and XML reports; do not infer a pass from an in-progress job.
+Latest verified code commit: `3133c95d0de8d677f7ac8944e517e86421cf32b8`.
+Its Actions run completed with **782 tests, 0 failures, 0 errors and 1 skipped**. The exact run and XML artifacts are linked from the commit’s workflow. Do not remove the legacy fields or publish a release until channel replay, device confirmation tests and the remaining custom-rule migration are complete.

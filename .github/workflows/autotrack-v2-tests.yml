@@ -5,9 +5,23 @@ on:
   push:
     branches:
       - feature/autotrack-v2.0
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/autotrack-v2-tests.yml"
   pull_request:
     branches:
       - dev/main
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/autotrack-v2-tests.yml"
 
 permissions:
   contents: read
