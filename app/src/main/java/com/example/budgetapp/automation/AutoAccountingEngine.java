@@ -869,6 +869,21 @@ public final class AutoAccountingEngine {
                         : "未找到明确的实付、实收或退款金额。请根据页面原文手动填写金额，再确认保存。";
             }
         }
+        // UNKNOWN is allowed to reach the live confirmation flow (for example bank SMS
+        // templates that report a debit without a terminal success phrase), but it must never
+        // look like a verified settlement. Reuse the existing review-warning surface so every
+        // realtime source, including user-defined accessibility rules, gets the same safeguard.
+        if (p.normalizedTransaction != null
+                && p.normalizedTransaction.status == NormalizedTransaction.Status.UNKNOWN) {
+            item.requiresAmountReview = true;
+            String statusWarning = "来源未明确标记这笔交易已成功。请核对交易状态以及实际扣款/收款结果后再保存。";
+            if (TextUtils.isEmpty(item.amountReviewWarning)) {
+                item.amountReviewWarning = statusWarning;
+            } else {
+                item.amountReviewWarning = statusWarning + "\\n" + item.amountReviewWarning;
+            }
+        }
+
         item.type = p.draft.type;
         item.category = trim(p.draft.category);
         item.subCategory = trim(p.draft.subCategory);
