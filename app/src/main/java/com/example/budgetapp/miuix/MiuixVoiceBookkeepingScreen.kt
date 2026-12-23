@@ -459,7 +459,7 @@ private fun VoiceListeningContent(
 }
 
 @Composable
-private fun VoiceListeningOrb(level: Float) {
+internal fun VoiceListeningOrb(level: Float) {
     val primary = MiuixTheme.colorScheme.primary
     val onPrimary = MiuixTheme.colorScheme.onPrimary
     val infinite = rememberInfiniteTransition(label = "voicePulse")

@@ -158,6 +158,10 @@ class MiuixAiChatState {
     var isRefreshing by mutableStateOf(false)
     var isRecordingVoice by mutableStateOf(false)
     var isCancelingVoice by mutableStateOf(false)
+    var showVoiceListeningSheet by mutableStateOf(false)
+    var voicePartialText by mutableStateOf("")
+    var voiceSpeechLevel by mutableFloatStateOf(0f)
+    var voiceIsSpeechEnded by mutableStateOf(false)
     var scrollTick by mutableIntStateOf(0)
 
     private var nextId = 1L
@@ -171,6 +175,8 @@ interface MiuixAiChatCallbacks {
     fun onVoiceDown()
     fun onVoiceMove(canceling: Boolean)
     fun onVoiceUp(canceling: Boolean)
+    fun onVoiceSheetStop()
+    fun onVoiceSheetCancel()
     fun onPresetQuestionClick(question: String)
     fun onRetryMessage(item: AiChatUiItem)
     fun onClearHistoryConfirm()
@@ -368,6 +374,22 @@ private fun MiuixAiChatScreen(
             }
         } else {
             chatSurface(Modifier, onBack)
+        }
+
+        if (state.showVoiceListeningSheet) {
+            AiVoiceListeningSheet(
+                partialText = state.voicePartialText,
+                speechLevel = state.voiceSpeechLevel,
+                isSpeechEnded = state.voiceIsSpeechEnded,
+                onCancel = {
+                    HapticUtils.tap(hostView)
+                    callbacks.onVoiceSheetCancel()
+                },
+                onStop = {
+                    HapticUtils.tap(hostView)
+                    callbacks.onVoiceSheetStop()
+                }
+            )
         }
 
         if (state.isRecordingVoice) {
@@ -1451,4 +1473,112 @@ private fun AiChatBottomInputBar(
 private fun resolveAssetName(assets: List<AssetAccount>, assetId: Int): String {
     if (assetId == 0) return "不关联资产"
     return assets.firstOrNull { it.id == assetId }?.name ?: "不关联资产"
+}
+
+@Composable
+private fun AiVoiceListeningSheet(
+    partialText: String,
+    speechLevel: Float,
+    isSpeechEnded: Boolean,
+    onCancel: () -> Unit,
+    onStop: () -> Unit
+) {
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.42f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onCancel
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .background(MiuixTheme.colorScheme.background)
+                .border(
+                    width = 0.5.dp,
+                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
+                    shape = sheetShape
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+            Text(
+                text = "AI 语音记账",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+            VoiceListeningOrb(level = speechLevel)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (isSpeechEnded) "正在整理你说的话…" else "正在聆听…",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (partialText.isBlank()) {
+                    Text(
+                        text = "例如：午饭 32 块，微信支付",
+                        fontSize = 15.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                } else {
+                    Text(
+                        text = partialText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        lineHeight = 24.sp
+                    )
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "说完了",
+                    onClick = onStop,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary()
+                )
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        }
+    }
 }

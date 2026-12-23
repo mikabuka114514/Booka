@@ -167,6 +167,20 @@ public class AiChatActivity extends AppCompatActivity {
             }
 
             @Override
+            public void onVoiceSheetStop() {
+                if (systemSpeechRecognizer != null) {
+                    try {
+                        systemSpeechRecognizer.stopListening();
+                    } catch (Throwable ignored) {}
+                }
+            }
+
+            @Override
+            public void onVoiceSheetCancel() {
+                dismissSystemSpeechSheet();
+            }
+
+            @Override
             public void onPresetQuestionClick(@NonNull String question) {
                 removePresetQuestionsIfPresent();
                 addMessage(ChatMessage.mine(question, null));
@@ -275,12 +289,150 @@ public class AiChatActivity extends AppCompatActivity {
         }
     }
 
+    private android.speech.SpeechRecognizer systemSpeechRecognizer;
+
     private void startSystemSpeechRecognition() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this,
+                    new String[]{android.Manifest.permission.RECORD_AUDIO}, 101);
+            return;
+        }
+        dismissSystemSpeechSheet();
+        android.content.ComponentName component = resolveRecognitionComponent();
+        if (component == null) {
+            Toast.makeText(this, "当前设备没有可用的系统语音识别服务", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final android.speech.SpeechRecognizer r;
+        try {
+            r = android.speech.SpeechRecognizer.createSpeechRecognizer(this, component);
+        } catch (Throwable t) {
+            Toast.makeText(this, "系统语音识别服务启动失败", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (r == null) {
+            Toast.makeText(this, "系统语音识别服务启动失败", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        systemSpeechRecognizer = r;
+        chatState.setVoicePartialText("");
+        chatState.setVoiceSpeechLevel(0f);
+        chatState.setVoiceIsSpeechEnded(false);
+        chatState.setShowVoiceListeningSheet(true);
+
+        r.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override public void onReadyForSpeech(android.os.Bundle params) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {
+                if (systemSpeechRecognizer == r) {
+                    chatState.setVoiceSpeechLevel(Math.max(0f, rmsdB));
+                }
+            }
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {
+                if (systemSpeechRecognizer == r) {
+                    chatState.setVoiceIsSpeechEnded(true);
+                    chatState.setVoiceSpeechLevel(0f);
+                }
+            }
+            @Override public void onError(int error) {
+                if (systemSpeechRecognizer != r) return;
+                dismissSystemSpeechSheet();
+                if (error == android.speech.SpeechRecognizer.ERROR_NO_MATCH
+                        || error == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
+                } else {
+                    startAudioFallback("系统语音识别失败。");
+                }
+            }
+            @Override public void onResults(android.os.Bundle results) {
+                if (systemSpeechRecognizer != r) return;
+                String text = extractFirstResult(results);
+                dismissSystemSpeechSheet();
+                if (!text.isEmpty()) {
+                    addMessage(ChatMessage.mine(text, null));
+                    processTextAccounting(text);
+                } else {
+                    Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
+                }
+            }
+            @Override public void onPartialResults(android.os.Bundle partialResults) {
+                if (systemSpeechRecognizer != r) return;
+                String text = extractFirstResult(partialResults);
+                if (!text.isEmpty()) {
+                    chatState.setVoicePartialText(text);
+                }
+            }
+            @Override public void onEvent(int eventType, android.os.Bundle params) {}
+        });
+
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说出记账内容");
-        speechRecognizerLauncher.launch(intent);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        try {
+            r.startListening(intent);
+        } catch (Throwable t) {
+            dismissSystemSpeechSheet();
+            Toast.makeText(this, "语音识别启动失败", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private String extractFirstResult(android.os.Bundle bundle) {
+        if (bundle == null) return "";
+        ArrayList<String> list = bundle.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+        if (list == null || list.isEmpty() || list.get(0) == null) return "";
+        return list.get(0).trim();
+    }
+
+    private void dismissSystemSpeechSheet() {
+        chatState.setShowVoiceListeningSheet(false);
+        chatState.setVoicePartialText("");
+        chatState.setVoiceSpeechLevel(0f);
+        chatState.setVoiceIsSpeechEnded(false);
+        android.speech.SpeechRecognizer r = systemSpeechRecognizer;
+        systemSpeechRecognizer = null;
+        if (r != null) {
+            try {
+                r.destroy();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private android.content.ComponentName resolveRecognitionComponent() {
+        java.util.List<android.content.pm.ResolveInfo> resolved;
+        try {
+            resolved = getPackageManager().queryIntentServices(
+                    new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0);
+        } catch (Throwable t) {
+            return null;
+        }
+        if (resolved == null) return null;
+        ArrayList<android.content.ComponentName> candidates = new ArrayList<>();
+        String selfPkg = getPackageName();
+        for (android.content.pm.ResolveInfo info : resolved) {
+            if (info == null || info.serviceInfo == null) continue;
+            if (selfPkg.equals(info.serviceInfo.packageName)) continue;
+            if (!info.serviceInfo.exported) continue;
+            candidates.add(new android.content.ComponentName(
+                    info.serviceInfo.packageName, info.serviceInfo.name));
+        }
+        if (candidates.isEmpty()) return null;
+        try {
+            String selected = android.provider.Settings.Secure.getString(
+                    getContentResolver(), "voice_recognition_service");
+            if (selected != null && !selected.trim().isEmpty()) {
+                android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(selected);
+                if (cn != null && candidates.contains(cn)) {
+                    return cn;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return candidates.get(0);
     }
 
     private void transcribeInternalAudio(java.io.File file) {
@@ -320,6 +472,7 @@ public class AiChatActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        dismissSystemSpeechSheet();
 
         // 【删除旧的 mySpeechRecognizer 代码，换成释放 mediaRecorder】
         if (mediaRecorder != null) {
