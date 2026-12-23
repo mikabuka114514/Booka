@@ -85,6 +85,10 @@ public final class AutoAccountingEngine {
         public boolean affectsAssets = true;
         public boolean showNotification = true;
         public int assetIdHint = -1;
+        /** User-owned accessibility rule hints; they never replace amount/status validation. */
+        public String fixedCategoryHint = "";
+        public String fixedSubCategoryHint = "";
+        public String fixedCategorySource = "";
         public long ledgerId = 0L;
         /** 同一张截图包含多条同额账单时，避免 15 秒短窗口误吞后续条目。 */
         public boolean skipShortFingerprint = false;
@@ -158,6 +162,7 @@ public final class AutoAccountingEngine {
             return results;
         }
         LocalRef local = buildLocalRef(app, req.parsedBill, raw, now);
+        applyFixedRuleHints(req, local);
 
         List<TransactionDraft> aiDrafts = null;
         boolean aiUsed = false;
@@ -207,7 +212,10 @@ public final class AutoAccountingEngine {
                     if (bmp != null) { try { bmp.recycle(); } catch (Throwable ignored) {} }
                 }
             }
-            if (local == null && !raw.isEmpty()) local = buildLocalRef(app, null, raw, now);
+            if (local == null && !raw.isEmpty()) {
+                local = buildLocalRef(app, null, raw, now);
+                applyFixedRuleHints(req, local);
+            }
             if (req.allowAiClassification && !aiUsed && !raw.isEmpty()) {
                 String localMerchant = local != null && local.decision != null ? local.decision.merchant : "";
                 int localType = local != null && local.decision != null ? local.decision.type : -1;
@@ -526,6 +534,15 @@ public final class AutoAccountingEngine {
         TransactionDraft out = d;
         if (!aiUsed) {
             out = d;
+        }
+        if (req != null && !TextUtils.isEmpty(req.fixedCategoryHint)) {
+            out.category = req.fixedCategoryHint.trim();
+            out.subCategory = req.fixedSubCategoryHint == null ? "" : req.fixedSubCategoryHint.trim();
+            out.userRuleApplied = true;
+            out.categoryFallback = false;
+            out.confidence = Math.max(out.confidence, 0.95d);
+            out.decisionSource = TextUtils.isEmpty(req.fixedCategorySource)
+                    ? "用户分类规则" : req.fixedCategorySource;
         }
         // 过滤 UI 标签（如「支付时间」）和订单号/单号噪声，避免污染确认窗标题和备注。
         out.merchant = sanitizeTitle(out.merchant);
@@ -964,6 +981,34 @@ public final class AutoAccountingEngine {
         } catch (Throwable t) {
             Log.w(TAG, "buildLocalRef failed", t);
             return null;
+        }
+    }
+
+    /** Apply explicit user-rule hints without allowing them to replace amount/status evidence. */
+    private static void applyFixedRuleHints(Request req, LocalRef local) {
+        if (req == null || local == null || local.decision == null) return;
+        DecisionEngine.Decision decision = local.decision;
+        if (!TextUtils.isEmpty(req.fixedCategoryHint)) {
+            decision.category = req.fixedCategoryHint.trim();
+            decision.subCategory = req.fixedSubCategoryHint == null
+                    ? "" : req.fixedSubCategoryHint.trim();
+            decision.confidence = Math.max(decision.confidence, 0.95d);
+            decision.suggestSilent = false;
+            decision.decisionSource = TextUtils.isEmpty(req.fixedCategorySource)
+                    ? "用户分类规则" : req.fixedCategorySource;
+            if (local.draft != null) {
+                local.draft.category = decision.category;
+                local.draft.subCategory = decision.subCategory;
+                local.draft.userRuleApplied = true;
+                local.draft.categoryFallback = false;
+                local.draft.confidence = decision.confidence;
+                local.draft.decisionSource = decision.decisionSource;
+                local.draft.classificationReason = decision.decisionSource;
+            }
+        }
+        if (req.assetIdHint > 0) {
+            decision.assetId = req.assetIdHint;
+            if (local.draft != null) local.draft.assetId = req.assetIdHint;
         }
     }
 
