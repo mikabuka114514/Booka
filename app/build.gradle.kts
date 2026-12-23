@@ -74,6 +74,11 @@ android {
         }
     }
 
+    // 供 MigrationTestHelper 读取 Room 导出的历史 schema JSON
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {
@@ -206,6 +211,7 @@ dependencies {
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     annotationProcessor("androidx.room:room-compiler:$roomVersion") // Java 项目使用 annotationProcessor
+    androidTestImplementation("androidx.room:room-testing:$roomVersion")
 
     // 3. ViewModel & LiveData
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.7.0")

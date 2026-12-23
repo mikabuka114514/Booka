@@ -30,6 +30,45 @@ public class TransactionFingerprintStoreTest {
     }
 
     @Test
+    public void perRecordIdentifiersKeepOneExactKeyEachAndAcceptShortNumericSerials() {
+        TransactionFingerprintStore.Fingerprint both =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "ORDERABC123456", "12345678", "¥");
+
+        assertEquals(2, both.exactKeys.size());
+
+        TransactionFingerprintStore.Fingerprint transactionOnly =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "12345678", "¥");
+        assertTrue(transactionOnly.hasExact());
+        assertEquals(1, transactionOnly.exactKeys.size());
+        assertEquals("12345678", transactionOnly.orderId);
+
+        TransactionFingerprintStore.Fingerprint dateLikeSerial =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "20261223", "¥");
+        assertFalse(dateLikeSerial.hasExact());
+        TransactionFingerprintStore.Fingerprint orderLabel =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "PAYMENTABC123456", "", "¥");
+        TransactionFingerprintStore.Fingerprint transactionLabel =
+                TransactionFingerprintStore.buildWithIdentifiers(
+                        12.34d, 0, "便利店", "", "", 0, 0L,
+                        TimeRules.PRECISION_NONE,
+                        "", "PAYMENTABC123456", "¥");
+        assertEquals(orderLabel.exactKey, transactionLabel.exactKey);
+
+    }
+
+    @Test
     public void exactFingerprintUsesOrderIdAmountAndType() {
         TransactionFingerprintStore.Fingerprint a = TransactionFingerprintStore.build(
                 10.41, 2, "余额宝-单次转入", "", "建设银行储蓄卡(4085)", 0,
@@ -250,6 +289,57 @@ public class TransactionFingerprintStoreTest {
         TransactionFingerprintStore.release(sp, fp, t);
         assertFalse("释放后同笔可再次占位",
                 TransactionFingerprintStore.isDuplicate(sp, fp, t + 3_000L, e + 3_000L));
+    }
+
+    @Test
+    public void roomShortFingerprintStorageKeepsDifferentSameAmountMerchantsSeparate() {
+        TransactionFingerprintStore.Fingerprint luckin = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "");
+        TransactionFingerprintStore.Fingerprint convenience = TransactionFingerprintStore.build(
+                18.00, 0, "便利店", "", "", 3, 0L, "");
+        TransactionFingerprintStore.Fingerprint sameLuckin = TransactionFingerprintStore.build(
+                18.00, 0, " 瑞幸咖啡 ", "", "", 3, 0L, "");
+
+        assertEquals(luckin.shortKey, convenience.shortKey);
+        assertNotEquals(
+                TransactionFingerprintStore.shortFingerprintStorageKey(luckin),
+                TransactionFingerprintStore.shortFingerprintStorageKey(convenience));
+        assertEquals(
+                TransactionFingerprintStore.shortFingerprintStorageKey(luckin),
+                TransactionFingerprintStore.shortFingerprintStorageKey(sameLuckin));
+    }
+
+    @Test
+    public void roomMetadataDigestsRejectDifferentOrderOrCounterparty() {
+        String storedOrder = TransactionFingerprintStore.digestOrderId("ORDER_A");
+        String storedCounterparty = TransactionFingerprintStore.digestCounterparty("瑞幸咖啡");
+
+        TransactionFingerprintStore.Fingerprint same = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        TransactionFingerprintStore.Fingerprint otherOrder = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_B");
+        TransactionFingerprintStore.Fingerprint otherMerchant = TransactionFingerprintStore.build(
+                18.00, 0, "便利店", "", "", 3, 0L, "交易订单号 ORDER_A");
+
+        assertFalse(TransactionFingerprintStore.shortEntryConflictsDigests(
+                storedOrder, storedCounterparty, same));
+        assertTrue(TransactionFingerprintStore.shortEntryConflictsDigests(
+                storedOrder, storedCounterparty, otherOrder));
+        assertTrue(TransactionFingerprintStore.shortEntryConflictsDigests(
+                storedOrder, storedCounterparty, otherMerchant));
+    }
+
+    @Test
+    public void finalEditedAmountAndAssetProduceNewShortFingerprint() {
+        TransactionFingerprintStore.Fingerprint original = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "");
+        TransactionFingerprintStore.Fingerprint changedAmount = TransactionFingerprintStore.build(
+                18.50, 0, "瑞幸咖啡", "", "", 3, 0L, "");
+        TransactionFingerprintStore.Fingerprint changedAsset = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 4, 0L, "");
+
+        assertNotEquals(original.shortKey, changedAmount.shortKey);
+        assertNotEquals(original.shortKey, changedAsset.shortKey);
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.example.budgetapp.util.autotrack;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -67,6 +68,105 @@ public class MerchantAndOcrTest {
         ParsedBill bill = ParsedBill.Parser.parse(null,
                 "交易成功\n-2.00\n商品说明\n禧邻安便利店-禧邻安便利店-消费");
         assertEquals("禧邻安便利店-消费", bill.merchant);
+    }
+
+    @Test
+    public void merchant_prefersExplicitShortNameOverAcquirerAndPaymentMethod() {
+        String merchant = LabelValueExtractor.extractMerchant(Arrays.asList(
+                "商户简称",
+                "淘宝平台商户",
+                "收单机构",
+                "财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)"
+        ));
+
+        assertEquals("淘宝平台商户", merchant);
+        assertFalse(MerchantNameFilter.isChannelName(merchant));
+    }
+
+    @Test
+    public void merchant_doesNotInventPaymentProviderWhenMerchantIsMissing() {
+        String merchant = LabelValueExtractor.extractMerchant(Arrays.asList(
+                "支付成功",
+                "微信支付",
+                "收单机构",
+                "财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)"
+        ));
+
+        assertEquals("", merchant);
+        assertTrue(MerchantNameFilter.isChannelName("微信支付"));
+    }
+
+    @Test
+    public void merchant_explicitStoreAndLegalEntityStayDistinct() {
+        String merchant = LabelValueExtractor.extractMerchant(Arrays.asList(
+                "商户简称：蜜雪冰城",
+                "商户全称",
+                "蜜雪冰城股份有限公司",
+                "门店名称",
+                "蜜雪冰城952494店"
+        ));
+        assertEquals("蜜雪冰城", merchant);
+    }
+
+    @Test
+    public void merchant_missingValueDoesNotConsumeNextFieldLabel() {
+        String merchant = LabelValueExtractor.extractMerchantIdentity(Arrays.asList(
+                "商户简称",
+                "收单机构：财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)"
+        ));
+
+        assertEquals("", merchant);
+    }
+
+    @Test
+    public void productTitleIsExtractedSeparatelyAndNeverAsMerchant() {
+        List<String> lines = Arrays.asList(
+                "商品名称：霸王茶姬奶茶",
+                "支付成功",
+                "实付金额：18.00元"
+        );
+
+        assertEquals("", LabelValueExtractor.extractMerchantIdentity(lines));
+        assertEquals("霸王茶姬奶茶", LabelValueExtractor.extractProductTitle(lines));
+    }
+
+    @Test
+    public void acquirerAndPaymentInstrumentAreExtractedIntoSeparateFields() {
+        List<String> lines = Arrays.asList(
+                "商户简称",
+                "淘宝平台商户",
+                "收单机构",
+                "财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)"
+        );
+
+        assertEquals("淘宝平台商户", LabelValueExtractor.extractMerchantIdentity(lines));
+        assertEquals("财付通支付科技有限公司", LabelValueExtractor.extractAcquirerName(lines));
+        assertEquals("建设银行储蓄卡(4085)", LabelValueExtractor.extractPaymentInstrument(lines));
+    }
+
+    @Test
+    public void acquirerOrPaymentInstrumentAloneCannotBecomeMerchant() {
+        List<String> lines = Arrays.asList(
+                "支付成功",
+                "财付通支付科技有限公司",
+                "收单机构",
+                "财付通支付科技有限公司",
+                "支付方式",
+                "建设银行储蓄卡(4085)",
+                "交易金额",
+                "-12.00"
+        );
+        assertEquals("", LabelValueExtractor.extractMerchantIdentity(lines));
+        assertEquals("财付通支付科技有限公司", LabelValueExtractor.extractAcquirerName(lines));
+        assertEquals("建设银行储蓄卡(4085)", LabelValueExtractor.extractPaymentInstrument(lines));
     }
 
     @Test

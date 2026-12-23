@@ -95,9 +95,11 @@ public class DecisionEngineConfidenceTest {
     @Test
     public void fromDecisionCopiesAllFields() {
         ParsedBill b = bill(300.0, 0, "某某商户");
-        DecisionEngine.Decision d = DecisionEngine.decide(null, b, b.time);
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                b, "A11Y", "com.tencent.mm", "微信", b.time);
+        DecisionEngine.Decision d = DecisionEngine.decide(null, tx, b.time);
         AutoTrackConfirmItem item = AutoTrackConfirmItem.fromDecision(
-                d, b, "某某商户", 3, "com.tencent.mm", "微信", "raw", "exact", "short");
+                d, tx, "某某商户", 3, "com.tencent.mm", "微信", "raw", "exact", "short");
         assertEquals(300.0, item.amount, 0.0001);
         assertEquals("某某商户", item.note);
         assertEquals(3, item.assetId);
