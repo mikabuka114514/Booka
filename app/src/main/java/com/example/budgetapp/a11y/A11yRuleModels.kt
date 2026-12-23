@@ -301,7 +301,9 @@ data class A11yNodeSnapshot(
     val packageName: String = "",
     val appName: String = "",
     val activityName: String = "",
-    val nodes: List<CapturedNode> = emptyList()
+    val nodes: List<CapturedNode> = emptyList(),
+    /** True when node/depth limits prevented a complete tree snapshot. */
+    val truncated: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -309,6 +311,7 @@ data class A11yNodeSnapshot(
         put("pkg", packageName)
         put("app", appName)
         put("act", activityName)
+        put("truncated", truncated)
         val arr = JSONArray()
         for (n in nodes) arr.put(n.toJson())
         put("nodes", arr)
@@ -329,7 +332,8 @@ data class A11yNodeSnapshot(
                 packageName = obj.optString("pkg", ""),
                 appName = obj.optString("app", ""),
                 activityName = obj.optString("act", ""),
-                nodes = list
+                nodes = list,
+                truncated = obj.optBoolean("truncated", false)
             )
         }
     }
