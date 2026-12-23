@@ -78,7 +78,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
     private void submitViaAutoEngine(Context context, Intent intent, String action) {
         com.example.budgetapp.automation.AutoAccountingEngine.Request req =
                 new com.example.budgetapp.automation.AutoAccountingEngine.Request();
-        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_ACCESSIBILITY;
+        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_XIAOAI;
         req.realtime = true;
         req.receivedAt = System.currentTimeMillis();
         String billId = "";
