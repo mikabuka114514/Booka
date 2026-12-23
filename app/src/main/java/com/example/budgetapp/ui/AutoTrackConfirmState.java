@@ -6,6 +6,8 @@ package com.example.budgetapp.ui;
 public class AutoTrackConfirmState {
     public boolean active = false;
     public String amountText = "";
+    /** Persistent source/amount review warning shown inside the confirmation form. */
+    public String confirmationReviewWarning = "";
     public int type = 0; // 0支出, 1收入, 2转账, 3负债, 4借出
     public String category = "";
     public String subCategory = null;
@@ -90,6 +92,7 @@ public class AutoTrackConfirmState {
         this.sessionVersion++;
         this.aiRecognizing = false;
         this.amountText = String.valueOf(amount);
+        this.confirmationReviewWarning = "";
         this.type = type;
         this.category = category != null ? category : "";
         this.subCategory = null;
@@ -146,6 +149,7 @@ public class AutoTrackConfirmState {
     public synchronized void clear() {
         this.active = false;
         this.aiRecognizing = false;
+        this.confirmationReviewWarning = "";
         this.photoPath = null;
         this.subCategory = null;
         this.selectedAssetId = -1;
