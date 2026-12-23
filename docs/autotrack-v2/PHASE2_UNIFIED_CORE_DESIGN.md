@@ -270,3 +270,12 @@ Historical CI note: the earlier commit `3133c95d0de8d677f7ac8944e517e86421cf32b8
 - Compile and install an internal APK only after the user allows builds and device verification.
 
 No tests or Gradle builds were run for this implementation update, in accordance with the user's instruction.
+
+## 9. Latest source-only hardening
+
+- Transfer confirmation now passes the selected/source `ledgerId` into the atomic transfer transaction; legacy callers that omit it continue to use the default ledger.
+- If the active `AutoTrackConfirmItem` reference is missing but an encrypted editable draft exists, recovery reconstructs a minimal confirmation item and forces a fresh amount/status review rather than discarding that draft.
+- Recovery's `safeOr()` now applies the same per-field size bound to currency strings and fallbacks.
+- Notification events with `UNKNOWN` terminal status may enter manual confirmation only when a clear direction and a single explicit paid/received settlement amount are resolved without conflict. Pending, processing, failed, cancelled and refund-pending statuses remain blocked. UNKNOWN is never rewritten as SUCCESS and the confirmation shows a status-review warning.
+- The custom-rule transient text budget was raised to 8,000 characters while remaining bounded by the A11y snapshot node/depth limits and sensitive-page guard.
+- `AutoTrackConfirmActivity.onPause()` no longer hands off the next queued item after save/cancel before the old Activity reaches `onDestroy`; this avoids overlapping confirmation Activities. Ordinary backgrounding still marks the active draft resumable.
