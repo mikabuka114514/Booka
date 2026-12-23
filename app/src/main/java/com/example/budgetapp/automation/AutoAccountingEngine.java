@@ -405,25 +405,7 @@ public final class AutoAccountingEngine {
 
     private static Result processOne(Context app, Request req, TransactionDraft d,
                                      LocalRef local, String raw, boolean aiUsed, long now) {
-        Prepared p = prepare(app, req, d, local, aiUsed, now);
-        // OCR-only and AI-generated drafts may not have a ParsedBill. Give each draft its
-        // own canonical projection instead of reusing another item from a multi-bill image.
-        if (p != null && p.normalizedTransaction == null && d != null) {
-            String label = !isBlank(req.sourceName) ? req.sourceName : req.appName;
-            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
-                    d.amount,
-                    d.type,
-                    d.merchant,
-                    d.summary,
-                    p.time,
-                    d.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
-                    raw,
-                    req.sourceKind,
-                    req.packageName,
-                    label,
-                    now);
-            p.normalizedProjectionForCurrentDraft = true;
-        }
+        Prepared p = prepare(app, req, d, local, aiUsed, now, raw);
         Result result = toResult(p);
         if (p == null || p.policy == null) {
             result.action = "IGNORED";
@@ -534,7 +516,7 @@ public final class AutoAccountingEngine {
 
     /** 统一校验与门控，供单条处理和批量导入复用。 */
     static Prepared prepare(Context app, Request req, TransactionDraft d, LocalRef local,
-                            boolean aiUsed, long now) {
+                            boolean aiUsed, long now, String raw) {
         Prepared p = new Prepared();
         p.local = local;
         p.aiUsed = aiUsed;
@@ -570,10 +552,44 @@ public final class AutoAccountingEngine {
         p.time = aiExplicit ? out.date : (localExplicit ? local.time : now);
         if (p.time <= 0L) p.time = now;
 
+        // Create per-draft semantic projection before policy evaluation so OCR/AI evidence
+        // participates in the same conflict and confidence gate as channel ParsedBill inputs.
+        if (p.normalizedTransaction == null) {
+            String label = !isBlank(req.sourceName) ? req.sourceName : req.appName;
+            p.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
+                    out.amount,
+                    out.type,
+                    out.merchant,
+                    out.summary,
+                    p.time,
+                    out.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                    raw,
+                    req.sourceKind,
+                    req.packageName,
+                    label,
+                    now);
+            p.normalizedProjectionForCurrentDraft = true;
+        }
+
         boolean amountConflict = false;
         boolean dateConflict = false;
         if (local != null && local.decision != null && local.decision.amount > 0d) {
             amountConflict = Math.abs(local.decision.amount - out.amount) > 0.011d;
+        }
+        boolean sharedNormalizedProjection = req.skipShortFingerprint
+                && !p.normalizedProjectionForCurrentDraft;
+        if (p.normalizedTransaction != null && !sharedNormalizedProjection) {
+            NormalizedTransaction.AmountBreakdown normalizedAmounts = p.normalizedTransaction.amounts;
+            amountConflict = amountConflict || normalizedAmounts.conflict;
+            NormalizedTransaction.Money normalizedAmount =
+                    p.normalizedTransaction.suggestedSettlementAmount();
+            if (normalizedAmount != null) {
+                try {
+                    double resolvedAmount = Double.parseDouble(normalizedAmount.toMajorString());
+                    amountConflict = amountConflict || Math.abs(resolvedAmount - out.amount) > 0.005d;
+                } catch (RuntimeException ignored) {
+                }
+            }
         }
         if (localExplicit && aiExplicit && Math.abs(local.time - out.date) > 24L * 60L * 60L * 1000L) {
             dateConflict = true;
