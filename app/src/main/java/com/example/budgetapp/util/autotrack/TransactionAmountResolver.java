@@ -87,6 +87,7 @@ public final class TransactionAmountResolver {
         List<NormalizedTransaction.Money> subsidies = new ArrayList<>();
         List<NormalizedTransaction.Money> refunds = new ArrayList<>();
         List<NormalizedTransaction.Money> fees = new ArrayList<>();
+        List<NormalizedTransaction.Money> unknown = new ArrayList<>();
 
         for (AmountRules.AmountCandidate candidate : candidates) {
             if (candidate == null || !(candidate.value > 0d)) continue;
@@ -122,8 +123,30 @@ public final class TransactionAmountResolver {
                 case PLATFORM_SUBSIDY: subsidies.add(money); break;
                 case REFUND: refunds.add(money); break;
                 case FEE: fees.add(money); break;
+                case UNKNOWN: unknown.add(money); break;
                 default: break;
             }
+        }
+
+        // Conservative legacy fallback: on a terminal-success page, a single distinct
+        // currency amount may be used only when there are no labelled due/original/discount/
+        // coupon/subsidy/refund/fee amounts competing with it. This preserves old partial
+        // accessibility pages that expose only "支付成功 + ¥6.00", without guessing between
+        // a payable amount and a discount or original price.
+        if (status == NormalizedTransaction.Status.SUCCESS
+                && direction == NormalizedTransaction.Direction.EXPENSE
+                && paid.isEmpty() && !unknown.isEmpty()
+                && due.isEmpty() && original.isEmpty() && discounts.isEmpty()
+                && coupons.isEmpty() && subsidies.isEmpty() && refunds.isEmpty() && fees.isEmpty()
+                && !hasMultipleValues(unknown)) {
+            paid.add(singleValue(unknown));
+        } else if (status == NormalizedTransaction.Status.SUCCESS
+                && direction == NormalizedTransaction.Direction.INCOME
+                && received.isEmpty() && !unknown.isEmpty()
+                && due.isEmpty() && original.isEmpty() && discounts.isEmpty()
+                && coupons.isEmpty() && subsidies.isEmpty() && refunds.isEmpty() && fees.isEmpty()
+                && !hasMultipleValues(unknown)) {
+            received.add(singleValue(unknown));
         }
 
         boolean conflict = hasMultipleValues(paid) || hasMultipleValues(received);
