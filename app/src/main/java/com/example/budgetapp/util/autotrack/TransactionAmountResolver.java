@@ -192,46 +192,27 @@ public final class TransactionAmountResolver {
         int targetStart = candidate.matchStart;
         int targetEnd = candidate.matchEnd;
 
-        // Locate currency/decimal amount tokens in this row. Divide the row at the
-        // midpoints between neighbouring values so a nearby "立减券" label cannot
-        // leak backwards and reclassify an earlier, already-paid amount.
+        // Split a multi-amount row at amount-token boundaries, not midpoints. A label
+        // appearing after the first amount (e.g. "立减券") belongs to the next amount.
         java.util.regex.Pattern token = java.util.regex.Pattern.compile(
                 "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?"
                 + "|[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
         java.util.regex.Matcher matcher = token.matcher(line);
-        java.util.List<int[]> spans = new java.util.ArrayList<>();
-        int targetSpan = -1;
+        int previousEnd = -1;
         while (matcher.find()) {
-            int s = matcher.start();
-            int e = matcher.end();
-            spans.add(new int[]{s, e});
-            if (s <= targetEnd && e >= targetStart) {
-                targetSpan = spans.size() - 1;
+            if (matcher.start() <= targetEnd && matcher.end() >= targetStart) {
+                targetStart = matcher.start();
+                targetEnd = matcher.end();
+                break;
             }
+            if (matcher.end() <= targetStart) previousEnd = matcher.end();
         }
 
-        int left = Math.max(0, targetStart - 24);
-        int right = Math.min(line.length(), targetEnd + 24);
-        if (targetSpan >= 0) {
-            int[] current = spans.get(targetSpan);
-            targetStart = current[0];
-            targetEnd = current[1];
-            if (targetSpan > 0) {
-                int[] previous = spans.get(targetSpan - 1);
-                left = (previous[1] + current[0]) / 2;
-            } else {
-                left = Math.max(0, current[0] - 24);
-            }
-            if (targetSpan + 1 < spans.size()) {
-                int[] next = spans.get(targetSpan + 1);
-                right = (current[1] + next[0]) / 2;
-            } else {
-                right = Math.min(line.length(), current[1] + 24);
-            }
-        }
-        if (left > targetStart) left = targetStart;
-        if (right < targetEnd) right = targetEnd;
-        String local = line.substring(Math.max(0, left), Math.min(line.length(), right));
+        // Only text before the current amount can describe its semantic role. Start after
+        // the preceding amount on this row so previous labels do not leak across candidates.
+        int left = previousEnd >= 0 ? previousEnd : Math.max(0, targetStart - 28);
+        int right = Math.min(line.length(), targetEnd);
+        String local = line.substring(Math.min(left, right), right);
 
         StringBuilder context = new StringBuilder(local);
         // Inherit at most two prior label-only rows; stop at any earlier numeric row.
