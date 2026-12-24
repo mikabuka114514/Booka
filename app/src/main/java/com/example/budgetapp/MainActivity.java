@@ -146,6 +146,41 @@ public class MainActivity extends AppCompatActivity {
 
         checkPermissions();
         maybeLaunchOnboarding();
+        handleXiaoAiDeepLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleXiaoAiDeepLink(intent);
+    }
+
+    private void handleXiaoAiDeepLink(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"budgetapp".equalsIgnoreCase(data.getScheme())
+                || !"xiaoai".equalsIgnoreCase(data.getHost())) {
+            return;
+        }
+        String billId = data.getQueryParameter("bill_id");
+        // 消费掉深链，避免旋转屏幕或重建 Activity 重复弹出
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        if (billId == null || billId.trim().isEmpty()) {
+            return;
+        }
+        final String trimmedBillId = billId.trim();
+        new Thread(() -> {
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmItem pending =
+                    com.example.budgetapp.xiaoai.XiaoAiBillStore
+                            .popPendingConfirmItem(getApplicationContext(), trimmedBillId);
+            if (pending != null) {
+                runOnUiThread(() -> SelectToSpeakService.openConfirmPopup(getApplicationContext(), pending));
+            } else {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "未找到该笔待确认的小爱账单", Toast.LENGTH_SHORT).show());
+            }
+        }).start();
     }
 
     @Override

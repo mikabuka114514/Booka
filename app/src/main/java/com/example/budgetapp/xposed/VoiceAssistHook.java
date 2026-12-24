@@ -381,6 +381,10 @@ public final class VoiceAssistHook {
                         String title = billData.optString("title", "");
                         String subTitle = billData.optString("sub_title", "");
                         String appName = billData.optString("app_name", "");
+                        int fromApp = billData.optInt("from_app",
+                                billData.optInt("fromApp",
+                                        paramObj.optInt("from_app",
+                                                paramObj.optInt("fromApp", 0))));
 
                         if (TextUtils.isEmpty(billId) && TextUtils.isEmpty(title)) return res;
 
@@ -410,6 +414,9 @@ public final class VoiceAssistHook {
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_TITLE, title);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_SUB_TITLE, subTitle);
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_APP_NAME, appName);
+                        if (fromApp > 0) {
+                            basicIntent.putExtra("fromApp", fromApp);
+                        }
                         basicIntent.putExtra(XiaoAiHookConfig.EXTRA_RAW_PAYLOAD, payload);
                         Bundle tokenCfg = cfg != null ? cfg : queryLiveConfig(ctx);
                         XiaoAiHookConfig.attachBroadcastToken(basicIntent, tokenCfg);

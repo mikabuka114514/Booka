@@ -952,7 +952,10 @@ public final class AutoAccountingEngine {
         // templates that report a debit without a terminal success phrase), but it must never
         // look like a verified settlement. Reuse the existing review-warning surface so every
         // realtime source, including user-defined accessibility rules, gets the same safeguard.
-        if (p.normalizedTransaction != null
+        boolean structuredXiaoAi = SOURCE_XIAOAI.equals(req.sourceKind)
+                && (req.imageBytes == null || req.imageBytes.length == 0);
+        if (!structuredXiaoAi
+                && p.normalizedTransaction != null
                 && p.normalizedTransaction.status == NormalizedTransaction.Status.UNKNOWN) {
             item.requiresAmountReview = true;
             String statusWarning = "来源未明确标记这笔交易已成功。请核对交易状态以及实际扣款/收款结果后再保存。";
