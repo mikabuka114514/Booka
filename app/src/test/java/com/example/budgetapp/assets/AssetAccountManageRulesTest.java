@@ -83,14 +83,16 @@ public class AssetAccountManageRulesTest {
                 new AssetAccountManageRules.RenameCandidate(1, "支付宝", 0),
                 new AssetAccountManageRules.RenameCandidate(2, "招商储蓄", 0),
                 new AssetAccountManageRules.RenameCandidate(3, "招商储蓄", 1),
-                new AssetAccountManageRules.RenameCandidate(4, "BankCard", 0)
+                new AssetAccountManageRules.RenameCandidate(4, "BankCard", 0),
+                new AssetAccountManageRules.RenameCandidate(5, "花呗", 1)
         );
         // 同类型重名拦截（忽略大小写和首尾空格）
         assertNotNull(AssetAccountManageRules.validateRename(" 招商储蓄 ", "支付宝", 1, 0, list));
         assertNotNull(AssetAccountManageRules.validateRename("bankcard", "支付宝", 1, 0, list));
-        // 不同类型同名允许（与现有库并存，避免误伤）
-        assertNull(AssetAccountManageRules.validateRename("招商储蓄", "支付宝", 3, 0, list));
-        assertNull(AssetAccountManageRules.validateRename("招商储蓄", "微信", 3, 1, list));
+        assertNotNull(AssetAccountManageRules.validateRename("招商储蓄", "花呗", 5, 1, list));
+        // 不同类型同名允许（「花呗」仅在 type=1 存在，type=0 账户可改名为花呗）
+        assertNull(AssetAccountManageRules.validateRename("花呗", "支付宝", 1, 0, list));
+        assertNull(AssetAccountManageRules.validateRename("招商储蓄", "花呗", 6, 2, list));
         // 自己改成其它类型已有但本类型未占用的名字允许
         assertNull(AssetAccountManageRules.validateRename("新卡名", "支付宝", 1, 0, list));
     }

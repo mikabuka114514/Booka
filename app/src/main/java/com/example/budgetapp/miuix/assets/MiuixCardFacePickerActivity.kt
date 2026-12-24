@@ -103,8 +103,9 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         MiuixViewStyler.applySystemBars(this)
 
+        val returnResultOnly = intent.getBooleanExtra(EXTRA_RETURN_RESULT_ONLY, false)
         val accountId = intent.getIntExtra(EXTRA_ACCOUNT_ID, -1)
-        if (accountId <= 0) {
+        if (!returnResultOnly && accountId <= 0) {
             finish()
             return
         }
@@ -116,7 +117,19 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
             ) { paddingValues, _ ->
                 CardFacePickerScreen(
                     accountId = accountId,
+                    returnResultOnly = returnResultOnly,
+                    initialCardFace = intent.getStringExtra(EXTRA_INITIAL_CARD_FACE).orEmpty(),
+                    previewNameOverride = intent.getStringExtra(EXTRA_PREVIEW_NAME).orEmpty(),
+                    previewAmountOverride = intent.getStringExtra(EXTRA_PREVIEW_AMOUNT).orEmpty(),
                     topPadding = paddingValues.calculateTopPadding(),
+                    onPickResult = { value ->
+                        setResult(
+                            Activity.RESULT_OK,
+                            Intent().putExtra(EXTRA_SELECTED_CARD_FACE, value)
+                        )
+                        PickerGuard.end()
+                        finish()
+                    },
                     onClose = { finish() }
                 )
             }
@@ -133,8 +146,20 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onDestroy() {
+        PickerGuard.end()
+        super.onDestroy()
+    }
+
     companion object {
         private const val EXTRA_ACCOUNT_ID = "extra_account_id"
+        private const val EXTRA_RETURN_RESULT_ONLY = "extra_return_result_only"
+        private const val EXTRA_INITIAL_CARD_FACE = "extra_initial_card_face"
+        private const val EXTRA_PREVIEW_NAME = "extra_preview_name"
+        private const val EXTRA_PREVIEW_AMOUNT = "extra_preview_amount"
+
+        /** 编辑器/外部通过 ActivityResult 接收选中的 cardFace 值（键名）。 */
+        const val EXTRA_SELECTED_CARD_FACE = "extra_selected_card_face"
 
         @JvmStatic
         fun start(context: Context, accountId: Int) {
@@ -142,6 +167,24 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
                 .putExtra(EXTRA_ACCOUNT_ID, accountId)
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
+        }
+
+        /**
+         * 供资产编辑器使用：不在本页直接写库，而是把选中的 cardFace 值通过 ActivityResult 返回，
+         * 由编辑器在「保存账户 / 保存修改」时统一写入。新建账户（尚未入库）同样可用。
+         */
+        @JvmStatic
+        fun createEditorIntent(
+            context: Context,
+            initialCardFace: String,
+            previewName: String,
+            previewAmount: String
+        ): Intent {
+            return Intent(context, MiuixCardFacePickerActivity::class.java)
+                .putExtra(EXTRA_RETURN_RESULT_ONLY, true)
+                .putExtra(EXTRA_INITIAL_CARD_FACE, initialCardFace)
+                .putExtra(EXTRA_PREVIEW_NAME, previewName)
+                .putExtra(EXTRA_PREVIEW_AMOUNT, previewAmount)
         }
     }
 }
@@ -155,7 +198,12 @@ private tailrec fun Context.unwrapActivity(): Activity? = when (this) {
 @Composable
 private fun CardFacePickerScreen(
     accountId: Int,
+    returnResultOnly: Boolean,
+    initialCardFace: String,
+    previewNameOverride: String,
+    previewAmountOverride: String,
     topPadding: Dp,
+    onPickResult: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -180,10 +228,16 @@ private fun CardFacePickerScreen(
     var selectedBank by remember { mutableStateOf(CardFaceFilter.BANK_ALL) }
     var applying by remember { mutableStateOf(false) }
     var previewItem by remember { mutableStateOf<CardFaceItem?>(null) }
+    var localCardFace by remember { mutableStateOf(initialCardFace) }
 
-    val currentCardFace = account?.cardFace.orEmpty()
+    val currentCardFace = (if (returnResultOnly) localCardFace else account?.cardFace).orEmpty()
 
     fun applyCardFaceValue(value: String, label: String, closeAfter: Boolean) {
+        if (returnResultOnly) {
+            localCardFace = value
+            if (closeAfter) onPickResult(value)
+            return
+        }
         if (applying) return
         applying = true
         scope.launch {
@@ -222,9 +276,11 @@ private fun CardFacePickerScreen(
                     applyCardFaceValue(
                         CardFaceCodec.customValue(savedName),
                         "自定义卡面",
-                        closeAfter = false
+                        closeAfter = returnResultOnly
                     )
-                    MiuixToastHelper.showShort(context, "已导入并应用自定义卡面，可继续浏览其它卡面")
+                    if (!returnResultOnly) {
+                        MiuixToastHelper.showShort(context, "已导入并应用自定义卡面，可继续浏览其它卡面")
+                    }
                 } else {
                     MiuixToastHelper.showShort(context, "导入图片失败，请换一张图片试试")
                 }
@@ -259,7 +315,7 @@ private fun CardFacePickerScreen(
 
     val gridState = rememberLazyGridState()
 
-    if (account == null) {
+    if (account == null && !returnResultOnly) {
         Box(
             modifier = Modifier.fillMaxSize().padding(top = topPadding).padding(24.dp),
             contentAlignment = Alignment.Center
@@ -272,13 +328,23 @@ private fun CardFacePickerScreen(
         }
         return
     }
-    val currentAccount = account
 
-    val amountSymbol = currentAccount.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
-    val previewAmount = if (currentAccount.type == 4) {
-        "$amountSymbol${String.format(java.util.Locale.CHINA, "%.2f", currentAccount.remainingAmount)}"
+    val previewAccountName = if (returnResultOnly) {
+        previewNameOverride.ifBlank { "账户名称" }
     } else {
-        "$amountSymbol${String.format(java.util.Locale.CHINA, "%.2f", currentAccount.amount)}"
+        account?.name.orEmpty()
+    }
+    val previewAmount = if (returnResultOnly) {
+        previewAmountOverride.ifBlank { "¥0.00" }
+    } else {
+        val currentAccount = account
+        if (currentAccount == null) {
+            "¥0.00"
+        } else {
+            val amountSymbol = currentAccount.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
+            val amountVal = if (currentAccount.type == 4) currentAccount.remainingAmount else currentAccount.amount
+            "$amountSymbol${String.format(java.util.Locale.CHINA, "%.2f", amountVal)}"
+        }
     }
 
     LazyVerticalGrid(
@@ -378,6 +444,10 @@ private fun CardFacePickerScreen(
                     HapticUtils.longPress(hostView)
                     val fn = CardFaceCodec.customFileNameOf(item.cardFaceValue) ?: return@CustomFaceGridTile
                     val act = context.unwrapActivity() ?: return@CustomFaceGridTile
+                    if (item.cardFaceValue == localCardFace) {
+                        MiuixToastHelper.showShort(context, "当前已选中该卡面，请先换用其它卡面")
+                        return@CustomFaceGridTile
+                    }
                     scope.launch {
                         val usedBy = withContext(Dispatchers.IO) {
                             db.assetAccountDao().getAllAssetsSync().firstOrNull { acc ->
@@ -460,7 +530,7 @@ private fun CardFacePickerScreen(
             ) {
                 PreviewArtworkWithOverlay(
                     item = item,
-                    accountName = currentAccount.name,
+                    accountName = previewAccountName,
                     amountText = previewAmount
                 )
                 Row(
