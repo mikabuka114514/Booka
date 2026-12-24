@@ -643,6 +643,14 @@
             android:theme="@style/Theme.BudgetApp.CardTransform" />
 
         <activity
+            android:name=".miuix.assets.MiuixCardFacePickerActivity"
+            android:label="选择卡面"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.BudgetApp" />
+
+        <activity
             android:name=".miuix.MiuixDebtLentActivity"
             android:label="负债与借出"
             android:exported="false"
