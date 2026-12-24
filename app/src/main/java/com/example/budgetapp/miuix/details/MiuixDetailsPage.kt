@@ -29,7 +29,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -51,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.ai.AiConfig
-import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
@@ -81,9 +79,7 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -248,6 +244,11 @@ fun MiuixDetailsPage(
     }
     val visibleDate = remember(state.currentMode, state.anchorDate, pagerState.currentPage, isGlobal) {
         detailsDateForPage(state.currentMode, state.anchorDate, pagerState.currentPage, isGlobal)
+    }
+    // 周期页最近一次数据快照（按 range 起点索引），翻页/页面重建时先用旧值占位，
+    // 避免滑入新页或回滑时先渲染空列表再回填造成闪烁；切筛选/换账本/刷新数据时自动失效。
+    val pageTransactionsCache = remember(state.pagerGeneration, isGlobal, effectiveLedgerId, refreshTick) {
+        HashMap<Long, List<Transaction>>()
     }
     val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
     val topBarTitle = if (collapsed) detailsCompactPeriodTitle(state.currentMode, visibleDate) else "明细"
@@ -465,69 +466,57 @@ fun MiuixDetailsPage(
 
                         HorizontalPager(
                             state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier.weight(1f)
                         ) { page ->
-                            val isCurrentPage = page == pagerState.currentPage
                             val range = remember(state.currentMode, state.anchorDate, page, state.filter) {
                                 detailsTimeRangeForPage(state.currentMode, state.anchorDate, page, state.filter)
                             }
                             val keyword = state.filter.category?.trim()?.ifEmpty { null }
                             val assetName = state.filter.assetName?.trim()?.ifEmpty { null }
 
-                            val rawPageTransactions: List<Transaction> = if (isCurrentPage) {
-                                val live = remember(
+                            // 所有页（含预加载的相邻页）统一订阅 LiveData，并优先复用最近一次结果：
+                            // 避免翻页时 currentPage 变化切换数据源、页面重建回到空列表，造成“该周期暂无账单”/0 汇总闪烁。
+                            val live = remember(
+                                range[0],
+                                range[1],
+                                state.filter.type,
+                                state.filter.minAmount,
+                                state.filter.maxAmount,
+                                keyword,
+                                assetName,
+                                effectiveLedgerId
+                            ) {
+                                viewModel.getFilteredTransactions(
                                     range[0],
                                     range[1],
                                     state.filter.type,
                                     state.filter.minAmount,
                                     state.filter.maxAmount,
                                     keyword,
-                                    assetName,
-                                    effectiveLedgerId
-                                ) {
-                                    viewModel.getFilteredTransactions(
-                                        range[0],
-                                        range[1],
-                                        state.filter.type,
-                                        state.filter.minAmount,
-                                        state.filter.maxAmount,
-                                        keyword,
-                                        assetName
+                                    assetName
+                                )
+                            }
+                            val observedTransactions: List<Transaction>? = key(live) {
+                                live.observeAsState(initial = pageTransactionsCache[range[0]]).value
+                            }
+                            if (observedTransactions != null) {
+                                pageTransactionsCache[range[0]] = observedTransactions
+                            }
+                            val rawPageTransactions: List<Transaction>? =
+                                observedTransactions ?: pageTransactionsCache[range[0]]
+                            val pageTransactions: List<Transaction>? = remember(
+                                rawPageTransactions,
+                                state.filter.reimburseFilter,
+                                state.filter.tagFilter
+                            ) {
+                                rawPageTransactions?.let {
+                                    com.example.budgetapp.ui.DetailsFilterSpec.applyExtraFilters(
+                                        it,
+                                        state.filter.reimburseFilter,
+                                        state.filter.tagFilter
                                     )
                                 }
-                                key(live) { live.observeAsState(emptyList()).value.orEmpty() }
-                            } else {
-                                val loaded by produceState<List<Transaction>>(
-                                    initialValue = emptyList(),
-                                    range[0],
-                                    range[1],
-                                    state.filter,
-                                    effectiveLedgerId
-                                ) {
-                                    value = withContext(Dispatchers.IO) {
-                                        val lid = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
-                                        AppDatabase.getDatabase(context)
-                                            .transactionDao()
-                                            .getFilteredTransactionsByLedgerSync(
-                                                range[0],
-                                                range[1],
-                                                state.filter.type,
-                                                state.filter.minAmount,
-                                                state.filter.maxAmount,
-                                                keyword,
-                                                assetName,
-                                                lid
-                                            ).orEmpty()
-                                    }
-                                }
-                                loaded
-                            }
-                            val pageTransactions = remember(rawPageTransactions, state.filter.reimburseFilter, state.filter.tagFilter) {
-                                com.example.budgetapp.ui.DetailsFilterSpec.applyExtraFilters(
-                                    rawPageTransactions,
-                                    state.filter.reimburseFilter,
-                                    state.filter.tagFilter
-                                )
                             }
 
                             DetailsPeriodContent(
@@ -740,7 +729,7 @@ private fun DetailsPeriodNavigator(
 
 @Composable
 private fun DetailsPeriodContent(
-    transactions: List<Transaction>,
+    transactions: List<Transaction>?,
     assetMap: Map<Int, AssetAccount>,
     showCurrency: Boolean,
     unifiedRemarkMode: Boolean,
@@ -749,6 +738,11 @@ private fun DetailsPeriodContent(
     onTransactionClick: (Transaction) -> Unit,
     onPhotoClick: (String) -> Unit
 ) {
+    if (transactions == null) {
+        // 数据尚未就绪（首次进入、快速跨月翻页）：保持空白，不渲染“该周期暂无账单”与 0 汇总，避免闪烁
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
     val summary = remember(transactions) {
         var count = 0
         var exp = 0.0
