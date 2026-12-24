@@ -725,6 +725,11 @@ public final class LocalAutoTrackRulePack {
         return null;
     }
 
+    /** 判断关键词是否属于不可被用户分类规则覆盖的层 1 硬阻断词。 */
+    public static boolean isHardBlockWord(String keyword) {
+        return keyword != null && HARD_BLOCK_WORDS.contains(keyword);
+    }
+
     /** 层 1：返回命中的绝对屏蔽词（最长优先），未命中返回 null。 */
     public static String matchBlockWord(String text) {
         Hit hit = findBlockHit(text);

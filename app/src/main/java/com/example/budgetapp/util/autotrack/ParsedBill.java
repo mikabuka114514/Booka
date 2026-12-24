@@ -10,7 +10,7 @@ public final class ParsedBill {
 
     /** 金额，未识别为 -1。 */
     public double amount = -1d;
-    /** 收支方向：0 支出，1 收入，-1 未判定。 */
+    /** 收支方向：0 支出，1 收入，2 转账，-1 未判定。 */
     public int type = -1;
     /** 商户名。 */
     public String merchant = "";
@@ -66,9 +66,14 @@ public final class ParsedBill {
     /** TimeExp 全量正则命中的时间片段（固定格式正则失败时的兜底结果），未命中为空串。 */
     public String timeExpHit = "";
 
-    /** 解析是否有效（金额与方向均识别成功）。 */
+    /** 解析是否有效（金额有限大于零且方向在 [0, 2]）。 */
     public boolean isValid() {
-        return amount > 0 && type >= 0;
+        return Double.isFinite(amount) && amount > 0 && type >= 0 && type <= 2;
+    }
+
+    /** 是否为显式全额抵扣的零元免单（供上游明确放行场景判断，不影响默认 isValid() 口径）。 */
+    public boolean isValidZeroPayment() {
+        return Double.isFinite(amount) && amount == 0d && amountExplicit && type >= 0 && type <= 2;
     }
 
     /**
@@ -112,7 +117,7 @@ public final class ParsedBill {
 
     /** 是否具备银行交易详情页证据（仅用于未注册渠道的 OCR 兜底，如农行/建行手动截图记账）。 */
     private boolean isBankDetailBill() {
-        if (amount <= 0 || type < 0) return false;
+        if (!Double.isFinite(amount) || amount <= 0 || type < 0 || type > 2) return false;
         BankDetailRules.Evidence evidence = new BankDetailRules.Evidence();
         evidence.title = bankDetailTitle;
         evidence.coreCount = bankDetailCoreLabelCount;
@@ -129,6 +134,10 @@ public final class ParsedBill {
     /** 「支出￥270.88 收入￥214.77」这类月度汇总行。 */
     private static final java.util.regex.Pattern EXPENSE_SLASH_INCOME_SUMMARY =
             java.util.regex.Pattern.compile("支出[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?[\\s\\S]{0,12}?收入[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?");
+    private static final java.util.regex.Pattern ZERO_WIDTH_CHARS =
+            java.util.regex.Pattern.compile("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]");
+    private static final java.util.regex.Pattern WHITESPACE_RUN =
+            java.util.regex.Pattern.compile("\\s+");
 
     /**
      * 是否为账单列表 / 汇总页（一屏多笔交易），而不是某一笔交易的详情页。
@@ -139,7 +148,7 @@ public final class ParsedBill {
      */
     public static boolean isBillListPage(String text) {
         if (text == null || text.isEmpty()) return false;
-        String compact = text.replaceAll("\\s+", "");
+        String compact = WHITESPACE_RUN.matcher(text).replaceAll("");
         if (compact.isEmpty()) return false;
 
         // 列表页固定入口 + 汇总行：一屏多笔，不做单笔记账
@@ -285,9 +294,10 @@ public final class ParsedBill {
                 }
             }
 
-            // 2. 金额提取：只接受带货币符号/元/金额标签/整行金额特征的数字，不再抓页面上的任意数字
+            // 2. 金额提取：只计算一次候选列表并透传给主金额选取与语义解析器，避免重复正则扫描。
             boolean zeroPaymentAnchor = AmountRules.hasZeroPaymentAnchor(extractLines);
-            AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(extractLines);
+            List<AmountRules.AmountCandidate> amountCandidates = AmountRules.findAmountCandidates(extractLines);
+            AmountRules.AmountCandidate cand = AmountRules.selectPrimaryAmount(amountCandidates);
             if (zeroPaymentAnchor && (cand == null || cand.priority >= 2)) {
                 // 全额立减免单页（「支付成功\n¥0.00」）：不得把下方原价/优惠金额误提成实付
                 cand = null;
@@ -364,31 +374,46 @@ public final class ParsedBill {
                 bill.amountExplicit = false;
                 bill.amountPositiveSign = false;
                 bill.amountNegativeSign = false;
-            } else if (semanticStatus == NormalizedTransaction.Status.SUCCESS
+            } else if ((semanticStatus == NormalizedTransaction.Status.SUCCESS
+                    || semanticStatus == NormalizedTransaction.Status.REFUND_SUCCESS)
                     && (bill.type == 0 || bill.type == 1) && !bill.transferEvidence) {
                 if (zeroPaymentAnchor && bill.amount == 0d) {
                     // 保持全额抵扣免单的 0 元实付语义，避免语义金额解析器回填原价
                     bill.amountExplicit = true;
                 } else {
-                NormalizedTransaction.AmountBreakdown semanticAmounts =
-                        TransactionAmountResolver.resolve(
-                                extractLines,
-                                semanticStatus,
-                                bill.type == 1
-                                        ? NormalizedTransaction.Direction.INCOME
-                                        : NormalizedTransaction.Direction.EXPENSE);
-                NormalizedTransaction.Money settled = bill.type == 1
-                        ? semanticAmounts.actualReceived : semanticAmounts.actualPaid;
-                if (semanticAmounts.conflict || settled == null) {
-                    bill.amount = -1d;
-                    bill.amountLineIndex = -1;
-                    bill.amountExplicit = false;
-                    bill.amountPositiveSign = false;
-                    bill.amountNegativeSign = false;
-                } else {
-                    bill.amount = Double.parseDouble(settled.toMajorString());
-                    bill.amountExplicit = true;
-                }
+                    boolean isRefund = semanticStatus == NormalizedTransaction.Status.REFUND_SUCCESS;
+                    NormalizedTransaction.Direction semanticDir = bill.type == 1
+                            ? NormalizedTransaction.Direction.INCOME
+                            : NormalizedTransaction.Direction.EXPENSE;
+                    NormalizedTransaction.AmountBreakdown semanticAmounts =
+                            TransactionAmountResolver.resolveWithCandidates(
+                                    extractLines, semanticStatus, semanticDir,
+                                    "CNY", "shared_text_parser", amountCandidates);
+                    NormalizedTransaction.Money settled = isRefund
+                            ? semanticAmounts.refund
+                            : (bill.type == 1 ? semanticAmounts.actualReceived : semanticAmounts.actualPaid);
+                    if (semanticAmounts.conflict || settled == null) {
+                        bill.amount = -1d;
+                        bill.amountLineIndex = -1;
+                        bill.amountExplicit = false;
+                        bill.amountPositiveSign = false;
+                        bill.amountNegativeSign = false;
+                    } else {
+                        double resolvedAmount = Double.parseDouble(settled.toMajorString());
+                        if (Math.abs(bill.amount - resolvedAmount) > 0.0001d) {
+                            bill.amountLineIndex = findEvidenceLineIndex(
+                                    semanticAmounts,
+                                    isRefund ? NormalizedTransaction.AmountRole.REFUND
+                                            : (bill.type == 1
+                                                    ? NormalizedTransaction.AmountRole.ACTUAL_RECEIVED
+                                                    : NormalizedTransaction.AmountRole.ACTUAL_PAID),
+                                    settled);
+                            bill.amountPositiveSign = false;
+                            bill.amountNegativeSign = false;
+                        }
+                        bill.amount = resolvedAmount;
+                        bill.amountExplicit = true;
+                    }
                 }
             }
 
@@ -506,6 +531,18 @@ public final class ParsedBill {
             return bill;
         }
 
+        private static int findEvidenceLineIndex(NormalizedTransaction.AmountBreakdown breakdown,
+                                                 NormalizedTransaction.AmountRole role,
+                                                 NormalizedTransaction.Money value) {
+            if (breakdown == null || breakdown.evidence == null || value == null) return -1;
+            for (NormalizedTransaction.AmountEvidence ev : breakdown.evidence) {
+                if (ev != null && ev.role == role && value.equals(ev.value) && ev.lineIndex >= 0) {
+                    return ev.lineIndex;
+                }
+            }
+            return -1;
+        }
+
         private static boolean isSameFieldValue(String candidate, String fieldValue) {
             if (candidate == null || fieldValue == null) return false;
             return MerchantNameFilter.matchesAuxiliaryIdentity(candidate, fieldValue);
@@ -532,18 +569,24 @@ public final class ParsedBill {
          */
         static String cleanLineText(String raw) {
             if (raw == null) return "";
-            return raw.replace('\u00A0', ' ')
-                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "")
-                    .trim();
+            String replaced = raw.replace('\u00A0', ' ');
+            return ZERO_WIDTH_CHARS.matcher(replaced).replaceAll("").trim();
         }
 
         private static void appendSplit(List<String> out, String raw) {
-            if (raw == null) return;
-            String normalized = raw.replace('\u00A0', ' ')
-                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "");
-            for (String part : normalized.split("\\r?\\n")) {
-                String t = part.trim();
-                if (!t.isEmpty()) out.add(t);
+            if (raw == null || raw.isEmpty()) return;
+            String normalized = ZERO_WIDTH_CHARS.matcher(raw.replace('\u00A0', ' ')).replaceAll("");
+            int start = 0;
+            int len = normalized.length();
+            while (start < len) {
+                int end = normalized.indexOf('\n', start);
+                if (end < 0) end = len;
+                int sliceEnd = (end > start && normalized.charAt(end - 1) == '\r') ? end - 1 : end;
+                if (sliceEnd > start) {
+                    String t = normalized.substring(start, sliceEnd).trim();
+                    if (!t.isEmpty()) out.add(t);
+                }
+                start = end + 1;
             }
         }
 
@@ -676,7 +719,7 @@ public final class ParsedBill {
             boolean hasAccountLabel = false;
             for (String raw : lines) {
                 if (raw == null) continue;
-                String compact = raw.replaceAll("\\s+", "");
+                String compact = WHITESPACE_RUN.matcher(raw).replaceAll("");
                 if (compact.isEmpty()) continue;
                 for (String phrase : phrases) {
                     if (compact.contains(phrase) && compact.length() <= phrase.length() + 10) {
@@ -727,13 +770,8 @@ public final class ParsedBill {
          */
         public static List<String> splitLines(String text) {
             List<String> out = new ArrayList<>();
-            if (text == null) return out;
-            String normalized = text.replace('\u00A0', ' ')
-                    .replaceAll("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]", "");
-            for (String line : normalized.split("\n")) {
-                String t = line.trim();
-                if (!t.isEmpty()) out.add(t);
-            }
+            if (text == null || text.isEmpty()) return out;
+            appendSplit(out, text);
             return out;
         }
     }

@@ -1,5 +1,9 @@
 package com.example.budgetapp.util.autotrack;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,28 +27,6 @@ public final class LabelValueExtractor {
 
     /** 值的最长长度，超过视为误匹配（多为一大段说明文字）。 */
     private static final int MAX_VALUE_LEN = 40;
-
-    /**
-     * 商户类标签词（按优先级排列）。
-     *
-     * <p>逐字取自附件4 base4_report.md 各渠道的字段标签原串：
-     * R2 支付宝「收款方」、R3 微信「付款商家」「商户简称」「商品名称」、
-     * R5 京东「收款方」、R17 通用「交易对方」「merchant」「商家」「商户」等。</p>
-     *
-     * <p>注意：不能直接拿 {@link ChannelRule#fieldLabels} 全表做配对——
-     * 那张表里混有渠道词（如「微信支付」「零钱」），它们不是「标签→值」结构，
-     * 按阅读顺序取下一个节点会误把「支付成功」当成商户名。</p>
-     */
-    private static final String[] MERCHANT_LABELS = {
-            "收款方", "商户简称", "商户名", "商户名称", "收款方全称", "商户全称",
-            "付款商家", "商家", "交易对方", "交易对象", "交易对手",
-            // 银行收支详情页通常同时给出「对方户名」和「对方账户」，优先取户名，避免把
-            // 遮蔽后的卡号（如 1630****8620）当成商户名。
-            "对方户名", "对方名称", "对方账户", "对方账号",
-            "收款商户", "商品名称", "商品说明"
-            // 注意：不再包含裸标签「商品」——电商/直播间页面里「商品」常是 Tab 标题，
-            // 其后一行往往是「测评」「详情」等内容标签，会被误当成商户名。
-    };
 
     /** 只表示交易对手/商户身份的标签；不把商品标题、付款方式或收单机构当商户。 */
     private static final String[] EXPLICIT_MERCHANT_LABELS = {
@@ -108,6 +90,35 @@ public final class LabelValueExtractor {
             "收款方备注", "付款附言", "转账附言", "交易摘要", "交易附言", "附言"
     };
 
+    private static final Set<String> ACCOUNT_LABEL_SET = Collections.unmodifiableSet(
+            new LinkedHashSet<>(Arrays.asList(
+                    "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
+                    "到账账户", "收款方式", "扣费方式", "提现到", "提现银行", "退款至", "转出至",
+                    "入账账户", "转入账户", "到账银行卡", "到账银行", "银行卡", "付款信息", "支付工具"
+            ))
+    );
+
+    private static final Set<String> KNOWN_FIELD_LABELS;
+
+    static {
+        Set<String> all = new HashSet<>();
+        addAllLabels(all, EXPLICIT_MERCHANT_LABELS);
+        addAllLabels(all, STORE_LABELS);
+        addAllLabels(all, PRODUCT_TITLE_LABELS);
+        addAllLabels(all, ACQUIRER_LABELS);
+        addAllLabels(all, PAYMENT_INSTRUMENT_LABELS);
+        addAllLabels(all, FIELD_LABEL_BARRIERS);
+        addAllLabels(all, REMARK_LABELS);
+        KNOWN_FIELD_LABELS = Collections.unmodifiableSet(all);
+    }
+
+    private static void addAllLabels(Set<String> target, String[] labels) {
+        if (labels == null) return;
+        for (String l : labels) {
+            if (l != null && !l.isEmpty()) target.add(l);
+        }
+    }
+
     private LabelValueExtractor() {
     }
 
@@ -126,7 +137,7 @@ public final class LabelValueExtractor {
     }
 
     /**
-     * 提取商户名：按 {@link #MERCHANT_LABELS} 的优先级逐个尝试「标签→值」配对。
+     * 提取商户名：按 {@link #EXPLICIT_MERCHANT_LABELS} 的优先级逐个尝试「标签→值」配对。
      *
      * @return 命中的商户名，未命中返回空串
      */
@@ -154,14 +165,16 @@ public final class LabelValueExtractor {
         return extractRawFieldByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
     }
 
+    private static final int MAX_RAW_VALUE_LEN = 80;
+
     private static String extractRawFieldByLabels(List<String> lines, String[] labels) {
         if (lines == null || lines.isEmpty() || labels == null) return "";
         for (String label : labels) {
             if (label == null || label.isEmpty()) continue;
-            String value = extract(lines, java.util.Collections.singleton(label));
+            String value = extract(lines, java.util.Collections.singleton(label), MAX_RAW_VALUE_LEN);
             if (value == null) continue;
             value = value.trim();
-            if (!value.isEmpty() && value.length() <= 80 && !isKnownFieldLabel(value)) {
+            if (!value.isEmpty() && value.length() <= MAX_RAW_VALUE_LEN && !isKnownFieldLabel(value)) {
                 return value;
             }
         }
@@ -196,25 +209,11 @@ public final class LabelValueExtractor {
 
     private static boolean isKnownFieldLabel(String value) {
         if (value == null || value.isEmpty()) return false;
-        if (matchesFieldLabel(value, EXPLICIT_MERCHANT_LABELS)
-                || matchesFieldLabel(value, STORE_LABELS)
-                || matchesFieldLabel(value, PRODUCT_TITLE_LABELS)
-                || matchesFieldLabel(value, ACQUIRER_LABELS)
-                || matchesFieldLabel(value, PAYMENT_INSTRUMENT_LABELS)
-                || matchesFieldLabel(value, FIELD_LABEL_BARRIERS)
-                || matchesFieldLabel(value, REMARK_LABELS)) return true;
-        return false;
-    }
-
-    private static boolean matchesFieldLabel(String value, String[] labels) {
-        if (labels == null) return false;
-        for (String label : labels) {
-            if (label == null || label.isEmpty()) continue;
-            if (value.equals(label) || value.startsWith(label + "：") || value.startsWith(label + ":")) {
-                return true;
-            }
-        }
-        return false;
+        if (KNOWN_FIELD_LABELS.contains(value)) return true;
+        int colon = value.indexOf('：');
+        int asciiColon = value.indexOf(':');
+        int idx = colon < 0 ? asciiColon : (asciiColon < 0 ? colon : Math.min(colon, asciiColon));
+        return idx > 0 && KNOWN_FIELD_LABELS.contains(value.substring(0, idx));
     }
 
     /**
@@ -225,6 +224,10 @@ public final class LabelValueExtractor {
      * @return 命中的值，未命中返回空串
      */
     public static String extract(List<String> lines, Set<String> labels) {
+        return extract(lines, labels, MAX_VALUE_LEN);
+    }
+
+    private static String extract(List<String> lines, Set<String> labels, int maxLen) {
         if (lines == null || lines.isEmpty() || labels == null || labels.isEmpty()) return "";
 
         // 1. 标签与值分属两行（仅当该行是「纯标签」，不含同行值时才走这条）
@@ -238,7 +241,7 @@ public final class LabelValueExtractor {
                 String value = normalize(lines.get(j));
                 if (value.isEmpty() || OcrLineCleaner.isNoiseId(value)) continue;
                 if (isPureLabel(value, labels) || isKnownFieldLabel(value)) break; // 下一个字段标签出现，说明当前字段没有值
-                if (value.length() > MAX_VALUE_LEN) break;
+                if (value.length() > maxLen) break;
                 return value;
             }
         }
@@ -259,7 +262,7 @@ public final class LabelValueExtractor {
                 }
                 String value = stripLeadingSeparators(rest);
                 if (!value.isEmpty() && isKnownFieldLabel(value)) continue;
-                if (!value.isEmpty() && value.length() <= MAX_VALUE_LEN) {
+                if (!value.isEmpty() && value.length() <= maxLen) {
                     return value;
                 }
             }
@@ -273,15 +276,8 @@ public final class LabelValueExtractor {
      * <p>优先用显式的账户类标签，其次用规则表里的账户词。</p>
      */
     public static String extractAccount(List<String> lines, ChannelRule rule) {
-        if (rule == null) return "";
-        // 账户类标签（取自各渠道 fieldLabels 中的账户相关项）
-        String[] accountLabels = {
-                "付款方式", "支付方式", "交易方式", "付款卡", "收款卡", "付款账户",
-                "到账账户", "收款方式", "扣费方式", "提现到", "提现银行", "退款至", "转出至",
-                "入账账户", "转入账户", "到账银行卡", "到账银行", "银行卡", "付款信息", "支付工具"
-        };
-        Set<String> labelSet = new java.util.LinkedHashSet<>();
-        for (String s : accountLabels) labelSet.add(s);
+        if (lines == null || lines.isEmpty() || rule == null) return "";
+        Set<String> labelSet = new LinkedHashSet<>(ACCOUNT_LABEL_SET);
         // 只用该渠道确实声明过的标签，避免跨渠道误取
         labelSet.retainAll(rule.fieldLabels);
         String fromLabel = extract(lines, labelSet);
@@ -296,22 +292,11 @@ public final class LabelValueExtractor {
         return "";
     }
 
-    /** 是否命中标签词表（完全相等，或行内包含标签且后接分隔符）。 */
-    private static boolean isLabel(String line, Set<String> labels) {
-        for (String label : labels) {
-            if (label == null || label.isEmpty()) continue;
-            if (line.equals(label)) return true;
-            if (line.startsWith(label + "：") || line.startsWith(label + ":")) return true;
-        }
-        return false;
-    }
-
     /**
      * 是否为「纯标签」行：整行恰好等于某个标签词。
      *
-     * <p>与 {@link #isLabel} 的区别：像「收款方：益禾堂」这种带值的行
-     * 不是纯标签，不应进入「取下一行作为值」的分支，否则会把下一行的
-     * 内容误当成该标签的值。</p>
+     * <p>像「收款方：益禾堂」这种带值的行不是纯标签，不应进入「取下一行作为值」的分支，
+     * 否则会把下一行的内容误当成该标签的值。</p>
      */
     private static boolean isPureLabel(String line, Set<String> labels) {
         for (String label : labels) {

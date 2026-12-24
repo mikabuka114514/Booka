@@ -1,10 +1,9 @@
 package com.example.budgetapp.util.autotrack;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Resolves raw amount candidates into semantic amount roles.
@@ -14,6 +13,10 @@ import java.util.Locale;
  * are reported as a conflict and leave actualPaid unset; the resolver never sums discounts.</p>
  */
 public final class TransactionAmountResolver {
+
+    private static final Pattern AMOUNT_TOKEN_PATTERN = Pattern.compile(
+            "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?"
+                    + "|[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
 
     private static final String[] DUE_WORDS = {
             "应付", "待支付金额", "待付款金额", "需支付", "尚需支付", "还需支付"
@@ -68,13 +71,24 @@ public final class TransactionAmountResolver {
             NormalizedTransaction.Direction direction,
             String currencyCode,
             String source) {
+        return resolveWithCandidates(lines, status, direction, currencyCode, source, null);
+    }
+
+    static NormalizedTransaction.AmountBreakdown resolveWithCandidates(
+            List<String> lines,
+            NormalizedTransaction.Status status,
+            NormalizedTransaction.Direction direction,
+            String currencyCode,
+            String source,
+            List<AmountRules.AmountCandidate> precomputedCandidates) {
         NormalizedTransaction.AmountBreakdown.Builder out =
                 NormalizedTransaction.AmountBreakdown.builder();
         if (lines == null || lines.isEmpty()) {
             return out.resolutionReason("没有金额文本").build();
         }
 
-        List<AmountRules.AmountCandidate> candidates = AmountRules.findAmountCandidates(lines);
+        List<AmountRules.AmountCandidate> candidates = precomputedCandidates != null
+                ? precomputedCandidates : AmountRules.findAmountCandidates(lines);
         if (candidates.isEmpty()) {
             return out.resolutionReason("没有有效金额候选").build();
         }
@@ -174,13 +188,13 @@ public final class TransactionAmountResolver {
             String context,
             NormalizedTransaction.Status status,
             NormalizedTransaction.Direction direction) {
-        if (containsAny(context, REFUND_WORDS)) return NormalizedTransaction.AmountRole.REFUND;
         if (containsAny(context, DUE_WORDS)) return NormalizedTransaction.AmountRole.AMOUNT_DUE;
         if (containsAny(context, ORIGINAL_WORDS)) return NormalizedTransaction.AmountRole.ORIGINAL;
         if (containsAny(context, COUPON_WORDS)) return NormalizedTransaction.AmountRole.COUPON;
         if (containsAny(context, SUBSIDY_WORDS)) return NormalizedTransaction.AmountRole.PLATFORM_SUBSIDY;
         if (containsAny(context, DISCOUNT_WORDS)) return NormalizedTransaction.AmountRole.DISCOUNT;
         if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
+        if (containsAny(context, REFUND_WORDS)) return NormalizedTransaction.AmountRole.REFUND;
         if (containsAny(context, RECEIVED_WORDS)
                 || (direction == NormalizedTransaction.Direction.INCOME && context.contains("收入"))) {
             return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
@@ -219,10 +233,7 @@ public final class TransactionAmountResolver {
 
         // Split a multi-amount row at amount-token boundaries, not midpoints. A label
         // appearing after the first amount (e.g. "立减券") belongs to the next amount.
-        java.util.regex.Pattern token = java.util.regex.Pattern.compile(
-                "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?"
-                + "|[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
-        java.util.regex.Matcher matcher = token.matcher(line);
+        Matcher matcher = AMOUNT_TOKEN_PATTERN.matcher(line);
         int previousEnd = -1;
         while (matcher.find()) {
             if (matcher.start() <= targetEnd && matcher.end() >= targetStart) {
@@ -244,11 +255,19 @@ public final class TransactionAmountResolver {
         for (int i = index - 1, taken = 0; i >= 0 && taken < 2; i--) {
             String previous = lines.get(i) == null ? "" : lines.get(i).trim();
             if (previous.isEmpty()) continue;
-            if (previous.matches(".*\\d.*")) break;
+            if (containsDigit(previous)) break;
             context.insert(0, previous + " ");
             taken++;
         }
         return context.toString();
+    }
+
+    private static boolean containsDigit(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') return true;
+        }
+        return false;
     }
     private static boolean containsAny(String text, String[] terms) {
         if (text == null || text.isEmpty()) return false;
@@ -270,11 +289,22 @@ public final class TransactionAmountResolver {
     }
 
     private static NormalizedTransaction.Money singleValue(List<NormalizedTransaction.Money> values) {
-        Set<NormalizedTransaction.Money> unique = new LinkedHashSet<>(values);
-        return unique.size() == 1 ? unique.iterator().next() : null;
+        if (values == null || values.isEmpty()) return null;
+        NormalizedTransaction.Money first = values.get(0);
+        for (int i = 1; i < values.size(); i++) {
+            NormalizedTransaction.Money v = values.get(i);
+            if (first == null ? v != null : !first.equals(v)) return null;
+        }
+        return first;
     }
 
     private static boolean hasMultipleValues(List<NormalizedTransaction.Money> values) {
-        return new LinkedHashSet<>(values).size() > 1;
+        if (values == null || values.size() < 2) return false;
+        NormalizedTransaction.Money first = values.get(0);
+        for (int i = 1; i < values.size(); i++) {
+            NormalizedTransaction.Money v = values.get(i);
+            if (first == null ? v != null : !first.equals(v)) return true;
+        }
+        return false;
     }
 }

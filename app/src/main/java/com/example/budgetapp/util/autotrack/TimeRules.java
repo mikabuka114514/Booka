@@ -91,24 +91,19 @@ public final class TimeRules {
     private TimeRules() {
     }
 
+    private static final int MAX_TIME_INPUT_LEN = 256;
+    private static final int MAX_TIME_EXP_STEPS = 50_000;
+    private static final long MAX_TIME_EXP_NANOS = 20_000_000L;
+
     /**
      * 加载 TimeExp 全量中文时间正则（附件4 {@code assets/TimeExp.m}）。
-     *
-     * <p>原文件是 gzip 压缩的 Java 序列化 {@code java.util.regex.Pattern}，
-     * 无法在运行时直接反序列化（依赖 APK 内的类结构），
-     * 因此已用脚本把正则原文提取为 {@code assets/time_exp_pattern.txt}，此处直接读取并编译。</p>
-     *
-     * <p>加载失败不抛出异常，仅记录日志并让 {@link #parseTime} 回退到内置常用模式。</p>
-     *
-     * @param ctx 上下文，可为 null（为 null 时直接跳过）
-     * @return 是否成功加载
+     * 仅在成功或确认资产不存在时置位完成标志，瞬态 IO 失败允许下次重试。
      */
     public static boolean ensureTimeExpLoaded(Context ctx) {
         if (timeExpLoadAttempted) return timeExpPattern != null;
         if (ctx == null) return false;
         synchronized (TimeRules.class) {
             if (timeExpLoadAttempted) return timeExpPattern != null;
-            timeExpLoadAttempted = true;
             try (InputStream is = ctx.getAssets().open(ASSET_TIME_EXP);
                  BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
                 StringBuilder sb = new StringBuilder();
@@ -121,34 +116,80 @@ public final class TimeRules {
                     timeExpPattern = Pattern.compile(regex);
                     Log.d(TAG, "TimeExp 全量正则已加载，长度 " + regex.length());
                 }
+                timeExpLoadAttempted = true;
+            } catch (java.io.FileNotFoundException e) {
+                timeExpLoadAttempted = true;
+                Log.w(TAG, "TimeExp 全量正则资源不存在，回退到内置常用模式", e);
             } catch (Exception e) {
-                Log.w(TAG, "TimeExp 全量正则加载失败，回退到内置常用模式", e);
+                Log.w(TAG, "TimeExp 全量正则加载失败（允许重试），回退到内置常用模式", e);
             }
             return timeExpPattern != null;
         }
     }
 
     /**
-     * 判断文本中是否含 TimeExp 可识别的时间表达。
+     * 判断文本中是否含 TimeExp 可识别的时间表达（带长度与匹配步数/耗时上限保护）。
      *
-     * <p>用于「时间兜底」：当固定格式正则都匹配不到时，
-     * 用 TimeExp 判断该文本是否描述了时间（如「前天晚上」「三个小时前」）。</p>
-     *
-     * @return 命中的时间片段，未命中或未加载返回空串
+     * @return 命中的时间片段，未命中、超限或未加载返回空串
      */
     public static String findTimeExpMatch(String text) {
         Pattern p = timeExpPattern;
         if (p == null || text == null || text.isEmpty()) return "";
+        String bounded = text.length() > MAX_TIME_INPUT_LEN
+                ? text.substring(0, MAX_TIME_INPUT_LEN)
+                : text;
         try {
-            Matcher m = p.matcher(text);
+            Matcher m = p.matcher(new BoundedCharSequence(bounded, MAX_TIME_EXP_STEPS, MAX_TIME_EXP_NANOS));
             if (m.find()) {
                 String g = m.group();
                 return g != null ? g : "";
             }
         } catch (Exception e) {
-            Log.w(TAG, "TimeExp 匹配异常", e);
+            Log.w(TAG, "TimeExp 匹配异常或超出预算", e);
         }
         return "";
+    }
+
+    private static final class BoundedCharSequence implements CharSequence {
+        private final CharSequence delegate;
+        private final int maxSteps;
+        private final long deadlineNanos;
+        private int steps;
+
+        BoundedCharSequence(CharSequence delegate, int maxSteps, long timeoutNanos) {
+            this.delegate = delegate;
+            this.maxSteps = maxSteps;
+            this.deadlineNanos = System.nanoTime() + timeoutNanos;
+        }
+
+        private void checkBudget() {
+            if (++steps > maxSteps || (steps & 1023) == 0 && System.nanoTime() > deadlineNanos) {
+                throw new IllegalStateException("TimeExp match budget exceeded");
+            }
+        }
+
+        @Override
+        public int length() {
+            return delegate.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            checkBudget();
+            return delegate.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            checkBudget();
+            return new BoundedCharSequence(delegate.subSequence(start, end),
+                    Math.max(1, maxSteps - steps), Math.max(1L, deadlineNanos - System.nanoTime()));
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
+        }
     }
 
     // ==================== 账单时间提取（带上下文的收紧版） ====================
@@ -178,7 +219,7 @@ public final class TimeRules {
      * <ol>
      *   <li>优先只认带时间标签（支付时间/交易时间/创建时间…）的值（同行或下一行）；</li>
      *   <li>无标签时只接受「完整日期+时分」格式，不接受页面上的裸「12月18日」等日期；</li>
-     *   <li>解析结果必须不在未来（允许 24 小时内设备时钟偏差），且不早于 2000 年。</li>
+     *   <li>解析结果必须不在未来（允许 5 分钟内设备时钟偏差），且不早于 2000 年。</li>
      * </ol>
      */
     public static long parseBillTime(List<String> lines, long nowMs) {
@@ -228,27 +269,27 @@ public final class TimeRules {
                     }
                 }
                 if (value.isEmpty()) continue;
-                long[] parsed = parseTimeValueWithPrecision(value);
+                long[] parsed = parseTimeValueWithPrecision(value, nowMs);
                 if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
             }
         }
 
         // 1.5 行内标签兜底：如「金额 12.00 交易时间 2026-12-18 12:30」（LABEL_TIME 不要求位于行首）
         for (String raw : lines) {
-            if (raw == null) continue;
+            if (raw == null || raw.length() > MAX_TIME_INPUT_LEN) continue;
             Matcher lm = LABEL_TIME.matcher(raw);
             if (lm.find()) {
-                long[] parsed = parseTimeWithPrecision(lm.group(1));
+                long[] parsed = parseTimeWithPrecision(lm.group(1), nowMs);
                 if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
             }
         }
 
         // 2. 无标签兜底：只认完整日期+时分（必须带年份与具体时间）
         for (String raw : lines) {
-            if (raw == null) continue;
+            if (raw == null || raw.length() > MAX_TIME_INPUT_LEN) continue;
             Matcher m = FULL_DATE_TIME.matcher(raw.trim());
             if (m.find()) {
-                long[] parsed = parseTimeWithPrecision(m.group(1));
+                long[] parsed = parseTimeWithPrecision(m.group(1), nowMs);
                 if (isPlausibleTxnTime(parsed[0], nowMs)) return parsed;
             }
         }
@@ -260,8 +301,8 @@ public final class TimeRules {
     }
 
     /** 解析一个时间字段值：先走 parseTime，失败再补数字日期（如 2026-12-09）。 */
-    private static long[] parseTimeValueWithPrecision(String value) {
-        long[] r = parseTimeWithPrecision(value);
+    private static long[] parseTimeValueWithPrecision(String value, long nowMs) {
+        long[] r = parseTimeWithPrecision(value, nowMs);
         if (r[0] > 0) return r;
         Matcher m = NUM_DATE_ONLY.matcher(value);
         if (m.find()) {
@@ -294,7 +335,14 @@ public final class TimeRules {
      * 按优先级依次尝试各模式，均失败返回 {-1, PRECISION_NONE}。
      */
     public static long[] parseTimeWithPrecision(String text) {
+        return parseTimeWithPrecision(text, System.currentTimeMillis());
+    }
+
+    static long[] parseTimeWithPrecision(String text, long referenceNowMs) {
         if (text == null || text.isEmpty()) return new long[]{-1L, PRECISION_NONE};
+        if (text.length() > MAX_TIME_INPUT_LEN) {
+            text = text.substring(0, MAX_TIME_INPUT_LEN);
+        }
 
         Matcher m = CN_DATE_TIME_SEC.matcher(text);
         if (m.find()) {
@@ -329,16 +377,14 @@ public final class TimeRules {
         }
         m = MONTH_DAY_TIME.matcher(text);
         if (m.find()) {
-            int year = Calendar.getInstance().get(Calendar.YEAR);
             String sec = m.groupCount() >= 5 ? m.group(5) : null;
-            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4), sec),
+            return new long[]{buildWithInferredYear(m.group(1), m.group(2), m.group(3), m.group(4), sec, referenceNowMs),
                     sec != null ? PRECISION_SECOND : PRECISION_MINUTE};
         }
         // 中文「M月D日 HH:mm」/「M月D日」（无年份）
         m = CN_MONTH_DAY_TIME.matcher(text);
         if (m.find()) {
-            int year = Calendar.getInstance().get(Calendar.YEAR);
-            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), m.group(3), m.group(4), null),
+            return new long[]{buildWithInferredYear(m.group(1), m.group(2), m.group(3), m.group(4), null, referenceNowMs),
                     PRECISION_MINUTE};
         }
         m = CN_DATE.matcher(text);
@@ -347,10 +393,22 @@ public final class TimeRules {
         }
         m = CN_MONTH_DAY.matcher(text);
         if (m.find()) {
-            int year = Calendar.getInstance().get(Calendar.YEAR);
-            return new long[]{build(String.valueOf(year), m.group(1), m.group(2), "0", "0", null), PRECISION_DATE};
+            return new long[]{buildWithInferredYear(m.group(1), m.group(2), "0", "0", null, referenceNowMs), PRECISION_DATE};
         }
         return new long[]{-1L, PRECISION_NONE};
+    }
+
+    private static long buildWithInferredYear(String mo, String d, String h, String mi, String s,
+                                              long referenceNowMs) {
+        Calendar nowCal = Calendar.getInstance();
+        if (referenceNowMs > 0L) nowCal.setTimeInMillis(referenceNowMs);
+        int year = nowCal.get(Calendar.YEAR);
+        long ts = build(String.valueOf(year), mo, d, h, mi, s);
+        if (ts > 0L && referenceNowMs > 0L && ts > referenceNowMs + 24L * 3600L * 1000L) {
+            long prevYearTs = build(String.valueOf(year - 1), mo, d, h, mi, s);
+            if (prevYearTs > 0L) return prevYearTs;
+        }
+        return ts;
     }
 
     private static long build(String y, String mo, String d, String h, String mi, String s) {
@@ -361,15 +419,17 @@ public final class TimeRules {
             int hour = Integer.parseInt(h);
             int minute = Integer.parseInt(mi);
             int second = s != null ? Integer.parseInt(s) : 0;
+            if (year < 2000 || year > 2100) return -1L;
             if (month < 1 || month > 12 || day < 1 || day > 31) return -1L;
             if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
                 return -1L;
             }
             Calendar c = Calendar.getInstance();
+            c.setLenient(false);
             c.set(year, month - 1, day, hour, minute, second);
             c.set(Calendar.MILLISECOND, 0);
             return c.getTimeInMillis();
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             return -1L;
         }
     }

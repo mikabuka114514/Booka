@@ -88,4 +88,33 @@ public class ParsedBillSemanticAmountTest {
         assertTrue(bill.isValid());
         assertEquals(3.22d, bill.amount, 0.001d);
     }
+
+    @Test
+    public void parsedBillValidatesBoundsZeroPaymentAndRefundSemanticAmount() {
+        ParsedBill inf = new ParsedBill();
+        inf.amount = Double.POSITIVE_INFINITY;
+        inf.type = 0;
+        assertFalse(inf.isValid());
+
+        ParsedBill badType = new ParsedBill();
+        badType.amount = 10d;
+        badType.type = 3;
+        assertFalse(badType.isValid());
+
+        ParsedBill zero = new ParsedBill();
+        zero.amount = 0d;
+        zero.amountExplicit = true;
+        zero.type = 0;
+        assertFalse(zero.isValid());
+        assertTrue(zero.isValidZeroPayment());
+
+        ChannelRule refundChannel = new ChannelRule.Builder("semantic-refund-test", "测试支付渠道")
+                .category("购物")
+                .expense("支付成功", "退款成功")
+                .build();
+        String refundText = "退款成功\n原价 ¥9.70\n退款金额 ¥4.70\n收款方\n便利店";
+        ParsedBill refundBill = ParsedBill.Parser.parse(refundChannel, refundText);
+        assertTrue(refundBill.isValid());
+        assertEquals(4.70d, refundBill.amount, 0.001d);
+    }
 }

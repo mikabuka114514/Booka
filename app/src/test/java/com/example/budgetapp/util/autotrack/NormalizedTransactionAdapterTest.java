@@ -309,4 +309,27 @@ public class NormalizedTransactionAdapterTest {
         assertEquals("零钱提现", tx.merchant.displayName);
         assertEquals("建设银行储蓄卡(4085)", tx.instrument.label);
     }
+
+    @Test
+    public void preservesRemarkCurrencyAndOcrTableSourceKinds() {
+        ParsedBill bill = new ParsedBill();
+        bill.amount = 15.50d;
+        bill.type = 0;
+        bill.merchant = "Coffee";
+        bill.remark = "用户备注不该被商品名覆盖";
+        bill.rawText = "支付成功\n实付金额 15.50\n商品名称\n拿铁";
+
+        NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "ocr", "com.example.app", "OCR", 1000L, "USD");
+        assertEquals(NormalizedTransaction.SourceKind.SCREENSHOT, tx.sourceKind);
+        assertEquals("用户备注不该被商品名覆盖", tx.remark);
+        assertEquals("USD", tx.amounts.actualPaid.getCurrencyCode());
+
+        ParsedBill roundTripped = NormalizedTransactionAdapter.toLegacyParsedBill(tx);
+        assertEquals("用户备注不该被商品名覆盖", roundTripped.remark);
+
+        NormalizedTransaction tableTx = NormalizedTransactionAdapter.fromParsedBill(
+                bill, "table_import", "", "表格", 1000L, "USD");
+        assertEquals(NormalizedTransaction.SourceKind.STATEMENT_IMPORT, tableTx.sourceKind);
+    }
 }

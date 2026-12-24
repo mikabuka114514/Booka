@@ -46,23 +46,27 @@ public final class AccessibilityRootSelector {
                 if (windows != null) {
                     for (AccessibilityWindowInfo win : windows) {
                         if (win == null) continue;
-                        if (win.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                        AccessibilityNodeInfo root = win.getRoot();
-                        if (root == null) continue;
+                        try {
+                            if (win.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                            AccessibilityNodeInfo root = win.getRoot();
+                            if (root == null) continue;
 
-                        String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
-                        if (pkg.isEmpty() || pkg.equals(selfPackage)) {
-                            recycleQuietly(root);
-                            continue;
-                        }
+                            String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
+                            if (isExcludedPackage(pkg, selfPackage)) {
+                                recycleQuietly(root);
+                                continue;
+                            }
 
-                        int score = scoreRoot(root, win.isActive(), win.isFocused());
-                        if (score > bestScore) {
-                            recycleQuietly(bestRoot);
-                            bestRoot = root;
-                            bestScore = score;
-                        } else {
-                            recycleQuietly(root);
+                            int score = scoreRoot(root, win.isActive(), win.isFocused());
+                            if (score > bestScore) {
+                                recycleQuietly(bestRoot);
+                                bestRoot = root;
+                                bestScore = score;
+                            } else {
+                                recycleQuietly(root);
+                            }
+                        } finally {
+                            recycleWindowQuietly(win);
                         }
                     }
                 }
@@ -75,10 +79,24 @@ public final class AccessibilityRootSelector {
             return bestRoot;
         }
         try {
-            return service.getRootInActiveWindow();
+            AccessibilityNodeInfo fallback = service.getRootInActiveWindow();
+            if (fallback == null) return null;
+            CharSequence p = fallback.getPackageName();
+            String pkg = p == null ? "" : p.toString();
+            if (isExcludedPackage(pkg, selfPackage)) {
+                recycleQuietly(fallback);
+                return null;
+            }
+            return fallback;
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static boolean isExcludedPackage(String pkg, String selfPackage) {
+        return pkg == null || pkg.isEmpty()
+                || pkg.equals(selfPackage)
+                || AutoTrackPackagePolicy.isCoreSystemSkipPackage(pkg);
     }
 
     /**
@@ -199,23 +217,27 @@ public final class AccessibilityRootSelector {
             List<WindowSnapshot> snapshots = new ArrayList<>();
             for (AccessibilityWindowInfo win : windows) {
                 if (win == null) continue;
-                String pkg = "";
-                AccessibilityNodeInfo root = win.getRoot();
-                if (root != null) {
-                    try {
-                        CharSequence p = root.getPackageName();
-                        pkg = p == null ? "" : p.toString();
-                    } finally {
-                        recycleQuietly(root);
-                    }
-                }
-                Rect bounds = new Rect();
                 try {
-                    win.getBoundsInScreen(bounds);
-                } catch (Throwable ignored) {
+                    String pkg = "";
+                    AccessibilityNodeInfo root = win.getRoot();
+                    if (root != null) {
+                        try {
+                            CharSequence p = root.getPackageName();
+                            pkg = p == null ? "" : p.toString();
+                        } finally {
+                            recycleQuietly(root);
+                        }
+                    }
+                    Rect bounds = new Rect();
+                    try {
+                        win.getBoundsInScreen(bounds);
+                    } catch (Throwable ignored) {
+                    }
+                    snapshots.add(new WindowSnapshot(win.getLayer(), pkg, win.getType(), win.isActive(),
+                            bounds.left, bounds.top, bounds.right, bounds.bottom));
+                } finally {
+                    recycleWindowQuietly(win);
                 }
-                snapshots.add(new WindowSnapshot(win.getLayer(), pkg, win.getType(), win.isActive(),
-                        bounds.left, bounds.top, bounds.right, bounds.bottom));
             }
             for (int[] r : computeOverlayRectsForPrimaryApp(snapshots, selfPackage)) {
                 rects.add(new Rect(r[0], r[1], r[2], r[3]));
@@ -239,23 +261,27 @@ public final class AccessibilityRootSelector {
             List<WindowSnapshot> snapshots = new ArrayList<>();
             for (AccessibilityWindowInfo win : windows) {
                 if (win == null) continue;
-                boolean targetPkg = false;
-                AccessibilityNodeInfo root = win.getRoot();
-                if (root != null) {
-                    try {
-                        CharSequence pkg = root.getPackageName();
-                        targetPkg = pkg != null && targetPackage.equals(pkg.toString());
-                    } finally {
-                        recycleQuietly(root);
-                    }
-                }
-                Rect bounds = new Rect();
                 try {
-                    win.getBoundsInScreen(bounds);
-                } catch (Throwable ignored) {
+                    boolean targetPkg = false;
+                    AccessibilityNodeInfo root = win.getRoot();
+                    if (root != null) {
+                        try {
+                            CharSequence pkg = root.getPackageName();
+                            targetPkg = pkg != null && targetPackage.equals(pkg.toString());
+                        } finally {
+                            recycleQuietly(root);
+                        }
+                    }
+                    Rect bounds = new Rect();
+                    try {
+                        win.getBoundsInScreen(bounds);
+                    } catch (Throwable ignored) {
+                    }
+                    snapshots.add(new WindowSnapshot(win.getLayer(), targetPkg,
+                            bounds.left, bounds.top, bounds.right, bounds.bottom));
+                } finally {
+                    recycleWindowQuietly(win);
                 }
-                snapshots.add(new WindowSnapshot(win.getLayer(), targetPkg,
-                        bounds.left, bounds.top, bounds.right, bounds.bottom));
             }
             for (int[] r : computeOverlayRects(snapshots)) {
                 rects.add(new Rect(r[0], r[1], r[2], r[3]));
@@ -278,19 +304,29 @@ public final class AccessibilityRootSelector {
     private static void countTextNodes(AccessibilityNodeInfo node, int depth, int[] stats) {
         if (node == null || depth > MAX_SCORE_DEPTH || stats[0] >= MAX_SCORE_NODES) return;
         stats[0]++;
-        CharSequence t = node.getText();
-        CharSequence d = node.getContentDescription();
-        if ((t != null && t.length() > 0) || (d != null && d.length() > 0)) {
-            stats[1]++;
+        try {
+            CharSequence t = node.getText();
+            CharSequence d = node.getContentDescription();
+            if ((t != null && t.length() > 0) || (d != null && d.length() > 0)) {
+                stats[1]++;
+            }
+        } catch (Throwable ignored) {
+            return;
         }
-        int childCount = node.getChildCount();
+        int childCount;
+        try {
+            childCount = node.getChildCount();
+        } catch (Throwable ignored) {
+            return;
+        }
         for (int i = 0; i < childCount && stats[0] < MAX_SCORE_NODES; i++) {
             AccessibilityNodeInfo child = null;
             try {
                 child = node.getChild(i);
-                if (child != null) {
+                if (child != null && !child.equals(node)) {
                     countTextNodes(child, depth + 1, stats);
                 }
+            } catch (Throwable ignored) {
             } finally {
                 recycleQuietly(child);
             }
@@ -298,9 +334,17 @@ public final class AccessibilityRootSelector {
     }
 
     private static void recycleQuietly(AccessibilityNodeInfo node) {
-        if (node == null) return;
+        if (node == null || Build.VERSION.SDK_INT >= 33) return;
         try {
             node.recycle();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void recycleWindowQuietly(AccessibilityWindowInfo win) {
+        if (win == null || Build.VERSION.SDK_INT >= 33) return;
+        try {
+            win.recycle();
         } catch (Throwable ignored) {
         }
     }

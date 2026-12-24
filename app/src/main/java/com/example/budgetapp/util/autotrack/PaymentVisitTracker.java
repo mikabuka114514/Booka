@@ -1,6 +1,7 @@
 package com.example.budgetapp.util.autotrack;
 
-import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -22,6 +23,7 @@ public final class PaymentVisitTracker {
     public static final long VISIT_TTL_MS = 10 * 60 * 1000L;
     /** 同一入口页在短时间内被反复扫描（如密码页文本刷新）时的去抖窗口。 */
     private static final long ENTRY_DEBOUNCE_MS = 3000L;
+    private static final int MAX_VISITS = 128;
 
     private static final class Visit {
         final String id;
@@ -35,7 +37,13 @@ public final class PaymentVisitTracker {
         }
     }
 
-    private static final Map<String, Visit> VISITS = new HashMap<>();
+    private static final Map<String, Visit> VISITS =
+            new LinkedHashMap<String, Visit>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Visit> eldest) {
+                    return size() > MAX_VISITS;
+                }
+            };
     private static long seq = 0L;
 
     private PaymentVisitTracker() {
@@ -45,7 +53,8 @@ public final class PaymentVisitTracker {
      * 返回该包名当前支付访问的稳定标识；不存在或已过期时创建新的访问。
      */
     public static synchronized String visitIdFor(String packageName, long nowMs) {
-        if (packageName == null || packageName.isEmpty()) return "v0";
+        if (packageName == null || packageName.isEmpty()) return "anon#" + (++seq);
+        evictExpired(nowMs);
         Visit v = VISITS.get(packageName);
         if (v == null || nowMs < v.startedAt || nowMs - v.startedAt > VISIT_TTL_MS) {
             v = newVisit(packageName, nowMs);
@@ -59,6 +68,7 @@ public final class PaymentVisitTracker {
      */
     public static synchronized void markEntryPageSeen(String packageName, long nowMs) {
         if (packageName == null || packageName.isEmpty()) return;
+        evictExpired(nowMs);
         Visit v = VISITS.get(packageName);
         if (v != null && nowMs >= v.lastEntryAt && nowMs - v.lastEntryAt < ENTRY_DEBOUNCE_MS) {
             return;
@@ -74,7 +84,28 @@ public final class PaymentVisitTracker {
 
     /** 当前是否存在未过期的访问（单测 / 排查用）。 */
     public static synchronized boolean hasActiveVisit(String packageName) {
-        return packageName != null && VISITS.containsKey(packageName);
+        return hasActiveVisit(packageName, System.currentTimeMillis());
+    }
+
+    public static synchronized boolean hasActiveVisit(String packageName, long nowMs) {
+        if (packageName == null || packageName.isEmpty()) return false;
+        Visit v = VISITS.get(packageName);
+        if (v == null) return false;
+        if (nowMs < v.startedAt || nowMs - v.startedAt > VISIT_TTL_MS) {
+            VISITS.remove(packageName);
+            return false;
+        }
+        return true;
+    }
+
+    private static void evictExpired(long nowMs) {
+        Iterator<Map.Entry<String, Visit>> it = VISITS.entrySet().iterator();
+        while (it.hasNext()) {
+            Visit v = it.next().getValue();
+            if (v == null || nowMs < v.startedAt || nowMs - v.startedAt > VISIT_TTL_MS) {
+                it.remove();
+            }
+        }
     }
 
     private static Visit newVisit(String packageName, long nowMs) {

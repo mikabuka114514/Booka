@@ -65,20 +65,44 @@ public final class AutoTrackConfirmItem {
         AutoTrackConfirmItem item = new AutoTrackConfirmItem();
         item.packageName = packageName == null ? "" : packageName;
         item.appName = appName == null ? "" : appName;
+        item.assetId = assetId;
         if (decision != null) {
             item.amount = decision.amount;
             item.type = decision.type;
             item.category = decision.category == null ? "" : decision.category;
             item.subCategory = decision.subCategory == null ? "" : decision.subCategory;
+            item.merchant = decision.merchant == null ? "" : decision.merchant;
             item.remark = decision.remark == null ? "" : decision.remark;
             item.transactionTime = decision.time;
             item.confidence = decision.confidence;
             item.decisionSource = decision.decisionSource == null ? "" : decision.decisionSource;
             item.matchedRuleKeyword = decision.matchedRuleKeyword == null ? "" : decision.matchedRuleKeyword;
-            item.assetId = assetId;
+            if (decision.candidates != null && !decision.candidates.isEmpty()) {
+                item.candidates.addAll(decision.candidates);
+            }
             item.excludeFromStats = decision.excludeFromStats;
             item.excludeFromBudget = decision.excludeFromBudget;
             item.refundInflow = decision.refundInflow;
+        }
+        if (tx != null) {
+            item.sourceKind = tx.sourceKind != null ? tx.sourceKind.name() : "";
+            item.fingerprintOrderId = tx.orderId == null ? "" : tx.orderId;
+            item.fingerprintTransactionId = tx.transactionId == null ? "" : tx.transactionId;
+            if (item.merchant.isEmpty() && tx.merchant != null) {
+                if (!tx.merchant.shortName.isEmpty()) item.merchant = tx.merchant.shortName;
+                else if (!tx.merchant.displayName.isEmpty()) item.merchant = tx.merchant.displayName;
+                else item.merchant = tx.merchant.raw;
+            }
+            if (tx.transactionTime != null && tx.transactionTime.precision != null) {
+                switch (tx.transactionTime.precision) {
+                    case DATE: item.fingerprintTimePrecision = TimeRules.PRECISION_DATE; break;
+                    case MINUTE: item.fingerprintTimePrecision = TimeRules.PRECISION_MINUTE; break;
+                    case SECOND: item.fingerprintTimePrecision = TimeRules.PRECISION_SECOND; break;
+                    default: item.fingerprintTimePrecision = TimeRules.PRECISION_NONE; break;
+                }
+            }
+            item.fingerprintCounterparty = TransactionFingerprintStore.normalizeCounterparty(
+                    item.merchant, item.remark);
         }
         item.note = finalNote == null ? "" : finalNote;
         item.sourceText = sourceText == null ? "" : sourceText;

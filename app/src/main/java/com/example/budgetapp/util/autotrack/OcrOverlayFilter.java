@@ -94,12 +94,30 @@ public final class OcrOverlayFilter {
         return maxIntersectionRatio(left, top, right, bottom, rects) >= 0.5f;
     }
 
+    /** 遮挡过滤决策：NO_OVERLAY 无需过滤、APPLY 应用过滤、ABORT_EXCESSIVE_OCCLUSION 遮挡过多中止 OCR。 */
+    public enum FilterDecision {
+        NO_OVERLAY,
+        APPLY,
+        ABORT_EXCESSIVE_OCCLUSION
+    }
+
     /**
-     * 遮挡过滤安全阀：剔除后至少保留 30% 的非空行且不能清空整页，
-     * 否则视为遮挡矩形/坐标换算异常，放弃过滤回退未过滤文本，避免误杀整页导致失败退避。
+     * fail-closed 遮挡过滤评估：非空行保留比例不足 30%（或被清空）时返回中止 OCR，
+     * 防止大面积遮挡或坐标异常时回退未过滤全文误识别。
+     */
+    public static FilterDecision evaluateOverlayFilter(int totalNonEmptyLines, int keptNonEmptyLines) {
+        if (totalNonEmptyLines <= 0) return FilterDecision.NO_OVERLAY;
+        if (keptNonEmptyLines <= 0 || keptNonEmptyLines * 10 < totalNonEmptyLines * 3) {
+            return FilterDecision.ABORT_EXCESSIVE_OCCLUSION;
+        }
+        return FilterDecision.APPLY;
+    }
+
+    /**
+     * 兼容旧接口：剔除后至少保留 30% 的非空行且不能清空整页时返回 true。
+     * 新调用方应优先使用 {@link #evaluateOverlayFilter(int, int)} 对遮挡过多做中止处理。
      */
     public static boolean shouldApplyOverlayFilter(int totalNonEmptyLines, int keptNonEmptyLines) {
-        if (totalNonEmptyLines <= 0 || keptNonEmptyLines <= 0) return false;
-        return keptNonEmptyLines * 10 >= totalNonEmptyLines * 3;
+        return evaluateOverlayFilter(totalNonEmptyLines, keptNonEmptyLines) == FilterDecision.APPLY;
     }
 }

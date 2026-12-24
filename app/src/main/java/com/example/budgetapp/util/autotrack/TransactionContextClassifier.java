@@ -26,12 +26,20 @@ public final class TransactionContextClassifier {
         public final ContextType type;
         public final boolean isHistorical;
         public final boolean allowsConfirmation;
+        /** 是否允许自动弹确认窗（仅实时交易终态为 true；历史详情页仅支持主动手动确认）。 */
+        public final boolean allowsAutoPopup;
         public final String reason;
 
         Classification(ContextType type, boolean isHistorical, boolean allowsConfirmation, String reason) {
+            this(type, isHistorical, allowsConfirmation, allowsConfirmation && !isHistorical, reason);
+        }
+
+        Classification(ContextType type, boolean isHistorical, boolean allowsConfirmation,
+                       boolean allowsAutoPopup, String reason) {
             this.type = type;
             this.isHistorical = isHistorical;
             this.allowsConfirmation = allowsConfirmation;
+            this.allowsAutoPopup = allowsAutoPopup;
             this.reason = reason == null ? "" : reason;
         }
     }
@@ -47,8 +55,12 @@ public final class TransactionContextClassifier {
             "待确认收货", "对方未收款", "点击收款"
     };
 
+    private static final String[] BILL_LIST_MARKERS = {
+            "全部账单", "账单列表"
+    };
+
     private static final String[] HISTORICAL_MARKERS = {
-            "全部账单", "账单详情", "历史账单", "交易明细", "收支明细",
+            "账单详情", "历史账单", "交易明细", "收支明细",
             "月账单", "交易详情"
     };
 
@@ -117,14 +129,19 @@ public final class TransactionContextClassifier {
             return new Classification(ContextType.POST_ORDER_PAGE, false, false, "订单/物流页面");
         }
 
+        // Bill list screens ("全部账单") are never single-transaction confirmations or auto-popups.
+        if (containsAny(normalized, BILL_LIST_MARKERS) && !containsAny(normalized, HISTORICAL_MARKERS)) {
+            return new Classification(ContextType.HISTORICAL_BILL, true, false, false, "账单列表页");
+        }
+
         // Historical bill details (explicit bill-detail label or terminal receipt older than window).
         if (terminalSuccess && (explicitTimeOld || containsAny(normalized, HISTORICAL_MARKERS))) {
             String reason = explicitTimeOld ? "历史账单（交易时间早于当前实时窗口）" : "账单/交易详情页";
-            return new Classification(ContextType.HISTORICAL_BILL, true, true, reason);
+            return new Classification(ContextType.HISTORICAL_BILL, true, true, false, reason);
         }
 
         if (terminalSuccess) {
-            return new Classification(ContextType.REALTIME_TRANSACTION, false, true, "实时交易终态页");
+            return new Classification(ContextType.REALTIME_TRANSACTION, false, true, true, "实时交易终态页");
         }
 
         if (containsAny(normalized, POST_ORDER_MARKERS)) {

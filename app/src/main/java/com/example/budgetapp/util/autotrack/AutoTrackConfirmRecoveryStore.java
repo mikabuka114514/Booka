@@ -38,8 +38,14 @@ public final class AutoTrackConfirmRecoveryStore {
     private static final long ACTIVE_TTL_MS = 48L * 60L * 60L * 1000L;
     private static final int GCM_TAG_BITS = 128;
     private static final int MAX_SNAPSHOT_BYTES = 1024 * 1024;
+    private static final int MAX_CIPHERTEXT_CHARS = (int) (MAX_SNAPSHOT_BYTES * 1.5d);
+    private static final int GCM_IV_BYTES = 12;
     private static final int MAX_FIELD_CHARS = 512;
+    private static final int MAX_FINGERPRINT_CHARS = 4096;
     private static final Gson GSON = new Gson();
+    private static final Object KEY_LOCK = new Object();
+    private static final Object IO_LOCK = new Object();
+    private static volatile SecretKey sCachedKey;
 
     private AutoTrackConfirmRecoveryStore() {
     }
@@ -112,7 +118,7 @@ public final class AutoTrackConfirmRecoveryStore {
             RecoveryItem out = new RecoveryItem();
             out.packageName = safe(item.packageName);
             out.appName = safe(item.appName);
-            out.amount = item.amount;
+            out.amount = sanitizeAmount(item.amount);
             out.type = item.type;
             out.category = safe(item.category);
             out.subCategory = safe(item.subCategory);
@@ -123,7 +129,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.assetId = item.assetId;
             out.currencySymbol = safeOr(item.currencySymbol, "¥");
             out.transactionTime = item.transactionTime;
-            out.confidence = item.confidence;
+            out.confidence = sanitizeConfidence(item.confidence);
             out.decisionSource = safe(item.decisionSource);
             out.confirmReason = safe(item.confirmReason);
             out.requiresAmountReview = item.requiresAmountReview;
@@ -135,7 +141,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.matchedRuleKeyword = safe(item.matchedRuleKeyword);
             out.disableFingerprint = item.disableFingerprint;
             out.batchIndex = item.batchIndex;
-            out.fingerprintExact = safe(item.fingerprintExact);
+            out.fingerprintExact = safeFingerprint(item.fingerprintExact);
             out.fingerprintShort = safe(item.fingerprintShort);
             out.fingerprintOrderId = safe(item.fingerprintOrderId);
             out.fingerprintTransactionId = safe(item.fingerprintTransactionId);
@@ -152,8 +158,9 @@ public final class AutoTrackConfirmRecoveryStore {
             RecoveryItem out = new RecoveryItem();
             if (draft.amountText != null && !draft.amountText.trim().isEmpty()) {
                 try {
-                    out.amount = Double.parseDouble(draft.amountText.trim());
-                } catch (NumberFormatException ignored) {
+                    String cleaned = draft.amountText.trim().replace(",", "");
+                    out.amount = sanitizeAmount(cleaned.isEmpty() ? 0d : Double.parseDouble(cleaned));
+                } catch (RuntimeException ignored) {
                     out.amount = 0d;
                 }
             }
@@ -165,12 +172,16 @@ public final class AutoTrackConfirmRecoveryStore {
             out.assetId = draft.selectedAssetId >= 0 ? draft.selectedAssetId : draft.matchedAssetId;
             out.currencySymbol = safeOr(draft.currencySymbol, "¥");
             out.transactionTime = draft.transactionTime;
-            out.amountReviewWarning = safe(draft.confirmationReviewWarning);
-            out.requiresAmountReview = !out.amountReviewWarning.isEmpty();
+            String savedWarning = safe(draft.confirmationReviewWarning);
+            out.requiresAmountReview = true;
+            out.amountReviewWarning = savedWarning.isEmpty()
+                    ? "已从恢复草稿重建确认项，请重新核对金额和交易状态。"
+                    : savedWarning;
+            out.affectsAssets = true;
             out.ledgerId = draft.ledgerId;
             out.disableFingerprint = draft.disableFingerprint;
             out.batchIndex = draft.batchIndex;
-            out.fingerprintExact = safe(draft.fingerprintExact);
+            out.fingerprintExact = safeFingerprint(draft.fingerprintExact);
             out.fingerprintShort = safe(draft.fingerprintShort);
             out.fingerprintOrderId = safe(draft.fingerprintOrderId);
             out.fingerprintTransactionId = safe(draft.fingerprintTransactionId);
@@ -186,7 +197,7 @@ public final class AutoTrackConfirmRecoveryStore {
             AutoTrackConfirmItem out = new AutoTrackConfirmItem();
             out.packageName = safe(packageName);
             out.appName = safe(appName);
-            out.amount = amount;
+            out.amount = sanitizeAmount(amount);
             out.type = type;
             out.category = safe(category);
             out.subCategory = safe(subCategory);
@@ -197,7 +208,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.assetId = assetId;
             out.currencySymbol = safeOr(currencySymbol, "¥");
             out.transactionTime = transactionTime;
-            out.confidence = confidence;
+            out.confidence = sanitizeConfidence(confidence);
             out.decisionSource = safe(decisionSource);
             out.confirmReason = safe(confirmReason);
             out.requiresAmountReview = requiresAmountReview;
@@ -209,7 +220,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.matchedRuleKeyword = safe(matchedRuleKeyword);
             out.disableFingerprint = disableFingerprint;
             out.batchIndex = batchIndex;
-            out.fingerprintExact = safe(fingerprintExact);
+            out.fingerprintExact = safeFingerprint(fingerprintExact);
             out.fingerprintShort = safe(fingerprintShort);
             out.fingerprintOrderId = safe(fingerprintOrderId);
             out.fingerprintTransactionId = safe(fingerprintTransactionId);
@@ -291,7 +302,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.suggestedSubCategory = safe(state.suggestedSubCategory);
             out.suggestedModelAssisted = state.suggestedModelAssisted;
             out.accuracySource = safe(state.accuracySource);
-            out.fingerprintExact = safe(state.fingerprintExact);
+            out.fingerprintExact = safeFingerprint(state.fingerprintExact);
             out.fingerprintShort = safe(state.fingerprintShort);
             out.fingerprintOrderId = safe(state.fingerprintOrderId);
             out.fingerprintTransactionId = safe(state.fingerprintTransactionId);
@@ -301,45 +312,25 @@ public final class AutoTrackConfirmRecoveryStore {
             return out;
         }
 
-        static RecoveryItem fromDraft(RecoveryDraft draft) {
-            if (draft == null) return null;
-            RecoveryItem out = new RecoveryItem();
-            try {
-                String amount = safe(draft.amountText).replace(",", "").trim();
-                out.amount = amount.isEmpty() ? 0d : Double.parseDouble(amount);
-                if (Double.isNaN(out.amount) || Double.isInfinite(out.amount) || out.amount < 0d) {
-                    out.amount = 0d;
-                }
-            } catch (RuntimeException ignored) {
-                out.amount = 0d;
-            }
-            out.type = draft.type;
-            out.category = safe(draft.category);
-            out.subCategory = safe(draft.subCategory);
-            out.note = safe(draft.note);
-            out.remark = safe(draft.remark);
-            out.assetId = draft.matchedAssetId;
-            out.currencySymbol = safeOr(draft.currencySymbol, "¥");
-            out.transactionTime = draft.transactionTime;
-            out.ledgerId = draft.ledgerId;
-            out.requiresAmountReview = true;
-            String savedWarning = safe(draft.confirmationReviewWarning);
-            out.amountReviewWarning = savedWarning.isEmpty()
-                    ? "已从恢复草稿重建确认项，请重新核对金额和交易状态。"
-                    : savedWarning;
-            out.disableFingerprint = draft.disableFingerprint;
-            out.batchIndex = draft.batchIndex;
-            out.excludeFromBudget = draft.excludeFromBudget;
-            out.excludeFromStats = draft.excludeFromStats;
-            out.refundInflow = draft.refundInflow;
-            out.fingerprintExact = safe(draft.fingerprintExact);
-            out.fingerprintShort = safe(draft.fingerprintShort);
-            out.fingerprintOrderId = safe(draft.fingerprintOrderId);
-            out.fingerprintTransactionId = safe(draft.fingerprintTransactionId);
-            out.fingerprintCounterparty = safe(draft.fingerprintCounterparty);
-            out.fingerprintTimePrecision = draft.fingerprintTimePrecision;
-            out.affectsAssets = true;
-            return out;
+        void sanitize() {
+            amountText = safe(amountText);
+            confirmationReviewWarning = safe(confirmationReviewWarning);
+            category = safe(category);
+            subCategory = subCategory == null ? null : safe(subCategory);
+            customCategory = safe(customCategory);
+            note = safe(note);
+            remark = safe(remark);
+            targetObject = safe(targetObject);
+            currencySymbol = safeOr(currencySymbol, "¥");
+            tags = safe(tags);
+            suggestedCategory = safe(suggestedCategory);
+            suggestedSubCategory = safe(suggestedSubCategory);
+            accuracySource = safe(accuracySource);
+            fingerprintExact = safeFingerprint(fingerprintExact);
+            fingerprintShort = safe(fingerprintShort);
+            fingerprintOrderId = safe(fingerprintOrderId);
+            fingerprintTransactionId = safe(fingerprintTransactionId);
+            fingerprintCounterparty = safe(fingerprintCounterparty);
         }
 
         public void apply(AutoTrackConfirmState state) {
@@ -374,7 +365,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.suggestedSubCategory = safe(suggestedSubCategory);
             state.suggestedModelAssisted = suggestedModelAssisted;
             state.accuracySource = safe(accuracySource);
-            state.fingerprintExact = safe(fingerprintExact);
+            state.fingerprintExact = safeFingerprint(fingerprintExact);
             state.fingerprintShort = safe(fingerprintShort);
             state.fingerprintOrderId = safe(fingerprintOrderId);
             state.fingerprintTransactionId = safe(fingerprintTransactionId);
@@ -388,7 +379,7 @@ public final class AutoTrackConfirmRecoveryStore {
         }
     }
 
-    public static synchronized boolean save(
+    public static boolean save(
             Context context,
             String activeKey,
             AutoTrackConfirmItem activeItem,
@@ -420,32 +411,49 @@ public final class AutoTrackConfirmRecoveryStore {
             SharedPreferences prefs = context.getApplicationContext()
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             if (snapshot.activeItem == null && snapshot.activeDraft == null && snapshot.pending.isEmpty()) {
-                return prefs.edit().remove(PREF_ENCRYPTED).commit();
+                synchronized (IO_LOCK) {
+                    return prefs.edit().remove(PREF_ENCRYPTED).commit();
+                }
             }
-            String json = GSON.toJson(snapshot);
-            if (json.getBytes(StandardCharsets.UTF_8).length > MAX_SNAPSHOT_BYTES) {
+            // 锁外执行 JSON 序列化、单次 UTF-8 编码与 AES-GCM 加密，减少全局锁争用。
+            byte[] jsonBytes = GSON.toJson(snapshot).getBytes(StandardCharsets.UTF_8);
+            if (jsonBytes.length > MAX_SNAPSHOT_BYTES) {
                 throw new IllegalStateException("confirmation recovery snapshot exceeds the size limit");
             }
-            String encrypted = encrypt(json);
-            return prefs.edit().putString(PREF_ENCRYPTED, encrypted).commit();
+            String encrypted = encrypt(jsonBytes);
+            synchronized (IO_LOCK) {
+                return prefs.edit().putString(PREF_ENCRYPTED, encrypted).commit();
+            }
         } catch (Throwable error) {
             Log.w(TAG, "Unable to persist encrypted confirmation recovery snapshot", error);
             return false;
         }
     }
 
-    public static synchronized RestoredSnapshot load(Context context) {
+    public static RestoredSnapshot load(Context context) {
         RestoredSnapshot restored = new RestoredSnapshot();
         if (context == null) return restored;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String encrypted = prefs.getString(PREF_ENCRYPTED, "");
+        String encrypted;
+        synchronized (IO_LOCK) {
+            encrypted = prefs.getString(PREF_ENCRYPTED, "");
+        }
         if (encrypted == null || encrypted.isEmpty()) return restored;
+        if (encrypted.length() > MAX_CIPHERTEXT_CHARS) {
+            Log.w(TAG, "Encrypted confirmation recovery snapshot exceeds max length; discarding it");
+            synchronized (IO_LOCK) {
+                prefs.edit().remove(PREF_ENCRYPTED).commit();
+            }
+            return restored;
+        }
 
         try {
             Snapshot snapshot = GSON.fromJson(decrypt(encrypted), Snapshot.class);
             if (snapshot == null || snapshot.version != SNAPSHOT_VERSION) {
-                prefs.edit().remove(PREF_ENCRYPTED).commit();
+                synchronized (IO_LOCK) {
+                    prefs.edit().remove(PREF_ENCRYPTED).commit();
+                }
                 return restored;
             }
             long now = System.currentTimeMillis();
@@ -455,9 +463,12 @@ public final class AutoTrackConfirmRecoveryStore {
             if (activeFresh) {
                 restored.activeKey = safe(snapshot.activeKey);
                 restored.activeItem = snapshot.activeItem.toItem();
-                restored.activeDraft = snapshot.activeDraft != null
-                        ? snapshot.activeDraft
-                        : new RecoveryDraft();
+                if (snapshot.activeDraft != null) {
+                    snapshot.activeDraft.sanitize();
+                    restored.activeDraft = snapshot.activeDraft;
+                } else {
+                    restored.activeDraft = new RecoveryDraft();
+                }
             }
             if (snapshot.pending != null) {
                 for (RecoveryEntry entry : snapshot.pending) {
@@ -471,34 +482,52 @@ public final class AutoTrackConfirmRecoveryStore {
             }
             if (restored.activeItem == null && restored.pending.isEmpty()) {
                 // Remove expired/empty snapshots so repeated app resumes do not decrypt stale data.
-                prefs.edit().remove(PREF_ENCRYPTED).commit();
+                synchronized (IO_LOCK) {
+                    prefs.edit().remove(PREF_ENCRYPTED).commit();
+                }
             }
             return restored;
         } catch (Throwable error) {
             // Keystore reset / corrupted ciphertext: discard only the recovery snapshot.
             Log.w(TAG, "Unable to decrypt confirmation recovery snapshot; discarding it", error);
-            prefs.edit().remove(PREF_ENCRYPTED).commit();
+            invalidateKeyCache();
+            synchronized (IO_LOCK) {
+                prefs.edit().remove(PREF_ENCRYPTED).commit();
+            }
             return restored;
         }
     }
 
-    public static synchronized void clear(Context context) {
+    public static void clear(Context context) {
         if (context == null) return;
-        context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().remove(PREF_ENCRYPTED).commit();
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        synchronized (IO_LOCK) {
+            prefs.edit().remove(PREF_ENCRYPTED).commit();
+        }
     }
 
     private static boolean ageWithin(long savedAt, long now, long ttl) {
         if (savedAt <= 0L || now <= 0L) return false;
         long age = now - savedAt;
-        return age >= 0L && age <= ttl;
+        // 时钟回拨（age < 0）在合理窗口内保守保留快照，避免 NTP 校时误丢未保存草稿。
+        return age >= -ttl && age <= ttl;
     }
 
-    private static String encrypt(String plainText) throws Exception {
+    private static String encrypt(byte[] plainBytes) throws Exception {
+        try {
+            return encryptOnce(plainBytes, getOrCreateKey());
+        } catch (Exception first) {
+            invalidateKeyCache();
+            return encryptOnce(plainBytes, getOrCreateKey());
+        }
+    }
+
+    private static String encryptOnce(byte[] plainBytes, SecretKey key) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+        cipher.init(Cipher.ENCRYPT_MODE, key);
         byte[] iv = cipher.getIV();
-        byte[] encrypted = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+        byte[] encrypted = cipher.doFinal(plainBytes);
         return Base64.encodeToString(iv, Base64.NO_WRAP) + "."
                 + Base64.encodeToString(encrypted, Base64.NO_WRAP);
     }
@@ -509,37 +538,68 @@ public final class AutoTrackConfirmRecoveryStore {
             throw new IllegalArgumentException("Invalid recovery ciphertext");
         }
         byte[] iv = Base64.decode(encoded.substring(0, separator), Base64.NO_WRAP);
+        if (iv.length != GCM_IV_BYTES) {
+            throw new IllegalArgumentException("Invalid recovery GCM IV length");
+        }
         byte[] encrypted = Base64.decode(encoded.substring(separator + 1), Base64.NO_WRAP);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
         return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
     }
 
-    private static SecretKey getOrCreateKey() throws Exception {
-        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
-        keyStore.load(null);
-        if (keyStore.containsAlias(KEY_ALIAS)) {
-            KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
-            if (entry instanceof KeyStore.SecretKeyEntry) {
-                return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
-            }
+    private static void invalidateKeyCache() {
+        synchronized (KEY_LOCK) {
+            sCachedKey = null;
         }
-        KeyGenerator generator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
-                .build());
-        return generator.generateKey();
+    }
+
+    private static SecretKey getOrCreateKey() throws Exception {
+        SecretKey cached = sCachedKey;
+        if (cached != null) return cached;
+        synchronized (KEY_LOCK) {
+            if (sCachedKey != null) return sCachedKey;
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                KeyStore.Entry entry = keyStore.getEntry(KEY_ALIAS, null);
+                if (entry instanceof KeyStore.SecretKeyEntry) {
+                    sCachedKey = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                    return sCachedKey;
+                }
+            }
+            KeyGenerator generator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(true)
+                    .build());
+            sCachedKey = generator.generateKey();
+            return sCachedKey;
+        }
     }
 
     private static String safe(String value) {
         if (value == null || value.isEmpty()) return "";
         return value.length() <= MAX_FIELD_CHARS
                 ? value : value.substring(0, MAX_FIELD_CHARS);
+    }
+
+    private static String safeFingerprint(String value) {
+        if (value == null || value.isEmpty()) return "";
+        return value.length() <= MAX_FINGERPRINT_CHARS
+                ? value : value.substring(0, MAX_FINGERPRINT_CHARS);
+    }
+
+    private static double sanitizeAmount(double value) {
+        return Double.isFinite(value) && value >= 0d ? value : 0d;
+    }
+
+    private static double sanitizeConfidence(double value) {
+        if (!Double.isFinite(value)) return 0d;
+        return Math.max(0d, Math.min(1d, value));
     }
 
     private static String safeOr(String value, String fallback) {

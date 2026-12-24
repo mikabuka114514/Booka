@@ -38,10 +38,23 @@ public class AutoTrackPackagePolicyTest {
         assertTrue(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
                 "cmb.pb", Collections.emptySet(), false));
         assertTrue(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
-                "com.example.localcitybank", Collections.emptySet(), false));
+                "com.bankofbeijing.mobilebanking", Collections.emptySet(), false));
+        assertTrue(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.example.bank.app", Collections.emptySet(), false));
         assertTrue(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
                 "com.example.wallet.app", Collections.emptySet(), false));
-        assertFalse(AutoTrackPackagePolicy.isFastChannel("com.example.localcitybank"));
+        assertFalse(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.evil.fakebank", Collections.emptySet(), false));
+        assertFalse(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.evil.payapp", Collections.emptySet(), false));
+        assertFalse(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.ccb.other", Collections.emptySet(), false));
+        assertFalse(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.unionpay.fake", Collections.emptySet(), false));
+        assertFalse(AutoTrackPackagePolicy.isAllowedInAllowlistMode(
+                "com.tencent.mobileqq.fake", Collections.emptySet(), false));
+        assertFalse(AutoTrackPackagePolicy.isFastChannel("com.bankofbeijing.mobilebanking"));
+        assertFalse(AutoTrackPackagePolicy.isFastChannel("com.ccb.other"));
     }
 
     @Test
@@ -74,7 +87,7 @@ public class AutoTrackPackagePolicyTest {
         assertEquals("内置渠道", AutoTrackPackagePolicy.allowlistReason(
                 "com.eg.android.AlipayGphone", Collections.emptySet(), false));
         assertEquals("银行·金融", AutoTrackPackagePolicy.allowlistReason(
-                "com.example.localcitybank", Collections.emptySet(), false));
+                "com.bankofbeijing.mobilebanking", Collections.emptySet(), false));
         assertEquals("常见兜底", AutoTrackPackagePolicy.allowlistReason(
                 "com.tencent.mobileqq", Collections.emptySet(), false));
         assertEquals("规则绑定", AutoTrackPackagePolicy.allowlistReason(

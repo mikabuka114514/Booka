@@ -2,6 +2,7 @@ package com.example.budgetapp.util.autotrack;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ public final class ChannelRegistry {
     public static final String PKG_MYBANK = "com.mybank.android.phone";
 
     private static final Map<String, List<ChannelRule>> BY_PACKAGE = new LinkedHashMap<>();
+    private static final Map<String, String> RULE_ID_TO_PACKAGE = new LinkedHashMap<>();
 
     static {
         registerWeChat();
@@ -56,6 +58,14 @@ public final class ChannelRegistry {
         registerHuaweiWallet();
         registerCcbLife();
         registerDigitalRmb();
+        for (Map.Entry<String, List<ChannelRule>> entry : BY_PACKAGE.entrySet()) {
+            entry.setValue(Collections.unmodifiableList(entry.getValue()));
+            for (ChannelRule rule : entry.getValue()) {
+                if (rule != null && rule.id != null && !RULE_ID_TO_PACKAGE.containsKey(rule.id)) {
+                    RULE_ID_TO_PACKAGE.put(rule.id, entry.getKey());
+                }
+            }
+        }
     }
 
     private ChannelRegistry() {
@@ -117,13 +127,13 @@ public final class ChannelRegistry {
         ChannelRule rule = new ChannelRule.Builder("alipay", "支付宝")
                 .category("其他")
                 .income(
-                        "已收款", "你已收款", "收款成功", "资金待入账",
+                        "已收款", "你已收款", "收款成功",
                         "退款成功", "已全额退款", "退回成功", "赔付成功", "有退款",
                         "领取成功")
                 .expense(
                         "支付成功", "付款成功", "交易成功", "代付成功", "自动扣款成功",
                         "自动续费成功", "免密支付成功", "亲情卡付款成功", "支付宝小荷包付款成功",
-                        "扣款成功", "缴费中", "领取中", "转账成功")
+                        "扣款成功", "转账成功")
                 .flow("还款成功", "充值成功")
                 .labels(
                         "收款方", "付款方式", "付款信息", "交易方式", "退款方式", "支付时间",
@@ -478,6 +488,7 @@ public final class ChannelRegistry {
                         "com.ccb.cloudmerchant.view.WebViewActivity")
                 .build();
         add(PKG_CCB_LIFE, rule);
+        add("com.ccb.longjiLife", rule);
     }
 
     /** 数字人民币 / 网商银行。出处：附件1 base1_report.md B1-34 包名路由表。 */
@@ -508,26 +519,23 @@ public final class ChannelRegistry {
         if (!list.contains(rule)) list.add(rule);
     }
 
-    /** 按包名取得候选渠道规则列表，未注册返回空列表。 */
+    /** 按包名精确取得候选渠道规则列表（只读），未注册返回空列表。 */
     public static List<ChannelRule> forPackage(String packageName) {
-        if (packageName == null) return new ArrayList<>();
-        // 抖音极速版已作为独立渠道显式注册，优先走精确包名匹配，不再落入 aweme.* 前缀兜底。
+        if (packageName == null || packageName.isEmpty()) return Collections.emptyList();
         List<ChannelRule> direct = BY_PACKAGE.get(packageName);
-        if (direct != null) return direct;
-        // 前缀匹配兜底：处理 com.kuaishou.* / me.ele.* / com.ccb.* 等多包名渠道
-        for (Map.Entry<String, List<ChannelRule>> e : BY_PACKAGE.entrySet()) {
-            String key = e.getKey();
-            if (key.isEmpty()) continue;
-            if (packageName.startsWith(key + ".") || packageName.equals(key)) {
-                return e.getValue();
-            }
-        }
-        return new ArrayList<>();
+        if (direct == null || direct.isEmpty()) return Collections.emptyList();
+        return direct;
     }
 
     /** 是否为本模块已注册的渠道包名。 */
     public static boolean isRegisteredPackage(String packageName) {
         return !forPackage(packageName).isEmpty();
+    }
+
+    /** O(1) 反查渠道规则 ID 对应的默认包名（首个注册包名优先）。 */
+    public static String packageForRuleId(String ruleId) {
+        if (ruleId == null || ruleId.isEmpty()) return null;
+        return RULE_ID_TO_PACKAGE.get(ruleId);
     }
 
     /** 所有已注册包名，供设置页展示与日志过滤使用。 */

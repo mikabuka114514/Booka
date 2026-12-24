@@ -74,6 +74,13 @@ public class OcrOverlayFilterTest {
         assertFalse(OcrOverlayFilter.shouldApplyOverlayFilter(0, 0));
         // 全部保留 → 允许
         assertTrue(OcrOverlayFilter.shouldApplyOverlayFilter(5, 5));
+        // fail-closed 评估
+        assertEquals(OcrOverlayFilter.FilterDecision.APPLY, OcrOverlayFilter.evaluateOverlayFilter(10, 3));
+        assertEquals(OcrOverlayFilter.FilterDecision.ABORT_EXCESSIVE_OCCLUSION,
+                OcrOverlayFilter.evaluateOverlayFilter(10, 2));
+        assertEquals(OcrOverlayFilter.FilterDecision.ABORT_EXCESSIVE_OCCLUSION,
+                OcrOverlayFilter.evaluateOverlayFilter(10, 0));
+        assertEquals(OcrOverlayFilter.FilterDecision.NO_OVERLAY, OcrOverlayFilter.evaluateOverlayFilter(0, 0));
     }
 
     @Test

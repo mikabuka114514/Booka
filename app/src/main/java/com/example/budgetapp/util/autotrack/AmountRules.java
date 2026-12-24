@@ -109,13 +109,16 @@ public final class AmountRules {
     /** 12 位以上连续数字（订单号、流水号、卡号等）才遮蔽，避免误伤 7-9 位大额金额；手机号由 PHONE 规则单独处理。 */
     private static final Pattern LONG_DIGIT_TOKEN = Pattern.compile("\\d{12,}");
 
-    /** 用空格等长遮蔽，保留候选金额在原始行中的字符偏移。 */
+    private static final Pattern TRAILING_COLONS = Pattern.compile("[:：]+$");
+
+    /** 用空格等长遮蔽，保留候选金额在原始行中的字符偏移（无命中零分配）。 */
     private static String maskMatchesWithSpaces(Pattern pattern, String input) {
         Matcher matcher = pattern.matcher(input);
+        if (!matcher.find()) return input;
         StringBuilder masked = new StringBuilder(input);
-        while (matcher.find()) {
+        do {
             for (int i = matcher.start(); i < matcher.end(); i++) masked.setCharAt(i, ' ');
-        }
+        } while (matcher.find());
         return masked.toString();
     }
 
@@ -162,13 +165,9 @@ public final class AmountRules {
             "抵扣", "红包", "服务费", "手续费", "运费险", "运费"
     };
 
-    /** 单独成行的干扰标签（OCR 常与右侧金额分成两行）。 */
-    private static final String[] DISCOUNT_ONLY_LABELS = {
-            "原价", "优惠", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减",
-            "应付金额", "应付", "待支付金额", "待付款金额", "需支付", "尚需支付", "还需支付",
-            "累计为你省", "累计节省", "累计已省", "为你省", "已省", "节省",
-            "抵扣", "红包", "服务费", "手续费", "运费险", "运费"
-    };
+    private static final int MAX_LINE_LEN = 256;
+    private static final int MAX_CANDIDATE_LINES = 200;
+    private static final Pattern STRICT_DECIMAL = Pattern.compile("^-?\\d+(?:\\.\\d+)?$");
 
     /** 判断金额行是否明确表示最终实付/实收。 */
     private static boolean hasFinalAmountWord(String line) {
@@ -179,10 +178,7 @@ public final class AmountRules {
         return false;
     }
 
-    /**
-     * 判断某金额行是否处于「原价/优惠/服务费」的语义上下文：
-     * 同行带干扰词，或紧邻的上一行就是独立的干扰标签（「原价」\n「¥7.00」）。
-     */
+    /** 单独成行的干扰标签（复用 DISCOUNT_AMOUNT_WORDS）。 */
     private static boolean isDiscountContext(List<String> lines, int index, String line) {
         // 同一行的其他金额可能属于不同语义；当前候选的同一行上下文已在
         // candidatePriority 中按 matchStart/matchEnd 截取，这里只继承上一条独立标签行。
@@ -190,9 +186,9 @@ public final class AmountRules {
         for (int j = index - 1; j >= Math.max(0, index - 2); j--) {
             String prev = lines.get(j);
             if (prev == null) continue;
-            String bare = prev.trim().replaceAll("[:：]+$", "").trim();
+            String bare = TRAILING_COLONS.matcher(prev.trim()).replaceFirst("").trim();
             if (bare.isEmpty()) continue;
-            for (String label : DISCOUNT_ONLY_LABELS) {
+            for (String label : DISCOUNT_AMOUNT_WORDS) {
                 // 上一行不必整行等于标签：OCR 常把「到店支付立减券」等带前缀的优惠行
                 // 与右侧负号金额拆成上下两行，也要按优惠上下文降权。
                 if (bare.equals(label) || bare.contains(label)) return true;
@@ -288,23 +284,17 @@ public final class AmountRules {
     }
 
     /**
-     * 清洗并解析为 double，失败返回 -1。
+     * 清洗并严格按十进制格式解析为 double，失败返回 -1。
      *
-     * <p>清洗后再去掉千分位空格与正负号以外的非数字字符，兼容「1,234.50」与「¥1234」。</p>
+     * <p>拒绝科学计数法、混杂文字（如「2026年12月」）、尾小数点与非有限值。</p>
      */
     public static double parseAmount(String raw) {
         String s = clean(raw);
-        if (s.isEmpty()) return -1d;
-        // 去掉除数字、小数点、负号外的所有字符
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if ((c >= '0' && c <= '9') || c == '.' || c == '-') sb.append(c);
-        }
-        String num = sb.toString();
-        if (num.isEmpty() || "-".equals(num) || ".".equals(num)) return -1d;
+        if (s.isEmpty() || s.length() > 32) return -1d;
+        if (!STRICT_DECIMAL.matcher(s).matches()) return -1d;
         try {
-            return Double.parseDouble(num);
+            double v = Double.parseDouble(s);
+            return Double.isFinite(v) ? v : -1d;
         } catch (NumberFormatException e) {
             return -1d;
         }
@@ -321,11 +311,13 @@ public final class AmountRules {
         List<AmountCandidate> out = new ArrayList<>();
         if (lines == null || lines.isEmpty()) return out;
 
-        for (int i = 0; i < lines.size(); i++) {
+        int scanned = 0;
+        for (int i = 0; i < lines.size() && scanned < MAX_CANDIDATE_LINES; i++) {
             String line = lines.get(i);
             if (line == null) continue;
             String trimmed = line.trim();
-            if (trimmed.isEmpty()) continue;
+            if (trimmed.isEmpty() || trimmed.length() > MAX_LINE_LEN) continue;
+            scanned++;
             // 长订单号/流水号（16+ hex 或 20+ 字母数字且含数字）不参与金额候选
             if (OcrLineCleaner.isNoiseId(trimmed)) continue;
 
@@ -376,9 +368,7 @@ public final class AmountRules {
                     if (hasDecimal || hasSign || hasYuan) {
                         double v = parseAmount(num);
                         // 页面顶部带正负号的独立金额（-2.00 / +0.01）就是账单主金额，优先级仅次于实付标签。
-                        int p = hasSign ? candidatePriority(lines, i, trimmed, 1, m.start(), m.end())
-                                : candidatePriority(lines, i, trimmed, 4, m.start(), m.end());
-                        if (hasSign && candidatePriority(lines, i, trimmed, 1, m.start(), m.end()) == 6) p = 6;
+                        int p = candidatePriority(lines, i, trimmed, hasSign ? 1 : 4, m.start(), m.end());
                         addCandidate(out, v, i, trimmed, p,
                                 sign.contains("+") || sign.contains("＋"),
                                 sign.contains("-") || sign.contains("－") || sign.contains("−"),
@@ -396,7 +386,7 @@ public final class AmountRules {
         List<AmountCandidate> deduped = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (AmountCandidate c : out) {
-            String key = c.lineIndex + "|" + c.value + "|" + c.matchStart + "|" + c.matchEnd;
+            String key = c.lineIndex + "|" + c.value;
             if (seen.add(key)) deduped.add(c);
         }
         return deduped;
@@ -405,7 +395,7 @@ public final class AmountRules {
     private static void addCandidate(List<AmountCandidate> out, double v, int lineIndex, String line,
                                      int priority, boolean plus, boolean minus, boolean currencyMarked,
                                      int matchStart, int matchEnd) {
-        if (v <= 0 || v >= 10_000_000d) return;
+        if (!Double.isFinite(v) || v <= 0 || v >= 10_000_000d) return;
         out.add(new AmountCandidate(v, lineIndex, line, priority, plus, minus,
                 currencyMarked, matchStart, matchEnd));
     }
@@ -466,8 +456,12 @@ public final class AmountRules {
      * 找到页面主金额候选（优先级最高、同优先级取阅读顺序靠前者），未命中返回 null。
      */
     public static AmountCandidate findPrimaryAmount(List<String> lines) {
-        List<AmountCandidate> list = findAmountCandidates(lines);
-        if (list.isEmpty()) return null;
+        return selectPrimaryAmount(findAmountCandidates(lines));
+    }
+
+    /** 从已提取的候选列表中选取主金额（避免调用方重复扫描文本）。 */
+    static AmountCandidate selectPrimaryAmount(List<AmountCandidate> list) {
+        if (list == null || list.isEmpty()) return null;
         // 候选集合中如果只剩原价/优惠/立减/累计节省等干扰金额，
         // 不得把“最后兜底候选”冒充实付；上层应保留金额未知并等待更可靠来源。
         AmountCandidate best = list.get(0);

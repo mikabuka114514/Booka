@@ -1,5 +1,9 @@
 package com.example.budgetapp.util.autotrack;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -117,6 +121,26 @@ public final class MerchantNameFilter {
             "京东支付", "抖音支付"
     };
 
+    private static final Set<String> UI_WORD_SET;
+    private static final Set<String> CHANNEL_WORD_SET;
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
+    private static final Pattern LEADING_NOISE_TRIM = Pattern.compile("^[\\s：:\\-·•>＞›»]+");
+    private static final Pattern TRAILING_NOISE_TRIM = Pattern.compile("[\\s：:\\-·•<＜‹«]+$");
+    private static final Pattern TRAILING_ARROW_TRIM = Pattern.compile("[\\s>＞›»]+$");
+
+    static {
+        Set<String> ui = new HashSet<>(UI_WORDS.length * 2);
+        for (String w : UI_WORDS) {
+            if (w != null && !w.isEmpty()) ui.add(w.toLowerCase(Locale.ROOT));
+        }
+        UI_WORD_SET = Collections.unmodifiableSet(ui);
+        Set<String> ch = new HashSet<>(CHANNEL_WORDS.length * 2);
+        for (String w : CHANNEL_WORDS) {
+            if (w != null && !w.isEmpty()) ch.add(w.toLowerCase(Locale.ROOT));
+        }
+        CHANNEL_WORD_SET = Collections.unmodifiableSet(ch);
+    }
+
     private MerchantNameFilter() {
     }
 
@@ -144,10 +168,7 @@ public final class MerchantNameFilter {
         for (String keyword : NOISE_KEYWORDS) {
             if (s.contains(keyword)) return true;
         }
-        for (String ui : UI_WORDS) {
-            if (s.equals(ui) || s.equalsIgnoreCase(ui)) return true;
-        }
-        return false;
+        return UI_WORD_SET.contains(s.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -157,13 +178,8 @@ public final class MerchantNameFilter {
         if (raw == null) return true;
         String s = raw.trim();
         if (s.isEmpty()) return true;
-        for (String ui : UI_WORDS) {
-            if (s.equals(ui) || s.equalsIgnoreCase(ui)) return true;
-        }
-        for (String channel : CHANNEL_WORDS) {
-            if (s.equals(channel)) return true;
-        }
-        return false;
+        String lower = s.toLowerCase(Locale.ROOT);
+        return UI_WORD_SET.contains(lower) || CHANNEL_WORD_SET.contains(lower);
     }
 
     /** 是否为支付渠道 / 平台名。 */
@@ -174,8 +190,8 @@ public final class MerchantNameFilter {
      */
     public static boolean matchesAuxiliaryIdentity(String candidate, String auxiliary) {
         if (candidate == null || auxiliary == null) return false;
-        String a = candidate.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
-        String b = auxiliary.trim().replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+        String a = WHITESPACE_RUN.matcher(candidate.trim()).replaceAll("").toLowerCase(Locale.ROOT);
+        String b = WHITESPACE_RUN.matcher(auxiliary.trim()).replaceAll("").toLowerCase(Locale.ROOT);
         if (a.isEmpty() || b.isEmpty()) return false;
         if (a.equals(b)) return true;
         return Math.min(a.length(), b.length()) >= 3 && (a.contains(b) || b.contains(a));
@@ -183,11 +199,7 @@ public final class MerchantNameFilter {
 
     public static boolean isChannelName(String raw) {
         if (raw == null) return false;
-        String s = raw.trim();
-        for (String channel : CHANNEL_WORDS) {
-            if (s.equalsIgnoreCase(channel)) return true;
-        }
-        return false;
+        return CHANNEL_WORD_SET.contains(raw.trim().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -196,10 +208,9 @@ public final class MerchantNameFilter {
     public static String sanitize(String raw) {
         if (raw == null) return "";
         String s = raw.replace("\uFEFF", "").trim();
-        s = s.replaceAll("^[\\s：:\\-·•>＞›»]+", "")
-                .replaceAll("[\\s：:\\-·•<＜‹«]+$", "")
-                .replaceAll("[\\s>＞›»]+$", "")
-                .trim();
+        s = LEADING_NOISE_TRIM.matcher(s).replaceFirst("");
+        s = TRAILING_NOISE_TRIM.matcher(s).replaceFirst("");
+        s = TRAILING_ARROW_TRIM.matcher(s).replaceFirst("").trim();
         s = collapseRepeatedSegments(s);
         if (s.isEmpty() || isNoise(s)) return "";
         return s;

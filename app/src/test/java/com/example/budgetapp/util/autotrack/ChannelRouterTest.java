@@ -127,14 +127,16 @@ public class ChannelRouterTest {
         assertEquals("jd_mall", r.id);
     }
 
-    // ==================== 前缀匹配 ====================
+    // ==================== 精确匹配（移除宽泛前缀兜底） ====================
 
     @Test
     public void route_prefixMatchForMultiPackageChannel() {
-        // com.kuaishou.* 与 me.ele.* 属多包名渠道，靠前缀匹配
-        assertNotNull(ChannelRouter.route("com.kuaishou.merchant.pagedy.page", null));
-        assertNotNull(ChannelRouter.route("me.ele.newbooking.checkout", null));
+        // 建行生活正式包名显式注册命中；未知子包不再通过 startsWith(key + ".") 宽泛放行。
         assertNotNull(ChannelRouter.route("com.ccb.longjiLife", null));
+        assertNull(ChannelRouter.route("com.kuaishou.merchant.pagedy.page", null));
+        assertNull(ChannelRouter.route("me.ele.newbooking.checkout", null));
+        assertNull(ChannelRouter.route("com.ccb.other", null));
+        assertNull(ChannelRouter.route("com.unionpay.fake", null));
     }
 
     // ==================== 状态词匹配（equals/contains 双模式，附件4 B4-0b） ====================

@@ -25,16 +25,22 @@ public final class SensitivePageGuard {
      */
     private static final int MAX_NODES = 2500;
     private static final int MAX_DEPTH = 64;
+    private static final int MAX_TEXT_CHARS = 20_000;
+    private static final int CROSS_LINE_TAIL_CHARS = 32;
+    private static final String TEXT_OVERFLOW_REASON = "文本超出敏感检测安全上限";
 
-    /** 命中任一短语即视为敏感页（支付密码 / 验证码 / 生物验证 / 绑卡输入）。 */
+    /** 命中任一短语即视为敏感页（支付密码 / 验证码 / 生物验证 / 绑卡输入 / 安全码）。 */
     private static final String[] SENSITIVE_PHRASES = new String[]{
             "输入支付密码", "请输入支付密码", "验证支付密码", "支付密码验证",
+            "交易密码", "登录密码", "取款密码", "解锁密码",
             "请输入密码", "输入密码", "设置支付密码", "忘记密码",
             "安全键盘", "密码键盘", "密码输入框",
             "多多钱包密码", "请输入多多钱包密码",
             "输入验证码", "请输入验证码", "获取验证码", "验证码已发送", "短信验证码",
+            "动态口令", "安全码", "cvv", "cvc",
             "指纹验证", "面容验证", "人脸验证", "指纹支付", "面容支付",
-            "输入银行卡号", "请输入银行卡号", "添加银行卡", "请输入卡号"
+            "输入银行卡号", "请输入银行卡号", "添加银行卡", "请输入卡号",
+            "身份证号", "请输入身份证", "卡有效期", "请输入有效期", "银行卡有效期"
     };
 
     private SensitivePageGuard() {
@@ -47,27 +53,58 @@ public final class SensitivePageGuard {
      */
     public static String detectSensitiveText(List<String> lines) {
         if (lines == null || lines.isEmpty()) return null;
-        StringBuilder all = new StringBuilder();
+        int totalChars = 0;
+        String prevNorm = "";
         for (String raw : lines) {
             if (raw == null) continue;
-            String line = raw.trim();
-            if (line.isEmpty()) continue;
-            String hit = matchPhrase(line);
+            totalChars += raw.length();
+            if (totalChars > MAX_TEXT_CHARS) {
+                return TEXT_OVERFLOW_REASON;
+            }
+            String norm = normalizeForMatch(raw);
+            if (norm.isEmpty()) continue;
+            String hit = matchNormalizedPhrase(norm);
             if (hit != null) return hit;
-            if (all.length() > 0) all.append('\n');
-            all.append(line);
-            if (all.length() > 20000) break;
+            if (!prevNorm.isEmpty()) {
+                int tailStart = Math.max(0, prevNorm.length() - CROSS_LINE_TAIL_CHARS);
+                int headEnd = Math.min(norm.length(), CROSS_LINE_TAIL_CHARS);
+                hit = matchNormalizedPhrase(prevNorm.substring(tailStart) + norm.substring(0, headEnd));
+                if (hit != null) return hit;
+            }
+            prevNorm = norm;
         }
         return null;
     }
 
-    /** 单行文本敏感短语匹配。 */
+    /** 单行文本敏感短语匹配（剥离零宽字符、NBSP 与空白防绕过）。 */
     public static String matchPhrase(String text) {
         if (text == null || text.isEmpty()) return null;
+        return matchNormalizedPhrase(normalizeForMatch(text));
+    }
+
+    private static String matchNormalizedPhrase(String normalized) {
+        if (normalized == null || normalized.isEmpty()) return null;
         for (String phrase : SENSITIVE_PHRASES) {
-            if (text.contains(phrase)) return phrase;
+            if (normalized.contains(phrase)) return phrase;
         }
         return null;
+    }
+
+    private static String normalizeForMatch(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '\u00A0' || c == '\uFEFF'
+                    || (c >= '\u200B' && c <= '\u200F')
+                    || (c >= '\u2028' && c <= '\u202F')
+                    || Character.isWhitespace(c)
+                    || Character.getType(c) == Character.FORMAT) {
+                continue;
+            }
+            sb.append(c < 128 ? Character.toLowerCase(c) : c);
+        }
+        return sb.toString();
     }
 
     /**
@@ -78,7 +115,38 @@ public final class SensitivePageGuard {
         String lower = className.toLowerCase(Locale.ROOT);
         return lower.contains("password")
                 || lower.contains("securitykeyboard")
-                || lower.contains("safekeyboard");
+                || lower.contains("securekeyboard")
+                || lower.contains("safekeyboard")
+                || lower.contains("paykeyboard")
+                || lower.contains("passkeyboard")
+                || lower.contains("pinpad");
+    }
+
+    private static boolean isSensitiveViewId(String viewId) {
+        if (viewId == null || viewId.isEmpty()) return false;
+        String lower = viewId.toLowerCase(Locale.ROOT);
+        return lower.contains("password")
+                || lower.contains("passcode")
+                || lower.contains("pinpad")
+                || lower.contains("safe_keyboard")
+                || lower.contains("safekeyboard")
+                || lower.contains("secure_keyboard")
+                || lower.contains("security_keyboard")
+                || lower.contains("verify_code")
+                || lower.contains("captcha")
+                || lower.contains("cvv");
+    }
+
+    private static boolean isPasswordInputType(int inputType) {
+        int cls = inputType & 0x0F;
+        int variation = inputType & 0x0FF0;
+        if (cls == 0x01) { // TYPE_CLASS_TEXT
+            return variation == 0x80 || variation == 0x90 || variation == 0xE0;
+        }
+        if (cls == 0x02) { // TYPE_CLASS_NUMBER
+            return variation == 0x10;
+        }
+        return false;
     }
 
     /**
@@ -97,10 +165,10 @@ public final class SensitivePageGuard {
     /**
      * 无障碍节点树敏感页检测（有界遍历）。
      *
-     * @return 命中的原因描述；未命中返回 null
+     * @return 命中的原因描述；root 为空或属性读取异常均保守返回中止原因（fail-closed）；未命中返回 null
      */
     public static String detectSensitiveNode(android.view.accessibility.AccessibilityNodeInfo root) {
-        if (root == null) return null;
+        if (root == null) return "窗口根节点为空";
         int[] counter = new int[]{0};
         boolean[] nodeOverflow = new boolean[]{false};
         boolean[] depthOverflow = new boolean[]{false};
@@ -146,24 +214,53 @@ public final class SensitivePageGuard {
         try {
             if (node.isPassword()) return "密码输入框(" + className + ")";
         } catch (Throwable ignored) {
+            return "密码属性读取异常(" + className + ")";
+        }
+        try {
+            if (isPasswordInputType(node.getInputType())) {
+                return "密码输入类型控件(" + className + ")";
+            }
+        } catch (Throwable ignored) {
+            return "输入类型读取异常(" + className + ")";
+        }
+        try {
+            String viewId = node.getViewIdResourceName();
+            if (isSensitiveViewId(viewId)) {
+                return "敏感控件ID(" + viewId + ")";
+            }
+        } catch (Throwable ignored) {
+            return "控件ID读取异常(" + className + ")";
         }
 
         String text = "";
         String desc = "";
+        String hint = "";
         try {
             CharSequence t = node.getText();
             if (t != null) text = t.toString();
         } catch (Throwable ignored) {
+            return "节点文本读取异常(" + className + ")";
         }
         try {
             CharSequence d = node.getContentDescription();
             if (d != null) desc = d.toString();
         } catch (Throwable ignored) {
+            return "节点描述读取异常(" + className + ")";
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            try {
+                CharSequence h = node.getHintText();
+                if (h != null) hint = h.toString();
+            } catch (Throwable ignored) {
+                return "节点提示读取异常(" + className + ")";
+            }
         }
         String hit = matchPhrase(text);
         if (hit != null) return "敏感文案:" + hit;
         hit = matchPhrase(desc);
         if (hit != null) return "敏感描述:" + hit;
+        hit = matchPhrase(hint);
+        if (hit != null) return "敏感提示:" + hit;
 
         int count;
         try {

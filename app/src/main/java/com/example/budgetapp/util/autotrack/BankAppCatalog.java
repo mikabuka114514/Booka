@@ -2,7 +2,6 @@ package com.example.budgetapp.util.autotrack;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -16,7 +15,6 @@ import java.util.Map;
 public final class BankAppCatalog {
 
     private static final Map<String, String> BANK_APPS;
-    private static final Map<String, String> LOWER_INDEX;
 
     static {
         Map<String, String> map = new LinkedHashMap<>();
@@ -59,12 +57,7 @@ public final class BankAppCatalog {
         map.put("com.webank.wemoney", "微众银行");
         map.put("com.mybank.android.phone", "网商银行");
 
-        Map<String, String> lower = new LinkedHashMap<>();
-        for (Map.Entry<String, String> e : map.entrySet()) {
-            lower.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue());
-        }
         BANK_APPS = Collections.unmodifiableMap(map);
-        LOWER_INDEX = Collections.unmodifiableMap(lower);
     }
 
     private BankAppCatalog() {
@@ -77,9 +70,7 @@ public final class BankAppCatalog {
         if (packageName == null) return null;
         String pkg = packageName.trim();
         if (pkg.isEmpty()) return null;
-        String name = BANK_APPS.get(pkg);
-        if (name != null) return name;
-        return LOWER_INDEX.get(pkg.toLowerCase(Locale.ROOT));
+        return BANK_APPS.get(pkg);
     }
 
     public static boolean isBankApp(String packageName) {

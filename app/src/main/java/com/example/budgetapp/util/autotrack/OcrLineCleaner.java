@@ -44,6 +44,9 @@ public final class OcrLineCleaner {
     private static final Pattern PURE_AMOUNT_LINE =
             Pattern.compile("^(\\d{1,3}(,\\d{3})+|\\d+)\\.\\d{2}$");
 
+    private static final Pattern AMOUNT_CONFUSABLE_BODY =
+            Pattern.compile("^[0-9OoDlI|Ss.,\\s]+$");
+
     private OcrLineCleaner() {
     }
 
@@ -59,14 +62,18 @@ public final class OcrLineCleaner {
      */
     public static String cleanLine(String line) {
         if (line == null || line.isEmpty()) return "";
-        String s = line;
-        s = LEADING_NOISE.matcher(s).replaceAll("");
+        String s = LEADING_NOISE.matcher(line).replaceAll("");
         s = TRAILING_NOISE.matcher(s).replaceAll("");
-        s = CJK_COMMA.matcher(s).replaceAll(",");
-        s = DIGIT_COLON.matcher(s).replaceAll(":");
-        s = DIGIT_DOT.matcher(s).replaceAll(".");
-        s = YEN_ALONE.matcher(s).replaceAll("¥");
-        s = YEN_BEFORE_NUM.matcher(s).replaceAll("¥");
+        if (s.indexOf(',') >= 0) s = CJK_COMMA.matcher(s).replaceAll(",");
+        if (s.indexOf(':') >= 0 || s.indexOf('：') >= 0) s = DIGIT_COLON.matcher(s).replaceAll(":");
+        if (s.indexOf('．') >= 0 || s.indexOf('。') >= 0) s = DIGIT_DOT.matcher(s).replaceAll(".");
+        if (!s.isEmpty()) {
+            char first = s.charAt(0);
+            if (first == 'Y' || first == '羊' || first == '半' || first == '丫' || first == '*' || first == '＊') {
+                s = YEN_ALONE.matcher(s).replaceAll("¥");
+                s = YEN_BEFORE_NUM.matcher(s).replaceAll("¥");
+            }
+        }
         return s.trim();
     }
 
@@ -85,7 +92,7 @@ public final class OcrLineCleaner {
             body = s.substring(1).trim();
         }
         // 只在整段字符都属于「数字/小数点/逗号/常见形近字」时才替换，确保不破坏普通文字
-        if (!body.matches("^[0-9OoDlI|Ss.,\\s]+$")) {
+        if (!AMOUNT_CONFUSABLE_BODY.matcher(body).matches()) {
             return s;
         }
         String normalized = body

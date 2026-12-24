@@ -68,4 +68,43 @@ public class SensitivePageGuardTest {
         assertEquals("金额与时间必须保持可读", true, redacted.contains("28.50"));
         assertTrue(redacted.contains("2026-12-18 16:20:01"));
     }
+
+    @Test
+    public void sensitiveGuardBlocksZeroWidthCrossLineOverflowAndNullRoot() {
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("请\u200B输\u00A0入 支付密码")));
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("请输入", "支付密码")));
+        char[] big = new char[20_005];
+        Arrays.fill(big, 'a');
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList(new String(big))));
+        assertNotNull(SensitivePageGuard.detectSensitiveNode(null));
+    }
+
+    @Test
+    public void logRedactorMasksIdCardSpacedPhoneUuidEmailShortSerialAndCvv() {
+        String src = "证件 11010119900101123X 手机 +86 138 1234 5678 / 139-1234-5678 / 137\u00A01234\u00A05678 "
+                + "uuid 550e8400-e29b-41d4-a716-446655440000 邮箱 user.test@example.com "
+                + "流水号：12345678 验证码 482910 CVV 731";
+        String redacted = LogRedactor.redact(src);
+        assertFalse(redacted.contains("11010119900101123X"));
+        assertFalse(redacted.contains("138 1234 5678"));
+        assertFalse(redacted.contains("139-1234-5678"));
+        assertFalse(redacted.contains("137\u00A01234\u00A05678"));
+        assertFalse(redacted.contains("550e8400-e29b-41d4-a716-446655440000"));
+        assertFalse(redacted.contains("user.test@example.com"));
+        assertFalse(redacted.contains("12345678"));
+        assertFalse(redacted.contains("482910"));
+        assertFalse(redacted.contains("731"));
+        assertTrue(redacted.contains("[证件号已脱敏]"));
+        assertTrue(redacted.contains("[手机号已脱敏]"));
+        assertTrue(redacted.contains("[UUID已脱敏]"));
+        assertTrue(redacted.contains("[邮箱已脱敏]"));
+        assertTrue(redacted.contains("[短编号已脱敏]"));
+        assertTrue(redacted.contains("[安全码已脱敏]"));
+
+        char[] huge = new char[8250];
+        Arrays.fill(huge, '1');
+        String hugeOut = LogRedactor.redact(new String(huge));
+        assertTrue(hugeOut.endsWith("...[超长截断]"));
+        assertFalse(hugeOut.contains("111111111111"));
+    }
 }

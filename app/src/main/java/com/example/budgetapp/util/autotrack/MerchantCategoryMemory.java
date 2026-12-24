@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 商户/摘要级分类记忆：把用户确认保存过的「清洗后摘要 -> 分类」映射持久化，
@@ -28,6 +29,7 @@ public final class MerchantCategoryMemory {
     private static final String PREF_NAME = "autotrack_merchant_memory";
     private static final String KEY_ENTRIES = "entries";
     private static final int MAX_ENTRIES = 300;
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
 
     /** 旧分支里固定使用的平台占位摘要，不能按摘要学分类，否则会把平台内所有消费都带偏。 */
     private static final Set<String> PLACEHOLDER_CORES = new HashSet<>();
@@ -72,6 +74,8 @@ public final class MerchantCategoryMemory {
 
     private static final Object LOCK = new Object();
     private static Map<String, Entry> cache;
+    /** 磁盘读取/解析失败时置位，防止后续 remember/remove 用空内存态覆写原有历史数据。 */
+    private static boolean loadCorrupted;
 
     private MerchantCategoryMemory() {
     }
@@ -82,7 +86,10 @@ public final class MerchantCategoryMemory {
      * 与确认窗摘要「闲鱼惊喜红包」能命中同一个键。
      */
     public static String memoryKey(int type, String note) {
-        String core = coreOf(note);
+        return memoryKeyFromCore(type, coreOf(note));
+    }
+
+    private static String memoryKeyFromCore(int type, String core) {
         if (core.isEmpty() || !isMemorizableCore(core)) return "";
         // 统一剥离聚合收单壳子（如「美团-瑞幸咖啡」→「瑞幸咖啡」），让同一商户跨壳子共享记忆。
         String canonical = com.example.budgetapp.recognition.LocalAutoTrackRulePack.canonicalMerchant(core);
@@ -91,8 +98,7 @@ public final class MerchantCategoryMemory {
     }
 
     /** 旧版本未剥离壳子的记忆键，用于兼容读取历史记录。 */
-    private static String legacyMemoryKey(int type, String note) {
-        String core = coreOf(note);
+    private static String legacyMemoryKeyFromCore(int type, String core) {
         if (core.isEmpty() || !isMemorizableCore(core)) return "";
         return type + "|" + core.toLowerCase(Locale.ROOT);
     }
@@ -102,7 +108,7 @@ public final class MerchantCategoryMemory {
         if (note == null) return "";
         String core = TextNormalizer.clean(note);
         if (core == null) return "";
-        core = core.replaceAll("\\s+", " ").trim();
+        core = WHITESPACE_RUN.matcher(core).replaceAll(" ").trim();
         if (core.endsWith(" 后台")) {
             core = core.substring(0, core.length() - 3).trim();
         } else if ("后台".equals(core)) {
@@ -152,14 +158,15 @@ public final class MerchantCategoryMemory {
     /** 查询某摘要上次确认过的分类；未命中返回 null。主线程可安全调用（纯内存 + 首次读 prefs）。 */
     public static Entry lookup(Context context, int type, String note) {
         if (context == null || (type != 0 && type != 1)) return null;
-        String key = memoryKey(type, note);
+        String core = coreOf(note);
+        String key = memoryKeyFromCore(type, core);
         if (key.isEmpty()) return null;
         synchronized (LOCK) {
             Map<String, Entry> map = loadLocked(context);
             Entry e = map.get(key);
             String hitKey = key;
             if (e == null) {
-                String legacy = legacyMemoryKey(type, note);
+                String legacy = legacyMemoryKeyFromCore(type, core);
                 if (!legacy.isEmpty() && !legacy.equals(key)) {
                     e = map.get(legacy);
                     if (e != null) hitKey = legacy;
@@ -195,13 +202,14 @@ public final class MerchantCategoryMemory {
     /** 移除某摘要的记忆（如对应分类已被用户删除）。 */
     public static void remove(Context context, int type, String note) {
         if (context == null || (type != 0 && type != 1)) return;
-        String key = memoryKey(type, note);
+        String core = coreOf(note);
+        String key = memoryKeyFromCore(type, core);
         if (key.isEmpty()) return;
         Context app = context.getApplicationContext();
         synchronized (LOCK) {
             Map<String, Entry> map = loadLocked(app);
             boolean changed = map.remove(key) != null;
-            String legacy = legacyMemoryKey(type, note);
+            String legacy = legacyMemoryKeyFromCore(type, core);
             if (!legacy.isEmpty() && !legacy.equals(key)) {
                 changed |= map.remove(legacy) != null;
             }
@@ -217,10 +225,11 @@ public final class MerchantCategoryMemory {
         Context app = context.getApplicationContext();
         synchronized (LOCK) {
             cache = new HashMap<>();
+            loadCorrupted = false;
             try {
                 app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                         .edit().remove(KEY_ENTRIES).apply();
-            } catch (Throwable ignored) {
+            } catch (Exception ignored) {
             }
         }
     }
@@ -241,14 +250,17 @@ public final class MerchantCategoryMemory {
                 map.put(k, new Entry(c, o.optString("s", ""), o.optLong("t", 0L), o.optInt("h", 1)));
             }
             trimLocked(map);
-        } catch (Throwable ignored) {
-            // 解析失败按空记忆处理，不影响自动记账主流程
+            loadCorrupted = false;
+        } catch (Exception ignored) {
+            // 解析失败按空记忆处理，并禁止后续增量写回覆写磁盘历史数据
+            loadCorrupted = true;
         }
         cache = map;
         return cache;
     }
 
     private static void persistLocked(Context context, Map<String, Entry> map) {
+        if (loadCorrupted) return;
         try {
             JSONArray arr = new JSONArray();
             for (Map.Entry<String, Entry> e : map.entrySet()) {
@@ -263,7 +275,7 @@ public final class MerchantCategoryMemory {
             }
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                     .edit().putString(KEY_ENTRIES, arr.toString()).apply();
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
         }
     }
 

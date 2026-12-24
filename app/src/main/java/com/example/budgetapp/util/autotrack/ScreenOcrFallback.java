@@ -66,6 +66,8 @@ public final class ScreenOcrFallback {
     private static final Object LOCK = new Object();
     private static final int MAX_TRACKED_PAGES = 16;
     private static boolean sInFlight = false;
+    private static long sInFlightId = 0L;
+    private static long sNextInFlightId = 1L;
     private static long sInFlightSince = 0L;
     /**
      * 同一时刻只有一次截屏 OCR。若 OCR 进行中又有页面处理器（如支付宝支付成功页）请求兜底，
@@ -91,7 +93,7 @@ public final class ScreenOcrFallback {
                 }
             };
     /** 最近一次请求携带的 Application Context，用于持久化失败退避（进程被杀重启后仍生效）。 */
-    private static Context sAppCtx;
+    private static volatile Context sAppCtx;
     private static final String PREF_OCR_FAIL = "autotrack_ocr_fallback";
     private static final String KEY_FAIL_PAGE = "fail_page";
     private static final String KEY_FAIL_WALL_MS = "fail_wall_ms";
@@ -190,13 +192,18 @@ public final class ScreenOcrFallback {
         }
         String key = pageKey == null ? "" : pageKey;
         long now = SystemClock.elapsedRealtime();
+        Context appForCheck = sAppCtx;
+        boolean persistedBackoff = !key.isEmpty() && appForCheck != null && sMayHavePersistedFailure
+                && persistedFailureActive(appForCheck, key);
         java.util.List<Callback> expiredWaiters = null;
+        final long requestId;
         synchronized (LOCK) {
             if (sInFlight) {
                 // 超时自愈：系统截屏回调偶发丢失时不让 sInFlight 永久卡死
                 if (sInFlightSince <= 0L || now - sInFlightSince >= IN_FLIGHT_TIMEOUT_MS) {
                     Log.w(TAG, "OCR 兜底占位超时，自动复位后重试");
                     sInFlight = false;
+                    sInFlightId = 0L;
                     expiredWaiters = drainWaitersLocked();
                 } else {
                     sInFlightWaiters.add(callback);
@@ -221,13 +228,14 @@ public final class ScreenOcrFallback {
                     return true;
                 }
             }
-            // P2-5：进程被杀重启后内存退避清空，用墙钟持久化记录兜底（防时钟回拨：仅接受未来 30s 内的记录）
-            if (!key.isEmpty() && sFailureTimes.isEmpty() && sAppCtx != null
-                    && persistedFailureActive(sAppCtx, key)) {
+            // P2-5：进程被杀重启后内存退避清空，用锁外预读的持久化记录兜底
+            if (!key.isEmpty() && sFailureTimes.isEmpty() && persistedBackoff) {
                 Log.d(TAG, "OCR 兜底重启后失败退避中：" + key);
                 return true;
             }
+            requestId = sNextInFlightId++;
             sInFlight = true;
+            sInFlightId = requestId;
             sInFlightSince = now;
             sLastRequestTime = now;
             if (!key.isEmpty()) sPageTimes.put(key, now);
@@ -247,15 +255,13 @@ public final class ScreenOcrFallback {
                         service.getApplicationContext(), packageName);
             } catch (Throwable ignored) {
             }
-            requestScreenshot(service, channel, packageName, key, callback,
+            requestScreenshot(service, channel, packageName, key, callback, requestId,
                     overlayRects, screenSize[0], screenSize[1]);
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "发起无障碍截屏失败，跳过 OCR 兜底", t);
-            synchronized (LOCK) {
-                sInFlight = false;
-                sInFlightSince = 0L;
-            }
+            List<Callback> waiters = releaseInFlightAndDrain(requestId);
+            notifyFailure(waiters, "发起无障碍截屏失败");
             return false;
         }
     }
@@ -278,6 +284,20 @@ public final class ScreenOcrFallback {
         return out;
     }
 
+    private static volatile boolean sMayHavePersistedFailure = true;
+
+    private static boolean sameOverlayRects(List<int[]> a, List<int[]> b) {
+        int sa = a == null ? 0 : a.size();
+        int sb = b == null ? 0 : b.size();
+        if (sa != sb) return false;
+        for (int i = 0; i < sa; i++) {
+            int[] ra = a.get(i);
+            int[] rb = b.get(i);
+            if (!java.util.Arrays.equals(ra, rb)) return false;
+        }
+        return true;
+    }
+
     private static int[] resolveScreenSize(AccessibilityService service) {
         try {
             if (service != null && service.getResources() != null
@@ -298,6 +318,7 @@ public final class ScreenOcrFallback {
                                           final String packageName,
                                           final String pageKey,
                                           final Callback callback,
+                                          final long requestId,
                                           final List<int[]> overlayRects,
                                           final int screenW,
                                           final int screenH) {
@@ -307,22 +328,31 @@ public final class ScreenOcrFallback {
                     public void onSuccess(AccessibilityService.ScreenshotResult screenshot) {
                         long started = SystemClock.elapsedRealtime();
                         Bitmap bitmap = null;
+                        boolean finalized = false;
                         try {
                             HardwareBuffer buffer = null;
+                            Bitmap wrapped = null;
                             try {
                                 buffer = screenshot.getHardwareBuffer();
                                 if (buffer == null) {
                                     Log.w(TAG, "截屏结果没有 HardwareBuffer");
-                                    markFailure(pageKey);
+                                    markFailureIfCurrent(requestId, pageKey);
                                     toastIfManual(service, pageKey, "截屏失败，请重试");
-                                    notifyFailureAll(callback, "截屏结果没有 HardwareBuffer");
+                                    finalized = true;
+                                    notifyFailureAll(requestId, callback, "截屏结果没有 HardwareBuffer");
                                     return;
                                 }
-                                Bitmap wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
+                                wrapped = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
                                 if (wrapped != null) {
                                     bitmap = wrapped.copy(Bitmap.Config.ARGB_8888, false);
                                 }
                             } finally {
+                                if (wrapped != null) {
+                                    try {
+                                        wrapped.recycle();
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
                                 if (buffer != null) {
                                     try {
                                         buffer.close();
@@ -332,16 +362,29 @@ public final class ScreenOcrFallback {
                             }
                             if (bitmap == null) {
                                 Log.w(TAG, "截屏结果无法转换为 Bitmap");
-                                markFailure(pageKey);
+                                markFailureIfCurrent(requestId, pageKey);
                                 toastIfManual(service, pageKey, "截屏失败，请重试");
-                                notifyFailureAll(callback, "截屏结果无法转换为 Bitmap");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "截屏结果无法转换为 Bitmap");
                                 return;
                             }
 
                             Context appContext = service.getApplicationContext();
+                            List<int[]> currentOverlayRects = collectOverlayRects(service, packageName);
+                            if (!sameOverlayRects(overlayRects, currentOverlayRects)) {
+                                markSoftFailure(pageKey);
+                                logIfEnabled(service, packageName, "OCR 截屏期间遮挡窗口发生变化，已中止");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "遮挡窗口变化已中止");
+                                return;
+                            }
                             OfflineScreenshotRecognizer.TextOutcome textOutcome =
                                     OfflineScreenshotRecognizer.extractTextBlocking(
-                                            appContext, bitmap, overlayRects, screenW, screenH);
+                                            appContext, bitmap, currentOverlayRects, screenW, screenH);
+                            if (!isCurrentInFlight(requestId)) {
+                                // 请求已超时被新请求替换：丢弃过期结果，不污染新请求状态或 waiters。
+                                return;
+                            }
                             try {
                                 com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrOverlay(
                                         appContext, packageName,
@@ -368,7 +411,8 @@ public final class ScreenOcrFallback {
                                         + (textOutcome != null && textOutcome.error != null
                                         ? "：" + textOutcome.error : ""));
                                 toastIfManual(service, pageKey, "截图未识别到文字");
-                                notifyFailureAll(callback, "OCR 未提取到文字");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "OCR 未提取到文字");
                                 return;
                             }
                             logIfEnabled(service, packageName, "OCR 兜底取字完成：遮挡过滤="
@@ -377,39 +421,50 @@ public final class ScreenOcrFallback {
                                     + "，剩余字符=" + textOutcome.rawText.length());
                             String normalizedOcrText = com.example.budgetapp.recognition.RecognitionRulePack
                                     .normalizeOcrConfusables(textOutcome.rawText);
+                            if (normalizedOcrText.length() > MAX_OCR_CHARS) {
+                                markFailureIfCurrent(requestId, pageKey);
+                                logIfEnabled(service, packageName, "OCR 兜底文本超出安全上限，已中止（len="
+                                        + normalizedOcrText.length() + "）");
+                                toastIfManual(service, pageKey, "页面内容过长，已中止识别");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "OCR 文本超出安全上限");
+                                return;
+                            }
                             List<String> rawLines = splitLines(normalizedOcrText);
                             if (SensitivePageGuard.detectSensitiveText(rawLines) != null) {
-                                markFailure(pageKey);
+                                markFailureIfCurrent(requestId, pageKey);
                                 logIfEnabled(service, packageName, "OCR 兜底命中敏感页，已中止");
                                 toastIfManual(service, pageKey, "当前为敏感页面，已中止识别");
-                                notifyFailureAll(callback, "OCR 命中敏感页");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "OCR 命中敏感页");
                                 return;
                             }
                             ParsedBill bill = parseOcrLinesWithContext(appContext, channel, rawLines);
                             if (bill == null || !bill.isValid()) {
-                                markFailure(pageKey);
+                                markFailureIfCurrent(requestId, pageKey);
                                 try {
                                     com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
                                             appContext, packageName, false);
                                 } catch (Throwable ignored) {
                                 }
-                                logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单："
-                                        + textOutcome.rawText.replace('\n', '|'));
+                                logIfEnabled(service, packageName, "OCR 兜底未解析出有效账单（len="
+                                        + textOutcome.rawText.length() + ", lines=" + rawLines.size() + "）");
                                 toastIfManual(service, pageKey, "未识别出有效账单");
-                                notifyFailureAll(callback, "OCR 未解析出有效账单");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "OCR 未解析出有效账单");
                                 return;
                             }
                             // 只认带有账单页证据（状态词/字段标签/账户词/互转）的 OCR 结果，
                             // 拒绝视频字幕、聊天内容里的零散数字。
                             if (!bill.hasBillEvidence()) {
-                                markFailure(pageKey);
+                                markFailureIfCurrent(requestId, pageKey);
                                 try {
                                     com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOcrResult(
                                             appContext, packageName, false);
                                 } catch (Throwable ignored) {
                                 }
-                                logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略（amt="
-                                        + bill.amount + " amtIdx=" + bill.amountLineIndex
+                                logIfEnabled(service, packageName, "OCR 兜底结果缺少账单页特征，已忽略（amtIdx="
+                                        + bill.amountLineIndex
                                         + " state=" + bill.matchedState + " stateIdx=" + bill.stateLineIndex
                                         + " strong=" + bill.strongFieldLabelCount
                                         + " bank=" + bill.bankDetailCoreLabelCount + "/" + bill.bankDetailLabelCount
@@ -418,9 +473,11 @@ public final class ScreenOcrFallback {
                                         + " exp=" + bill.amountExplicit
                                         + " list=" + ParsedBill.isBillListPage(bill.rawText)
                                         + " noise=" + (channel != null && channel.hasNoiseKeyword(bill.rawText))
-                                        + "）：" + textOutcome.rawText.replace('\n', '|'));
+                                        + " len=" + textOutcome.rawText.length()
+                                        + " lines=" + rawLines.size() + "）");
                                 toastIfManual(service, pageKey, "当前页面未检测到账单特征");
-                                notifyFailureAll(callback, "OCR 结果缺少账单页特征");
+                                finalized = true;
+                                notifyFailureAll(requestId, callback, "OCR 结果缺少账单页特征");
                                 return;
                             }
                             long elapsed = SystemClock.elapsedRealtime() - started;
@@ -429,23 +486,32 @@ public final class ScreenOcrFallback {
                                         appContext, packageName, true);
                             } catch (Throwable ignored) {
                             }
-                            String rawPreview = textOutcome.rawText.replace('\n', '|');
-                            if (rawPreview.length() > 300) {
-                                rawPreview = rawPreview.substring(0, 300) + "...";
+                            if (com.example.budgetapp.BuildConfig.DEBUG
+                                    && com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(service)) {
+                                Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
+                                        + " elapsed=" + elapsed + "ms len=" + textOutcome.rawText.length());
                             }
-                            Log.i(TAG, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
-                                    + " amount=" + bill.amount + " state=" + bill.matchedState
-                                    + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms");
-                            logIfEnabled(service, packageName, "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
-                                    + " amount=" + bill.amount + " state=" + bill.matchedState
-                                    + " label=" + bill.matchedFieldLabel + " elapsed=" + elapsed + "ms"
-                                    + " 原文：" + rawPreview);
-                            notifyResultAll(callback, bill, textOutcome.engineLabel, elapsed);
+                            String successMsg = "OCR 兜底解析成功 engine=" + textOutcome.engineLabel
+                                    + " state=" + bill.matchedState
+                                    + " label=" + bill.matchedFieldLabel
+                                    + " elapsed=" + elapsed + "ms"
+                                    + " len=" + textOutcome.rawText.length();
+                            if (com.example.budgetapp.BuildConfig.DEBUG) {
+                                String rawPreview = textOutcome.rawText.replace('\n', '|');
+                                if (rawPreview.length() > 120) {
+                                    rawPreview = rawPreview.substring(0, 120) + "...";
+                                }
+                                successMsg += " 预览：" + LogRedactor.redact(rawPreview);
+                            }
+                            logIfEnabled(service, packageName, successMsg);
+                            finalized = true;
+                            notifyResultAll(requestId, callback, bill, textOutcome.engineLabel, elapsed);
                         } catch (Throwable t) {
                             Log.w(TAG, "截屏 OCR 兜底处理失败", t);
-                            markFailure(pageKey);
+                            markFailureIfCurrent(requestId, pageKey);
                             toastIfManual(service, pageKey, "截图识别失败，请重试");
-                            notifyFailureAll(callback, "OCR 处理异常");
+                            finalized = true;
+                            notifyFailureAll(requestId, callback, "OCR 处理异常");
                         } finally {
                             if (bitmap != null) {
                                 try {
@@ -453,7 +519,10 @@ public final class ScreenOcrFallback {
                                 } catch (Throwable ignored) {
                                 }
                             }
-                            releaseInFlight();
+                            if (!finalized) {
+                                List<Callback> leftovers = releaseInFlightAndDrain(requestId);
+                                notifyFailure(leftovers, "OCR 兜底已结束但未返回结果");
+                            }
                         }
                     }
 
@@ -461,10 +530,9 @@ public final class ScreenOcrFallback {
                     public void onFailure(int errorCode) {
                         Log.w(TAG, "无障碍截屏失败 errorCode=" + errorCode);
                         // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
-                        markFailure(pageKey);
+                        markFailureIfCurrent(requestId, pageKey);
                         logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
-                        notifyFailureAll(callback, "无障碍截屏失败 errorCode=" + errorCode);
-                        releaseInFlight();
+                        notifyFailureAll(requestId, callback, "无障碍截屏失败 errorCode=" + errorCode);
                     }
                 });
     }
@@ -483,9 +551,11 @@ public final class ScreenOcrFallback {
         }
         Context app = sAppCtx;
         if (app != null) {
+            sMayHavePersistedFailure = true;
             try {
+                String hashedKey = hashPageKey(k);
                 app.getSharedPreferences(PREF_OCR_FAIL, Context.MODE_PRIVATE).edit()
-                        .putString(KEY_FAIL_PAGE, k)
+                        .putString(KEY_FAIL_PAGE, hashedKey)
                         .putLong(KEY_FAIL_WALL_MS, System.currentTimeMillis())
                         .apply();
             } catch (Throwable ignored) {
@@ -493,32 +563,52 @@ public final class ScreenOcrFallback {
         }
     }
 
+    private static String hashPageKey(String pageKey) {
+        if (pageKey == null || pageKey.isEmpty()) return "";
+        return TransactionFingerprintStore.sha256("ocr-fail-page|" + pageKey);
+    }
+
     private static boolean persistedFailureActive(Context app, String key) {
         try {
+            String hashedKey = hashPageKey(key);
+            if (hashedKey.isEmpty()) return false;
             SharedPreferences sp = app.getSharedPreferences(PREF_OCR_FAIL, Context.MODE_PRIVATE);
-            if (!key.equals(sp.getString(KEY_FAIL_PAGE, ""))) return false;
+            String saved = sp.getString(KEY_FAIL_PAGE, "");
+            if (saved == null || saved.isEmpty()) {
+                sMayHavePersistedFailure = false;
+                return false;
+            }
             long wall = sp.getLong(KEY_FAIL_WALL_MS, 0L);
             long delta = System.currentTimeMillis() - wall;
-            // delta < 0：设备时钟被回拨；delta 过大：过期。两者都不应继续退避。
-            return delta >= 0L && delta < SAME_PAGE_FAILURE_BACKOFF_MS;
+            if (delta < 0L || delta >= SAME_PAGE_FAILURE_BACKOFF_MS) {
+                sMayHavePersistedFailure = false;
+                return false;
+            }
+            return hashedKey.equals(saved);
         } catch (Throwable t) {
             return false;
         }
     }
 
-    private static void releaseInFlight() {
-        java.util.List<Callback> leftovers = null;
+    private static boolean isCurrentInFlight(long requestId) {
         synchronized (LOCK) {
-            sInFlight = false;
-            sInFlightSince = 0L;
-            if (!sInFlightWaiters.isEmpty()) {
-                leftovers = drainWaitersLocked();
-            }
+            return sInFlight && sInFlightId == requestId;
         }
-        if (leftovers != null) {
-            for (Callback waiter : leftovers) {
-                notifyFailure(waiter, "OCR 兜底已结束但未返回结果");
-            }
+    }
+
+    private static void markFailureIfCurrent(long requestId, String pageKey) {
+        if (isCurrentInFlight(requestId)) {
+            markFailure(pageKey);
+        }
+    }
+
+    private static List<Callback> releaseInFlightAndDrain(long requestId) {
+        synchronized (LOCK) {
+            if (!sInFlight || sInFlightId != requestId) return null;
+            sInFlight = false;
+            sInFlightId = 0L;
+            sInFlightSince = 0L;
+            return drainWaitersLocked();
         }
     }
 
@@ -528,12 +618,6 @@ public final class ScreenOcrFallback {
         java.util.List<Callback> waiters = new java.util.ArrayList<>(sInFlightWaiters);
         sInFlightWaiters.clear();
         return waiters;
-    }
-
-    private static java.util.List<Callback> drainWaiters() {
-        synchronized (LOCK) {
-            return drainWaitersLocked();
-        }
     }
 
     /** 通知调用方本次 OCR 实际执行但未产出可用账单（供需要回退旧解析路径的调用方使用）。 */
@@ -546,22 +630,27 @@ public final class ScreenOcrFallback {
         }
     }
 
-    /** 通知主回调与被合并的等待回调：本次 OCR 未产出可用账单。 */
-    private static void notifyFailureAll(Callback primary, String reason) {
-        java.util.List<Callback> waiters = drainWaiters();
-        notifyFailure(primary, reason);
-        if (waiters != null) {
-            for (Callback waiter : waiters) {
-                notifyFailure(waiter, reason);
-            }
+    private static void notifyFailure(List<Callback> callbacks, String reason) {
+        if (callbacks == null) return;
+        for (Callback waiter : callbacks) {
+            notifyFailure(waiter, reason);
         }
     }
 
-    /** 通知本次 OCR 的发起回调：成功产出账单。合并进来的等待方不重复消费成功结果，避免重复弹窗/记账。 */
-    private static void notifyResultAll(Callback primary, ParsedBill bill,
+    /** 先按代次释放状态并快照 waiters，再回调主请求与等待方，避免回调重入误伤状态。 */
+    private static void notifyFailureAll(long requestId, Callback primary, String reason) {
+        List<Callback> waiters = releaseInFlightAndDrain(requestId);
+        notifyFailure(primary, reason);
+        notifyFailure(waiters, reason);
+    }
+
+    /**
+     * 先按代次释放状态并丢弃合并 waiters，再回调发起方。
+     * 合并进来的等待方不重复消费成功结果，避免重复弹窗/记账。
+     */
+    private static void notifyResultAll(long requestId, Callback primary, ParsedBill bill,
                                         String engineLabel, long elapsedMs) {
-        // 成功结果只交给发起本次 OCR 的回调；清空等待队列，后续 releaseInFlight 不会再补发失败。
-        drainWaiters();
+        releaseInFlightAndDrain(requestId);
         if (primary != null) {
             try {
                 primary.onResult(bill, engineLabel, elapsedMs);
@@ -575,7 +664,7 @@ public final class ScreenOcrFallback {
         try {
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(context)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(
-                        packageName == null ? "" : packageName, message);
+                        packageName == null ? "" : packageName, LogRedactor.redact(message));
             }
         } catch (Throwable ignored) {
         }

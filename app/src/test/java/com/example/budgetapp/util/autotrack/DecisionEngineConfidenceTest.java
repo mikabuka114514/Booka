@@ -107,4 +107,85 @@ public class DecisionEngineConfidenceTest {
         assertEquals("exact", item.fingerprintExact);
         assertNotNull(Arrays.asList(item.category));
     }
+
+    @Test
+    public void hardGatesRejectInfinityLargeSpecialAndNonTerminal() {
+        DecisionEngine.Decision inf = new DecisionEngine.Decision();
+        inf.amount = Double.POSITIVE_INFINITY;
+        inf.type = 0;
+        inf.confidence = 0.95d;
+        assertFalse(DecisionEngine.meetsHardConditions(inf));
+        assertFalse(DecisionEngine.canSilentAutoPost(inf));
+
+        DecisionEngine.Decision badType = new DecisionEngine.Decision();
+        badType.amount = 10d;
+        badType.type = 3;
+        badType.confidence = 0.95d;
+        assertFalse(DecisionEngine.meetsHardConditions(badType));
+
+        DecisionEngine.Decision ok = new DecisionEngine.Decision();
+        ok.amount = 499.99d;
+        ok.type = 0;
+        ok.confidence = 0.90d;
+        assertTrue(DecisionEngine.canSilentAutoPost(ok));
+
+        ok.amount = 500.00d;
+        assertFalse(DecisionEngine.canSilentAutoPost(ok));
+        ok.amount = 100d;
+        ok.type = 2;
+        assertFalse(DecisionEngine.canSilentAutoPost(ok));
+        ok.type = 0;
+        ok.refundInflow = true;
+        assertFalse(DecisionEngine.canSilentAutoPost(ok));
+        ok.refundInflow = false;
+        ok.excludeFromStats = true;
+        assertFalse(DecisionEngine.canSilentAutoPost(ok));
+        ok.excludeFromStats = false;
+        ok.excludeFromBudget = true;
+        assertFalse(DecisionEngine.canSilentAutoPost(ok));
+
+        assertFalse(DecisionEngine.isDuplicate(Double.NaN, 1000L, Double.NaN, 1000L));
+        assertFalse(DecisionEngine.isDuplicate(Double.POSITIVE_INFINITY, 1000L, Double.POSITIVE_INFINITY, 1000L));
+
+        ParsedBill pendingBill = bill(20.0, 0, "测试商户");
+        pendingBill.rawText = "待付款\n¥20.00";
+        NormalizedTransaction pendingTx = NormalizedTransactionAdapter.fromParsedBill(
+                pendingBill, "A11Y", "com.tencent.mm", "微信", pendingBill.time);
+        DecisionEngine.Decision pendingDecision = DecisionEngine.decide(null, pendingTx, pendingBill.time);
+        assertTrue(pendingDecision.blocked);
+        assertEquals(0d, pendingDecision.confidence, 0.0001d);
+        assertFalse(pendingDecision.remark.contains("PENDING"));
+
+        AutoTagStore.Rule shortRule = new AutoTagStore.Rule();
+        shortRule.remarkKey = "吃";
+        shortRule.category = "餐饮";
+        assertFalse(shortRule.matches("吃饭", 10d));
+        assertTrue(com.example.budgetapp.recognition.LocalAutoTrackRulePack.isHardBlockWord("验证码"));
+        assertTrue(com.example.budgetapp.recognition.LocalAutoTrackRulePack.isHardBlockWord("待付款"));
+
+        AutoTrackConfirmItem noDecision = AutoTrackConfirmItem.fromDecision(
+                null, (NormalizedTransaction) null, "手动备注", 42, "com.tencent.mm", "微信", "raw", "e", "s");
+        assertEquals(42, noDecision.assetId);
+
+        NormalizedTransaction richTx = NormalizedTransaction.builder()
+                .sourceKind(NormalizedTransaction.SourceKind.ACCESSIBILITY)
+                .orderId("ORD-123456")
+                .transactionId("TXN-654321")
+                .transactionTime(new NormalizedTransaction.TransactionTime(
+                        1796000000000L, NormalizedTransaction.TimePrecision.SECOND, ""))
+                .build();
+        DecisionEngine.Decision richDecision = new DecisionEngine.Decision();
+        richDecision.amount = 20d;
+        richDecision.type = 0;
+        richDecision.merchant = "瑞幸咖啡";
+        richDecision.candidates.add("餐饮/咖啡饮品");
+        AutoTrackConfirmItem richItem = AutoTrackConfirmItem.fromDecision(
+                richDecision, richTx, "note", 7, "com.tencent.mm", "微信", "raw", "ex", "sh");
+        assertEquals("瑞幸咖啡", richItem.merchant);
+        assertEquals(1, richItem.candidates.size());
+        assertEquals("ACCESSIBILITY", richItem.sourceKind);
+        assertEquals("ORD-123456", richItem.fingerprintOrderId);
+        assertEquals("TXN-654321", richItem.fingerprintTransactionId);
+        assertEquals(TimeRules.PRECISION_SECOND, richItem.fingerprintTimePrecision);
+    }
 }

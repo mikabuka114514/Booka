@@ -85,4 +85,16 @@ public class TransactionStatusResolverTest {
         assertEquals(NormalizedTransaction.Status.UNKNOWN,
                 TransactionStatusResolver.resolve("订单编号 123", "实付金额 ¥88.00"));
     }
+
+    @Test
+    public void passwordAndStandalonePrePaymentVetoSuccessAndEnumsAreReachable() {
+        assertEquals(NormalizedTransaction.Status.PENDING,
+                TransactionStatusResolver.resolve("请输入支付密码", "已支付 ¥20.00"));
+        assertEquals(NormalizedTransaction.Status.PENDING,
+                TransactionStatusResolver.resolve("待付款", "历史支付成功 ¥20.00"));
+        assertEquals(NormalizedTransaction.Status.CANCELLED,
+                TransactionStatusResolver.resolve("订单已取消", "¥20.00"));
+        assertEquals(NormalizedTransaction.Status.PROCESSING,
+                TransactionStatusResolver.resolve("银行处理中", "¥20.00"));
+    }
 }

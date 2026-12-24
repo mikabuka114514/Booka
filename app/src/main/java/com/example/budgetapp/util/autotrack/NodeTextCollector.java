@@ -4,7 +4,9 @@ import android.content.Context;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 无障碍节点树文本采集。
@@ -15,8 +17,10 @@ import java.util.List;
  */
 public final class NodeTextCollector {
 
-    /** 单次采集的最大节点数，防止超大页面拖慢主线程。 */
+    /** 单次采集的最大文本行数，防止超大页面拖慢主线程。 */
     private static final int MAX_NODES = 400;
+    /** 单次采集的最大访问节点总数，防止深层空文本树无界遍历。 */
+    private static final int MAX_VISITED_NODES = 1200;
     /** 最大遍历深度：与 SensitivePageGuard 的 64 层预算对齐，避免深层微信小程序页面文本被截断。 */
     private static final int MAX_DEPTH = 64;
     /** 可读文本探测的访问节点上限（只用于判断是否存在任意文本，远小于整树扫描预算）。 */
@@ -64,7 +68,10 @@ public final class NodeTextCollector {
         List<String> all = new ArrayList<>();
         List<String> textOnly = new ArrayList<>();
         if (root == null) return new CollectedLines(all, textOnly);
-        collectInto(root, all, textOnly, 0, true);
+        Set<String> allSeen = new HashSet<>();
+        Set<String> textSeen = new HashSet<>();
+        int[] visited = new int[]{0};
+        collectInto(root, all, allSeen, textOnly, textSeen, 0, true, visited);
         return new CollectedLines(all, textOnly);
     }
 
@@ -83,12 +90,12 @@ public final class NodeTextCollector {
         visited[0]++;
         try {
             CharSequence t = node.getText();
-            if (t != null && t.toString().trim().length() > 0) return true;
+            if (hasNonWhitespace(t)) return true;
         } catch (Throwable ignored) {
         }
         try {
             CharSequence d = node.getContentDescription();
-            if (d != null && d.toString().trim().length() > 0) return true;
+            if (hasNonWhitespace(d)) return true;
         } catch (Throwable ignored) {
         }
         int count;
@@ -127,9 +134,24 @@ public final class NodeTextCollector {
         return false;
     }
 
-    private static void collectInto(AccessibilityNodeInfo node, List<String> out,
-                                    List<String> textOnlyOut, int depth, boolean includeDesc) {
-        if (node == null || out.size() >= MAX_NODES || depth > MAX_DEPTH) return;
+    private static boolean hasNonWhitespace(CharSequence seq) {
+        if (seq == null) return false;
+        int len = seq.length();
+        for (int i = 0; i < len; i++) {
+            if (!Character.isWhitespace(seq.charAt(i))) return true;
+        }
+        return false;
+    }
+
+    private static void collectInto(AccessibilityNodeInfo node,
+                                    List<String> out, Set<String> outSeen,
+                                    List<String> textOnlyOut, Set<String> textSeen,
+                                    int depth, boolean includeDesc, int[] visited) {
+        if (node == null || out.size() >= MAX_NODES || depth > MAX_DEPTH
+                || visited[0] >= MAX_VISITED_NODES) {
+            return;
+        }
+        visited[0]++;
 
         // 只采纳「对用户可见」的节点文本：抖音等 App 的 ViewPager/列表会预加载屏外页面，
         // 不可见节点里的「支付方式」「退款成功」等文字会把视频流/直播页误判成账单页。
@@ -145,8 +167,8 @@ public final class NodeTextCollector {
                 CharSequence text = node.getText();
                 if (text != null) {
                     String s = text.toString();
-                    addLine(out, s);
-                    if (textOnlyOut != null) addLine(textOnlyOut, s);
+                    addLine(out, outSeen, s);
+                    if (textOnlyOut != null) addLine(textOnlyOut, textSeen, s);
                 }
             } catch (Throwable ignored) {
                 // 窗口切换瞬间节点可能失效，跳过该字段继续采集
@@ -155,7 +177,7 @@ public final class NodeTextCollector {
                 try {
                     CharSequence desc = node.getContentDescription();
                     if (desc != null) {
-                        addLine(out, desc.toString());
+                        addLine(out, outSeen, desc.toString());
                     }
                 } catch (Throwable ignored) {
                     // 同上
@@ -170,7 +192,7 @@ public final class NodeTextCollector {
             return;
         }
         for (int i = 0; i < count; i++) {
-            if (out.size() >= MAX_NODES) return;
+            if (out.size() >= MAX_NODES || visited[0] >= MAX_VISITED_NODES) return;
             AccessibilityNodeInfo child;
             try {
                 child = node.getChild(i);
@@ -190,7 +212,8 @@ public final class NodeTextCollector {
                 continue;
             }
             try {
-                collectInto(child, out, textOnlyOut, depth + 1, includeDesc);
+                collectInto(child, out, outSeen, textOnlyOut, textSeen,
+                        depth + 1, includeDesc, visited);
             } catch (Throwable ignored) {
                 // 子节点遍历异常局部跳过
             } finally {
@@ -206,15 +229,23 @@ public final class NodeTextCollector {
         }
     }
 
-    private static void addLine(List<String> out, String raw) {
-        if (raw == null) return;
-        // 单个节点可能包含多行文本（WebView/长 TextView），按行拆开，保证状态词/标签判定基于行
-        for (String part : raw.split("\\r?\\n")) {
-            String s = part.trim();
-            if (s.isEmpty() || s.length() > MAX_LINE_LEN) continue;
-            if (out.contains(s)) continue;
-            out.add(s);
-            if (out.size() >= MAX_NODES) return;
+    private static void addLine(List<String> out, Set<String> seen, String raw) {
+        if (raw == null || raw.isEmpty()) return;
+        // 手写按换行切片，避免逐节点动态编译正则
+        int start = 0;
+        int len = raw.length();
+        while (start < len) {
+            int end = raw.indexOf('\n', start);
+            if (end < 0) end = len;
+            int sliceEnd = (end > start && raw.charAt(end - 1) == '\r') ? end - 1 : end;
+            if (sliceEnd > start) {
+                String s = raw.substring(start, sliceEnd).trim();
+                if (!s.isEmpty() && s.length() <= MAX_LINE_LEN && seen.add(s)) {
+                    out.add(s);
+                    if (out.size() >= MAX_NODES) return;
+                }
+            }
+            start = end + 1;
         }
     }
 

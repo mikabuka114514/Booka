@@ -3,6 +3,7 @@ package com.example.budgetapp.util.autotrack;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 无障碍页面 Parser 注册表。
@@ -51,7 +52,7 @@ public final class ParserRegistry<T> {
         }
     }
 
-    private final List<Entry<T>> entries = new ArrayList<>();
+    private final List<Entry<T>> entries = new CopyOnWriteArrayList<>();
 
     /**
      * 注册一个渠道。
@@ -89,7 +90,10 @@ public final class ParserRegistry<T> {
                 }
             }
             for (Parser<T> parser : entry.parsers) {
-                if (parser.handle(root)) return true;
+                try {
+                    if (parser.handle(root)) return true;
+                } catch (Exception ignored) {
+                }
             }
         }
         return false;

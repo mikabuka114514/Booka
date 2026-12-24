@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
  */
 public final class NormalizedTransactionAdapter {
     private static final Pattern MASKED_TAIL = Pattern.compile("(?<!\\d)(\\d{4})(?:[)）])?$");
+    private static final Pattern TIME_LINE_DATE = Pattern.compile("\\d{4}[-年/]\\d{1,2}");
     private static final String[] BANK_NAMES = {
             "中国建设银行", "建设银行", "中国工商银行", "工商银行", "中国农业银行", "农业银行",
             "中国银行", "交通银行", "招商银行", "中国邮政储蓄银行", "邮储银行",
@@ -117,6 +118,7 @@ public final class NormalizedTransactionAdapter {
                 .merchant(merchant)
                 .instrument(instrument)
                 .transactionTime(transactionTime)
+                .remark(bill == null ? "" : bill.remark)
                 .rawText(bill == null ? "" : bill.rawText)
                 .build();
     }
@@ -154,6 +156,10 @@ public final class NormalizedTransactionAdapter {
                 .transactionTime(source.transactionTime)
                 .categoryHint(source.categoryHint)
                 .subCategoryHint(source.subCategoryHint)
+                .remark(source.remark)
+                .excludeFromStats(source.excludeFromStats)
+                .excludeFromBudget(source.excludeFromBudget)
+                .refundInflow(source.refundInflow)
                 .rawText(source.rawText)
                 .build();
     }
@@ -220,6 +226,32 @@ public final class NormalizedTransactionAdapter {
             String acquirerName,
             String sourceInstitutionName,
             String matchedState) {
+        return fromRecognizedFields(amount, type, merchant, summary, transactionTime,
+                timePrecision, rawText, sourceKind, sourcePackage, sourceLabel,
+                capturedAtMillis, orderId, transactionId, account, acquirerName,
+                sourceInstitutionName, matchedState, "CNY");
+    }
+
+    /** Full projection with explicit currency code. */
+    public static NormalizedTransaction fromRecognizedFields(
+            double amount,
+            int type,
+            String merchant,
+            String summary,
+            long transactionTime,
+            int timePrecision,
+            String rawText,
+            String sourceKind,
+            String sourcePackage,
+            String sourceLabel,
+            long capturedAtMillis,
+            String orderId,
+            String transactionId,
+            String account,
+            String acquirerName,
+            String sourceInstitutionName,
+            String matchedState,
+            String currencyCode) {
         ParsedBill bill = new ParsedBill();
         bill.amount = amount;
         bill.type = type;
@@ -234,8 +266,9 @@ public final class NormalizedTransactionAdapter {
         bill.sourceInstitutionName = safe(sourceInstitutionName);
         bill.matchedState = safe(matchedState);
         bill.rawText = rawText == null ? "" : rawText;
+        String code = safe(currencyCode).isEmpty() ? "CNY" : safe(currencyCode);
         return fromParsedBill(
-                bill, sourceKind, sourcePackage, sourceLabel, capturedAtMillis);
+                bill, sourceKind, sourcePackage, sourceLabel, capturedAtMillis, code);
     }
 
     private static NormalizedTransaction.AmountBreakdown applyLegacyAmount(
@@ -360,10 +393,12 @@ public final class NormalizedTransactionAdapter {
                 return NormalizedTransaction.SourceKind.SMS;
             case "screenshot":
             case "screen_capture":
+            case "ocr":
                 return NormalizedTransaction.SourceKind.SCREENSHOT;
             case "shared_image":
                 return NormalizedTransaction.SourceKind.SCREENSHOT;
             case "statement_import":
+            case "table_import":
                 return NormalizedTransaction.SourceKind.STATEMENT_IMPORT;
             case "manual":
             case "cloud_ai":
@@ -423,8 +458,17 @@ public final class NormalizedTransactionAdapter {
     private static List<String> splitLines(String raw) {
         List<String> out = new ArrayList<>();
         if (raw == null || raw.isEmpty()) return out;
-        for (String line : raw.split("\\r?\\n")) {
-            if (line != null && !line.trim().isEmpty()) out.add(line.trim());
+        int start = 0;
+        int len = raw.length();
+        while (start < len) {
+            int end = raw.indexOf('\n', start);
+            if (end < 0) end = len;
+            int sliceEnd = (end > start && raw.charAt(end - 1) == '\r') ? end - 1 : end;
+            if (sliceEnd > start) {
+                String t = raw.substring(start, sliceEnd).trim();
+                if (!t.isEmpty()) out.add(t);
+            }
+            start = end + 1;
         }
         return out;
     }
@@ -433,6 +477,14 @@ public final class NormalizedTransactionAdapter {
             com.example.budgetapp.ai.TransactionDraft draft,
             String sourceKind,
             long capturedAtMillis) {
+        return fromTransactionDraft(draft, sourceKind, capturedAtMillis, "CNY");
+    }
+
+    public static NormalizedTransaction fromTransactionDraft(
+            com.example.budgetapp.ai.TransactionDraft draft,
+            String sourceKind,
+            long capturedAtMillis,
+            String currencyCode) {
         if (draft == null) return null;
         return fromRecognizedFields(
                 draft.amount,
@@ -447,7 +499,9 @@ public final class NormalizedTransactionAdapter {
                 "",
                 capturedAtMillis,
                 draft.orderId,
-                draft.transactionId);
+                draft.transactionId,
+                "", "", "", "",
+                currencyCode);
     }
 
     /**
@@ -479,8 +533,10 @@ public final class NormalizedTransactionAdapter {
             else if (!tx.merchant.storeName.isEmpty()) bill.merchant = tx.merchant.storeName;
             else if (!tx.merchant.counterpartyName.isEmpty()) bill.merchant = tx.merchant.counterpartyName;
             else bill.merchant = tx.merchant.raw;
-            bill.remark = tx.merchant.productTitle;
+            bill.remark = !tx.remark.isEmpty() ? tx.remark : tx.merchant.productTitle;
             bill.acquirerName = tx.merchant.acquirerName;
+        } else {
+            bill.remark = tx.remark;
         }
         bill.sourceInstitutionName = tx.sourceInstitutionName;
         if (tx.instrument != null) {
@@ -503,7 +559,7 @@ public final class NormalizedTransactionAdapter {
 
     private static String findTimeLine(List<String> lines) {
         for (String line : lines) {
-            if (line.contains("时间") || line.matches(".*\\d{4}[-年/]\\d{1,2}.*")) return line;
+            if (line.contains("时间") || TIME_LINE_DATE.matcher(line).find()) return line;
         }
         return "";
     }

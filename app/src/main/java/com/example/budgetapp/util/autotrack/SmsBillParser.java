@@ -3,8 +3,10 @@ package com.example.budgetapp.util.autotrack;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * 银行短信解析与过滤。
@@ -15,7 +17,7 @@ import java.util.Set;
  * <p><b>重要说明</b>：附件2 的业务 dex 被百度加固加密，静态脱壳失败，
  * 「银行短信规则」的精确正则未获取（见 base2_report.md 第四节）。
  * 因此本类只实现文档明确说明的部分（入口、过滤、字段方向），
- * 精确的银行短信匹配模式留 TODO，见 {@link #isBankSms(String)}。</p>
+ * 精确的银行短信匹配模式见 {@link #isBankSms(Context, String)}。</p>
  */
 public final class SmsBillParser {
 
@@ -23,6 +25,10 @@ public final class SmsBillParser {
     private static final String PREF_NAME = "auto_track_sms_prefs";
     private static final String KEY_FILTER_WORDS = "sms_filter_words";
     private static final String KEY_ENABLE = "sms_enable";
+    private static final int MAX_SMS_LENGTH = 2000;
+
+    private static final Object FILTER_LOCK = new Object();
+    private static final WeakHashMap<SharedPreferences, Set<String>> FILTER_CACHE = new WeakHashMap<>();
 
     private SmsBillParser() {
     }
@@ -40,25 +46,47 @@ public final class SmsBillParser {
                 .edit().putBoolean(KEY_ENABLE, enabled).apply();
     }
 
-    /** 用户自定义过滤关键字。出处：附件2 R9「短信过滤」。 */
+    /** 用户自定义过滤关键字（带内存缓存与只读副本）。出处：附件2 R9「短信过滤」。 */
     public static Set<String> getFilterWords(Context ctx) {
         if (ctx == null) return new HashSet<>();
         SharedPreferences p = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return new HashSet<>(p.getStringSet(KEY_FILTER_WORDS, new HashSet<>()));
+        synchronized (FILTER_LOCK) {
+            Set<String> cached = FILTER_CACHE.get(p);
+            if (cached != null) return new HashSet<>(cached);
+            Set<String> raw = p.getStringSet(KEY_FILTER_WORDS, null);
+            Set<String> copy = new HashSet<>();
+            if (raw != null) {
+                for (String w : raw) {
+                    if (w != null && !w.isEmpty()) copy.add(w);
+                }
+            }
+            Set<String> immutable = Collections.unmodifiableSet(copy);
+            FILTER_CACHE.put(p, immutable);
+            return new HashSet<>(immutable);
+        }
     }
 
     public static void setFilterWords(Context ctx, Set<String> words) {
         if (ctx == null) return;
-        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .edit().putStringSet(KEY_FILTER_WORDS, words).apply();
+        Set<String> copy = new HashSet<>();
+        if (words != null) {
+            for (String w : words) {
+                if (w != null && !w.isEmpty()) copy.add(w);
+            }
+        }
+        SharedPreferences p = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        synchronized (FILTER_LOCK) {
+            FILTER_CACHE.put(p, Collections.unmodifiableSet(new HashSet<>(copy)));
+            p.edit().putStringSet(KEY_FILTER_WORDS, copy).apply();
+        }
     }
 
     /**
-     * 是否命中用户配置的过滤关键字（命中则不识别、不通知）。
+     * 是否命中用户配置的过滤关键字或超长（命中则不识别、不通知）。
      * 出处：附件2 R9。
      */
     public static boolean isFiltered(Context ctx, String body) {
-        if (body == null || body.isEmpty()) return true;
+        if (body == null || body.isEmpty() || body.length() > MAX_SMS_LENGTH) return true;
         for (String w : getFilterWords(ctx)) {
             if (w != null && !w.isEmpty() && body.contains(w)) return true;
         }
@@ -70,12 +98,11 @@ public final class SmsBillParser {
      *
      * <p>已改用真实规则引擎：{@link SmsRuleEngine} 加载的 921 条规则
      * （877 解析 + 44 过滤），覆盖 204 家银行/机构。
-     * 命中解析规则返回 true；命中过滤规则返回 false（营销短信）。</p>
-     *
-     * <p>规则数据来源：附件2 base(2).apk 的 {@code assets/s} 经动态脱壳与 AES 解密，
-     * 详见 {@code apk_analysis/work/base2_report.md} 第三节。</p>
+     * 命中解析规则返回 true；命中过滤规则、用户过滤词或敏感词返回 false。</p>
      */
     public static boolean isBankSms(Context ctx, String body) {
+        if (isFiltered(ctx, body)) return false;
+        if (SensitivePageGuard.detectSensitiveText(Collections.singletonList(body)) != null) return false;
         SmsRuleEngine.Match m = SmsRuleEngine.match(ctx, body);
         return m != null && !m.isFilter && m.amount > 0
                 && !isRejectedRealtimeStatus(TransactionStatusResolver.resolve(body));
@@ -101,7 +128,10 @@ public final class SmsBillParser {
     public static ParsedBill parse(Context ctx, String body) {
         ParsedBill bill = new ParsedBill();
         bill.rawText = body != null ? body : "";
-        if (body == null || body.isEmpty()) return bill;
+        if (isFiltered(ctx, body)) return bill;
+        if (SensitivePageGuard.detectSensitiveText(Collections.singletonList(body)) != null) {
+            return bill;
+        }
 
         SmsRuleEngine.Match m = SmsRuleEngine.match(ctx, body);
         if (m == null || m.isFilter) {
@@ -154,12 +184,11 @@ public final class SmsBillParser {
      * 方向归一化。
      *
      * <p>规则表的 {@code d} 取值域是 0/1/2/3（支出/收入/转账/其他），
-     * 而 {@code Transaction.type} 只有 0支出 / 1收入 / 2转账 三个合法值。
-     * 规则表中 {@code d=3} 的 2 条（招商银行e招贷、小米随星借）本质是放款/还款类操作，
-     * 归入「转账」最贴近语义，避免把非法值 3 写进数据库。</p>
+     * 而 {@code Transaction.type} 只有 0支出 / 1收入 / 2转账 三个合法值；
+     * 未知或 {@code d=3} 返回 {@code -1}，交由 {@link #inferDirectionFromText(String)} 根据正文方向词兜底。</p>
      *
      * @param d 规则表方向码
-     * @return 合法的 Transaction.type（0/1/2）
+     * @return 合法的 Transaction.type（0/1/2），未知返回 -1
      */
     private static int normalizeDirection(int d) {
         switch (d) {

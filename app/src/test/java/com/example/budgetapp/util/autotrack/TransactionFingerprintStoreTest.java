@@ -237,10 +237,10 @@ public class TransactionFingerprintStoreTest {
         TransactionFingerprintStore.Fingerprint otherShop = TransactionFingerprintStore.build(
                 18.00, 0, "便利店", "", "", 3, 0L, "");
         assertTrue(TransactionFingerprintStore.shortEntryConflicts("", "瑞幸咖啡", otherShop));
-        // 包含关系（瑞幸咖啡 vs 瑞幸咖啡万达店）视为同一交易对方
+        // 与 Room 口径统一：规范化精确相等才视为同一交易对方
         TransactionFingerprintStore.Fingerprint sameBrand = TransactionFingerprintStore.build(
                 18.00, 0, "瑞幸咖啡万达店", "", "", 3, 0L, "");
-        assertFalse(TransactionFingerprintStore.shortEntryConflicts("", "瑞幸咖啡", sameBrand));
+        assertTrue(TransactionFingerprintStore.shortEntryConflicts("", "瑞幸咖啡", sameBrand));
     }
 
     @Test
@@ -349,6 +349,88 @@ public class TransactionFingerprintStoreTest {
         assertEquals(2, fp.exactKeys.size());
         assertEquals("keyA", fp.exactKey);
         assertEquals("keyA,keyB", fp.exactKeySpec());
+    }
+
+    @Test
+    public void shortEntriesPersistHashedMetadataAndPruneExpiredRows() {
+        SharedPreferences sp = new FakePrefs();
+        long t = 1_797_000_000_000L;
+        long e = 50_000L;
+        TransactionFingerprintStore.Fingerprint orderA = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        TransactionFingerprintStore.Fingerprint orderB = TransactionFingerprintStore.build(
+                18.00, 0, "星巴克", "", "", 3, 0L, "交易订单号 ORDER_B");
+
+        TransactionFingerprintStore.record(sp, orderA, t, e);
+        String stored = sp.getString("short_entries", "");
+        assertFalse("SP 不得明文存储订单号", stored.contains("ORDER_A"));
+        assertFalse("SP 不得明文存储商户名", stored.contains("瑞幸咖啡"));
+        assertTrue("SP 短窗口元数据应带 h: 摘要前缀", stored.contains("|h:"));
+
+        long laterWall = t + TransactionFingerprintStore.SHORT_WINDOW_MS + 1_000L;
+        long laterElapsed = e + TransactionFingerprintStore.SHORT_WINDOW_MS + 1_000L;
+        TransactionFingerprintStore.record(sp, orderB, laterWall, laterElapsed);
+        String updated = sp.getString("short_entries", "");
+        assertEquals("过期短窗口条目应被清理", 1, updated.split("\\n").length);
+    }
+
+    @Test
+    public void handlesInvalidAmountsCurrencyPrecisionSourceScopeDualLookupAndExpiredRefresh() {
+        assertFalse(TransactionFingerprintStore.buildWithIdentifiers(
+                Double.NaN, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "ORDER12345", "", "¥").isUsable());
+        assertFalse(TransactionFingerprintStore.buildWithIdentifiers(
+                Double.POSITIVE_INFINITY, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "ORDER12345", "", "¥").isUsable());
+        assertFalse(TransactionFingerprintStore.buildWithIdentifiers(
+                -5.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "ORDER12345", "", "¥").isUsable());
+
+        TransactionFingerprintStore.Fingerprint jpyA = TransactionFingerprintStore.buildWithIdentifiers(
+                100.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "ORDERABC123", "", "JPY");
+        TransactionFingerprintStore.Fingerprint jpyB = TransactionFingerprintStore.buildWithIdentifiers(
+                101.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "ORDERABC123", "", "円");
+        assertNotEquals(jpyA.exactKey, jpyB.exactKey);
+
+        TransactionFingerprintStore.Fingerprint bankA = TransactionFingerprintStore.buildWithIdentifiers(
+                10.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "", "123456", "¥", "com.bank.a");
+        TransactionFingerprintStore.Fingerprint bankB = TransactionFingerprintStore.buildWithIdentifiers(
+                10.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "", "123456", "¥", "com.bank.b");
+        assertNotEquals(bankA.exactKey, bankB.exactKey);
+
+        // 过渡期双查：旧版无盐 SHA-256 摘要仍可被短窗口冲突检查正确识别
+        String legacyOrder = TransactionFingerprintStore.sha256("order-id|order_a");
+        String legacyCp = TransactionFingerprintStore.sha256("counterparty|瑞幸咖啡");
+        TransactionFingerprintStore.Fingerprint same = TransactionFingerprintStore.build(
+                18.00, 0, "瑞幸咖啡", "", "", 3, 0L, "交易订单号 ORDER_A");
+        TransactionFingerprintStore.Fingerprint other = TransactionFingerprintStore.build(
+                18.00, 0, "星巴克", "", "", 3, 0L, "交易订单号 ORDER_A");
+        assertFalse(TransactionFingerprintStore.shortEntryConflictsDigests(legacyOrder, legacyCp, same));
+        assertTrue(TransactionFingerprintStore.shortEntryConflictsDigests(legacyOrder, legacyCp, other));
+
+        // 跨重启 bootCount 不一致时回退墙钟比较
+        long t = 1_797_000_000_000L;
+        assertFalse(TransactionFingerprintStore.isExactAlive(
+                t, 10_000L, 1, t + TransactionFingerprintStore.EXACT_TTL_MS + 1L, 20_000L, 2));
+
+        // 过期精确键重入时刷新时间戳并重新存活
+        SharedPreferences sp = new FakePrefs();
+        TransactionFingerprintStore.record(sp, same, t, 10_000L);
+        long expired = t + TransactionFingerprintStore.EXACT_TTL_MS + 10_000L;
+        assertFalse(TransactionFingerprintStore.isDuplicate(sp, same, expired, 20_000L));
+        TransactionFingerprintStore.record(sp, same, expired, 20_000L);
+        assertTrue(TransactionFingerprintStore.isDuplicate(sp, same, expired + 1_000L, 21_000L));
+    }
+
+    @Test
+    public void exactIndexCacheHandlesBatchInsertAndDirectPrefsClear() {
+        SharedPreferences sp = new FakePrefs();
+        long t = 1_797_000_000_000L;
+        TransactionFingerprintStore.Fingerprint fp = TransactionFingerprintStore.build(
+                28.50, 0, "瑞幸咖啡", "", "零钱", 0, t, TimeRules.PRECISION_SECOND,
+                "交易订单号 ORDER_CACHE_01");
+        assertEquals(2, fp.exactKeys.size());
+        TransactionFingerprintStore.record(sp, fp, t, 10_000L);
+        assertTrue(TransactionFingerprintStore.isDuplicate(sp, fp, t + 1_000L, 11_000L));
+        sp.edit().clear().commit();
+        assertFalse(TransactionFingerprintStore.isDuplicate(sp, fp, t + 2_000L, 12_000L));
     }
 
     /** 测试用内存 SharedPreferences 实现。 */

@@ -74,15 +74,20 @@ public final class NormalizedTransaction {
          */
         public static Money parseMajor(String raw, String currencyCode) {
             if (raw == null) throw new IllegalArgumentException("Amount is null");
-            String value = raw.trim()
-                    .replace("￥", "")
-                    .replace("¥", "")
-                    .replace("$", "")
-                    .replace(",", "")
-                    .replace("，", "")
-                    .replace("元", "")
-                    .replace("円", "")
-                    .replaceAll("\\s+", "");
+            if (raw.length() > 64) throw new IllegalArgumentException("Amount string too long");
+            StringBuilder sb = new StringBuilder(raw.length());
+            for (int i = 0; i < raw.length(); i++) {
+                char c = raw.charAt(i);
+                if (c == '￥' || c == '¥' || c == '$' || c == ',' || c == '，'
+                        || c == '元' || c == '円' || Character.isWhitespace(c)) {
+                    continue;
+                }
+                if (c == 'e' || c == 'E') {
+                    throw new IllegalArgumentException("Scientific notation is not allowed: " + raw);
+                }
+                sb.append(c);
+            }
+            String value = sb.toString();
             if (value.isEmpty()) throw new IllegalArgumentException("Amount is empty");
             String code = normalizeCurrency(currencyCode);
             int digits = fractionDigitsFor(code);
@@ -335,6 +340,10 @@ public final class NormalizedTransaction {
     public final TransactionTime transactionTime;
     public final String categoryHint;
     public final String subCategoryHint;
+    public final String remark;
+    public final boolean excludeFromStats;
+    public final boolean excludeFromBudget;
+    public final boolean refundInflow;
     public final String rawText;
 
     private NormalizedTransaction(Builder b) {
@@ -355,6 +364,10 @@ public final class NormalizedTransaction {
         transactionTime = b.transactionTime;
         categoryHint = safe(b.categoryHint);
         subCategoryHint = safe(b.subCategoryHint);
+        remark = safe(b.remark);
+        excludeFromStats = b.excludeFromStats;
+        excludeFromBudget = b.excludeFromBudget;
+        refundInflow = b.refundInflow;
         rawText = safe(b.rawText);
     }
 
@@ -436,6 +449,10 @@ public final class NormalizedTransaction {
         private TransactionTime transactionTime = TransactionTime.unknown();
         private String categoryHint = "";
         private String subCategoryHint = "";
+        private String remark = "";
+        private boolean excludeFromStats;
+        private boolean excludeFromBudget;
+        private boolean refundInflow;
         private String rawText = "";
 
         public Builder sourceKind(SourceKind value) { sourceKind = value == null ? SourceKind.UNKNOWN : value; return this; }
@@ -455,6 +472,10 @@ public final class NormalizedTransaction {
         public Builder transactionTime(TransactionTime value) { transactionTime = value == null ? TransactionTime.unknown() : value; return this; }
         public Builder categoryHint(String value) { categoryHint = value; return this; }
         public Builder subCategoryHint(String value) { subCategoryHint = value; return this; }
+        public Builder remark(String value) { remark = value; return this; }
+        public Builder excludeFromStats(boolean value) { excludeFromStats = value; return this; }
+        public Builder excludeFromBudget(boolean value) { excludeFromBudget = value; return this; }
+        public Builder refundInflow(boolean value) { refundInflow = value; return this; }
         public Builder rawText(String value) { rawText = value; return this; }
 
         public NormalizedTransaction build() { return new NormalizedTransaction(this); }

@@ -7,7 +7,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.WeakHashMap;
 
 /**
  * 用户自定义 AutoTag 规则存储与匹配。
@@ -26,6 +28,21 @@ public final class AutoTagStore {
 
     private static final String PREF_NAME = "auto_track_tag_prefs";
     private static final String KEY_RULES = "auto_tag_rules";
+    /** 单字符或纯空白关键词易造成全局误匹配，限制最小长度。 */
+    public static final int MIN_KEYWORD_LENGTH = 2;
+
+    private static final Object CACHE_LOCK = new Object();
+    private static final WeakHashMap<SharedPreferences, RuleCacheEntry> CACHE = new WeakHashMap<>();
+
+    private static final class RuleCacheEntry {
+        final String rawJson;
+        final List<Rule> rules;
+
+        RuleCacheEntry(String rawJson, List<Rule> rules) {
+            this.rawJson = rawJson;
+            this.rules = rules;
+        }
+    }
 
     private AutoTagStore() {
     }
@@ -45,8 +62,12 @@ public final class AutoTagStore {
 
         /** 判断文本与金额是否命中该规则。 */
         public boolean matches(String text, double amount) {
-            if (remarkKey == null || remarkKey.isEmpty()) return false;
-            if (text == null || !text.contains(remarkKey)) return false;
+            if (remarkKey == null) return false;
+            String key = remarkKey.trim();
+            if (key.length() < MIN_KEYWORD_LENGTH) return false;
+            if (text == null || !text.contains(key)) return false;
+            if (!Double.isFinite(amount) || !Double.isFinite(minNum) || !Double.isFinite(maxNum)) return false;
+            if (minNum > maxNum) return false;
             return amount >= minNum && amount <= maxNum;
         }
 
@@ -60,47 +81,70 @@ public final class AutoTagStore {
         }
 
         static Rule fromJson(JSONObject o) {
+            if (o == null) return null;
             Rule r = new Rule();
             r.remarkKey = o.optString("remarkKey", "");
             r.minNum = o.optDouble("minNum", 0d);
             r.maxNum = o.optDouble("maxNum", Double.MAX_VALUE);
             r.category = o.optString("category", "");
+            if (!Double.isFinite(r.minNum) || !Double.isFinite(r.maxNum) || r.minNum > r.maxNum) {
+                return null;
+            }
             return r;
         }
     }
 
-    /** 读取全部用户规则。 */
+    /** 读取全部用户规则（带内存缓存与单条容错）。 */
     public static List<Rule> getRules(Context ctx) {
-        List<Rule> out = new ArrayList<>();
-        if (ctx == null) return out;
+        if (ctx == null) return new ArrayList<>();
         SharedPreferences p = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         String json = p.getString(KEY_RULES, "[]");
-        try {
-            JSONArray arr = new JSONArray(json);
-            for (int i = 0; i < arr.length(); i++) {
-                out.add(Rule.fromJson(arr.getJSONObject(i)));
+        if (json == null) json = "[]";
+        synchronized (CACHE_LOCK) {
+            RuleCacheEntry cached = CACHE.get(p);
+            if (cached != null && json.equals(cached.rawJson)) {
+                return new ArrayList<>(cached.rules);
             }
-        } catch (Exception ignored) {
-            // 解析失败按空规则处理，不影响主流程
+            List<Rule> out = new ArrayList<>();
+            try {
+                JSONArray arr = new JSONArray(json);
+                for (int i = 0; i < arr.length(); i++) {
+                    Rule r = Rule.fromJson(arr.optJSONObject(i));
+                    if (r != null) out.add(r);
+                }
+            } catch (Exception ignored) {
+                // 解析失败按空规则处理，不影响主流程
+            }
+            List<Rule> frozen = Collections.unmodifiableList(out);
+            CACHE.put(p, new RuleCacheEntry(json, frozen));
+            return new ArrayList<>(frozen);
         }
-        return out;
     }
 
     /** 保存全部用户规则。 */
     public static void saveRules(Context ctx, List<Rule> rules) {
         if (ctx == null) return;
         JSONArray arr = new JSONArray();
+        List<Rule> valid = new ArrayList<>();
         if (rules != null) {
             for (Rule r : rules) {
+                if (r == null || !Double.isFinite(r.minNum) || !Double.isFinite(r.maxNum) || r.minNum > r.maxNum) {
+                    continue;
+                }
                 try {
                     arr.put(r.toJson());
+                    valid.add(r);
                 } catch (Exception ignored) {
                     // 跳过无法序列化的单条规则
                 }
             }
         }
-        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .edit().putString(KEY_RULES, arr.toString()).apply();
+        String raw = arr.toString();
+        SharedPreferences p = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        synchronized (CACHE_LOCK) {
+            CACHE.put(p, new RuleCacheEntry(raw, Collections.unmodifiableList(valid)));
+            p.edit().putString(KEY_RULES, raw).apply();
+        }
     }
 
     /**

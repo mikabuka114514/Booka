@@ -160,4 +160,29 @@ public class DecisionAndTableTest {
         assertEquals(1, bills.get(1).type);
         assertEquals("转账应为 type=2", 2, bills.get(2).type);
     }
+
+    @Test
+    public void table_preservesNegativeRowsTimePrecisionAccountRemarkCurrencyAndSourceKind() {
+        List<String> header = Arrays.asList("日期", "金额", "账户", "备注", "商户", "币种");
+        TableBillParser.ColumnIndex idx = TableBillParser.detectColumns(header);
+        idx.time = 0;
+        idx.amount = 1;
+
+        List<List<String>> rows = new ArrayList<>();
+        rows.add(Arrays.asList("2024-12-08 21:04:33", "-50.00", "招商银行", "退款说明", "测试店", "USD"));
+
+        List<ParsedBill> legacy = TableBillParser.parse(rows, idx);
+        assertEquals(1, legacy.size());
+        assertEquals(50.00d, legacy.get(0).amount, 0.001d);
+        assertEquals(1, legacy.get(0).type);
+        assertEquals(TimeRules.PRECISION_SECOND, legacy.get(0).timePrecision);
+        assertEquals("招商银行", legacy.get(0).account);
+        assertEquals("退款说明", legacy.get(0).remark);
+
+        List<NormalizedTransaction> normalized = TableBillParser.parseNormalized(rows, idx);
+        assertEquals(1, normalized.size());
+        assertEquals(NormalizedTransaction.SourceKind.STATEMENT_IMPORT, normalized.get(0).sourceKind);
+        assertEquals("USD", normalized.get(0).amounts.actualReceived.getCurrencyCode());
+        assertEquals("退款说明", normalized.get(0).remark);
+    }
 }

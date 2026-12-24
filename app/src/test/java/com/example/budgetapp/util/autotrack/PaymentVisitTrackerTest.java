@@ -63,8 +63,9 @@ public class PaymentVisitTrackerTest {
         String wx = PaymentVisitTracker.visitIdFor(WECHAT, now);
         String ali = PaymentVisitTracker.visitIdFor("com.eg.android.AlipayGphone", now);
         assertNotEquals(wx, ali);
-        assertFalse(PaymentVisitTracker.hasActiveVisit("com.unknown.app"));
-        assertTrue(PaymentVisitTracker.hasActiveVisit(WECHAT));
+        assertFalse(PaymentVisitTracker.hasActiveVisit("com.unknown.app", now));
+        assertTrue(PaymentVisitTracker.hasActiveVisit(WECHAT, now));
+        assertFalse(PaymentVisitTracker.hasActiveVisit(WECHAT, now + PaymentVisitTracker.VISIT_TTL_MS + 1L));
     }
 
     @Test

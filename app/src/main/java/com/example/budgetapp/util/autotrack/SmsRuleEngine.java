@@ -9,8 +9,10 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 银行短信规则引擎。
@@ -52,6 +54,10 @@ public final class SmsRuleEngine {
 
     /** 金额上限。出处：附件2 base2_report.md 3.1「abs(amount) <= 9999999.0」。 */
     public static final double MAX_AMOUNT = 9999999.0d;
+    private static final BigDecimal MAX_AMOUNT_BD = BigDecimal.valueOf(9999999L);
+    private static final int MAX_SMS_LENGTH = 2000;
+    private static final int MAX_AMOUNT_CHARS = 32;
+    private static final Pattern STRICT_SMS_AMOUNT = Pattern.compile("^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$");
 
     /** 模板占位分隔符。出处：附件2 规则格式。 */
     private static final String SEG = "#x;";
@@ -108,7 +114,7 @@ public final class SmsRuleEngine {
         public int timePrecision = TimeRules.PRECISION_NONE;
         public String account = "";
         public String merchant = "";
-        public int direction = 0;
+        public int direction = -1;
         public boolean isFilter = false;
     }
 
@@ -209,21 +215,32 @@ public final class SmsRuleEngine {
      * @return 匹配结果，未命中返回 null
      */
     static Match matchWithRules(List<Rule> ruleList, String rawSms) {
-        if (ruleList == null || ruleList.isEmpty() || rawSms == null || rawSms.isEmpty()) {
+        if (ruleList == null || ruleList.isEmpty() || rawSms == null || rawSms.isEmpty()
+                || rawSms.length() > MAX_SMS_LENGTH) {
             return null;
         }
         String sms = preprocess(rawSms);
 
+        // 先执行全部过滤规则，避免营销短信被更靠前的解析规则抢先命中
         for (Rule r : ruleList) {
+            if (r == null || !r.isFilter()) continue;
+            if (!matchesTemplate(sms, r.segments())) continue;
+            Match m = new Match();
+            m.rule = r;
+            m.direction = r.direction;
+            m.isFilter = true;
+            return m;
+        }
+
+        for (Rule r : ruleList) {
+            if (r == null || r.isFilter()) continue;
             List<String> segments = r.segments();
             if (!matchesTemplate(sms, segments)) continue;
 
             Match m = new Match();
             m.rule = r;
             m.direction = r.direction;
-            m.isFilter = r.isFilter();
-            if (m.isFilter) return m;
-
+            m.isFilter = false;
             extractFields(sms, segments, r, m);
             return m;
         }
@@ -340,21 +357,21 @@ public final class SmsRuleEngine {
     }
 
     /**
-     * 金额解析与校验。出处：附件2「La4.e.t」——正则校验 + abs ≤ 9999999。
+     * 金额解析与校验：无回溯线性正则 + 长度上限 + BigDecimal 精确范围校验（拒绝尾小数点与科学计数法）。
      */
     private static double parseAmountSafe(String raw) {
         if (raw == null) return -1d;
         String s = raw.replace(",", "").replace("，", "")
                 .replace("元", "").replace("¥", "").replace("￥", "").trim();
-        if (s.isEmpty()) return -1d;
-        if (!s.matches("^-?([1-9]\\d*\\.\\d*|0\\.\\d*[1-9]\\d*|0?\\.0+|0)$")
-                && !s.matches("^(-?[1-9]\\d*)|0$")) {
+        if (s.isEmpty() || s.length() > MAX_AMOUNT_CHARS) return -1d;
+        if (!STRICT_SMS_AMOUNT.matcher(s).matches()) {
             return -1d;
         }
         try {
-            double v = Double.parseDouble(s);
-            if (Math.abs(v) > MAX_AMOUNT) return -1d;
-            return Math.abs(v);
+            BigDecimal abs = new BigDecimal(s).abs();
+            if (abs.compareTo(MAX_AMOUNT_BD) > 0) return -1d;
+            double v = abs.doubleValue();
+            return Double.isFinite(v) ? v : -1d;
         } catch (NumberFormatException e) {
             return -1d;
         }

@@ -15,10 +15,10 @@ public final class MerchantRules {
 
     /**
      * 商户名：中文开头、后接中文/字母/数字/连字符/括号/间隔号，直到遇到正负号或货币符号。
-     * 出处：附件1 R4，{@code Lyh/c.c(Ljava/lang/String;)Ljava/lang/String;}。
+     * 出处：附件1 R4，{@code Lyh/c.c}；已移除原误截断「第一医院」「一点点」的无边界汉字「一」。
      */
     public static final Pattern MERCHANT =
-            Pattern.compile("([\\u4e00-\\u9fa5][\\u4e00-\\u9fa5a-zA-Z0-9\\-()（）·]+)\\s*[\\-+一¥￥]");
+            Pattern.compile("([\\u4e00-\\u9fa5][\\u4e00-\\u9fa5a-zA-Z0-9\\-()（）·]+)\\s*[\\-+¥￥]");
 
     /**
      * 银行渠道名。
@@ -40,8 +40,9 @@ public final class MerchantRules {
     public static final Pattern CARD_NO = Pattern.compile("卡号[:：]?([\\d*]{4,})");
     public static final Pattern CARD_TAIL = Pattern.compile("尾号\\s*(\\d{4,19})");
 
-    /** 商户名最大长度，避免把整段文本当商户名。 */
+    /** 商户名最大长度与输入文本上限，避免异常超长文本触发正则开销。 */
     private static final int MAX_MERCHANT_LEN = 40;
+    private static final int MAX_EXTRACT_LEN = 2000;
 
     /** 金额行：-0.97 / ¥28.50 / 28.50元 / -¥35.50。 */
     private static final Pattern AMOUNT_LINE = Pattern.compile(
@@ -92,6 +93,9 @@ public final class MerchantRules {
      */
     public static String extract(String text) {
         if (text == null || text.isEmpty()) return "";
+        if (text.length() > MAX_EXTRACT_LEN) {
+            text = text.substring(0, MAX_EXTRACT_LEN);
+        }
 
         Matcher m = BANK_CARD.matcher(text);
         if (m.find()) {
@@ -140,7 +144,8 @@ public final class MerchantRules {
         // 微信小程序交易详情页（如拼多多/京东）常见结构为「交易详情」→「-12.70」→「拼多多」，
         // 紧邻上方是「交易详情」时优先取金额正下方一行，避免被更上方的 Tab 词干扰。
         int next = amountLineIndex + 1;
-        if (from >= 0 && "交易详情".equals(lines.get(from).trim()) && next < lines.size()) {
+        String prev = from >= 0 ? lines.get(from) : null;
+        if (prev != null && "交易详情".equals(prev.trim()) && next < lines.size()) {
             String cleaned = titleCandidate(lines.get(next));
             if (!cleaned.isEmpty()) return cleaned;
         }

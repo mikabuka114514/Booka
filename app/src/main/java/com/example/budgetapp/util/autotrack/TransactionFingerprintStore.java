@@ -3,22 +3,36 @@ package com.example.budgetapp.util.autotrack;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
 
 import androidx.annotation.WorkerThread;
 
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AutoTrackFingerprintEntity;
 
-import java.net.URLDecoder;
-import java.net.URLEncoder;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Currency;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 自动记账交易指纹去重闸门（持久化，跨通道生效）。
@@ -50,12 +64,32 @@ public final class TransactionFingerprintStore {
     private static final String KEY_EXACT = "exact_entries";
     private static final String KEY_SHORT = "short_entries";
     private static final String KEY_VERSION = "fp_version";
-    /** 指纹版本：2 起仅秒级精度/订单号生成精确指纹，并启用 7 天 TTL。旧版本指纹在首次访问时整体清空。 */
-    private static final int CURRENT_VERSION = 2;
+    /** 指纹版本：3 起短窗口 orderId/counterparty 改为设备级 HMAC-SHA256 摘要，清空旧明文/URL 编码条目。 */
+    private static final int CURRENT_VERSION = 3;
     private static final int MAX_EXACT_ENTRIES = 1000;
     private static final int MAX_SHORT_ENTRIES = 64;
+    private static final int MAX_SHORT_ORDER_ID_LEN = 64;
+    private static final int MAX_SHORT_COUNTERPARTY_LEN = 128;
+    private static final String SHORT_DIGEST_PREFIX = "h:";
+    private static final String KEY_SHORT_HMAC_ALIAS = "booka_fp_short_hmac_v1";
+    private static final AtomicLong sClearGeneration = new AtomicLong(0L);
+    private static final AtomicLong sReservationSeq = new AtomicLong(1L);
+    private static final Pattern SHORT_NUMERIC_SERIAL = Pattern.compile("^\\d{6,9}$");
+    private static volatile SecretKey sShortHmacKey;
+    private static volatile SecretKey sFallbackHmacKey;
 
     private static final Object LOCK = new Object();
+    /** 按 SharedPreferences 实例缓存已解析精确指纹索引（raw 未变化时 O(1) 判重，测试多实例自动隔离）。 */
+    private static final Map<SharedPreferences, ExactIndexCache> EXACT_CACHE = new WeakHashMap<>();
+
+    private static final class ExactIndexCache {
+        String rawSnapshot;
+        final LinkedHashMap<String, ExactEntry> entries = new LinkedHashMap<>();
+
+        ExactIndexCache(String rawSnapshot) {
+            this.rawSnapshot = rawSnapshot == null ? "" : rawSnapshot;
+        }
+    }
 
     /** 电商/业务订单号。 */
     private static final Pattern ORDER_ID_PATTERN = Pattern.compile(
@@ -81,20 +115,23 @@ public final class TransactionFingerprintStore {
         public final String shortKey;
         /** 全部可用的精确键（订单号键、秒级时间键）；不可变。 */
         public final List<String> exactKeys;
-        /** 本笔交易提取到的订单号（用于短窗口冲突否决），可能为空。 */
+        /** 本笔交易提取到的订单号或主标识（用于短窗口冲突否决），可能为空。 */
         public final String orderId;
+        /** 本笔交易提取到的支付/银行流水号（与 orderId 分开保留以便冲突比对），可能为空。 */
+        public final String transactionId;
         /** 归一化后的交易对方（商户+备注，用于短窗口冲突否决），可能为空。 */
         public final String counterparty;
 
         public Fingerprint(String exactKey, String shortKey) {
-            this(splitExactKeys(exactKey), shortKey, "", "");
+            this(splitExactKeys(exactKey), shortKey, "", "", "");
         }
 
         public Fingerprint(String exactKey, String shortKey, String orderId, String counterparty) {
-            this(splitExactKeys(exactKey), shortKey, orderId, counterparty);
+            this(splitExactKeys(exactKey), shortKey, orderId, "", counterparty);
         }
 
-        private Fingerprint(List<String> keys, String shortKey, String orderId, String counterparty) {
+        private Fingerprint(List<String> keys, String shortKey, String orderId,
+                            String transactionId, String counterparty) {
             List<String> clean = new ArrayList<>();
             if (keys != null) {
                 for (String k : keys) {
@@ -105,6 +142,7 @@ public final class TransactionFingerprintStore {
             this.exactKey = clean.isEmpty() ? "" : clean.get(0);
             this.shortKey = shortKey == null ? "" : shortKey;
             this.orderId = orderId == null ? "" : orderId;
+            this.transactionId = transactionId == null ? "" : transactionId;
             this.counterparty = counterparty == null ? "" : counterparty;
         }
 
@@ -168,7 +206,26 @@ public final class TransactionFingerprintStore {
             double amount, int type, String merchant, String remark,
             String account, int assetId, long billTime, int timePrecision,
             String orderId, String transactionId, String currencySymbol) {
-        long cents = Math.round(Math.abs(amount) * 100d);
+        return buildWithIdentifiers(amount, type, merchant, remark, account, assetId,
+                billTime, timePrecision, orderId, transactionId, currencySymbol, "");
+    }
+
+    /**
+     * Supports optional sourceScope (e.g. bank package/institution) so 6–9 digit pure-numeric
+     * serial numbers from different institutions do not collide in the exact-key namespace.
+     */
+    public static Fingerprint buildWithIdentifiers(
+            double amount, int type, String merchant, String remark,
+            String account, int assetId, long billTime, int timePrecision,
+            String orderId, String transactionId, String currencySymbol,
+            String sourceScope) {
+        if (!Double.isFinite(amount) || amount <= 0d) {
+            return new Fingerprint("", "");
+        }
+        long minorUnits = toMinorUnits(amount, currencySymbol);
+        if (minorUnits <= 0L) {
+            return new Fingerprint("", "");
+        }
         String counterparty = normalizeCounterparty(merchant, remark);
         String cleanOrderId = safeIdentifier(orderId);
         // Bank/payment流水号 are often 6-9 numeric digits; the explicit field label supplies
@@ -176,26 +233,59 @@ public final class TransactionFingerprintStore {
         String cleanTransactionId = safeTransactionIdentifier(transactionId);
         String currency = normalizeText(currencySymbol);
         String currencyPart = currency.isEmpty() ? "" : "|" + currency;
+        String scope = normalizeText(sourceScope);
 
         List<String> exactKeys = new ArrayList<>();
-        addIdentifierKeys(exactKeys, cleanOrderId, cents, type, currencyPart);
-        addIdentifierKeys(exactKeys, cleanTransactionId, cents, type, currencyPart);
+        addIdentifierKeys(exactKeys, cleanOrderId, minorUnits, type, currencyPart, "");
+        String txnScope = (!scope.isEmpty() && SHORT_NUMERIC_SERIAL.matcher(cleanTransactionId).matches())
+                ? scope : "";
+        addIdentifierKeys(exactKeys, cleanTransactionId, minorUnits, type, currencyPart, txnScope);
         if (billTime > 0L && timePrecision >= TimeRules.PRECISION_SECOND) {
-            String timeKey = sha256("time|" + (billTime / 1000L) + "|" + cents + "|" + type
+            String timeKey = sha256("time|" + (billTime / 1000L) + "|" + minorUnits + "|" + type
                     + "|" + counterparty + currencyPart);
             if (!exactKeys.contains(timeKey)) exactKeys.add(timeKey);
         }
 
         String assetKey = assetId > 0 ? ("asset:" + assetId) : ("acct:" + normalizeText(account));
-        String shortKey = sha256("short|" + cents + "|" + type + "|" + assetKey + currencyPart);
+        String shortKey = sha256("short|" + minorUnits + "|" + type + "|" + assetKey + currencyPart);
         String conflictId = !cleanOrderId.isEmpty() ? cleanOrderId : cleanTransactionId;
-        return new Fingerprint(exactKeys, shortKey, conflictId, counterparty);
+        return new Fingerprint(exactKeys, shortKey, conflictId, cleanTransactionId, counterparty);
+    }
+
+    private static long toMinorUnits(double amount, String currencySymbol) {
+        int digits = fractionDigitsForSymbol(currencySymbol);
+        try {
+            return BigDecimal.valueOf(Math.abs(amount))
+                    .movePointRight(digits)
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .longValueExact();
+        } catch (ArithmeticException ignored) {
+            return -1L;
+        }
+    }
+
+    private static int fractionDigitsForSymbol(String currencySymbol) {
+        String raw = currencySymbol == null ? "" : currencySymbol.trim().toUpperCase(Locale.ROOT);
+        if (raw.isEmpty() || "¥".equals(raw) || "￥".equals(raw) || "元".equals(raw)) return 2;
+        if ("円".equals(raw)) return 0;
+        if ("$".equals(raw) || "€".equals(raw) || "£".equals(raw)) return 2;
+        if (raw.length() == 3) {
+            try {
+                int digits = Currency.getInstance(raw).getDefaultFractionDigits();
+                if (digits >= 0 && digits <= 3) return digits;
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return 2;
     }
 
     private static void addIdentifierKeys(List<String> keys, String identifier,
-                                          long cents, int type, String currencyPart) {
+                                          long minorUnits, int type, String currencyPart,
+                                          String scope) {
         if (identifier == null || identifier.isEmpty()) return;
-        String key = sha256("order|" + identifier + "|" + cents + "|" + type + currencyPart);
+        String scopePart = (scope == null || scope.isEmpty()) ? "" : "|scope:" + scope;
+        String key = sha256("order|" + identifier + "|" + minorUnits + "|" + type
+                + currencyPart + scopePart);
         if (!keys.contains(key)) keys.add(key);
     }
 
@@ -205,10 +295,13 @@ public final class TransactionFingerprintStore {
         return id;
     }
 
+    private static final Pattern ALLOWED_ID_CHARS = Pattern.compile("[A-Za-z0-9_-]+");
+    private static final Pattern NORMALIZE_STRIP = Pattern.compile("[\\s\\-_·:：,，.。()（）\\[\\]【】]+");
+
     private static String safeTransactionIdentifier(String value) {
         String id = value == null ? "" : value.trim();
         if (id.length() < 6 || id.length() > 64 || DATE_LIKE_ID.matcher(id).matches()) return "";
-        return id.matches("[A-Za-z0-9_-]+") ? id : "";
+        return ALLOWED_ID_CHARS.matcher(id).matches() ? id : "";
     }
 
     /** 兼容旧签名：未提供时间精度时只信任订单号，不再用可能被 0 填充的时间生成永久指纹。 */
@@ -271,8 +364,7 @@ public final class TransactionFingerprintStore {
 
     private static String normalizeText(String s) {
         if (s == null) return "";
-        return s.trim().toLowerCase(Locale.ROOT)
-                .replaceAll("[\\s\\-_·:：,，.。()（）\\[\\]【】]+", "");
+        return NORMALIZE_STRIP.matcher(s.trim().toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
     /** 短窗口命中判定（纯函数，便于单测）；负差值不再取绝对值。 */
@@ -286,6 +378,16 @@ public final class TransactionFingerprintStore {
     public static boolean isShortWindowHit(long recordedAt, long recordedElapsed,
                                            long now, long nowElapsed) {
         if (recordedElapsed >= 0L && nowElapsed >= recordedElapsed) {
+            return nowElapsed - recordedElapsed <= SHORT_WINDOW_MS;
+        }
+        return isShortWindowHit(recordedAt, now);
+    }
+
+    /** 短窗口命中判定（同时校验开机周期 bootCount，跨重启回退墙钟比较）。 */
+    public static boolean isShortWindowHit(long recordedAt, long recordedElapsed, int recordedBoot,
+                                           long now, long nowElapsed, int currentBoot) {
+        if (recordedBoot >= 0 && currentBoot == recordedBoot
+                && recordedElapsed >= 0L && nowElapsed >= recordedElapsed) {
             return nowElapsed - recordedElapsed <= SHORT_WINDOW_MS;
         }
         return isShortWindowHit(recordedAt, now);
@@ -307,6 +409,16 @@ public final class TransactionFingerprintStore {
         return isExactAlive(recordedAt, now);
     }
 
+    /** 精确指纹有效期判定（同时校验开机周期 bootCount，跨重启回退墙钟比较）。 */
+    public static boolean isExactAlive(long recordedAt, long recordedElapsed, int recordedBoot,
+                                       long now, long nowElapsed, int currentBoot) {
+        if (recordedBoot >= 0 && currentBoot == recordedBoot
+                && recordedElapsed >= 0L && nowElapsed >= recordedElapsed) {
+            return nowElapsed - recordedElapsed <= EXACT_TTL_MS;
+        }
+        return isExactAlive(recordedAt, now);
+    }
+
     /**
      * 短窗口冲突否决：短键只含「金额+方向+账户」，若双方都有非空且不同的订单号，
      * 或都有非空且不同的交易对方（互不包含），则不是同一笔交易，不允许短窗口合并。
@@ -316,15 +428,29 @@ public final class TransactionFingerprintStore {
         if (fp == null) return false;
         String so = storedOrderId == null ? "" : storedOrderId.trim();
         String o = fp.orderId == null ? "" : fp.orderId.trim();
-        if (!so.isEmpty() && !o.isEmpty() && !so.equalsIgnoreCase(o)) return true;
+        if (!so.isEmpty() && !o.isEmpty()) {
+            if (so.startsWith(SHORT_DIGEST_PREFIX)) {
+                String incomingDigest = encodeShortOrderId(o);
+                if (!incomingDigest.isEmpty() && !so.equals(incomingDigest)) return true;
+            } else if (!so.equalsIgnoreCase(o)) {
+                return true;
+            }
+        }
         String sc = storedCounterparty == null ? "" : storedCounterparty;
         String c = fp.counterparty == null ? "" : fp.counterparty;
-        if (!sc.isEmpty() && !c.isEmpty() && !sameCounterparty(sc, c)) return true;
+        if (!sc.isEmpty() && !c.isEmpty()) {
+            if (sc.startsWith(SHORT_DIGEST_PREFIX)) {
+                String incomingDigest = encodeShortCounterparty(c);
+                if (!incomingDigest.isEmpty() && !sc.equals(incomingDigest)) return true;
+            } else if (!sameCounterparty(sc, c)) {
+                return true;
+            }
+        }
         return false;
     }
 
     private static boolean sameCounterparty(String a, String b) {
-        return a.equals(b) || a.contains(b) || b.contains(a);
+        return normalizeText(a).equals(normalizeText(b));
     }
 
     /**
@@ -335,7 +461,7 @@ public final class TransactionFingerprintStore {
         synchronized (LOCK) {
             SharedPreferences sp = prefs(ctx);
             ensureVersion(sp);
-            return isDuplicateLocked(sp, fp, now, currentElapsed());
+            return isDuplicateLocked(sp, fp, now, currentElapsed(), currentBootCount(ctx));
         }
     }
 
@@ -348,7 +474,35 @@ public final class TransactionFingerprintStore {
         synchronized (LOCK) {
             SharedPreferences sp = prefs(ctx);
             ensureVersion(sp);
-            return reserveLocked(sp, fp, now, currentElapsed());
+            return reserveLocked(sp, fp, now, currentElapsed(), currentBootCount(ctx), "");
+        }
+    }
+
+    /** 原子占位并返回唯一 reservationId（避免同毫秒双通道自占位冲突）；重复时返回空串。 */
+    public static String reserveWithToken(Context ctx, Fingerprint fp, long now) {
+        if (ctx == null || fp == null || !fp.isUsable()) return "";
+        String token = Long.toString(sReservationSeq.getAndIncrement(), 36)
+                + "_" + Long.toString(now, 36);
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(ctx);
+            ensureVersion(sp);
+            return reserveLocked(sp, fp, now, currentElapsed(), currentBootCount(ctx), token)
+                    ? token : "";
+        }
+    }
+
+    /** 按唯一 reservationId 释放占位。 */
+    public static void releaseByToken(Context ctx, Fingerprint fp, String reservationId) {
+        if (ctx == null || fp == null || fp.shortKey.isEmpty()
+                || reservationId == null || reservationId.isEmpty()) return;
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(ctx);
+            ensureVersion(sp);
+            String oldShort = sp.getString(KEY_SHORT, "");
+            String updated = removeShortEntryByToken(oldShort, fp.shortKey, reservationId);
+            if (!updated.equals(oldShort)) {
+                putAndCommit(sp, KEY_SHORT, updated);
+            }
         }
     }
 
@@ -376,7 +530,21 @@ public final class TransactionFingerprintStore {
         synchronized (LOCK) {
             SharedPreferences sp = prefs(ctx);
             ensureVersion(sp);
-            return isDuplicateExcludingReservationLocked(sp, fp, reservedAt, now, currentElapsed());
+            return isDuplicateExcludingReservationLocked(
+                    sp, fp, reservedAt, "", now, currentElapsed(), currentBootCount(ctx));
+        }
+    }
+
+    /** 按唯一 reservationId 排除自占位复核。 */
+    public static boolean isDuplicateExcludingToken(Context ctx, Fingerprint fp,
+                                                    String reservationId, long now) {
+        if (ctx == null || fp == null || !fp.isUsable()) return false;
+        synchronized (LOCK) {
+            SharedPreferences sp = prefs(ctx);
+            ensureVersion(sp);
+            return isDuplicateExcludingReservationLocked(
+                    sp, fp, 0L, reservationId == null ? "" : reservationId,
+                    now, currentElapsed(), currentBootCount(ctx));
         }
     }
 
@@ -386,7 +554,7 @@ public final class TransactionFingerprintStore {
         synchronized (LOCK) {
             SharedPreferences sp = prefs(ctx);
             ensureVersion(sp);
-            recordLocked(sp, fp, now, currentElapsed());
+            recordLocked(sp, fp, now, currentElapsed(), currentBootCount(ctx));
         }
     }
 
@@ -400,8 +568,8 @@ public final class TransactionFingerprintStore {
         if (ctx == null || fp == null || !fp.isUsable()) return false;
         try {
             return isPersistedDuplicate(AppDatabase.getDatabase(ctx), fp, now);
-        } catch (Throwable ignored) {
-            // Preserve the legacy preference gate if Room is unavailable during startup/migration.
+        } catch (Throwable t) {
+            Log.w("TransactionFpStore", "Room 指纹查重失败，回退偏好闸门", t);
             return false;
         }
     }
@@ -466,8 +634,6 @@ public final class TransactionFingerprintStore {
         }
         if (fp.shortKey != null && !fp.shortKey.isEmpty()) {
             AutoTrackFingerprintEntity row = new AutoTrackFingerprintEntity();
-            String identity = sha256((fp.orderId == null ? "" : fp.orderId)
-                    + "|" + (fp.counterparty == null ? "" : fp.counterparty));
             row.fingerprintKey = shortFingerprintStorageKey(fp);
             row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
             row.recordedAtMillis = now;
@@ -483,7 +649,7 @@ public final class TransactionFingerprintStore {
         }
     }
 
-    /** Compare privacy-preserving metadata digests stored in Room. */
+    /** Compare privacy-preserving metadata digests stored in Room (supports dual-lookup for legacy SHA-256). */
     static String shortFingerprintStorageKey(Fingerprint fp) {
         if (fp == null || fp.shortKey == null || fp.shortKey.isEmpty()) return "";
         String identity = sha256((fp.orderId == null ? "" : fp.orderId)
@@ -494,23 +660,43 @@ public final class TransactionFingerprintStore {
     static boolean shortEntryConflictsDigests(
             String storedOrderDigest, String storedCounterpartyDigest, Fingerprint incoming) {
         if (incoming == null) return false;
-        String orderDigest = digestOrderId(incoming.orderId);
-        String counterpartyDigest = digestCounterparty(incoming.counterparty);
         if (storedOrderDigest != null && !storedOrderDigest.isEmpty()
-                && !orderDigest.isEmpty() && !storedOrderDigest.equals(orderDigest)) {
-            return true;
+                && incoming.orderId != null && !incoming.orderId.isEmpty()) {
+            String expected = storedOrderDigest.startsWith(SHORT_DIGEST_PREFIX)
+                    ? digestOrderId(incoming.orderId)
+                    : legacyDigestOrderId(incoming.orderId);
+            if (!expected.isEmpty() && !storedOrderDigest.equals(expected)) {
+                return true;
+            }
         }
-        return storedCounterpartyDigest != null && !storedCounterpartyDigest.isEmpty()
-                && !counterpartyDigest.isEmpty()
-                && !storedCounterpartyDigest.equals(counterpartyDigest);
+        if (storedCounterpartyDigest != null && !storedCounterpartyDigest.isEmpty()
+                && incoming.counterparty != null && !incoming.counterparty.isEmpty()) {
+            String expected = storedCounterpartyDigest.startsWith(SHORT_DIGEST_PREFIX)
+                    ? digestCounterparty(incoming.counterparty)
+                    : legacyDigestCounterparty(incoming.counterparty);
+            if (!expected.isEmpty() && !storedCounterpartyDigest.equals(expected)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String digestOrderId(String orderId) {
         String value = normalizeOidForCompare(orderId);
-        return value.isEmpty() ? "" : sha256("order-id|" + value);
+        return value.isEmpty() ? "" : SHORT_DIGEST_PREFIX + hmacSha256("room-order-id|" + value);
     }
 
     static String digestCounterparty(String counterparty) {
+        String value = normalizeText(counterparty);
+        return value.isEmpty() ? "" : SHORT_DIGEST_PREFIX + hmacSha256("room-counterparty|" + value);
+    }
+
+    private static String legacyDigestOrderId(String orderId) {
+        String value = normalizeOidForCompare(orderId);
+        return value.isEmpty() ? "" : sha256("order-id|" + value);
+    }
+
+    private static String legacyDigestCounterparty(String counterparty) {
         String value = normalizeText(counterparty);
         return value.isEmpty() ? "" : sha256("counterparty|" + value);
     }
@@ -518,22 +704,36 @@ public final class TransactionFingerprintStore {
     /** 清空指纹库（测试/用户重置自动记账时使用）。 */
     public static void clear(Context ctx) {
         if (ctx == null) return;
+        final Context appCtx = ctx.getApplicationContext();
+        final long gen = sClearGeneration.incrementAndGet();
         synchronized (LOCK) {
-            ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                     .edit().clear().commit();
         }
         try {
             AppDatabase.databaseWriteExecutor.execute(() -> {
+                if (sClearGeneration.get() != gen) return;
                 try {
-                    AppDatabase.getDatabase(ctx).autoTrackFingerprintDao().deleteAll();
-                } catch (Throwable ignored) {
+                    AppDatabase.getDatabase(appCtx).autoTrackFingerprintDao().deleteAll();
+                } catch (Throwable t) {
+                    Log.w("TransactionFpStore", "清理 Room 指纹失败", t);
                 }
             });
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w("TransactionFpStore", "调度清理 Room 指纹失败", t);
         }
     }
 
     // ==================== 内部读写 ====================
+
+    private static int currentBootCount(Context ctx) {
+        if (ctx == null) return -1;
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
 
     private static long currentElapsed() {
         try {
@@ -562,17 +762,17 @@ public final class TransactionFingerprintStore {
 
     static boolean isDuplicate(SharedPreferences sp, Fingerprint fp, long now, long elapsed) {
         if (sp == null || fp == null || !fp.isUsable()) return false;
-        return isDuplicateLocked(sp, fp, now, elapsed);
+        return isDuplicateLocked(sp, fp, now, elapsed, -1);
     }
 
     static boolean reserve(SharedPreferences sp, Fingerprint fp, long now, long elapsed) {
         if (sp == null || fp == null || !fp.isUsable()) return true;
-        return reserveLocked(sp, fp, now, elapsed);
+        return reserveLocked(sp, fp, now, elapsed, -1, "");
     }
 
     static void record(SharedPreferences sp, Fingerprint fp, long now, long elapsed) {
         if (sp == null || fp == null || !fp.isUsable()) return;
-        recordLocked(sp, fp, now, elapsed);
+        recordLocked(sp, fp, now, elapsed, -1);
     }
 
     static void release(SharedPreferences sp, Fingerprint fp, long now) {
@@ -585,15 +785,17 @@ public final class TransactionFingerprintStore {
     static boolean isDuplicateExcludingReservation(SharedPreferences sp, Fingerprint fp,
                                                    long reservedAt, long now, long elapsed) {
         if (sp == null || fp == null || !fp.isUsable()) return false;
-        return isDuplicateExcludingReservationLocked(sp, fp, reservedAt, now, elapsed);
+        return isDuplicateExcludingReservationLocked(sp, fp, reservedAt, "", now, elapsed, -1);
     }
 
     private static boolean reserveLocked(SharedPreferences sp, Fingerprint fp,
-                                         long now, long elapsed) {
-        if (isDuplicateLocked(sp, fp, now, elapsed)) return false;
+                                         long now, long elapsed, int bootCount,
+                                         String reservationId) {
+        if (isDuplicateLocked(sp, fp, now, elapsed, bootCount)) return false;
         if (!fp.shortKey.isEmpty()) {
             String oldShort = sp.getString(KEY_SHORT, "");
-            String updatedShort = upsertShort(oldShort, fp, now, elapsed, MAX_SHORT_ENTRIES);
+            String updatedShort = upsertShort(
+                    oldShort, fp, now, elapsed, bootCount, reservationId, MAX_SHORT_ENTRIES);
             if (!updatedShort.equals(oldShort)) {
                 putAndCommit(sp, KEY_SHORT, updatedShort);
             }
@@ -602,14 +804,11 @@ public final class TransactionFingerprintStore {
     }
 
     private static void recordLocked(SharedPreferences sp, Fingerprint fp,
-                                     long now, long elapsed) {
+                                     long now, long elapsed, int bootCount) {
         SharedPreferences.Editor editor = null;
         if (fp.hasExact()) {
             String old = sp.getString(KEY_EXACT, "");
-            String updated = old;
-            for (String key : fp.exactKeys) {
-                updated = upsertExact(updated, key, now, elapsed, MAX_EXACT_ENTRIES);
-            }
+            String updated = upsertExactBatch(old, fp.exactKeys, now, elapsed, bootCount, MAX_EXACT_ENTRIES);
             if (!updated.equals(old)) {
                 editor = sp.edit();
                 editor.putString(KEY_EXACT, updated);
@@ -618,7 +817,8 @@ public final class TransactionFingerprintStore {
         // 无论有没有精确指纹，都写入短窗口记录，供另一通道「无时间账单」合并。
         if (!fp.shortKey.isEmpty()) {
             String oldShort = sp.getString(KEY_SHORT, "");
-            String updatedShort = upsertShort(oldShort, fp, now, elapsed, MAX_SHORT_ENTRIES);
+            String updatedShort = upsertShort(
+                    oldShort, fp, now, elapsed, bootCount, "", MAX_SHORT_ENTRIES);
             if (!updatedShort.equals(oldShort)) {
                 if (editor == null) editor = sp.edit();
                 editor.putString(KEY_SHORT, updatedShort);
@@ -628,35 +828,67 @@ public final class TransactionFingerprintStore {
     }
 
     private static boolean isDuplicateLocked(SharedPreferences sp, Fingerprint fp,
-                                             long now, long elapsed) {
-        if (fp.hasExact()) {
-            String exactRaw = sp.getString(KEY_EXACT, "");
-            for (String key : fp.exactKeys) {
-                if (containsExact(exactRaw, key, now, elapsed)) return true;
-            }
+                                             long now, long elapsed, int bootCount) {
+        if (fp.hasExact() && containsAnyExact(sp, fp.exactKeys, now, elapsed, bootCount)) {
+            return true;
         }
-        return containsShort(sp.getString(KEY_SHORT, ""), fp, now, elapsed);
+        return containsShort(sp.getString(KEY_SHORT, ""), fp, now, elapsed, bootCount);
     }
 
     private static boolean isDuplicateExcludingReservationLocked(SharedPreferences sp, Fingerprint fp,
-                                                                  long reservedAt, long now, long elapsed) {
-        if (fp.hasExact()) {
-            String exactRaw = sp.getString(KEY_EXACT, "");
-            for (String key : fp.exactKeys) {
-                if (containsExact(exactRaw, key, now, elapsed)) return true;
+                                                                  long reservedAt,
+                                                                  String reservationId,
+                                                                  long now, long elapsed,
+                                                                  int bootCount) {
+        if (fp.hasExact() && containsAnyExact(sp, fp.exactKeys, now, elapsed, bootCount)) {
+            return true;
+        }
+        return containsShortExcept(
+                sp.getString(KEY_SHORT, ""), fp, now, reservedAt, reservationId, elapsed, bootCount);
+    }
+
+    private static boolean containsAnyExact(SharedPreferences sp, List<String> keys,
+                                            long now, long elapsedNow, int bootCount) {
+        String raw = sp.getString(KEY_EXACT, "");
+        ExactIndexCache cache = getExactCache(sp, raw);
+        for (String key : keys) {
+            ExactEntry e = cache.entries.get(key);
+            if (e != null && isExactAlive(e.wallTs, e.elapsedTs, e.bootCount,
+                    now, elapsedNow, bootCount)) {
+                return true;
             }
         }
-        return containsShortExcept(sp.getString(KEY_SHORT, ""), fp, now, reservedAt, elapsed);
+        return false;
+    }
+
+    private static ExactIndexCache getExactCache(SharedPreferences sp, String raw) {
+        String safeRaw = raw == null ? "" : raw;
+        synchronized (EXACT_CACHE) {
+            ExactIndexCache existing = EXACT_CACHE.get(sp);
+            if (existing != null && safeRaw.equals(existing.rawSnapshot)) {
+                return existing;
+            }
+            ExactIndexCache rebuilt = new ExactIndexCache(safeRaw);
+            for (String line : splitEntries(safeRaw)) {
+                ExactEntry e = parseExact(line);
+                if (!e.key.isEmpty() && !rebuilt.entries.containsKey(e.key)) {
+                    rebuilt.entries.put(e.key, e);
+                }
+            }
+            EXACT_CACHE.put(sp, rebuilt);
+            return rebuilt;
+        }
     }
 
     // ==================== 条目格式 ====================
-    // 精确键条目：key|wallTs|elapsedTs（兼容旧格式 key|wallTs）
-    // 短窗口条目：key|wallTs|orderId|counterpartyUrlEncoded|elapsedTs（兼容旧格式 key|wallTs）
+    // 精确键条目：key|wallTs|elapsedTs[|bootCount]
+    // 短窗口条目：key|wallTs|orderId|counterpartyDigest|elapsedTs[|bootCount|reservationId]
 
     private static final class ExactEntry {
         String key = "";
         long wallTs = 0L;
         long elapsedTs = -1L;
+        int bootCount = -1;
     }
 
     private static final class ShortEntry {
@@ -665,11 +897,13 @@ public final class TransactionFingerprintStore {
         String orderId = "";
         String counterparty = "";
         long elapsedTs = -1L;
+        int bootCount = -1;
+        String reservationId = "";
     }
 
     private static ExactEntry parseExact(String line) {
         ExactEntry e = new ExactEntry();
-        String[] parts = line.split("\\|", 3);
+        String[] parts = line.split("\\|", 4);
         e.key = parts[0];
         if (parts.length > 1) {
             try {
@@ -683,12 +917,18 @@ public final class TransactionFingerprintStore {
             } catch (NumberFormatException ignored) {
             }
         }
+        if (parts.length > 3) {
+            try {
+                e.bootCount = Integer.parseInt(parts[3]);
+            } catch (NumberFormatException ignored) {
+            }
+        }
         return e;
     }
 
     private static ShortEntry parseShort(String line) {
         ShortEntry e = new ShortEntry();
-        String[] parts = line.split("\\|", 5);
+        String[] parts = line.split("\\|", 7);
         e.key = parts[0];
         if (parts.length > 1) {
             try {
@@ -697,68 +937,151 @@ public final class TransactionFingerprintStore {
             }
         }
         if (parts.length > 2) e.orderId = parts[2];
-        if (parts.length > 3) e.counterparty = decodeUrl(parts[3]);
+        if (parts.length > 3) e.counterparty = parts[3];
         if (parts.length > 4) {
             try {
                 e.elapsedTs = Long.parseLong(parts[4]);
             } catch (NumberFormatException ignored) {
             }
         }
+        if (parts.length > 5) {
+            try {
+                e.bootCount = Integer.parseInt(parts[5]);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (parts.length > 6) e.reservationId = parts[6];
         return e;
     }
 
-    private static String encodeShortLine(String key, long now, long elapsed,
+    private static String encodeShortLine(String key, long now, long elapsed, int bootCount,
+                                          String reservationId,
                                           String orderId, String counterparty) {
-        String oid = orderId == null ? "" : orderId.replace("|", "").replace("\n", "").trim();
-        String cp = encodeUrl(counterparty == null ? "" : counterparty);
-        return key + "|" + now + "|" + oid + "|" + cp + "|" + elapsed;
+        String oid = encodeShortOrderId(orderId);
+        String cp = encodeShortCounterparty(counterparty);
+        String base = key + "|" + now + "|" + oid + "|" + cp + "|" + elapsed;
+        if (bootCount >= 0 || (reservationId != null && !reservationId.isEmpty())) {
+            String rid = reservationId == null ? "" : reservationId.replace("|", "").replace("\n", "");
+            return base + "|" + bootCount + "|" + rid;
+        }
+        return base;
     }
 
-    private static String encodeUrl(String s) {
+    private static String encodeShortOrderId(String orderId) {
+        String oid = normalizeOidForCompare(orderId);
+        if (oid.isEmpty()) return "";
+        if (oid.length() > MAX_SHORT_ORDER_ID_LEN) oid = oid.substring(0, MAX_SHORT_ORDER_ID_LEN);
+        return SHORT_DIGEST_PREFIX + hmacSha256("oid|" + oid);
+    }
+
+    private static String encodeShortCounterparty(String counterparty) {
+        String cp = normalizeText(counterparty);
+        if (cp.isEmpty()) return "";
+        if (cp.length() > MAX_SHORT_COUNTERPARTY_LEN) cp = cp.substring(0, MAX_SHORT_COUNTERPARTY_LEN);
+        return SHORT_DIGEST_PREFIX + hmacSha256("cp|" + cp);
+    }
+
+    private static String hmacSha256(String input) {
         try {
-            return URLEncoder.encode(s == null ? "" : s, "UTF-8");
-        } catch (Exception e) {
-            return "";
+            SecretKey key = getShortHmacKey();
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(key);
+            byte[] digest = mac.doFinal((input == null ? "" : input).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (Throwable ignored) {
+            return fallbackHmac(input);
         }
     }
 
-    private static String decodeUrl(String s) {
+    private static SecretKey getShortHmacKey() {
+        SecretKey cached = sShortHmacKey;
+        if (cached != null) return cached;
+        synchronized (TransactionFingerprintStore.class) {
+            if (sShortHmacKey != null) return sShortHmacKey;
+            try {
+                KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+                keyStore.load(null);
+                if (keyStore.containsAlias(KEY_SHORT_HMAC_ALIAS)) {
+                    KeyStore.Entry entry = keyStore.getEntry(KEY_SHORT_HMAC_ALIAS, null);
+                    if (entry instanceof KeyStore.SecretKeyEntry) {
+                        sShortHmacKey = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+                        return sShortHmacKey;
+                    }
+                }
+                KeyGenerator keyGenerator = KeyGenerator.getInstance(
+                        android.security.keystore.KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
+                        "AndroidKeyStore");
+                keyGenerator.init(new android.security.keystore.KeyGenParameterSpec.Builder(
+                        KEY_SHORT_HMAC_ALIAS,
+                        android.security.keystore.KeyProperties.PURPOSE_SIGN)
+                        .build());
+                sShortHmacKey = keyGenerator.generateKey();
+                return sShortHmacKey;
+            } catch (Throwable ignored) {
+                return getFallbackHmacKey();
+            }
+        }
+    }
+
+    private static SecretKey getFallbackHmacKey() {
+        SecretKey fallback = sFallbackHmacKey;
+        if (fallback != null) return fallback;
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        fallback = new SecretKeySpec(bytes, "HmacSHA256");
+        sFallbackHmacKey = fallback;
+        return fallback;
+    }
+
+    private static String fallbackHmac(String input) {
         try {
-            return URLDecoder.decode(s == null ? "" : s, "UTF-8");
-        } catch (Exception e) {
-            return "";
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(getFallbackHmacKey());
+            byte[] digest = mac.doFinal((input == null ? "" : input).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (Throwable ignored) {
+            return fallbackHash(input);
         }
     }
 
-    private static boolean containsExact(String raw, String key, long now, long elapsedNow) {
-        for (String line : splitEntries(raw)) {
-            ExactEntry e = parseExact(line);
-            if (!key.equals(e.key)) continue;
-            if (isExactAlive(e.wallTs, e.elapsedTs, now, elapsedNow)) return true;
-        }
-        return false;
-    }
-
-    private static boolean containsShort(String raw, Fingerprint fp, long now, long elapsedNow) {
+    private static boolean containsShort(String raw, Fingerprint fp, long now, long elapsedNow,
+                                         int bootCount) {
         if (fp == null || fp.shortKey.isEmpty()) return false;
         for (String line : splitEntries(raw)) {
             ShortEntry e = parseShort(line);
             if (!fp.shortKey.equals(e.key)) continue;
             if (shortEntryConflicts(e.orderId, e.counterparty, fp)) continue;
-            if (isShortWindowHit(e.wallTs, e.elapsedTs, now, elapsedNow)) return true;
+            if (isShortWindowHit(e.wallTs, e.elapsedTs, e.bootCount, now, elapsedNow, bootCount)) {
+                return true;
+            }
         }
         return false;
     }
 
     private static boolean containsShortExcept(String raw, Fingerprint fp, long now,
-                                               long exceptTs, long elapsedNow) {
+                                               long exceptTs, String exceptToken,
+                                               long elapsedNow, int bootCount) {
         if (fp == null || fp.shortKey.isEmpty()) return false;
         for (String line : splitEntries(raw)) {
             ShortEntry e = parseShort(line);
             if (!fp.shortKey.equals(e.key)) continue;
-            if (exceptTs > 0L && e.wallTs == exceptTs) continue; // 本通道自占位
+            if (exceptToken != null && !exceptToken.isEmpty()
+                    && exceptToken.equals(e.reservationId)) continue;
+            if (exceptTs > 0L && e.wallTs == exceptTs) continue; // 兼容旧调用方按时间戳排除自占位
             if (shortEntryConflicts(e.orderId, e.counterparty, fp)) continue;
-            if (isShortWindowHit(e.wallTs, e.elapsedTs, now, elapsedNow)) return true;
+            if (isShortWindowHit(e.wallTs, e.elapsedTs, e.bootCount, now, elapsedNow, bootCount)) {
+                return true;
+            }
         }
         return false;
     }
@@ -766,10 +1089,34 @@ public final class TransactionFingerprintStore {
     private static List<String> splitEntries(String raw) {
         List<String> out = new ArrayList<>();
         if (raw == null || raw.isEmpty()) return out;
-        for (String line : raw.split("\\n")) {
-            if (line != null && !line.trim().isEmpty()) out.add(line.trim());
+        int start = 0;
+        int len = raw.length();
+        while (start < len) {
+            int end = raw.indexOf('\n', start);
+            if (end < 0) end = len;
+            if (end > start) {
+                String line = raw.substring(start, end).trim();
+                if (!line.isEmpty()) out.add(line);
+            }
+            start = end + 1;
         }
         return out;
+    }
+
+    private static String removeShortEntryByToken(String raw, String key, String reservationId) {
+        List<String> entries = splitEntries(raw);
+        StringBuilder sb = new StringBuilder();
+        boolean removed = false;
+        for (String line : entries) {
+            ShortEntry e = parseShort(line);
+            if (!removed && key.equals(e.key) && reservationId.equals(e.reservationId)) {
+                removed = true;
+                continue;
+            }
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(line);
+        }
+        return sb.toString();
     }
 
     private static String removeShortEntry(String raw, String key, long now) {
@@ -789,22 +1136,49 @@ public final class TransactionFingerprintStore {
     }
 
     /**
-     * 写入一条精确指纹记录。同 key 已存在则原样返回；写入新条目时清理过期条目。
+     * 批量写入精确指纹记录，单次解析与序列化；仍存活的同 key 保留原时间戳，已过期则刷新。
      */
-    private static String upsertExact(String raw, String key, long now, long elapsed,
-                                      int maxEntries) {
+    private static String upsertExactBatch(String raw, List<String> keys, long now, long elapsed,
+                                           int bootCount, int maxEntries) {
         List<String> entries = splitEntries(raw);
-        StringBuilder sb = new StringBuilder();
-        sb.append(key).append('|').append(now).append('|').append(elapsed);
-        int kept = 0;
+        LinkedHashMap<String, String> existingAlive = new LinkedHashMap<>();
         for (String line : entries) {
             ExactEntry e = parseExact(line);
-            if (key.equals(e.key)) return raw; // 精确指纹已存在，原样返回
-            if (e.wallTs > 0L && !isExactAlive(e.wallTs, e.elapsedTs, now, elapsed)) continue;
-            if (kept < maxEntries - 1) {
-                sb.append('\n').append(line);
-                kept++;
+            if (e.key.isEmpty()) continue;
+            if (e.wallTs > 0L && !isExactAlive(e.wallTs, e.elapsedTs, e.bootCount,
+                    now, elapsed, bootCount)) {
+                continue;
             }
+            if (!existingAlive.containsKey(e.key)) {
+                existingAlive.put(e.key, line);
+            }
+        }
+        boolean changed = false;
+        LinkedHashMap<String, String> merged = new LinkedHashMap<>();
+        for (String key : keys) {
+            if (key == null || key.isEmpty()) continue;
+            if (existingAlive.containsKey(key) || merged.containsKey(key)) continue;
+            StringBuilder line = new StringBuilder(key.length() + 40)
+                    .append(key).append('|').append(now).append('|').append(elapsed);
+            if (bootCount >= 0) line.append('|').append(bootCount);
+            merged.put(key, line.toString());
+            changed = true;
+        }
+        if (!changed) return raw;
+        StringBuilder sb = new StringBuilder(Math.max(raw.length(), 128));
+        int kept = 0;
+        for (String line : merged.values()) {
+            if (kept >= maxEntries) break;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(line);
+            kept++;
+        }
+        for (Map.Entry<String, String> e : existingAlive.entrySet()) {
+            if (kept >= maxEntries) break;
+            if (merged.containsKey(e.getKey())) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.getValue());
+            kept++;
         }
         return sb.toString();
     }
@@ -814,14 +1188,20 @@ public final class TransactionFingerprintStore {
      * 不同身份（同额连刷的不同单号/商户）各自保留，供冲突否决时区分。
      */
     private static String upsertShort(String raw, Fingerprint fp, long now, long elapsed,
-                                      int maxEntries) {
+                                      int bootCount, String reservationId, int maxEntries) {
         List<String> entries = splitEntries(raw);
-        String newLine = encodeShortLine(fp.shortKey, now, elapsed, fp.orderId, fp.counterparty);
+        String newLine = encodeShortLine(
+                fp.shortKey, now, elapsed, bootCount, reservationId,
+                fp.orderId, fp.counterparty);
         StringBuilder sb = new StringBuilder();
         sb.append(newLine);
         int kept = 0;
         for (String line : entries) {
             ShortEntry e = parseShort(line);
+            if (e.wallTs > 0L && !isShortWindowHit(e.wallTs, e.elapsedTs, e.bootCount,
+                    now, elapsed, bootCount)) {
+                continue; // 清理已超过短窗口 TTL 的历史条目，减少敏感摘要留存
+            }
             if (sameShortIdentity(e, fp)) continue; // 同一交易身份：用最新记录覆盖
             if (kept < maxEntries - 1) {
                 sb.append('\n').append(line);
@@ -832,9 +1212,18 @@ public final class TransactionFingerprintStore {
     }
 
     private static boolean sameShortIdentity(ShortEntry e, Fingerprint fp) {
-        return fp.shortKey.equals(e.key)
-                && normalizeOidForCompare(e.orderId).equals(normalizeOidForCompare(fp.orderId))
-                && (e.counterparty == null ? "" : e.counterparty)
+        if (!fp.shortKey.equals(e.key)) return false;
+        boolean orderMatch;
+        if (e.orderId != null && e.orderId.startsWith(SHORT_DIGEST_PREFIX)) {
+            orderMatch = e.orderId.equals(encodeShortOrderId(fp.orderId));
+        } else {
+            orderMatch = normalizeOidForCompare(e.orderId).equals(normalizeOidForCompare(fp.orderId));
+        }
+        if (!orderMatch) return false;
+        if (e.counterparty != null && e.counterparty.startsWith(SHORT_DIGEST_PREFIX)) {
+            return e.counterparty.equals(encodeShortCounterparty(fp.counterparty));
+        }
+        return (e.counterparty == null ? "" : e.counterparty)
                 .equals(fp.counterparty == null ? "" : fp.counterparty);
     }
 

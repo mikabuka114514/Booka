@@ -64,7 +64,7 @@ public final class ChannelRule {
         if (className == null || className.isEmpty() || activities.isEmpty()) return false;
         for (String a : activities) {
             if (a == null || a.isEmpty()) continue;
-            if (className.equals(a) || className.contains(a) || a.contains(className)) return true;
+            if (className.equals(a) || className.contains(a)) return true;
         }
         return false;
     }
@@ -139,6 +139,7 @@ public final class ChannelRule {
         if (label.contains("过期") || label.contains("有效") || label.contains("活动")
                 || label.contains("使用时间") || label.equals("时间") || label.equals("分类")
                 || label.equals("标签") || label.equals("优惠") || label.equals("优惠信息")
+                || label.equals("优惠金额") || label.equals("已优惠")
                 || label.equals("商品名称") || label.equals("商品说明") || label.equals("商品图片")
                 || label.equals("交易类型") || label.equals("支付场景")
                 || label.equals("付款备注") || label.equals("收款方备注")
@@ -215,31 +216,32 @@ public final class ChannelRule {
         if (channel == null || line == null) return "";
         String t = line.trim();
         if (t.isEmpty() || t.length() > 48) return "";
-        String best = "";
-        int bestTier = -1;
-        int bestLen = -1;
-        int bestPos = Integer.MAX_VALUE;
-        for (Set<String> states : new Set[]{channel.flowStates, channel.incomeStates, channel.expenseStates}) {
-            if (states == null || states.isEmpty()) continue;
-            for (String s : states) {
-                if (s == null || s.isEmpty()) continue;
-                if (NON_STATE_WORDS.contains(s)) continue;
-                int idx = firstStateOccurrence(t, s);
-                if (idx < 0) continue;
-                int tier = stateTier(s);
-                int len = s.length();
-                boolean better = tier > bestTier
-                        || (tier == bestTier && len > bestLen)
-                        || (tier == bestTier && len == bestLen && idx < bestPos);
-                if (better) {
-                    best = s;
-                    bestTier = tier;
-                    bestLen = len;
-                    bestPos = idx;
-                }
+        String[] best = {""};
+        int[] bestScore = {-1, -1, Integer.MAX_VALUE}; // [tier, len, pos]
+        checkStateSet(channel.flowStates, t, best, bestScore);
+        checkStateSet(channel.incomeStates, t, best, bestScore);
+        checkStateSet(channel.expenseStates, t, best, bestScore);
+        return best[0];
+    }
+
+    private static void checkStateSet(Set<String> states, String line, String[] best, int[] bestScore) {
+        if (states == null || states.isEmpty()) return;
+        for (String s : states) {
+            if (s == null || s.isEmpty() || NON_STATE_WORDS.contains(s)) continue;
+            int idx = firstStateOccurrence(line, s);
+            if (idx < 0) continue;
+            int tier = stateTier(s);
+            int len = s.length();
+            boolean better = tier > bestScore[0]
+                    || (tier == bestScore[0] && len > bestScore[1])
+                    || (tier == bestScore[0] && len == bestScore[1] && idx < bestScore[2]);
+            if (better) {
+                best[0] = s;
+                bestScore[0] = tier;
+                bestScore[1] = len;
+                bestScore[2] = idx;
             }
         }
-        return best;
     }
 
     private static int firstStateOccurrence(String line, String state) {
@@ -411,23 +413,30 @@ public final class ChannelRule {
 
         /** 批量追加，忽略 null 与空串。 */
         public Builder addIncome(List<String> words) {
-            if (words != null) incomeStates.addAll(words);
+            addAll(incomeStates, words);
             return this;
         }
 
         public Builder addExpense(List<String> words) {
-            if (words != null) expenseStates.addAll(words);
+            addAll(expenseStates, words);
             return this;
         }
 
         public Builder addLabels(List<String> words) {
-            if (words != null) fieldLabels.addAll(words);
+            addAll(fieldLabels, words);
             return this;
         }
 
         public Builder addActivities(List<String> words) {
-            if (words != null) activities.addAll(words);
+            addAll(activities, words);
             return this;
+        }
+
+        private static void addAll(Set<String> target, List<String> words) {
+            if (words == null) return;
+            for (String w : words) {
+                if (w != null && !w.isEmpty()) target.add(w);
+            }
         }
 
         private static void addAll(Set<String> target, String[] words) {

@@ -196,13 +196,16 @@ public final class TableBillParser {
      * @return 解析出的账单列表，跳过无法解析的行
      */
     public static List<NormalizedTransaction> parseNormalized(List<List<String>> rows, ColumnIndex idx) {
-        List<ParsedBill> legacy = parse(rows, idx);
-        List<NormalizedTransaction> out = new ArrayList<>(legacy.size());
+        List<NormalizedTransaction> out = new ArrayList<>();
+        if (rows == null || idx == null || !idx.hasAmount()) return out;
         long now = System.currentTimeMillis();
-        for (ParsedBill bill : legacy) {
+        for (List<String> row : rows) {
+            if (row == null || row.isEmpty()) continue;
+            ParsedBill bill = parseRow(row, idx);
             if (bill == null) continue;
+            String currency = normalizeCurrencyCell(cell(row, idx.currency));
             NormalizedTransaction tx = NormalizedTransactionAdapter.fromParsedBill(
-                    bill, "TABLE_IMPORT", "", "表格账单", now);
+                    bill, "table_import", "", "表格账单", now, currency);
             if (tx != null) out.add(tx);
         }
         return out;
@@ -216,28 +219,53 @@ public final class TableBillParser {
 
         for (List<String> row : rows) {
             if (row == null || row.isEmpty()) continue;
-            ParsedBill bill = new ParsedBill();
-            bill.rawText = joinRow(row);
-
-            // 金额（附件3 R6：金额列为结构定位，由调用方指定）
-            String amountCell = cell(row, idx.amount);
-            bill.amount = AmountRules.parseAmount(amountCell);
-            if (bill.amount <= 0) continue;
-
-            // 时间（附件3 R7：时间列为结构定位）
-            String timeCell = cell(row, idx.time);
-            bill.time = TimeRules.parseTime(timeCell);
-
-            // 商户（附件3 R17）
-            String merchant = cell(row, idx.merchant);
-            bill.merchant = merchant.isEmpty() ? "" : merchant;
-
-            // 收支方向（附件3 R21 行分类关键词 + R22 金额符号兜底）
-            bill.type = resolveType(row, idx, amountCell);
-
-            out.add(bill);
+            ParsedBill bill = parseRow(row, idx);
+            if (bill != null) out.add(bill);
         }
         return out;
+    }
+
+    private static ParsedBill parseRow(List<String> row, ColumnIndex idx) {
+        ParsedBill bill = new ParsedBill();
+        bill.rawText = joinRow(row);
+
+        // 金额（附件3 R6）：先依据原始金额符号与 type 列判方向，再取正数幅值并校验有限性。
+        String amountCell = cell(row, idx.amount);
+        double parsedAmount = AmountRules.parseAmount(amountCell);
+        double magnitude = Math.abs(parsedAmount);
+        if (!Double.isFinite(magnitude) || magnitude <= 0d) return null;
+        bill.amount = magnitude;
+        bill.amountExplicit = true;
+
+        // 时间（附件3 R7）：保留解析精度，供规范化模型与指纹去重使用。
+        String timeCell = cell(row, idx.time);
+        long[] parsedTime = TimeRules.parseTimeWithPrecision(timeCell);
+        bill.time = parsedTime[0];
+        bill.timePrecision = (int) parsedTime[1];
+
+        // 商户（附件3 R17）、账户、备注
+        bill.merchant = cell(row, idx.merchant);
+        String account = cell(row, idx.account);
+        if (account.isEmpty()) account = cell(row, idx.payAccount);
+        if (account.isEmpty()) account = cell(row, idx.receiveAccount);
+        bill.account = account;
+        bill.remark = cell(row, idx.note);
+
+        // 收支方向（附件3 R21 行分类关键词 + R22 金额符号兜底）
+        bill.type = resolveType(row, idx, amountCell);
+        return bill;
+    }
+
+    private static String normalizeCurrencyCell(String raw) {
+        String c = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        if (c.isEmpty()) return "CNY";
+        if (c.length() == 3) return c;
+        if (c.contains("USD") || "$".equals(c) || c.contains("美元")) return "USD";
+        if (c.contains("EUR") || "€".equals(c) || c.contains("欧元")) return "EUR";
+        if (c.contains("GBP") || "£".equals(c) || c.contains("英镑")) return "GBP";
+        if (c.contains("JPY") || "円".equals(c) || c.contains("日元")) return "JPY";
+        if (c.contains("HKD") || c.contains("港币") || c.contains("港元")) return "HKD";
+        return "CNY";
     }
 
     /**

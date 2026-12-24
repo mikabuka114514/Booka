@@ -148,7 +148,7 @@ public class ScreenshotOcrHelper {
                         box.left, box.top, box.right, box.bottom, bmpRects);
                 if (overlapCovered && !centerCovered) overlapMore++;
                 else if (centerCovered && !overlapCovered) overlapLess++;
-                if (centerCovered) {
+                if (overlapCovered) {
                     filteredAny = true;
                     continue;
                 }
@@ -156,9 +156,17 @@ public class ScreenshotOcrHelper {
             }
             int totalNonEmpty = countNonEmptyLines(boxes);
             int keptNonEmpty = countNonEmptyLines(kept);
-            // 安全阀：遮挡矩形异常（如坐标缩放错误）时剔除比例可能过高，此时放弃过滤回退整页文本
-            boolean applyFilter = filteredAny
-                    && OcrOverlayFilter.shouldApplyOverlayFilter(totalNonEmpty, keptNonEmpty);
+            OcrOverlayFilter.FilterDecision decision = filteredAny
+                    ? OcrOverlayFilter.evaluateOverlayFilter(totalNonEmpty, keptNonEmpty)
+                    : OcrOverlayFilter.FilterDecision.NO_OVERLAY;
+            if (decision == OcrOverlayFilter.FilterDecision.ABORT_EXCESSIVE_OCCLUSION) {
+                OcrExtractResult aborted = new OcrExtractResult(
+                        "", "", false, "遮挡过多已中止", 0d, false, false,
+                        java.util.Collections.emptyList(), true, totalNonEmpty, overlapMore, overlapLess);
+                aborted.engineLabel = engineLabel;
+                return aborted;
+            }
+            boolean applyFilter = decision == OcrOverlayFilter.FilterDecision.APPLY;
             int filteredOut = applyFilter ? Math.max(0, totalNonEmpty - keptNonEmpty) : 0;
             List<OcrLineBox> finalBoxes = applyFilter ? kept : boxes;
 
