@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "4.3.5",
+      "platform": "android",
+      "title": "4.3.5 版本亮点",
+      "summary": "",
+      "items": [
+        "关于：开发者卡片新增 chuncui24 及头像",
+        "自动记账：移除小爱待确认暂存、放宽支付宝卡片弹窗 OCR 校验并修复 WebDAV 中文 MOVE 编码",
+        "界面：修复财务报告按钮圆角、存钱计划新建弹窗与统计页顶栏和翻页闪烁",
+        "弹窗：将 MainActivity 改为 adjustResize 避免与 GlassDialog imePadding 双重抬升 (fixes #4)"
+      ]
+    },
+    {
       "version": "4.3.4",
       "platform": "android",
       "title": "4.3.4 版本亮点",
