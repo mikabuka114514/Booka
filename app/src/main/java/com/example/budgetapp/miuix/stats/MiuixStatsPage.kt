@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -834,7 +835,9 @@ private fun StatsOverviewCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 26.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -848,19 +851,23 @@ private fun StatsOverviewCard(
                     val accent = colors.primary
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 26.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (amortizeEnabled) accent.copy(alpha = 0.14f)
                                 else colors.onSurfaceVariantSummary.copy(alpha = 0.10f)
                             )
                             .clickable(onClick = onToggleAmortize)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (amortizeEnabled) "摊销视角 ⇄" else "现金流视角 ⇄",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (amortizeEnabled) accent else colors.onSurfaceVariantSummary
+                            color = if (amortizeEnabled) accent else colors.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
