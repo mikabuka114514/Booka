@@ -2807,11 +2807,13 @@ public class BackupManager {
 
     private static int sendWebDavMove(String srcUrlStr, String destUrlStr, String encodedAuth) {
         try {
+            okhttp3.HttpUrl destHttpUrl = okhttp3.HttpUrl.parse(destUrlStr);
+            String encodedDestUrl = destHttpUrl != null ? destHttpUrl.toString() : destUrlStr;
             okhttp3.Request request = new okhttp3.Request.Builder()
                     .url(srcUrlStr)
                     .method("MOVE", null)
                     .header("Authorization", "Basic " + encodedAuth)
-                    .header("Destination", destUrlStr)
+                    .header("Destination", encodedDestUrl)
                     .header("Overwrite", "T")
                     .build();
             try (okhttp3.Response response = WEBDAV_HTTP_CLIENT.newCall(request).execute()) {

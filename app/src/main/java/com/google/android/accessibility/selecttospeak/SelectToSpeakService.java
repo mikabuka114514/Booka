@@ -1363,8 +1363,7 @@ public class SelectToSpeakService extends AccessibilityService {
                                 return;
                             }
                             String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
-                            if (!confirmOverlayOnTop && !capturedClassName.isEmpty() && !currentClassName.isEmpty()
-                                    && !capturedClassName.equals(currentClassName)) {
+                            if (!confirmOverlayOnTop && !isCompatibleOcrResultClass(packageName, capturedClassName, currentClassName)) {
                                 logOcrFallback(packageName, "OCR 兜底结果到达时 Activity 已切换（当前="
                                         + currentClassName + "），丢弃结果");
                                 return;
@@ -2287,6 +2286,29 @@ public class SelectToSpeakService extends AccessibilityService {
         }
     }
 
+    static boolean isCompatibleOcrResultClass(
+            String packageName, String capturedClassName, String currentClassName) {
+        if (capturedClassName == null || capturedClassName.isEmpty()
+                || currentClassName == null || currentClassName.isEmpty()
+                || capturedClassName.equals(currentClassName)) {
+            return true;
+        }
+        return "com.eg.android.AlipayGphone".equals(packageName)
+                && currentClassName.startsWith("com.alipay.mobile.antcardsdk.");
+    }
+
+    private static void logConfirmFlow(
+            Context appContext,
+            com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item,
+            String message) {
+        if (appContext == null || !com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(appContext)) {
+            return;
+        }
+        String logTag = (item != null && !android.text.TextUtils.isEmpty(item.packageName))
+                ? item.packageName : TAG;
+        com.example.budgetapp.util.AutoTrackLogManager.addLog(logTag, message);
+    }
+
     public static void openConfirmPopup(
             Context context, com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item) {
         if (context == null || item == null) return;
@@ -2297,9 +2319,12 @@ public class SelectToSpeakService extends AccessibilityService {
         String promptSig = buildPromptSignature(item.packageName, item.amount, type,
                 item.sourceText, item.batchIndex);
         String crossSourceKey = buildCrossSourcePromptKey(item.packageName, item.amount, type, item.batchIndex);
-        if (isSamePagePromptSuppressed(appContext, promptSig, nowElapsed)
-                || isCrossSourcePromptSuppressed(crossSourceKey, nowElapsed)) {
-            Log.i(TAG, "openConfirmPopup: 同一页面或短窗口内跨来源已弹过相同账单，跳过");
+        boolean samePageSuppressed = isSamePagePromptSuppressed(appContext, promptSig, nowElapsed);
+        boolean crossSourceSuppressed = isCrossSourcePromptSuppressed(crossSourceKey, nowElapsed);
+        if (samePageSuppressed || crossSourceSuppressed) {
+            String reason = samePageSuppressed ? "同页面" : "短窗口跨来源";
+            Log.i(TAG, "openConfirmPopup: " + reason + "已弹过相同账单，跳过");
+            logConfirmFlow(appContext, item, "openConfirmPopup 跳过：" + reason + "已弹过相同账单");
             return;
         }
 
@@ -2315,6 +2340,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 if (promptSig.equals(activeConfirmPromptSignature)
                         || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
                     Log.i(TAG, "openConfirmPopup: 当前或待确认队列中已存在相同交易，跳过重复提示");
+                    logConfirmFlow(appContext, item, "openConfirmPopup 跳过：当前或待确认队列中已存在相同交易");
                     return;
                 }
                 enqueueResult = PENDING_CONFIRM_QUEUE.enqueue(promptSig, item);
@@ -2331,11 +2357,13 @@ public class SelectToSpeakService extends AccessibilityService {
             if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.ENQUEUED) {
                 persistConfirmationRecovery();
                 Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
+                logConfirmFlow(appContext, item, "openConfirmPopup 入队：待处理 " + pendingCount + " 笔");
                 confirmQueueHandler().post(() ->
                         Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
                                 Toast.LENGTH_SHORT).show());
             } else if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.FULL) {
                 Log.w(TAG, "自动记账待确认队列已满，拒绝继续堆积");
+                logConfirmFlow(appContext, item, "openConfirmPopup 拒绝：待确认队列已满");
                 confirmQueueHandler().post(() ->
                         Toast.makeText(appContext,
                                 "待确认队列已满（最多 " + AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS
@@ -2489,8 +2517,11 @@ public class SelectToSpeakService extends AccessibilityService {
                     com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
+            logConfirmFlow(appContext, item, "已拉起确认弹窗");
         } catch (Exception e) {
             Log.e(TAG, "openConfirmPopup failed; keep the prompt recoverable", e);
+            logConfirmFlow(appContext, item,
+                    "拉起确认弹窗失败：" + e.getClass().getSimpleName() + ": " + e.getMessage());
             // Activity launch failure is not a user dismissal. Keep the current item active,
             // preserve its encrypted snapshot, and offer the minimized handle as a retry path.
             synchronized (PENDING_CONFIRM_LOCK) {
@@ -4887,8 +4918,7 @@ public class SelectToSpeakService extends AccessibilityService {
                                         return;
                                     }
                                     String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
-                                    if (!confirmOverlayOnTop && !capturedClassName.isEmpty() && !currentClassName.isEmpty()
-                                            && !capturedClassName.equals(currentClassName)) {
+                                    if (!confirmOverlayOnTop && !isCompatibleOcrResultClass("com.eg.android.AlipayGphone", capturedClassName, currentClassName)) {
                                         logOcrFallback("com.eg.android.AlipayGphone",
                                                 "支付宝支付成功页 OCR 结果到达时 Activity 已切换（当前="
                                                         + currentClassName + "），丢弃");

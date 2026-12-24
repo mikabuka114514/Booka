@@ -216,11 +216,6 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             return;
         }
 
-        boolean fromAutoBookkeeping = intent.getBooleanExtra(XiaoAiHookConfig.EXTRA_SOURCE_AUTO_BOOKKEEPING, false);
-        boolean deferConfirmToCardTap = !fromAutoBookkeeping
-                && !XiaoAiHookConfig.ACTION_XIAOAI_SCREENSHOT_FALLBACK.equals(action)
-                && !TextUtils.isEmpty(billId);
-
         java.util.List<com.example.budgetapp.automation.AutoAccountingEngine.Result> results =
                 com.example.budgetapp.automation.AutoAccountingEngine.process(context, req);
         if (!TextUtils.isEmpty(billId) && results != null) {
@@ -237,17 +232,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                     logTrack(context, "小爱 → " + r.action + " / " + r.reason);
                     final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                     if (confirmItem != null) {
-                        if (deferConfirmToCardTap) {
-                            // 方案 A：小爱浮窗会盖住普通 Activity 确认窗，先按 billId 暂存，用户点「查看」时再弹
-                            if (!XiaoAiBillStore.wasRecentlyPopped(billId)) {
-                                XiaoAiBillStore.savePendingConfirmItem(context, billId, confirmItem);
-                                logTrack(context, "小爱待确认草稿已暂存 billId=" + billId);
-                            }
-                        } else {
-                            new Handler(Looper.getMainLooper()).post(
-                                    () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                            .openConfirmPopup(context, confirmItem));
-                        }
+                        new Handler(Looper.getMainLooper()).post(
+                                () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                        .openConfirmPopup(context, confirmItem));
                     }
                 }
             }
