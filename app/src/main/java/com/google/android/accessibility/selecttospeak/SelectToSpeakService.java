@@ -177,13 +177,14 @@ public class SelectToSpeakService extends AccessibilityService {
         com.example.budgetapp.util.autotrack.ParserRegistry<AccessibilityNodeInfo> registry =
                 new com.example.budgetapp.util.autotrack.ParserRegistry<>();
 
-        // 支付宝：0 转账账单详情（最高） → 1 历史账单详情/免密支付 → 2 支付成功页
+        // 支付宝：0 转账账单详情（最高） → 1 历史账单详情/免密支付 → 2 支付成功页 → 3 隐藏根节点 OCR 兜底
         registry.register("alipay",
                 pkg -> "com.eg.android.AlipayGphone".equals(pkg),
                 null,
                 this::handleAlipayTransferBillDetailPage,
                 this::handleAlipayBillDetailPage,
-                this::handleAlipayPaySuccessPage);
+                this::handleAlipayPaySuccessPage,
+                this::handleAlipayHiddenRootOcrFallback);
 
         // 微信：先静默缓存支付方式，再按“防误杀优先”的既有顺序执行
         registry.register("wechat",
@@ -198,7 +199,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 this::handleWeChatRedPacketPage,
                 this::handleWeChatPaySuccessPage,
                 this::handleWeChatMerchantTransferPage,
-                this::handleWeChatBillDetailPage);
+                this::handleWeChatBillDetailPage,
+                this::handleWeChatRefundDetailPage);
 
         // 拼多多：订单详情/支付成功 → 多多钱包支付弹窗
         registry.register("pinduoduo",
@@ -252,6 +254,68 @@ public class SelectToSpeakService extends AccessibilityService {
                 this::handleTaobaoCashierPage);
 
         return registry;
+    }
+
+    private long lastAlipayHiddenRootOcrAt = 0L;
+
+    private boolean handleWeChatRefundDetailPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleNodeTexts(root, lines);
+        com.example.budgetapp.util.autotrack.WechatChangeLedgerRefundParser.Result parsed =
+                com.example.budgetapp.util.autotrack.WechatChangeLedgerRefundParser.parse(lines);
+        if (parsed == null) return false;
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
+        item.amount = parsed.amount;
+        item.type = 1; // 退款按收入入账并走确认窗核对
+        item.category = "退款";
+        item.remark = parsed.merchant.isEmpty() ? "微信退款" : ("微信退款 · " + parsed.merchant);
+        item.appName = "微信";
+        item.note = parsed.note;
+        item.packageName = "com.tencent.mm";
+        item.sourceText = String.join("\n", lines);
+        item.confidence = parsed.confidence;
+        openConfirmPopup(this, item);
+        return true;
+    }
+
+    private boolean handleAlipayHiddenRootOcrFallback(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleNodeTexts(root, lines);
+        if (!lines.isEmpty()) return false;
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastAlipayHiddenRootOcrAt < 15_000L) return false;
+        lastAlipayHiddenRootOcrAt = now;
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                    "com.eg.android.AlipayGphone",
+                    "当前系统版本不支持无障碍截屏，可改用分享截图识别");
+            return false;
+        }
+        String pageKey = "alipay_hidden_root|" + System.currentTimeMillis();
+        com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                "com.eg.android.AlipayGphone",
+                "检测到支付宝隐藏根节点，触发无障碍截屏 OCR 兜底");
+        com.example.budgetapp.util.autotrack.ChannelRule channel = findAlipayChannelRule();
+        return com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                this, channel, "com.eg.android.AlipayGphone", pageKey,
+                new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
+                    @Override
+                    public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                         String engineLabel, long elapsedMs) {
+                        handler.post(() -> {
+                            if (bill == null) return;
+                            try {
+                                deliverUnifiedBill(channel, "com.eg.android.AlipayGphone",
+                                        bill, pageKey, "alipay_hidden_root_ocr", engineLabel);
+                            } catch (Throwable t) {
+                                Log.w(TAG, "alipay hidden root OCR deliverUnifiedBill failed", t);
+                            }
+                        });
+                    }
+                });
     }
 
     private boolean handleTaobaoCashierPage(AccessibilityNodeInfo root) {

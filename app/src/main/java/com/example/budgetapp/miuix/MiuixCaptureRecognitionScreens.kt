@@ -49,6 +49,7 @@ import com.example.budgetapp.capture.AccessibilityShortcutHelper
 import com.example.budgetapp.capture.CaptureActivity
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.ScreenshotBubbleSettings
+import com.example.budgetapp.keepalive.AccessibilityExitTracker
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper
 import com.example.budgetapp.recognition.RecognitionSettings
@@ -483,6 +484,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
     var shizukuPermission by remember { mutableStateOf(ShizukuManager.hasShizukuPermission()) }
     val rootAvailable = remember { PrivilegedKeepAliveHelper.isRootAvailable() }
     var a11yRunning by remember { mutableStateOf(ShizukuManager.isAccessibilityRunning(context)) }
+    var lastExitSummary by remember { mutableStateOf(AccessibilityExitTracker.latestSummary(context)) }
     var autoHealA11y by remember {
         mutableStateOf(KeepAliveSettings.isAutoHealAccessibilityEnabled(context))
     }
@@ -496,6 +498,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
         shizukuAvailable = ShizukuManager.isShizukuAvailable()
         shizukuPermission = ShizukuManager.hasShizukuPermission()
         a11yRunning = ShizukuManager.isAccessibilityRunning(context)
+        lastExitSummary = AccessibilityExitTracker.latestSummary(context)
         rootKeepAlive = KeepAliveSettings.isRootKeepAliveEnabled(context)
     }
     var notificationGranted by remember {
@@ -803,10 +806,15 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     )
                     MiuixArrowPreference(
                         title = "立即自愈无障碍服务",
-                        summary = if (a11yRunning) {
-                            "当前状态：无障碍服务正在运行"
-                        } else {
-                            "当前状态：未运行；点击尝试按 WRITE_SECURE_SETTINGS → Shizuku → Root 顺序恢复"
+                        summary = buildString {
+                            if (a11yRunning) {
+                                append("当前状态：无障碍服务正在运行")
+                            } else {
+                                append("当前状态：未运行；点击尝试按 WRITE_SECURE_SETTINGS → Shizuku → Root 顺序恢复")
+                            }
+                            if (!lastExitSummary.isNullOrBlank()) {
+                                append("\n最近记录：").append(lastExitSummary)
+                            }
                         },
                         onClick = {
                             if (privilegedBusy) return@MiuixArrowPreference

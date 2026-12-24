@@ -306,7 +306,9 @@ public final class SuperIslandNotifier {
         if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(context)) {
             islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
         } else if (MODE_LIVE.equals(mode)) {
-            attachLiveParams(builder, amountText);
+            if (!OemLiveNoticeRouter.attachNonXiaomiLiveExtras(builder, title, content, amountText, false)) {
+                attachLiveParams(builder, amountText);
+            }
         }
 
         try {
