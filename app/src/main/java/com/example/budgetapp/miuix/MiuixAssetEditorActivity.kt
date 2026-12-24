@@ -998,7 +998,15 @@ private fun MiuixAssetEditorScreen(
                     )
                     ArrowPreference(
                         title = "账户图标",
-                        summary = AssetIconHelper.describeIcon(svgIcon),
+                        summary = run {
+                            val explicit = AssetIconHelper.describeIcon(svgIcon)
+                            if (explicit != "未设置") {
+                                explicit
+                            } else {
+                                val suggested = AssetIconHelper.findPreset(AssetIconHelper.suggestIcon(name, currentType))
+                                if (suggested != null) "自动匹配：${suggested.label}" else "未设置"
+                            }
+                        },
                         onClick = {
                             HapticUtils.tap(hostView)
                             showIconPicker = true

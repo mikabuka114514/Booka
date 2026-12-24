@@ -20,7 +20,7 @@ import java.util.Set;
 
 /**
  * 资产预设图标目录与 AssetIconHelper 预设编码的纯 JVM 单元测试。
- * 校验移植自一木记账的图标分组、名称、key 映射与存储格式。
+ * 校验扩充后的图标分组（含 iCost 扩充图标）、银行列表、key 映射、自动匹配与存储格式。
  */
 public class AssetIconCatalogTest {
 
@@ -51,18 +51,18 @@ public class AssetIconCatalogTest {
             sizes.add(group.icons.size());
         }
         assertEquals(Arrays.asList("资金账户", "信贷账户", "充值账户", "投资理财", "二手货物", "债务"), titles);
-        assertEquals(Arrays.asList(10, 9, 5, 5, 3, 3), sizes);
+        assertEquals(Arrays.asList(24, 13, 16, 15, 3, 3), sizes);
     }
 
     @Test
-    public void groupLabelsMatchYimuPanel() {
-        assertEquals(Arrays.asList("现金", "银行卡", "微信钱包", "支付宝", "数字人民币", "抖音钱包", "京东金融", "多多钱包", "QQ钱包", "自定义"),
+    public void groupLabelsMatchExpandedCatalog() {
+        assertEquals(Arrays.asList("现金", "银行卡", "微信钱包", "支付宝", "数字人民币", "抖音钱包", "京东金融", "多多钱包", "QQ钱包", "云闪付", "小荷包", "美团钱包", "飞猪钱包", "饿了么钱包", "澳门钱包", "PayPal", "Apple ID", "LINE Pay", "PayPay", "TNG eWallet", "X Money", "PayMe", "亲情账户", "自定义"),
                 labelsOf(AssetIconCatalog.GROUPS.get(0)));
-        assertEquals(Arrays.asList("信用卡", "花呗", "白条", "美团月付", "抖音月付", "借呗", "京东金条", "微粒贷", "自定义"),
+        assertEquals(Arrays.asList("信用卡", "花呗", "白条", "美团月付", "抖音月付", "借呗", "京东金条", "微粒贷", "微信分付", "备用金", "抖音放心借", "贷款", "自定义"),
                 labelsOf(AssetIconCatalog.GROUPS.get(1)));
-        assertEquals(Arrays.asList("会员卡", "公交卡", "饭卡", "押金", "自定义"),
+        assertEquals(Arrays.asList("会员卡", "公交卡", "饭卡", "押金", "加油卡", "话费", "八达通", "Suica", "ICOCA", "PASMO", "Tmoney", "澳门通", "医保卡", "天猫超市卡", "京东E卡", "自定义"),
                 labelsOf(AssetIconCatalog.GROUPS.get(2)));
-        assertEquals(Arrays.asList("余额宝", "零钱通", "保险", "虚拟货币", "自定义"),
+        assertEquals(Arrays.asList("余额宝", "零钱通", "保险", "虚拟货币", "余利宝", "京东小金库", "腾讯理财通", "蚂蚁财富", "基金", "股票", "黄金", "定期存款", "公积金", "养老金", "自定义"),
                 labelsOf(AssetIconCatalog.GROUPS.get(3)));
         assertEquals(Arrays.asList("房子", "车子", "自定义"),
                 labelsOf(AssetIconCatalog.GROUPS.get(4)));
@@ -71,13 +71,13 @@ public class AssetIconCatalogTest {
     }
 
     @Test
-    public void sharedBrandIconsFollowYimuMapping() {
-        assertEquals("ic_bank_weizhong", findInGroup("信贷账户", "微粒贷").key);
-        assertEquals("ic_asset_zhifubao", findInGroup("信贷账户", "借呗").key);
-        assertEquals("ic_asset_jdjinrong", findInGroup("信贷账户", "京东金条").key);
-        assertEquals("ic_asset_douyin", findInGroup("信贷账户", "抖音月付").key);
-        assertEquals("ic_asset_zhifubao", findInGroup("投资理财", "余额宝").key);
-        assertEquals("ic_asset_weixin", findInGroup("投资理财", "零钱通").key);
+    public void sharedBrandIconsMapToDedicatedIcons() {
+        assertEquals("ic_asset_weilidai", findInGroup("信贷账户", "微粒贷").key);
+        assertEquals("ic_asset_jiebei", findInGroup("信贷账户", "借呗").key);
+        assertEquals("ic_asset_jdjintiao", findInGroup("信贷账户", "京东金条").key);
+        assertEquals("ic_asset_douyinyuefu", findInGroup("信贷账户", "抖音月付").key);
+        assertEquals("ic_asset_yuebao", findInGroup("投资理财", "余额宝").key);
+        assertEquals("ic_asset_lingqiantong", findInGroup("投资理财", "零钱通").key);
         assertEquals("ic_asset_qita", findInGroup("资金账户", "自定义").key);
         assertEquals("ic_asset_qita", findInGroup("信贷账户", "自定义").key);
         assertEquals("ic_asset_qita", findInGroup("二手货物", "自定义").key);
@@ -101,8 +101,8 @@ public class AssetIconCatalogTest {
     }
 
     @Test
-    public void bankCatalogCoversYimuBanksAndExtraCcb() {
-        assertEquals(93, AssetIconCatalog.BANKS.size());
+    public void bankCatalogCoversExpandedBanks() {
+        assertEquals(144, AssetIconCatalog.BANKS.size());
         assertEquals("ic_bank_zhongguo", AssetIconCatalog.BANKS.get(0).key);
         assertEquals("中国银行", AssetIconCatalog.BANKS.get(0).label);
         assertEquals("ic_bank_zhaoshang", AssetIconCatalog.BANKS.get(1).key);
@@ -134,9 +134,32 @@ public class AssetIconCatalogTest {
         assertEquals("微众银行", AssetIconCatalog.findByKey("ic_bank_weizhong").label);
         // 通用银行卡图标不被「其他」覆盖
         assertEquals("银行卡", AssetIconCatalog.findByKey("ic_asset_yinhangka").label);
-        // 25 个分类资源 + 93 个银行资源，共 118 个去重预设 key
-        assertEquals(118, AssetIconCatalog.allKeys().size());
-        assertEquals(118, new HashSet<>(AssetIconCatalog.allKeys()).size());
+        // 去重后共 214 个预设 key
+        assertEquals(214, AssetIconCatalog.allKeys().size());
+        assertEquals(214, new HashSet<>(AssetIconCatalog.allKeys()).size());
+    }
+
+    @Test
+    public void autoSuggestIconMatchesNamesAndFallbackByType() {
+        assertEquals("preset:ic_bank_zhongguo", AssetIconHelper.suggestIcon("中行工资卡", 0));
+        assertEquals("preset:ic_asset_zhifubao", AssetIconHelper.suggestIcon("我的支付宝", 0));
+        assertEquals("preset:ic_asset_weixin", AssetIconHelper.suggestIcon("微信零钱", 0));
+        assertEquals("preset:ic_asset_yuebao", AssetIconHelper.suggestIcon("余额宝攒着", 3));
+        assertEquals("preset:ic_asset_huabei", AssetIconHelper.suggestIcon("花呗", 1));
+        // 类型兜底：0 资金 → 银行卡；1/4 负债 → 信用卡；2 借出 → 借出；3 理财 → 基金
+        assertEquals("preset:ic_asset_yinhangka", AssetIconHelper.suggestIcon("一些不知名账户", 0));
+        assertEquals("preset:ic_asset_xinyongka", AssetIconHelper.suggestIcon("日常透支账户", 1));
+        assertEquals("preset:ic_asset_xinyongka", AssetIconHelper.suggestIcon("", 4));
+        assertEquals("preset:ic_asset_jiechu", AssetIconHelper.suggestIcon("借给同事的钱", 2));
+        assertEquals("preset:ic_asset_jijin", AssetIconHelper.suggestIcon("", 3));
+        assertEquals("preset:ic_asset_gupiao", AssetIconHelper.suggestIcon("股票组合", 3));
+        assertEquals("preset:ic_asset_yinhangka", AssetIconHelper.suggestIcon("", 0));
+
+        // 显式设置优先，空值走智能兜底
+        assertEquals(AssetIconHelper.encodePresetIcon("ic_asset_xianjin"),
+                AssetIconHelper.effectiveIcon(AssetIconHelper.encodePresetIcon("ic_asset_xianjin"), "支付宝", 1));
+        assertEquals("preset:ic_asset_zhifubao", AssetIconHelper.effectiveIcon("", "支付宝", 1));
+        assertEquals("preset:ic_asset_zhifubao", AssetIconHelper.effectiveIcon(null, "支付宝", 1));
     }
 
     @Test

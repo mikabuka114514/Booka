@@ -75,14 +75,23 @@ fun cardFaceKindLabel(kind: String): String = when (kind) {
 
 object CardFaceFilter {
     const val CATEGORY_ALL = "all"
-    const val CATEGORY_HOT = "hot"
-    const val BANK_ALL = "全部"
+    const val CATEGORY_DEBIT = "debit"
+    const val CATEGORY_CREDIT = "credit"
+    /** 钱包与品牌（涵盖钱包支付、理财、借贷品牌卡面）。 */
+    const val CATEGORY_WALLET = "wallet"
+
+    fun matchesCategory(item: CardFaceItem, category: String): Boolean = when (category) {
+        CATEGORY_ALL -> !item.isCustom
+        CATEGORY_DEBIT -> item.kind == "debit" && !item.isCustom
+        CATEGORY_CREDIT -> item.kind == "credit" && !item.isCustom
+        CATEGORY_WALLET -> item.kind in setOf("wallet", "invest", "loan") && !item.isCustom
+        else -> item.kind == category && !item.isCustom
+    }
 
     fun filter(
         items: List<CardFaceItem>,
         query: String,
-        category: String,
-        bank: String
+        category: String
     ): List<CardFaceItem> {
         val q = query.trim().lowercase()
         val kindHint = when {
@@ -94,14 +103,7 @@ object CardFaceFilter {
             else -> null
         }
         return items.filter { item ->
-            if (item.isCustom) return@filter false
-            val categoryOk = when (category) {
-                CATEGORY_ALL -> true
-                CATEGORY_HOT -> item.hot
-                else -> item.category == category
-            }
-            if (!categoryOk) return@filter false
-            if (bank != BANK_ALL && item.bank != bank) return@filter false
+            if (!matchesCategory(item, category)) return@filter false
             if (q.isEmpty()) return@filter true
             if (item.name.lowercase().contains(q) ||
                 item.bank.lowercase().contains(q) ||
@@ -109,7 +111,6 @@ object CardFaceFilter {
             ) {
                 return@filter true
             }
-            // 中文卡种关键词（如直接搜「储蓄卡」）命中对应卡种
             kindHint != null && item.kind == kindHint
         }
     }

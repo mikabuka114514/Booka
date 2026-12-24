@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.AssetIconCatalog
@@ -53,7 +52,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 交互与一木记账的资产图标面板一致：
  * - 「分类图标」页签按 资金账户 / 信贷账户 / 充值账户 / 投资理财 / 二手货物 / 债务 分组展示，
  *   5 列网格、图标在上名称在下，最后一列的「自定义」沿用通用星标图标；
- * - 「银行图标」页签以「图标 + 银行名称」列表展示 93 家银行，支持按名称搜索，末尾保留「其他」（通用银行卡图标）；
+ * - 「银行图标」页签以「图标 + 银行名称」列表展示 144 家银行（含一木与 iCost 补充的境内外银行），支持按名称搜索，末尾保留「其他」；
  * - 底部保留「自定义 SVG…」入口，可继续使用原有的 SVG 代码编辑器；已有图标时可一键清除。
  *
  * 选中结果由调用方写入 AssetAccount.svgIcon（预设值形如 preset:ic_asset_xianjin），
@@ -237,10 +236,8 @@ private fun CategoryIconCell(
             lineHeight = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) primary else onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp)
         )
     }
 }
@@ -340,9 +337,7 @@ private fun BankIconRow(
             fontSize = 15.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) primary else onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.weight(1f)
         )
         if (selected) {
             Text(text = "已选", fontSize = 12.sp, color = primary)

@@ -28,13 +28,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -70,6 +68,7 @@ import com.example.budgetapp.assets.cardFaceKindLabel
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.miuix.MiuixAdaptiveScaffold
 import com.example.budgetapp.miuix.MiuixDialogHelper
+import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.MiuixViewStyler
@@ -224,23 +223,29 @@ private fun CardFacePickerScreen(
     }
 
     var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(CardFaceFilter.CATEGORY_ALL) }
-    var selectedBank by remember { mutableStateOf(CardFaceFilter.BANK_ALL) }
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
     var applying by remember { mutableStateOf(false) }
     var previewItem by remember { mutableStateOf<CardFaceItem?>(null) }
     var localCardFace by remember { mutableStateOf(initialCardFace) }
 
     val currentCardFace = (if (returnResultOnly) localCardFace else account?.cardFace).orEmpty()
 
-    fun applyCardFaceValue(value: String, label: String, closeAfter: Boolean) {
-        if (returnResultOnly) {
-            localCardFace = value
-            if (closeAfter) onPickResult(value)
-            return
-        }
+    fun applyCardFaceValue(value: String, label: String, closeAfter: Boolean, preloadItem: CardFaceItem? = null) {
         if (applying) return
         applying = true
         scope.launch {
+            if (preloadItem != null) {
+                // 先拉取高清全图落盘再回资产页，无需等待加载
+                withContext(Dispatchers.IO) {
+                    CardFaceRepository.prefetchFullImageBlocking(appCtx, preloadItem)
+                }
+            }
+            if (returnResultOnly) {
+                applying = false
+                localCardFace = value
+                if (closeAfter) onPickResult(value)
+                return@launch
+            }
             val ok = withContext(Dispatchers.IO) {
                 val fresh = db.assetAccountDao().getAssetByIdSync(accountId) ?: return@withContext false
                 fresh.cardFace = value
@@ -259,8 +264,7 @@ private fun CardFacePickerScreen(
     }
 
     fun applyCatalogItem(item: CardFaceItem) {
-        CardFaceRepository.prefetchFullImageAsync(appCtx, item)
-        applyCardFaceValue(item.cardFaceValue, item.name, closeAfter = true)
+        applyCardFaceValue(item.cardFaceValue, item.name, closeAfter = true, preloadItem = item)
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -288,30 +292,20 @@ private fun CardFacePickerScreen(
         }
     }
 
-    val filtered = remember(catalog, query, selectedCategory, selectedBank) {
-        CardFaceFilter.filter(catalog, query, selectedCategory, selectedBank)
-    }
-    val groups = remember(filtered) {
-        filtered.groupBy { "${it.bank} · ${cardFaceKindLabel(it.kind)}" }.entries.toList()
-    }
-    val banks = remember(catalog) {
-        listOf(CardFaceFilter.BANK_ALL) + catalog.map { it.bank }.distinct()
-    }
-
-    val categories = remember {
+    val tabTitles = remember { listOf("全部", "储蓄卡", "信用卡", "钱包品牌") }
+    val tabCategories = remember {
         listOf(
-            CardFaceFilter.CATEGORY_ALL to "全部",
-            CardFaceFilter.CATEGORY_HOT to "精选",
-            "debit" to "储蓄卡",
-            "credit" to "信用卡",
-            "invest" to "理财",
-            "wallet" to "钱包支付",
-            "loan" to "借贷"
+            CardFaceFilter.CATEGORY_ALL,
+            CardFaceFilter.CATEGORY_DEBIT,
+            CardFaceFilter.CATEGORY_CREDIT,
+            CardFaceFilter.CATEGORY_WALLET
         )
     }
-    val isFilterDirty = query.isNotEmpty() ||
-        selectedCategory != CardFaceFilter.CATEGORY_ALL ||
-        selectedBank != CardFaceFilter.BANK_ALL
+    val safeTabIndex = selectedTabIndex.coerceIn(0, tabCategories.lastIndex)
+    val filtered = remember(catalog, query, safeTabIndex) {
+        CardFaceFilter.filter(catalog, query, tabCategories[safeTabIndex])
+    }
+    val showDefaultSection = safeTabIndex == 0 && query.isBlank()
 
     val gridState = rememberLazyGridState()
 
@@ -358,125 +352,108 @@ private fun CardFacePickerScreen(
         item(span = { GridItemSpan(2) }, key = "top_search") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "共 ${catalog.size} 张精选卡面，当前筛选 ${filtered.size} 张",
+                    text = if (applying) {
+                        "正在下载卡面原图并应用…"
+                    } else if (query.isBlank() && safeTabIndex == 0) {
+                        "共 ${filtered.size} 款卡面 · 按需加载，选用后本地缓存"
+                    } else {
+                        "当前 ${filtered.size} 款卡面 · 按需加载"
+                    },
                     fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    color = if (applying) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
                 TextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = "搜索账户类型、银行或借贷品牌",
+                    label = "搜索银行或卡面名称",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories, key = { it.first }) { (catKey, label) ->
-                        FilterPill(
-                            label = label,
-                            selected = selectedCategory == catKey,
-                            onClick = {
-                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                selectedCategory = catKey
-                            }
-                        )
+                MiuixSlidingTabRow(
+                    tabs = tabTitles,
+                    selectedTabIndex = safeTabIndex,
+                    onTabSelected = { index -> selectedTabIndex = index },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        if (showDefaultSection) {
+            item(span = { GridItemSpan(2) }, key = "custom_header") {
+                Column {
+                    SmallTitle(text = "默认与自定义", insideMargin = PaddingValues(vertical = 2.dp))
+                    Text(
+                        text = "长按已上传的自定义卡面可删除",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 14.dp, bottom = 2.dp)
+                    )
+                }
+            }
+            item(key = "default_face_tile") {
+                DefaultFaceTile(
+                    selected = currentCardFace.isEmpty(),
+                    onClick = {
+                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                        applyCardFaceValue(CardFaceCodec.DEFAULT, "默认纯色卡面", closeAfter = true)
                     }
-                    if (isFilterDirty) {
-                        item(key = "clear_filter") {
-                            FilterPill(
-                                label = "清除",
-                                selected = false,
-                                onClick = {
-                                    query = ""
-                                    selectedCategory = CardFaceFilter.CATEGORY_ALL
-                                    selectedBank = CardFaceFilter.BANK_ALL
+                )
+            }
+            item(key = "upload_custom_tile") {
+                UploadCustomTile(
+                    onClick = {
+                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                        PickerGuard.begin()
+                        galleryLauncher.launch("image/*")
+                    }
+                )
+            }
+            items(customFaces, key = { it.key }) { item ->
+                CustomFaceGridTile(
+                    item = item,
+                    selected = currentCardFace == item.cardFaceValue,
+                    onClick = {
+                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                        applyCardFaceValue(item.cardFaceValue, item.name, closeAfter = true)
+                    },
+                    onLongClick = {
+                        HapticUtils.longPress(hostView)
+                        val fn = CardFaceCodec.customFileNameOf(item.cardFaceValue) ?: return@CustomFaceGridTile
+                        val act = context.unwrapActivity() ?: return@CustomFaceGridTile
+                        if (item.cardFaceValue == localCardFace) {
+                            MiuixToastHelper.showShort(context, "当前已选中该卡面，请先换用其它卡面")
+                            return@CustomFaceGridTile
+                        }
+                        scope.launch {
+                            val usedBy = withContext(Dispatchers.IO) {
+                                db.assetAccountDao().getAllAssetsSync().firstOrNull { acc ->
+                                    acc.cardFace == item.cardFaceValue
+                                }?.name
+                            }
+                            if (usedBy != null) {
+                                MiuixToastHelper.showShort(context, "该卡面正被「$usedBy」使用，不能删除")
+                                return@launch
+                            }
+                            MiuixDialogHelper.showConfirmDialog(
+                                activity = act,
+                                title = "删除自定义卡面",
+                                summary = "确定删除「${item.name}」？删除后将从自定义卡面库移除。",
+                                confirmText = "删除",
+                                cancelText = "取消",
+                                isDestructive = true,
+                                onConfirm = Runnable {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            CardFaceRepository.deleteCustomCardFaceFile(appCtx, fn)
+                                        }
+                                        customTick++
+                                    }
                                 }
                             )
                         }
                     }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(banks, key = { it }) { bank ->
-                        FilterPill(
-                            label = bank,
-                            selected = selectedBank == bank,
-                            onClick = {
-                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                selectedBank = bank
-                            }
-                        )
-                    }
-                }
+                )
             }
-        }
-
-        item(span = { GridItemSpan(2) }, key = "custom_header") {
-            Column {
-                SmallTitle(text = "默认与自定义卡面（长按自定义卡面可删除）", insideMargin = PaddingValues(vertical = 2.dp))
-            }
-        }
-        item(key = "default_face_tile") {
-            DefaultFaceTile(
-                selected = currentCardFace.isEmpty(),
-                onClick = {
-                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                    applyCardFaceValue(CardFaceCodec.DEFAULT, "默认纯色卡面", closeAfter = true)
-                }
-            )
-        }
-        item(key = "upload_custom_tile") {
-            UploadCustomTile(
-                onClick = {
-                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                    PickerGuard.begin()
-                    galleryLauncher.launch("image/*")
-                }
-            )
-        }
-        items(customFaces, key = { it.key }) { item ->
-            CustomFaceGridTile(
-                item = item,
-                selected = currentCardFace == item.cardFaceValue,
-                onClick = {
-                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                    applyCardFaceValue(item.cardFaceValue, item.name, closeAfter = true)
-                },
-                onLongClick = {
-                    HapticUtils.longPress(hostView)
-                    val fn = CardFaceCodec.customFileNameOf(item.cardFaceValue) ?: return@CustomFaceGridTile
-                    val act = context.unwrapActivity() ?: return@CustomFaceGridTile
-                    if (item.cardFaceValue == localCardFace) {
-                        MiuixToastHelper.showShort(context, "当前已选中该卡面，请先换用其它卡面")
-                        return@CustomFaceGridTile
-                    }
-                    scope.launch {
-                        val usedBy = withContext(Dispatchers.IO) {
-                            db.assetAccountDao().getAllAssetsSync().firstOrNull { acc ->
-                                acc.cardFace == item.cardFaceValue
-                            }?.name
-                        }
-                        if (usedBy != null) {
-                            MiuixToastHelper.showShort(context, "该卡面正被「$usedBy」使用，不能删除")
-                            return@launch
-                        }
-                        MiuixDialogHelper.showConfirmDialog(
-                            activity = act,
-                            title = "删除自定义卡面",
-                            summary = "确定删除「${item.name}」？删除后将从自定义卡面库移除。",
-                            confirmText = "删除",
-                            cancelText = "取消",
-                            isDestructive = true,
-                            onConfirm = Runnable {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        CardFaceRepository.deleteCustomCardFaceFile(appCtx, fn)
-                                    }
-                                    customTick++
-                                }
-                            }
-                        )
-                    }
-                }
-            )
         }
 
         if (filtered.isEmpty()) {
@@ -486,31 +463,31 @@ private fun CardFacePickerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "没有找到匹配的卡面，换个关键词或点「清除」试试",
+                        text = "没有找到匹配的卡面，换个关键词试试",
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
         } else {
-            groups.forEach { (groupTitle, groupItems) ->
-                item(span = { GridItemSpan(2) }, key = "hdr_$groupTitle") {
-                    SmallTitle(text = "$groupTitle（${groupItems.size}）", insideMargin = PaddingValues(vertical = 2.dp))
+            if (showDefaultSection) {
+                item(span = { GridItemSpan(2) }, key = "hdr_featured") {
+                    SmallTitle(text = "精选卡面（${filtered.size}）", insideMargin = PaddingValues(vertical = 2.dp))
                 }
-                items(groupItems, key = { it.key }) { item ->
-                    CatalogFaceGridTile(
-                        item = item,
-                        selected = currentCardFace == item.cardFaceValue,
-                        onClick = {
-                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            previewItem = item
-                        },
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            previewItem = item
-                        }
-                    )
-                }
+            }
+            items(filtered, key = { it.key }) { item ->
+                CatalogFaceGridTile(
+                    item = item,
+                    selected = currentCardFace == item.cardFaceValue,
+                    onClick = {
+                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                        previewItem = item
+                    },
+                    onLongClick = {
+                        HapticUtils.longPress(hostView)
+                        previewItem = item
+                    }
+                )
             }
         }
     }
@@ -558,33 +535,12 @@ private fun CardFacePickerScreen(
 }
 
 @Composable
-private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MiuixTheme.colorScheme.primary
-                else MiuixTheme.colorScheme.surfaceContainerHigh
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
 private fun SelectedCheckBadge() {
     Box(
         modifier = Modifier
             .size(24.dp)
             .clip(CircleShape)
-            .background(Color(0xFFFF3B30)),
+            .background(MiuixTheme.colorScheme.primary),
         contentAlignment = Alignment.Center
     ) {
         MiuixSymbolIcon(
@@ -731,13 +687,6 @@ private fun DefaultFaceTile(selected: Boolean, onClick: () -> Unit) {
                         )
                     )
             ) {
-                Text(
-                    text = "默认纯色",
-                    fontSize = 13.sp,
-                    color = Color.White,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                )
                 if (selected) {
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                         SelectedCheckBadge()
@@ -745,7 +694,7 @@ private fun DefaultFaceTile(selected: Boolean, onClick: () -> Unit) {
                 }
             }
             Text(
-                text = "默认纯色卡面（按原主题色显示）",
+                text = "默认纯色",
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
@@ -782,19 +731,12 @@ private fun UploadCustomTile(onClick: () -> Unit) {
                     .padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MiuixSymbolIcon(
-                        symbol = MiuixIcons.Symbol.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MiuixTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "从相册上传",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurface
-                    )
-                }
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                    tint = MiuixTheme.colorScheme.primary
+                )
             }
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -808,7 +750,7 @@ private fun UploadCustomTile(onClick: () -> Unit) {
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
                 Text(
-                    text = "自定义卡面（图片）",
+                    text = "从相册上传",
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,

@@ -33,6 +33,7 @@ import kotlin.concurrent.thread
  * 全尺寸图缓存到 filesDir/card_faces_cache（跨启动离线可用），自定义图存 filesDir/card_faces。
  */
 object CardFaceRepository {
+    private const val TAG = "CardFaceRepo"
     private const val INDEX_ASSET = "card_face_index.json"
     private const val DEFAULT_CDN_BASE = "https://api.zyydxs.xyz/static/likejz/card-faces/v1/"
     private const val BG_MAX_DIM = 1080
@@ -244,22 +245,50 @@ object CardFaceRepository {
 
     // ---------------- 位图读取与缓存 ----------------
 
-    private fun decodeFromInput(inputProvider: () -> InputStream?, maxDim: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        inputProvider()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        var sample = 1
-        while (w / (sample * 2) > maxDim || h / (sample * 2) > maxDim) {
-            sample *= 2
+    private val thumbLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val thumbDownloadPermits = java.util.concurrent.Semaphore(6)
+    private val fullLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun decodeFromInput(
+        inputProvider: () -> InputStream?,
+        maxDim: Int,
+        config: Bitmap.Config = Bitmap.Config.ARGB_8888
+    ): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            // 注意：inJustDecodeBounds=true 时 decodeStream 只回填宽高、按约定返回 null，不能在这里用 ?: return null。
+            val first = inputProvider() ?: return null
+            first.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) {
+                android.util.Log.w(TAG, "decodeFromInput bounds invalid: ${w}x${h}")
+                return null
+            }
+            var sample = 1
+            while (w / (sample * 2) > maxDim || h / (sample * 2) > maxDim) {
+                sample *= 2
+            }
+            val second = inputProvider() ?: return null
+            val bmp = second.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = config
+                })
+            }
+            if (bmp == null) {
+                android.util.Log.w(TAG, "decodeFromInput decodeStream returned null (${w}x${h}, sample=$sample)")
+            }
+            bmp
+        } catch (t: Throwable) {
+            android.util.Log.w(TAG, "decodeFromInput failed: ${t.message}", t)
+            null
         }
-        return inputProvider()?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            })
-        }
+    }
+
+    private fun decodeThumbFile(file: File): Bitmap? {
+        if (!file.exists() || file.length() <= 0L) return null
+        return decodeFromInput({ file.inputStream() }, 480, Bitmap.Config.RGB_565)
     }
 
     fun peekBackground(context: Context, cardFaceValue: String?): Bitmap? {
@@ -276,7 +305,8 @@ object CardFaceRepository {
 
     /**
      * 读取资产卡背景全图（后台线程调用）。
-     * 优先级：本地自定义图 > 已下载全图缓存 > 内置全图 assets > 内置缩略图临时顶替（同时后台下载全图） > 后台下载。
+     * 优先级：内存缓存 > 本地自定义图 > 已下载全图缓存（filesDir 持久化，离线秒开） >
+     * 现场按需下载全图并落盘 > 已缓存缩略图临时顶替（离线弱网兜底）。
      */
     fun loadFullBitmapBlocking(context: Context, cardFaceValue: String?): Bitmap? {
         if (CardFaceCodec.isDefault(cardFaceValue)) return null
@@ -295,30 +325,40 @@ object CardFaceRepository {
 
         val key = CardFaceCodec.catalogKeyOf(cardFaceValue) ?: return null
         val fullFile = fullCacheFile(appCtx, key)
-        if (fullFile.exists() && fullFile.length() > 0L) {
-            val bmp = decodeFromInput({ fullFile.inputStream() }, BG_MAX_DIM)
-            if (bmp != null) {
-                memoryCache.put(memKey, bmp)
-                return bmp
+        val lock = fullLocks.getOrPut(key) { Any() }
+        synchronized(lock) {
+            memoryCache.get(memKey)?.let { if (!it.isRecycled) return it }
+            val cachedBmp = if (fullFile.exists() && fullFile.length() > 0L) {
+                decodeFromInput({ fullFile.inputStream() }, BG_MAX_DIM)
+            } else {
+                null
             }
-        }
+            if (cachedBmp != null) {
+                memoryCache.put(memKey, cachedBmp)
+                return cachedBmp
+            }
 
-        val item = findCatalogItem(appCtx, key) ?: return null
-        if (item.asset.isNotBlank()) {
-            val bmp = decodeFromInput({ appCtx.assets.open("card_faces/${item.asset}") }, BG_MAX_DIM)
-            if (bmp != null) memoryCache.put(memKey, bmp)
-            return bmp
-        }
+            val item = findCatalogItem(appCtx, key) ?: return null
+            if (item.cdnImage.isNotBlank() && downloadToFile(appCtx, item.cdnImage, fullFile)) {
+                val bmp = decodeFromInput({ fullFile.inputStream() }, BG_MAX_DIM)
+                if (bmp != null) {
+                    memoryCache.put(memKey, bmp)
+                    return bmp
+                }
+            }
 
-        // 尚未下载全图：触发后台下载，先用内置缩略图（若有）保证立即可见，下载完成后自动刷新高清图。
-        ensureFullImageDownloadedAsync(appCtx, item)
-        if (item.thumb.isNotBlank()) {
-            return decodeFromInput({ appCtx.assets.open("card_faces/${item.thumb}") }, 480)
+            // 弱网/离线且尚未下载全图时，用已缓存缩略图兜底展示
+            val thumbFallback = decodeThumbFile(thumbCacheFile(appCtx, key))
+            if (thumbFallback != null) {
+                memoryCache.put(memKey, thumbFallback)
+            }
+            return thumbFallback
         }
-        return null
     }
 
-    /** 读取选择器缩略图（后台线程调用）。未内置缩略图的条目会从 CDN 拉取缩略图并缓存到 cacheDir。 */
+    /**
+     * 读取选择器缩略图（后台线程调用）。按需下载 + 内存 LruCache + 磁盘缓存，限制并发防卡顿。
+     */
     fun loadThumbBitmapBlocking(context: Context, item: CardFaceItem): Bitmap? {
         val appCtx = context.applicationContext
         val memKey = "thumb|${item.key}"
@@ -327,39 +367,56 @@ object CardFaceRepository {
         if (item.isCustom) {
             val fn = CardFaceCodec.customFileNameOf(item.cardFaceValue)
             val f = fn?.let { File(customDir(appCtx), it) }
-            if (f != null && f.exists()) {
-                val bmp = decodeFromInput({ f.inputStream() }, 480)
-                if (bmp != null) memoryCache.put(memKey, bmp)
-                return bmp
-            }
-            return null
-        }
-
-        if (item.thumb.isNotBlank()) {
-            val bmp = decodeFromInput({ appCtx.assets.open("card_faces/${item.thumb}") }, 480)
+            val bmp = if (f != null) decodeThumbFile(f) else null
             if (bmp != null) memoryCache.put(memKey, bmp)
             return bmp
         }
 
         val cacheFile = thumbCacheFile(appCtx, item.key)
-        if (cacheFile.exists() && cacheFile.length() > 0L) {
-            val bmp = decodeFromInput({ cacheFile.inputStream() }, 480)
-            if (bmp != null) {
+        val lock = thumbLocks.getOrPut(item.key) { Any() }
+        synchronized(lock) {
+            memoryCache.get(memKey)?.let { if (!it.isRecycled) return it }
+            decodeThumbFile(cacheFile)?.let { bmp ->
                 memoryCache.put(memKey, bmp)
                 return bmp
             }
-        }
 
-        if (item.cdnThumb.isBlank()) return null
-        val ok = downloadToFile(appCtx, item.cdnThumb, cacheFile)
-        if (!ok) return null
-        val bmp = decodeFromInput({ cacheFile.inputStream() }, 480)
-        if (bmp != null) memoryCache.put(memKey, bmp)
-        return bmp
+            val url = item.cdnThumb.ifBlank { item.cdnImage }
+            if (url.isBlank()) return null
+            val ok = try {
+                thumbDownloadPermits.acquire()
+                try {
+                    downloadToFile(appCtx, url, cacheFile)
+                } finally {
+                    thumbDownloadPermits.release()
+                }
+            } catch (_: InterruptedException) {
+                false
+            }
+            if (!ok) return null
+            val bmp = decodeThumbFile(cacheFile)
+            if (bmp != null) memoryCache.put(memKey, bmp)
+            return bmp
+        }
     }
 
     fun prefetchFullImageAsync(context: Context, item: CardFaceItem) {
         ensureFullImageDownloadedAsync(context.applicationContext, item, onComplete = null)
+    }
+
+    /** 同步下载目录卡面全图到持久缓存（后台线程调用，供「使用」前预载，保证进入资产页即见高清原图）。 */
+    fun prefetchFullImageBlocking(context: Context, item: CardFaceItem): Boolean {
+        if (item.cdnImage.isBlank()) return false
+        val appCtx = context.applicationContext
+        val target = fullCacheFile(appCtx, item.key)
+        if (target.exists() && target.length() > 0L) return true
+        val lock = fullLocks.getOrPut(item.key) { Any() }
+        synchronized(lock) {
+            if (target.exists() && target.length() > 0L) return true
+            val ok = downloadToFile(appCtx, item.cdnImage, target)
+            if (ok) cacheVersion.value = cacheVersion.value + 1
+            return ok
+        }
     }
 
     private fun ensureFullImageDownloadedAsync(context: Context, item: CardFaceItem, onComplete: (() -> Unit)? = null) {

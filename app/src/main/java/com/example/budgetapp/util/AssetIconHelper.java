@@ -70,6 +70,23 @@ public final class AssetIconHelper {
         return true;
     }
 
+    /** 按账户名称与类型（0资产 1负债 2借出 3理财 4分期）智能推荐预设图标值（形如 preset:ic_asset_xxx）。 */
+    public static String suggestIcon(@Nullable String accountName, int accountType) {
+        String key = AssetIconCatalog.suggestKeyForAccount(accountName, accountType);
+        if (key == null || !AssetIconCatalog.isKnownKey(key)) {
+            key = "ic_asset_yinhangka";
+        }
+        return encodePresetIcon(key);
+    }
+
+    /** 卡片展示用的有效图标：用户显式设置的图标优先，未设置时按账户名称/类型自动匹配预设图标。 */
+    public static String effectiveIcon(@Nullable String rawSvg, @Nullable String accountName, int accountType) {
+        if (hasSvgIcon(rawSvg)) {
+            return normalizeSvg(rawSvg);
+        }
+        return suggestIcon(accountName, accountType);
+    }
+
     /** 资产编辑页「账户图标」摘要文案。 */
     public static String describeIcon(@Nullable String rawSvg) {
         String normalized = normalizeSvg(rawSvg);

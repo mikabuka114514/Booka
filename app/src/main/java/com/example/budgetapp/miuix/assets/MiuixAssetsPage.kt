@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -861,6 +863,53 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
 }
 
 @Composable
+private fun AssetAccountIcon(
+    account: AssetAccount,
+    iconSize: Dp,
+    onFaceCard: Boolean
+) {
+    val effectiveIcon = remember(account.svgIcon, account.name, account.type) {
+        AssetIconHelper.effectiveIcon(account.svgIcon, account.name, account.type)
+    }
+    val preset = remember(effectiveIcon) { AssetIconHelper.findPreset(effectiveIcon) }
+    when {
+        preset != null -> {
+            if (onFaceCard) {
+                Box(
+                    modifier = Modifier
+                        .size(iconSize)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.95f))
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = preset.iconRes),
+                        contentDescription = preset.label,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            } else {
+                Image(
+                    painter = painterResource(id = preset.iconRes),
+                    contentDescription = preset.label,
+                    modifier = Modifier.size(iconSize),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        }
+        AssetIconHelper.hasSvgIcon(effectiveIcon) -> {
+            AndroidView(
+                modifier = Modifier.size(iconSize),
+                factory = { ctx -> ImageView(ctx) },
+                update = { iv -> AssetIconHelper.bindSvgIcon(iv, effectiveIcon) }
+            )
+        }
+    }
+}
+
+@Composable
 private fun AssetAccountCard(
     account: AssetAccount,
     isDefault: Boolean,
@@ -905,7 +954,6 @@ private fun AssetAccountCard(
         else -> MiuixTheme.colorScheme.onSurface
     }
     val subColor = if (hasColoredBg) contentColor.copy(alpha = 0.8f) else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val hasSvg = remember(account.svgIcon) { AssetIconHelper.hasSvgIcon(account.svgIcon) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -954,14 +1002,8 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (hasSvg) {
-                    AndroidView(
-                        modifier = Modifier.size(28.dp),
-                        factory = { ctx -> ImageView(ctx) },
-                        update = { iv -> AssetIconHelper.bindSvgIcon(iv, account.svgIcon) }
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
+                AssetAccountIcon(account = account, iconSize = 36.dp, onFaceCard = false)
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = info,
                     fontSize = 13.5.sp,
@@ -1010,14 +1052,8 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (hasSvg) {
-                    AndroidView(
-                        modifier = Modifier.size(24.dp),
-                        factory = { ctx -> ImageView(ctx) },
-                        update = { iv -> AssetIconHelper.bindSvgIcon(iv, account.svgIcon) }
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
+                AssetAccountIcon(account = account, iconSize = 32.dp, onFaceCard = false)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -1190,6 +1226,18 @@ private fun AssetCardWithFaceBackground(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (account.type == 3) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AssetAccountIcon(account = account, iconSize = 28.dp, onFaceCard = true)
+                        Text(
+                            text = account.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
                     Text(
                         text = infoText,
                         fontSize = 13.sp,
@@ -1206,6 +1254,7 @@ private fun AssetCardWithFaceBackground(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        AssetAccountIcon(account = account, iconSize = 30.dp, onFaceCard = true)
                         Text(
                             text = account.name,
                             fontSize = 16.sp,
@@ -1273,16 +1322,19 @@ private fun AccountFundLogEntry(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 10.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "管理",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = if (hasColoredBg) contentColor.copy(alpha = 0.9f) else MiuixTheme.colorScheme.primary,
+            color = if (hasColoredBg) contentColor else MiuixTheme.colorScheme.primary,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
+                .then(
+                    if (hasColoredBg) Modifier.background(contentColor.copy(alpha = 0.14f)) else Modifier
+                )
                 .clickable(onClick = onManageClick)
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         )
@@ -1291,9 +1343,12 @@ private fun AccountFundLogEntry(
                 text = "资金明细 ›",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (hasColoredBg) contentColor.copy(alpha = 0.9f) else MiuixTheme.colorScheme.primary,
+                color = if (hasColoredBg) contentColor else MiuixTheme.colorScheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
+                    .then(
+                        if (hasColoredBg) Modifier.background(contentColor.copy(alpha = 0.14f)) else Modifier
+                    )
                     .clickable(onClick = onClick)
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             )
