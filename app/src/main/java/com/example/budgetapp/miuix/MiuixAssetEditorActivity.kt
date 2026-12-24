@@ -242,6 +242,7 @@ private fun MiuixAssetEditorScreen(
     var selectedCustomColor by remember { mutableStateOf(Color(0xFF3482FF)) }
     var svgIcon by remember { mutableStateOf("") }
     var showIconPicker by remember { mutableStateOf(false) }
+    var showSvgEditor by remember { mutableStateOf(false) }
 
     // 理财字段
     var depositTypeIndex by remember { mutableIntStateOf(0) } // 0: 定期, 1: 活期
@@ -1235,15 +1236,20 @@ private fun MiuixAssetEditorScreen(
                 // 等图标选择弹窗收起后再打开自定义 SVG 编辑器，避免两层玻璃弹窗叠加闪烁
                 hostView.postDelayed({
                     if (hostView.isAttachedToWindow) {
-                        AssetIconHelper.showSvgEditorDialog(
-                            context,
-                            name.trim(),
-                            if (AssetIconHelper.isPresetIcon(svgIcon)) "" else svgIcon
-                        ) { newSvg ->
-                            svgIcon = AssetIconHelper.normalizeSvg(newSvg)
-                        }
+                        showSvgEditor = true
                     }
                 }, 260L)
+            }
+        )
+
+        // 自定义 SVG 图标编辑弹窗：Miuix 原生 WindowDialog + TextField，实时预览
+        AssetSvgEditorDialog(
+            show = showSvgEditor,
+            assetName = name.trim(),
+            currentSvg = if (AssetIconHelper.isPresetIcon(svgIcon)) "" else svgIcon,
+            onDismiss = { showSvgEditor = false },
+            onSaved = { newSvg ->
+                svgIcon = AssetIconHelper.normalizeSvg(newSvg)
             }
         )
     }
