@@ -9,6 +9,8 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import com.example.budgetapp.keepalive.KeepAliveSettings;
+import com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper;
 import com.example.budgetapp.util.ShizukuManager;
 
 import java.util.concurrent.TimeUnit;
@@ -28,13 +30,16 @@ public class AccessibilityGuardWorker extends Worker {
 
         // 只要 Shizuku 可用且有权限
         if (ShizukuManager.hasShizukuPermission()) {
-            // 确保电池白名单有效
+            // 确保电池白名单与保活策略有效
             ShizukuManager.grantBackgroundKeepAlive(context);
 
             // 若无障碍服务被系统杀死掉线，静默重拉
             if (!ShizukuManager.isAccessibilityRunning(context)) {
                 ShizukuManager.enableAccessibilityService(context);
             }
+        } else if (KeepAliveSettings.isAutoHealAccessibilityEnabled(context)
+                && !ShizukuManager.isAccessibilityRunning(context)) {
+            PrivilegedKeepAliveHelper.selfHealAccessibilityIfNeeded(context);
         }
         return Result.success();
     }

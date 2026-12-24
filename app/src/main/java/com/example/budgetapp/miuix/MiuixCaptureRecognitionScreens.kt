@@ -50,10 +50,13 @@ import com.example.budgetapp.capture.CaptureActivity
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.ScreenshotBubbleSettings
 import com.example.budgetapp.keepalive.KeepAliveSettings
+import com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper
 import com.example.budgetapp.recognition.RecognitionSettings
+import com.example.budgetapp.service.AccessibilityGuardWorker
 import com.example.budgetapp.service.KeepAliveService
 import com.example.budgetapp.capture.ScreenshotBubbleWatcher
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -473,6 +476,28 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
         mutableStateOf(KeepAliveSettings.isHideNotificationInForegroundEnabled(context))
     }
     var ignoringBattery by remember { mutableStateOf(false) }
+    var writeSecureGranted by remember {
+        mutableStateOf(PrivilegedKeepAliveHelper.hasWriteSecureSettings(context))
+    }
+    var shizukuAvailable by remember { mutableStateOf(ShizukuManager.isShizukuAvailable()) }
+    var shizukuPermission by remember { mutableStateOf(ShizukuManager.hasShizukuPermission()) }
+    val rootAvailable = remember { PrivilegedKeepAliveHelper.isRootAvailable() }
+    var a11yRunning by remember { mutableStateOf(ShizukuManager.isAccessibilityRunning(context)) }
+    var autoHealA11y by remember {
+        mutableStateOf(KeepAliveSettings.isAutoHealAccessibilityEnabled(context))
+    }
+    var rootKeepAlive by remember {
+        mutableStateOf(KeepAliveSettings.isRootKeepAliveEnabled(context))
+    }
+    var privilegedBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val refreshPrivilegedStatus: () -> Unit = {
+        writeSecureGranted = PrivilegedKeepAliveHelper.hasWriteSecureSettings(context)
+        shizukuAvailable = ShizukuManager.isShizukuAvailable()
+        shizukuPermission = ShizukuManager.hasShizukuPermission()
+        a11yRunning = ShizukuManager.isAccessibilityRunning(context)
+        rootKeepAlive = KeepAliveSettings.isRootKeepAliveEnabled(context)
+    }
     var notificationGranted by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -496,6 +521,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                 notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                     PackageManager.PERMISSION_GRANTED
+                refreshPrivilegedStatus()
                 delay(2000)
             }
         }
@@ -699,6 +725,103 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                                 )
                             } catch (_: Throwable) {
                                 MiuixToastHelper.showShort(context, "无法打开应用详情")
+                            }
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "高级保活与无障碍自愈")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixSwitchPreference(
+                        title = "无障碍自动自愈",
+                        summary = if (writeSecureGranted) {
+                            "已获 WRITE_SECURE_SETTINGS 授权：开机或巡检时可离线恢复无障碍服务"
+                        } else {
+                            "开启后，开机或定期巡检时尝试通过已授权通道恢复无障碍服务"
+                        },
+                        checked = autoHealA11y,
+                        onCheckedChange = { checked ->
+                            HapticUtils.toggle(hostView, checked)
+                            autoHealA11y = checked
+                            KeepAliveSettings.setAutoHealAccessibilityEnabled(context, checked)
+                            if (checked) {
+                                AccessibilityGuardWorker.startPeriodicWork(context)
+                            }
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "通过 Shizuku 一键保活授权",
+                        summary = when {
+                            privilegedBusy -> "正在执行授权与保活设置…"
+                            !shizukuAvailable -> "Shizuku 未运行；启动后可一键授予 WRITE_SECURE_SETTINGS 与 active 待机分组"
+                            !shizukuPermission -> "Shizuku 已运行但未授权；点击请求 Shizuku 权限"
+                            writeSecureGranted -> "已就绪且已获 WRITE_SECURE_SETTINGS；点击可重新应用保活策略"
+                            else -> "Shizuku 已授权；点击授予 WRITE_SECURE_SETTINGS 并设置电池白名单/active 分组"
+                        },
+                        onClick = {
+                            if (privilegedBusy) return@MiuixArrowPreference
+                            HapticUtils.tap(hostView)
+                            if (shizukuAvailable && !shizukuPermission) {
+                                ShizukuManager.requestPermission(10086)
+                                MiuixToastHelper.showShort(context, "请在 Shizuku 弹窗中允许授权后重试")
+                                return@MiuixArrowPreference
+                            }
+                            privilegedBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    PrivilegedKeepAliveHelper.grantViaShizuku(context)
+                                }
+                                privilegedBusy = false
+                                refreshPrivilegedStatus()
+                                MiuixToastHelper.showLong(context, result.message)
+                            }
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "通过 Root 一键保活授权",
+                        summary = when {
+                            privilegedBusy -> "正在执行 Root 授权…"
+                            rootKeepAlive && writeSecureGranted -> "已通过 Root 授权并启用兜底自愈；点击可重新应用保活策略"
+                            rootAvailable -> "检测到 Root 环境；点击授予 WRITE_SECURE_SETTINGS、保活白名单与 active 分组"
+                            else -> "未检测到 Root 环境（可选，无需 Root 可改用 Shizuku）"
+                        },
+                        onClick = {
+                            if (privilegedBusy) return@MiuixArrowPreference
+                            HapticUtils.tap(hostView)
+                            privilegedBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    PrivilegedKeepAliveHelper.grantViaRoot(context)
+                                }
+                                privilegedBusy = false
+                                refreshPrivilegedStatus()
+                                MiuixToastHelper.showLong(context, result.message)
+                            }
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "立即自愈无障碍服务",
+                        summary = if (a11yRunning) {
+                            "当前状态：无障碍服务正在运行"
+                        } else {
+                            "当前状态：未运行；点击尝试按 WRITE_SECURE_SETTINGS → Shizuku → Root 顺序恢复"
+                        },
+                        onClick = {
+                            if (privilegedBusy) return@MiuixArrowPreference
+                            HapticUtils.tap(hostView)
+                            privilegedBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    PrivilegedKeepAliveHelper.selfHealAccessibilityIfNeeded(
+                                        context,
+                                        allowRoot = rootKeepAlive || rootAvailable,
+                                    )
+                                }
+                                privilegedBusy = false
+                                refreshPrivilegedStatus()
+                                MiuixToastHelper.showLong(context, result.message)
                             }
                         },
                     )

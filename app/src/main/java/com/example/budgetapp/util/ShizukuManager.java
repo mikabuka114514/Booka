@@ -192,9 +192,11 @@ public class ShizukuManager {
         if (!hasShizukuPermission()) return;
 
         String pkgName = context.getPackageName();
+        execCommand("pm grant " + pkgName + " android.permission.WRITE_SECURE_SETTINGS");
         execCommand("dumpsys deviceidle whitelist +" + pkgName);
         execCommand("cmd appops set " + pkgName + " RUN_IN_BACKGROUND allow");
         execCommand("cmd appops set " + pkgName + " RUN_ANY_IN_BACKGROUND allow");
+        execCommand("am set-standby-bucket " + pkgName + " active");
         execCommand("pm grant " + pkgName + " android.permission.SYSTEM_ALERT_WINDOW");
     }
 }

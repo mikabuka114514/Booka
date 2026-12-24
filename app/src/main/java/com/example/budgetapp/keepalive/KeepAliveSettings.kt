@@ -16,6 +16,8 @@ object KeepAliveSettings {
     private const val KEY_NOTIF_SHOW_INCOME = "notif_show_income"
     private const val KEY_NOTIF_LEFT_ACTION = "notif_left_action"
     private const val KEY_NOTIF_RIGHT_ACTION = "notif_right_action"
+    private const val KEY_AUTO_HEAL_A11Y = "auto_heal_a11y_enabled"
+    private const val KEY_ROOT_KEEP_ALIVE = "root_keep_alive_enabled"
 
     const val ACTION_SCREENSHOT = "screenshot"
     const val ACTION_QUICK_ADD = "quick_add"
@@ -85,5 +87,23 @@ object KeepAliveSettings {
     @JvmStatic
     fun setNotificationRightAction(context: Context, action: String) {
         prefs(context).edit().putString(KEY_NOTIF_RIGHT_ACTION, action).apply()
+    }
+
+    @JvmStatic
+    fun isAutoHealAccessibilityEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_HEAL_A11Y, false)
+
+    @JvmStatic
+    fun setAutoHealAccessibilityEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_HEAL_A11Y, enabled).apply()
+    }
+
+    @JvmStatic
+    fun isRootKeepAliveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ROOT_KEEP_ALIVE, false)
+
+    @JvmStatic
+    fun setRootKeepAliveEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ROOT_KEEP_ALIVE, enabled).apply()
     }
 }
