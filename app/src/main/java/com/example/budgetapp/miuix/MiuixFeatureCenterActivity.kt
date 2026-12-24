@@ -22,7 +22,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 四个新能力的统一备用入口：即使预算/资产模块关闭、极简模式隐藏了顶栏，也能到达。
+ * 四个新能力的统一备用入口：即使预算/资产模块入口隐藏，也能到达。
  * 各模块自己的自然入口仍然保留。
  */
 class MiuixFeatureCenterActivity : ComponentActivity() {

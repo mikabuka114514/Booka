@@ -108,7 +108,6 @@ fun MiuixSettingsScreen(
 
     var colorMode by remember { mutableIntStateOf(ThemeConfig.getMiuixColorMode(context)) }
     var hideOvertime by remember { mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context)) }
-    var minimalist by remember { mutableStateOf(prefs.getBoolean("minimalist_mode", false)) }
     var singleLineRemark by remember { mutableStateOf(ThemeConfig.isSingleLineRemarkEnabled(context)) }
     var hapticEnabled by remember { mutableStateOf(com.example.budgetapp.util.HapticUtils.isEnabled(context)) }
     var hapticScopeVersion by remember { mutableIntStateOf(0) }
@@ -561,17 +560,6 @@ fun MiuixSettingsScreen(
                             item {
                                 SmallTitle(text = "高级与诊断")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                                    SwitchPreference(
-                                        title = "极简模式",
-                                        summary = "隐藏记账页设置按钮，改为长按「统计」进入",
-                                        checked = minimalist,
-                                        onCheckedChange = { checked ->
-                                            minimalist = checked
-                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
-                                            prefs.edit().putBoolean("minimalist_mode", checked).apply()
-                                            MiuixToastHelper.showShort(context, if (checked) "极简模式已开启" else "极简模式已关闭")
-                                        }
-                                    )
                                     SwitchPreference(
                                         title = "隐藏加班",
                                         summary = "开启后隐藏所有加班相关入口与统计",

@@ -168,7 +168,6 @@ class MiuixRecordPage(
     private var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
     private var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
     private var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(activity))
-    private var showSettings by mutableStateOf(!prefs.getBoolean("minimalist_mode", false))
     private var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(activity))
     private var renewalItems by mutableStateOf(assistantConfig.renewalList.toList())
     private var budgetRevision by mutableIntStateOf(0)
@@ -236,7 +235,6 @@ class MiuixRecordPage(
         heatmapMetric = RecordHeatmapPrefs.metric(prefs)
         if (hideOvertime && filter in 3..4) filter = heatmapMetric
         if (filter in 0..2) filter = heatmapMetric
-        showSettings = !prefs.getBoolean("minimalist_mode", false)
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(activity)
         renewalItems = assistantConfig.renewalList.toList()
         budgetRevision++
@@ -394,22 +392,20 @@ class MiuixRecordPage(
                     onLongClickLabel = "AI 记账",
                     onLongClick = { quickAi.asBoolean }
                 )
-                if (showSettings) {
-                    var settingsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    Box(modifier = Modifier.onGloballyPositioned { settingsBtnCoords = it }) {
-                        MiuixTopBarCircleButton(
-                            symbol = MiuixIcons.Symbol.More,
-                            contentDescription = "设置",
-                            onClick = {
-                                val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, null)
-                                CardSourceBounds.startActivity(
-                                    activity,
-                                    Intent(activity, SettingsActivity::class.java),
-                                    bounds
-                                )
-                            }
-                        )
-                    }
+                var settingsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                Box(modifier = Modifier.onGloballyPositioned { settingsBtnCoords = it }) {
+                    MiuixTopBarCircleButton(
+                        symbol = MiuixIcons.Symbol.More,
+                        contentDescription = "设置",
+                        onClick = {
+                            val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, null)
+                            CardSourceBounds.startActivity(
+                                activity,
+                                Intent(activity, SettingsActivity::class.java),
+                                bounds
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -724,7 +720,6 @@ class MiuixRecordTabState(context: Context) {
     var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
     var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
     var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context))
-    var showSettings by mutableStateOf(!prefs.getBoolean("minimalist_mode", false))
     var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(context))
     var renewalItems by mutableStateOf(AssistantConfig(context).renewalList.toList())
     var budgetRevision by mutableIntStateOf(0)
@@ -737,7 +732,6 @@ class MiuixRecordTabState(context: Context) {
         heatmapMetric = RecordHeatmapPrefs.metric(prefs)
         if (hideOvertime && filter in 3..4) filter = heatmapMetric
         if (filter in 0..2) filter = heatmapMetric
-        showSettings = !prefs.getBoolean("minimalist_mode", false)
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(context)
         renewalItems = AssistantConfig(context).renewalList.toList()
         budgetRevision++
@@ -1045,15 +1039,13 @@ fun MiuixRecordTabScreen(
                     onLongClickLabel = "AI 记账",
                     onLongClick = { openLongPressAction() }
                 )
-                if (state.showSettings) {
-                    MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.More,
-                        contentDescription = "更多",
-                        onClick = { showDisplayMenu = true },
-                        modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp),
-                        iconModifier = Modifier.glassPopupAnchorContent(displayMenuAnchor)
-                    )
-                }
+                MiuixTopBarCircleButton(
+                    symbol = MiuixIcons.Symbol.More,
+                    contentDescription = "更多",
+                    onClick = { showDisplayMenu = true },
+                    modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp),
+                    iconModifier = Modifier.glassPopupAnchorContent(displayMenuAnchor)
+                )
             }
         }
 
@@ -1214,7 +1206,7 @@ fun MiuixRecordTabScreen(
     }
 
     RecordDisplayMenu(
-        show = showDisplayMenu && state.showSettings,
+        show = showDisplayMenu,
         onDismissRequest = { showDisplayMenu = false },
         anchor = displayMenuAnchor,
         backdrop = displayMenuBackdrop,

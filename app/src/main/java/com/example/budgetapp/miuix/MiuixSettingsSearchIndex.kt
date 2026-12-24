@@ -274,12 +274,6 @@ object MiuixSettingsSearchIndex {
 
         // 高级与诊断
         SettingsSearchItem(
-            title = "极简模式",
-            path = "高级与诊断",
-            keywords = "极简 隐藏设置按钮 长按统计 minimalist",
-            action = SettingsSearchAction.ClearSearch
-        ),
-        SettingsSearchItem(
             title = "隐藏加班",
             path = "高级与诊断",
             keywords = "隐藏 加班 入口 统计 overtime",
