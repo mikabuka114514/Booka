@@ -8,7 +8,7 @@
 
 多通道自动记账 · 离线 OCR 与向量分类 · AI 记账助手 · 本地 MCP · 端到端加密 AA 分账
 
-[![Version](https://img.shields.io/badge/version-4.3.2-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
+[![Version](https://img.shields.io/badge/version-4.3.3-6C5CE7?style=flat-square)](https://github.com/mikabuka114514/Booka/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![ABI](https://img.shields.io/badge/ABI-arm64--v8a-FF6B6B?style=flat-square)](https://developer.android.com/ndk/guides/abis)
 [![UI](https://img.shields.io/badge/UI-Compose%20%2B%20Miuix%20OS4-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
@@ -18,7 +18,7 @@
 
 </div>
 
-> 当前版本 **4.3.2**（versionCode 125） · 数据库 schema **v45** · 包名 `io.github.poorka.booka`
+> 当前版本 **4.3.3**（versionCode 125） · 数据库 schema **v45** · 包名 `io.github.poorka.booka`
 >
 > 本项目基于 [cypressincloud/Tally](https://github.com/cypressincloud/Tally) 二次开发，感谢原作者的开源贡献。
 
