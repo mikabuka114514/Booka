@@ -95,6 +95,20 @@ class CardFaceCatalogTest {
         assertEquals(null, CardFaceCodec.customFileNameOf(v))
     }
 
+    @Test
+    fun bankFilterCombinesWithCategoryAndQuery() {
+        val (_, items, _) = loadBundledIndex()
+        val cmbAll = CardFaceFilter.filter(items, "", CardFaceFilter.CATEGORY_ALL, "招商银行")
+        assertTrue(cmbAll.isNotEmpty() && cmbAll.all { it.bank == "招商银行" })
+
+        val cmbCredit = CardFaceFilter.filter(items, "", CardFaceFilter.CATEGORY_CREDIT, "招商银行")
+        assertTrue(cmbCredit.isNotEmpty() && cmbCredit.size <= cmbAll.size && cmbCredit.all { it.bank == "招商银行" && it.kind == "credit" })
+
+        val bocOnly = CardFaceFilter.filter(items, "中国银行", CardFaceFilter.CATEGORY_ALL, "中国银行")
+        assertTrue(bocOnly.isNotEmpty() && bocOnly.all { it.bank == "中国银行" })
+        assertEquals(items.size, CardFaceFilter.filter(items, "", CardFaceFilter.CATEGORY_ALL, null).size)
+    }
+
     private fun findProjectRoot(): File {
         var dir = File(System.getProperty("user.dir")).absoluteFile
         while (true) {

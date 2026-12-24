@@ -91,7 +91,8 @@ object CardFaceFilter {
     fun filter(
         items: List<CardFaceItem>,
         query: String,
-        category: String
+        category: String,
+        bank: String? = null
     ): List<CardFaceItem> {
         val q = query.trim().lowercase()
         val kindHint = when {
@@ -104,6 +105,7 @@ object CardFaceFilter {
         }
         return items.filter { item ->
             if (!matchesCategory(item, category)) return@filter false
+            if (bank != null && item.bank != bank) return@filter false
             if (q.isEmpty()) return@filter true
             if (item.name.lowercase().contains(q) ||
                 item.bank.lowercase().contains(q) ||

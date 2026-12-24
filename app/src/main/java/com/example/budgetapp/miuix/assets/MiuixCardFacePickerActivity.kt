@@ -26,8 +26,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyColumnItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -49,18 +53,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.BackupManager
+import com.example.budgetapp.R
 import com.example.budgetapp.assets.CardFaceCodec
 import com.example.budgetapp.assets.CardFaceFilter
 import com.example.budgetapp.assets.CardFaceItem
@@ -68,7 +81,6 @@ import com.example.budgetapp.assets.cardFaceKindLabel
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.miuix.MiuixAdaptiveScaffold
 import com.example.budgetapp.miuix.MiuixDialogHelper
-import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.MiuixViewStyler
@@ -76,6 +88,7 @@ import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
 import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.util.AssetIconCatalog
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.PickerGuard
 import com.example.budgetapp.util.ThemeConfig
@@ -87,12 +100,14 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 
 /**
- * 选择卡面页（Miuix OS4）：搜索、卡种与银行筛选、默认纯色、相册自定义、分组网格预览与使用。
+ * 选择卡面页（Miuix OS4）：搜索、银行/卡种下拉筛选、默认纯色、相册自定义与平铺网格预览。
  */
 class MiuixCardFacePickerActivity : ComponentActivity() {
 
@@ -223,7 +238,11 @@ private fun CardFacePickerScreen(
     }
 
     var query by remember { mutableStateOf("") }
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var selectedBank by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf(CardFaceFilter.CATEGORY_ALL) }
+    var showBankDialog by remember { mutableStateOf(false) }
+    var showKindDialog by remember { mutableStateOf(false) }
+    var bankDialogQuery by remember { mutableStateOf("") }
     var applying by remember { mutableStateOf(false) }
     var previewItem by remember { mutableStateOf<CardFaceItem?>(null) }
     var localCardFace by remember { mutableStateOf(initialCardFace) }
@@ -292,20 +311,45 @@ private fun CardFacePickerScreen(
         }
     }
 
-    val tabTitles = remember { listOf("全部", "储蓄卡", "信用卡", "钱包品牌") }
-    val tabCategories = remember {
+    val kindOptions = remember {
         listOf(
-            CardFaceFilter.CATEGORY_ALL,
-            CardFaceFilter.CATEGORY_DEBIT,
-            CardFaceFilter.CATEGORY_CREDIT,
-            CardFaceFilter.CATEGORY_WALLET
+            CardFaceFilter.CATEGORY_ALL to "全部卡种",
+            CardFaceFilter.CATEGORY_DEBIT to "储蓄卡",
+            CardFaceFilter.CATEGORY_CREDIT to "信用卡",
+            CardFaceFilter.CATEGORY_WALLET to "钱包品牌"
         )
     }
-    val safeTabIndex = selectedTabIndex.coerceIn(0, tabCategories.lastIndex)
-    val filtered = remember(catalog, query, safeTabIndex) {
-        CardFaceFilter.filter(catalog, query, tabCategories[safeTabIndex])
+    val bankOptions = remember(catalog) {
+        val preferred = listOf(
+            "招商银行", "中国银行", "工商银行", "建设银行", "农业银行", "交通银行", "邮储银行",
+            "中信银行", "浦发银行", "平安银行", "民生银行", "光大银行", "兴业银行", "广发银行", "华夏银行"
+        )
+        val counts = catalog
+            .filter { it.kind == "debit" || it.kind == "credit" }
+            .groupingBy { it.bank }
+            .eachCount()
+        counts.entries.sortedWith(
+            compareBy<Map.Entry<String, Int>> { e ->
+                val idx = preferred.indexOf(e.key)
+                if (idx < 0) 100 else idx
+            }.thenByDescending { it.value }.thenBy { it.key }
+        ).map { it.key to it.value }
     }
-    val showDefaultSection = safeTabIndex == 0 && query.isBlank()
+    val filtered = remember(catalog, query, selectedBank, selectedCategory) {
+        CardFaceFilter.filter(catalog, query, selectedCategory, selectedBank)
+    }
+    val hasActiveFilter = selectedBank != null ||
+        selectedCategory != CardFaceFilter.CATEGORY_ALL ||
+        query.isNotBlank()
+    val showCustomSection = selectedBank == null &&
+        selectedCategory == CardFaceFilter.CATEGORY_ALL &&
+        query.isBlank()
+    val selectedKindLabel = when (selectedCategory) {
+        CardFaceFilter.CATEGORY_DEBIT -> "储蓄卡"
+        CardFaceFilter.CATEGORY_CREDIT -> "信用卡"
+        CardFaceFilter.CATEGORY_WALLET -> "钱包品牌"
+        else -> "卡种"
+    }
 
     val gridState = rememberLazyGridState()
 
@@ -350,53 +394,83 @@ private fun CardFacePickerScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(span = { GridItemSpan(2) }, key = "top_search") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = if (applying) {
                         "正在下载卡面原图并应用…"
-                    } else if (query.isBlank() && safeTabIndex == 0) {
-                        "共 ${filtered.size} 款卡面 · 按需加载，选用后本地缓存"
+                    } else if (hasActiveFilter) {
+                        "筛选出 ${filtered.size} 张 · 共 ${catalog.size} 张卡面"
                     } else {
-                        "当前 ${filtered.size} 款卡面 · 按需加载"
+                        "${catalog.size} 张卡面"
                     },
-                    fontSize = 12.sp,
-                    color = if (applying) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    fontSize = 13.sp,
+                    color = if (applying) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
                 TextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = "搜索银行或卡面名称",
+                    label = "搜索账户类型、银行或借贷品牌",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                MiuixSlidingTabRow(
-                    tabs = tabTitles,
-                    selectedTabIndex = safeTabIndex,
-                    onTabSelected = { index -> selectedTabIndex = index },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        if (showDefaultSection) {
-            item(span = { GridItemSpan(2) }, key = "custom_header") {
-                Column {
-                    SmallTitle(text = "默认与自定义", insideMargin = PaddingValues(vertical = 2.dp))
-                    Text(
-                        text = "长按已上传的自定义卡面可删除",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(start = 14.dp, bottom = 2.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val allSelected = selectedBank == null && selectedCategory == CardFaceFilter.CATEGORY_ALL
+                    FilterBarButton(
+                        text = "全部",
+                        active = allSelected,
+                        onClick = {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                            selectedBank = null
+                            selectedCategory = CardFaceFilter.CATEGORY_ALL
+                            query = ""
+                        }
+                    )
+                    FilterBarButton(
+                        text = selectedBank ?: "银行",
+                        active = selectedBank != null,
+                        showArrow = true,
+                        modifier = Modifier.weight(1.15f),
+                        onClick = {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            bankDialogQuery = ""
+                            showBankDialog = true
+                        }
+                    )
+                    FilterBarButton(
+                        text = selectedKindLabel,
+                        active = selectedCategory != CardFaceFilter.CATEGORY_ALL,
+                        showArrow = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            showKindDialog = true
+                        }
+                    )
+                    FilterBarButton(
+                        text = "清除",
+                        active = false,
+                        enabled = hasActiveFilter,
+                        onClick = {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            query = ""
+                            selectedBank = null
+                            selectedCategory = CardFaceFilter.CATEGORY_ALL
+                        }
                     )
                 }
             }
-            item(key = "default_face_tile") {
-                DefaultFaceTile(
-                    selected = currentCardFace.isEmpty(),
-                    onClick = {
-                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                        applyCardFaceValue(CardFaceCodec.DEFAULT, "默认纯色卡面", closeAfter = true)
-                    }
+        }
+
+        if (showCustomSection) {
+            item(span = { GridItemSpan(2) }, key = "custom_header") {
+                SmallTitle(
+                    text = "自定义卡面（${customFaces.size}）",
+                    insideMargin = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
             item(key = "upload_custom_tile") {
@@ -454,6 +528,22 @@ private fun CardFacePickerScreen(
                     }
                 )
             }
+            item(key = "default_face_tile") {
+                DefaultFaceTile(
+                    selected = currentCardFace.isEmpty(),
+                    onClick = {
+                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                        applyCardFaceValue(CardFaceCodec.DEFAULT, "默认纯色卡面", closeAfter = true)
+                    }
+                )
+            }
+        }
+
+        item(span = { GridItemSpan(2) }, key = "catalog_header") {
+            SmallTitle(
+                text = if (hasActiveFilter) "筛选卡面（${filtered.size}）" else "全部卡面（${filtered.size}）",
+                insideMargin = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            )
         }
 
         if (filtered.isEmpty()) {
@@ -463,18 +553,14 @@ private fun CardFacePickerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "没有找到匹配的卡面，换个关键词试试",
+                        text = "没有找到匹配的卡面，换个关键词或点「清除」重置筛选",
                         fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         } else {
-            if (showDefaultSection) {
-                item(span = { GridItemSpan(2) }, key = "hdr_featured") {
-                    SmallTitle(text = "精选卡面（${filtered.size}）", insideMargin = PaddingValues(vertical = 2.dp))
-                }
-            }
             items(filtered, key = { it.key }) { item ->
                 CatalogFaceGridTile(
                     item = item,
@@ -490,6 +576,123 @@ private fun CardFacePickerScreen(
                 )
             }
         }
+    }
+
+    WindowDialog(
+        show = showBankDialog,
+        title = "选择银行",
+        summary = "共 ${bankOptions.size} 家银行，输入简称也可快速定位",
+        onDismissRequest = { showBankDialog = false }
+    ) {
+        val shownBanks = remember(bankOptions, bankDialogQuery) {
+            bankOptions.filter { (name, _) -> matchesBankQuery(name, bankDialogQuery) }
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = bankDialogQuery,
+                onValueChange = { bankDialogQuery = it },
+                label = "搜索银行名称",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 14.dp,
+                insideMargin = PaddingValues(vertical = 4.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)
+                ) {
+                    item(key = "bank_all") {
+                        FilterOptionRow(
+                            title = "全部银行",
+                            summary = "不限银行，显示全部卡面",
+                            selected = selectedBank == null,
+                            onClick = {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                selectedBank = null
+                                showBankDialog = false
+                            }
+                        )
+                    }
+                    lazyColumnItems(shownBanks, key = { it.first }) { (bankName, count) ->
+                        FilterOptionRow(
+                            title = bankName,
+                            summary = "${count} 款卡面",
+                            selected = selectedBank == bankName,
+                            iconRes = resolveBankIconRes(bankName),
+                            onClick = {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                selectedBank = bankName
+                                showBankDialog = false
+                            }
+                        )
+                    }
+                    if (shownBanks.isEmpty()) {
+                        item(key = "bank_empty") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "没有找到该名称的银行",
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            TextButton(
+                text = "取消",
+                onClick = { showBankDialog = false },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    WindowDialog(
+        show = showKindDialog,
+        title = "选择卡种",
+        summary = "按卡片类型筛选，无需左右滑动切换",
+        onDismissRequest = { showKindDialog = false }
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 14.dp,
+            insideMargin = PaddingValues(vertical = 4.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                kindOptions.forEach { (cat, label) ->
+                    val count = remember(catalog, cat) {
+                        CardFaceFilter.filter(catalog, "", cat).size
+                    }
+                    FilterOptionRow(
+                        title = label,
+                        summary = if (cat == CardFaceFilter.CATEGORY_ALL) {
+                            "${count} 款全部线上卡面"
+                        } else {
+                            "${count} 款卡面"
+                        },
+                        selected = selectedCategory == cat,
+                        onClick = {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                            selectedCategory = cat
+                            showKindDialog = false
+                        }
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        TextButton(
+            text = "取消",
+            onClick = { showKindDialog = false },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 
     val preview = previewItem
@@ -532,6 +735,128 @@ private fun CardFacePickerScreen(
             }
         }
     }
+}
+
+@Composable
+private fun FilterBarButton(
+    text: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    showArrow: Boolean = false
+) {
+    val btnColors = if (active) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()
+    val contentColor = if (enabled) btnColors.contentColor else btnColors.disabledContentColor
+    MiuixButton(
+        onClick,
+        modifier.heightIn(min = 38.dp),
+        enabled,
+        19.dp,
+        0.dp,
+        38.dp,
+        btnColors,
+        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = text,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                textAlign = TextAlign.Center,
+                modifier = if (showArrow) Modifier.weight(1f, fill = false) else Modifier
+            )
+            if (showArrow) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.ArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = contentColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterOptionRow(
+    title: String,
+    summary: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    iconRes: Int? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (iconRes != null) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
+            )
+            Text(
+                text = summary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+        if (selected) {
+            Spacer(modifier = Modifier.width(8.dp))
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Ok,
+                contentDescription = "已选择",
+                modifier = Modifier.size(18.dp),
+                tint = MiuixTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+private fun matchesBankQuery(bankName: String, rawQuery: String): Boolean {
+    val q = rawQuery.trim()
+    if (q.isEmpty()) return true
+    if (bankName.contains(q, ignoreCase = true)) return true
+    val aliasMap = mapOf(
+        "招行" to "招商银行", "中行" to "中国银行", "工行" to "工商银行", "建行" to "建设银行",
+        "农行" to "农业银行", "交行" to "交通银行", "邮储" to "邮储银行", "浦发" to "浦发银行",
+        "中信" to "中信银行", "平安" to "平安银行", "民生" to "民生银行", "光大" to "光大银行",
+        "兴业" to "兴业银行", "广发" to "广发银行", "华夏" to "华夏银行"
+    )
+    val full = aliasMap[q]
+    return full != null && bankName == full
+}
+
+private fun resolveBankIconRes(bankName: String): Int {
+    val short = bankName.removeSuffix("银行")
+    val target = AssetIconCatalog.BANKS.firstOrNull { it.label == bankName }
+        ?: AssetIconCatalog.BANKS.firstOrNull {
+            val bShort = it.label.removeSuffix("银行")
+            bShort == short || (bankName == "邮储银行" && it.label.startsWith("邮政储蓄"))
+        }
+    return target?.iconRes ?: R.drawable.ic_asset_yinhangka
 }
 
 @Composable
@@ -707,57 +1032,37 @@ private fun DefaultFaceTile(selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun UploadCustomTile(onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 14.dp,
-        insideMargin = PaddingValues(0.dp)
+    val dashColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+    val iconTint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.586f)
+            .padding(4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .drawBehind {
+                val strokePx = 2.dp.toPx()
+                val dashEffect = PathEffect.dashPathEffect(
+                    floatArrayOf(14.dp.toPx(), 10.dp.toPx()),
+                    0f
+                )
+                drawRoundRect(
+                    color = dashColor,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+                    style = Stroke(width = strokePx, pathEffect = dashEffect)
+                )
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MiuixTheme.colorScheme.surfaceContainer)
-                .clickable(onClick = onClick)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1.586f)
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                    .border(
-                        width = 1.dp,
-                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .padding(12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MiuixTheme.colorScheme.primary
-                )
-            }
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Image,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Text(
-                    text = "从相册上传",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-            }
-        }
+        MiuixSymbolIcon(
+            symbol = MiuixIcons.Symbol.Add,
+            contentDescription = "上传自定义卡面",
+            modifier = Modifier.size(38.dp),
+            tint = iconTint
+        )
     }
 }
 
