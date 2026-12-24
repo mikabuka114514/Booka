@@ -1,6 +1,7 @@
 package com.example.budgetapp.miuix
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.HapticUtils
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -18,10 +19,12 @@ fun MiuixArrowPreference(
     title: String,
     onClick: () -> Unit,
     summary: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val hostView = LocalView.current
     ArrowPreference(
+        modifier = modifier,
         title = title,
         summary = summary,
         onClick = {

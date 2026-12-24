@@ -163,10 +163,12 @@ fun MiuixGlassTextField(
     )
 }
 
+val MiuixSubPageCardCornerRadius: Dp = 16.dp
+
 @Composable
 fun MiuixSubPageCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = MiuixSubPageCardCornerRadius,
     insideMargin: PaddingValues = PaddingValues(0.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {

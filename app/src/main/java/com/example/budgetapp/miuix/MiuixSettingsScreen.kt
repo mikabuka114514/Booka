@@ -32,11 +32,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.MotionPolicy
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -166,12 +171,46 @@ fun MiuixSettingsScreen(
     val financeViewModel = remember(activity) {
         ViewModelProvider(activity)[FinanceViewModel::class.java]
     }
+    val cardSurfaceColor = MiuixTheme.colorScheme.surfaceContainer
+    val topRowCorners = remember {
+        NavTransitionCorners(
+            topLeft = MiuixSubPageCardCornerRadius,
+            topRight = MiuixSubPageCardCornerRadius,
+            bottomRight = 0.dp,
+            bottomLeft = 0.dp
+        )
+    }
+    val middleRowCorners = remember {
+        NavTransitionCorners(
+            topLeft = 0.dp,
+            topRight = 0.dp,
+            bottomRight = 0.dp,
+            bottomLeft = 0.dp
+        )
+    }
+    val bottomRowCorners = remember {
+        NavTransitionCorners(
+            topLeft = 0.dp,
+            topRight = 0.dp,
+            bottomRight = MiuixSubPageCardCornerRadius,
+            bottomLeft = MiuixSubPageCardCornerRadius
+        )
+    }
+    val navTransition = if (MotionPolicy.isReducedMotion(context)) {
+        NavTransitions.None
+    } else {
+        NavTransitions.expansion(
+            containerColor = cardSurfaceColor,
+            cornerRadius = MiuixSubPageCardCornerRadius
+        )
+    }
 
     CompositionLocalProvider(
         LocalMiuixSettingsNavigator provides { route -> navState.push(route) }
     ) {
         MiuixNavStackHost(
             state = navState,
+            transition = navTransition,
             onPoppedToRoot = {
                 refreshRootSummary()
             }
@@ -269,11 +308,13 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "外观与交互")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ThemeSettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "主题设置",
                                         summary = colorModeLabel,
                                         onClick = { navState.push(MiuixSettingsRoute.ThemeSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DefaultPage, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "应用默认页面设置",
                                         onClick = { navState.push(MiuixSettingsRoute.DefaultPage) }
                                     )
@@ -301,6 +342,7 @@ fun MiuixSettingsScreen(
                                         }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.HapticSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "振动反馈",
                                         summary = if (hapticEnabled) {
                                             "已开启 $enabledHapticScopeCount/${hapticScopes.size} 项触感反馈"
@@ -326,25 +368,30 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "记账与 AI")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.CurrencySettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "货币单位设置",
                                         summary = "多币种支持、默认货币与汇率刷新",
                                         onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 记账配置",
                                         onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.LocalModel, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "本地模型（MobiInfer）",
                                         summary = "检测并拉取手机端已加载的本地模型",
                                         onClick = { navState.push(MiuixSettingsRoute.LocalModel) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiModelManager(), corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "模型预设管理",
                                         summary = "管理 AI 模型与 API 预设",
                                         onClick = { navState.push(MiuixSettingsRoute.AiModelManager()) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiCategoryRule, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 分类关键字规则",
                                         summary = "自定义商户/品牌自动分类规则",
                                         onClick = { navState.push(MiuixSettingsRoute.AiCategoryRule) }
@@ -367,6 +414,7 @@ fun MiuixSettingsScreen(
                                         }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecognitionSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "识别方式",
                                         summary = com.example.budgetapp.recognition.RecognitionSettings.label(
                                             com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
@@ -374,6 +422,7 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.RecognitionSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ScreenshotSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "截图方式",
                                         summary = com.example.budgetapp.capture.CaptureSettings.modeLabel(
                                             com.example.budgetapp.capture.CaptureSettings.getMode(context)
@@ -381,6 +430,7 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.ScreenshotSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AccuracyMetrics, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 记账质量",
                                         summary = "本机统计分类采纳与自动入账数据，不上传",
                                         onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
@@ -441,27 +491,33 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "记账与分类")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.CategorySettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "分类预设设置",
                                         onClick = { navState.push(MiuixSettingsRoute.CategorySettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TagManager, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "标签管理",
                                         summary = "统一查看、重命名或移除全部 #场景标签",
                                         onClick = { navState.push(MiuixSettingsRoute.TagManager) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetCategorySettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "资产分类设置",
                                         onClick = { navState.push(MiuixSettingsRoute.AssetCategorySettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecurringTransaction, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "周期记账设置",
                                         onClick = { navState.push(MiuixSettingsRoute.RecurringTransaction) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoRenewal, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "自动续费设置",
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetReminder, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "资产提醒",
                                         summary = "余额不足与定期存款到期通知",
                                         onClick = { navState.push(MiuixSettingsRoute.AssetReminder) }
@@ -473,10 +529,12 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "数据与安全")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.BackupRestore, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "数据备份与恢复",
                                         onClick = { navState.push(MiuixSettingsRoute.BackupRestore) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WebdavSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "WebDAV 云端备份",
                                         onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
                                     )
@@ -488,10 +546,12 @@ fun MiuixSettingsScreen(
                                         }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PhotoBackup, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "照片备注设置",
                                         onClick = { navState.push(MiuixSettingsRoute.PhotoBackup) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.SecuritySettings, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "密码与生物识别",
                                         onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) }
                                     )
@@ -525,21 +585,25 @@ fun MiuixSettingsScreen(
                                     )
                                     if (!hideOvertime) {
                                         ArrowPreference(
+                                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OvertimeSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                             title = "加班薪资标准",
                                             onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
                                         )
                                     }
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.KeepAliveSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "后台隐藏与保活",
                                         summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
                                         onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.NotificationDisplay, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "通知栏显示",
                                         summary = "自定义通知栏预览、快捷按钮与今日收支显示",
                                         onClick = { navState.push(MiuixSettingsRoute.NotificationDisplay) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.McpSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "MCP 服务",
                                         summary = if (com.example.budgetapp.mcp.McpLocalServer.isRunning()) "已开启 · 仅本机 127.0.0.1" else "本地 AI 客户端接入（默认关闭）",
                                         onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
@@ -557,6 +621,7 @@ fun MiuixSettingsScreen(
                                         }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackLog, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "日志",
                                         onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
                                     )
@@ -567,11 +632,13 @@ fun MiuixSettingsScreen(
                                 SmallTitle(text = "关于")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReleaseHighlights, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "版本更新",
                                         summary = "查看版本亮点与自动检测更新",
                                         onClick = { navState.push(MiuixSettingsRoute.ReleaseHighlights) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.About, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "关于",
                                         onClick = { navState.push(MiuixSettingsRoute.About) }
                                     )

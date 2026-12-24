@@ -9,6 +9,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.transition.NavTransition
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
 @Stable
 internal class MiuixNavStackState<T>(initialRoute: T) {
@@ -40,12 +42,14 @@ internal fun <T> rememberMiuixNavStackState(initialRoute: T): MiuixNavStackState
 internal fun <T : NavKey> MiuixNavStackHost(
     state: MiuixNavStackState<T>,
     modifier: Modifier = Modifier,
+    transition: NavTransition = NavTransitions.MiuixDefault,
     onPoppedToRoot: () -> Unit = {},
     content: @Composable (route: T) -> Unit
 ) {
     NavDisplay(
         backStack = state.backStack as SnapshotStateList<NavKey>,
         modifier = modifier,
+        transition = transition,
         onBack = {
             if (state.pop() && state.backStack.size == 1) {
                 onPoppedToRoot()
