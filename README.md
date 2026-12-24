@@ -12,7 +12,7 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![ABI](https://img.shields.io/badge/ABI-arm64--v8a-FF6B6B?style=flat-square)](https://developer.android.com/ndk/guides/abis)
 [![UI](https://img.shields.io/badge/UI-Compose%20%2B%20Miuix%20OS4-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
-[![License](https://img.shields.io/badge/License-MIT-2ECC71?style=flat-square)](./LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-2ECC71?style=flat-square)](./LICENSE)
 
 [界面预览](#界面预览) · [核心功能](#核心功能) · [自动记账](#自动记账与-ai-协作) · [下载安装](#下载与安装) · [隐私与权限](#数据隐私与默认状态) · [进阶与源码构建](#进阶与源码构建)
 
@@ -332,6 +332,18 @@ Booka/
 
 完整第三方开源许可可在 App 内「设置 → 关于 → 开源许可」查看。
 
-## 许可
+## License
 
-本项目采用 [MIT License](./LICENSE) 开源。
+Booka is licensed under the Apache License, Version 2.0.
+
+This project is based on and incorporates modified code from
+[cypressincloud/Tally](https://github.com/cypressincloud/Tally),
+which is also licensed under Apache-2.0.
+
+Copyright notices and applicable attribution notices
+from upstream projects are retained.
+
+Third-party libraries and components remain subject
+to their respective licenses.
+
+See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).

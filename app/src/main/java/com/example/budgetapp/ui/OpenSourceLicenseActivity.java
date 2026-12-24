@@ -77,6 +77,18 @@ public class OpenSourceLicenseActivity extends AppCompatActivity {
     private List<LicenseItem> buildLicenseList() {
         return Arrays.asList(
                 new LicenseItem(
+                        "Booka",
+                        "Apache 2.0",
+                        "本项目主许可证（Copyright 2026 poorKA），基于并包含上游 cypressincloud/Tally（Apache 2.0）修改代码",
+                        "https://www.apache.org/licenses/LICENSE-2.0"
+                ),
+                new LicenseItem(
+                        "Tally (cypressincloud/Tally)",
+                        "Apache 2.0",
+                        "上游基础项目",
+                        "https://github.com/cypressincloud/Tally"
+                ),
+                new LicenseItem(
                         "Miuix (compose-miuix-ui)",
                         "Apache 2.0",
                         "澎湃风格 Compose UI 组件与图标库（miuix-ui / miuix-preference / miuix-icons-symbol）",
