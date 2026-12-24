@@ -627,16 +627,16 @@ public class SettingsActivity extends AppCompatActivity {
         com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner aiRunner =
                 new com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner() {
                     @Override
-                    public void run(java.util.List<Transaction> list,
-                                    kotlin.jvm.functions.Function2<? super java.util.Map<String, com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
+                    public void run(java.util.List<? extends Transaction> list,
+                                    kotlin.jvm.functions.Function2<? super java.util.Map<String, ? extends com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
                         runWithProgress(list, (p, t) -> kotlin.Unit.INSTANCE, onDone);
                     }
 
                     @Override
                     public void runWithProgress(
-                            java.util.List<Transaction> list,
+                            java.util.List<? extends Transaction> list,
                             kotlin.jvm.functions.Function2<? super Integer, ? super Integer, kotlin.Unit> onProgress,
-                            kotlin.jvm.functions.Function2<? super java.util.Map<String, com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
+                            kotlin.jvm.functions.Function2<? super java.util.Map<String, ? extends com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
                         new Thread(() -> {
                             try {
                                 java.util.List<com.example.budgetapp.automation.AutoAccountingClassifier.BatchRequest> reqs =
