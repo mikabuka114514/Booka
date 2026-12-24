@@ -432,6 +432,8 @@ fun WindowDialog(
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    // 弹窗显示期间禁用宿主窗口的系统 pan/resize，由 GlassDialog 内部 imePadding 单独避让，避免双重抬升（issue #4）
+    DialogSoftInputGuardEffect(active = show)
     val inRootScaffold = LocalMiuixInRootScaffold.current
     if (!inRootScaffold) {
         if (!show) return
@@ -483,6 +485,7 @@ fun WindowBottomSheet(
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    DialogSoftInputGuardEffect(active = show)
     val inRootScaffold = LocalMiuixInRootScaffold.current
     val useProgressiveBlur = backgroundColor == null
     if (!inRootScaffold) {
