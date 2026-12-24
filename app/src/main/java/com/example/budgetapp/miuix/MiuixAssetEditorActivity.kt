@@ -241,6 +241,7 @@ private fun MiuixAssetEditorScreen(
     var customColorHex by remember { mutableStateOf("#3482FF") }
     var selectedCustomColor by remember { mutableStateOf(Color(0xFF3482FF)) }
     var svgIcon by remember { mutableStateOf("") }
+    var showIconPicker by remember { mutableStateOf(false) }
 
     // 理财字段
     var depositTypeIndex by remember { mutableIntStateOf(0) } // 0: 定期, 1: 活期
@@ -990,15 +991,10 @@ private fun MiuixAssetEditorScreen(
                     }
                     ArrowPreference(
                         title = "账户图标",
-                        summary = if (svgIcon.isNotEmpty()) "已设置自定义 SVG 图标" else "未设置",
+                        summary = AssetIconHelper.describeIcon(svgIcon),
                         onClick = {
-                            AssetIconHelper.showSvgEditorDialog(
-                                context,
-                                name.trim(),
-                                svgIcon
-                            ) { newSvg ->
-                                svgIcon = AssetIconHelper.normalizeSvg(newSvg)
-                            }
+                            HapticUtils.tap(hostView)
+                            showIconPicker = true
                         }
                     )
                 }
@@ -1224,6 +1220,32 @@ private fun MiuixAssetEditorScreen(
                 )
             }
         }
+
+        // 预设图标选择弹窗：分类图标（资金/信贷/充值/投资理财/二手货物/债务）+ 银行图标 + 自定义 SVG 入口
+        AssetIconPickerDialog(
+            show = showIconPicker,
+            currentIcon = svgIcon,
+            onDismiss = { showIconPicker = false },
+            onSelected = { newIcon ->
+                svgIcon = AssetIconHelper.normalizeSvg(newIcon)
+                showIconPicker = false
+            },
+            onCustomSvg = {
+                showIconPicker = false
+                // 等图标选择弹窗收起后再打开自定义 SVG 编辑器，避免两层玻璃弹窗叠加闪烁
+                hostView.postDelayed({
+                    if (hostView.isAttachedToWindow) {
+                        AssetIconHelper.showSvgEditorDialog(
+                            context,
+                            name.trim(),
+                            if (AssetIconHelper.isPresetIcon(svgIcon)) "" else svgIcon
+                        ) { newSvg ->
+                            svgIcon = AssetIconHelper.normalizeSvg(newSvg)
+                        }
+                    }
+                }, 260L)
+            }
+        )
     }
 }
 
