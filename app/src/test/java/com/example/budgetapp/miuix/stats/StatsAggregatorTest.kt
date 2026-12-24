@@ -140,4 +140,37 @@ class StatsAggregatorTest {
         assertEquals(60.0, unset.amount, 0.001)
         assertEquals(1, unset.count)
     }
+
+    @Test
+    fun `prevTransactions matches current period filtering and net expense rules`() {
+        val period = LocalDate.of(2027, 1, 15)
+        val txs = listOf(
+            tx(1, LocalDate.of(2027, 1, 10), 12, 0, "数码", 300.0)
+        )
+        val prevTxs = listOf(
+            tx(10, LocalDate.of(2026, 12, 10), 12, 0, "数码", 250.0).apply {
+                reimbursedAmount = 50.0 // 净额 200.0
+            },
+            tx(11, LocalDate.of(2026, 12, 12), 12, 0, "数码", 999.0).apply {
+                excludeFromStats = true
+            },
+            tx(12, LocalDate.of(2026, 12, 13), 12, 0, "餐饮", 888.0).apply {
+                isSettled = false
+            },
+            tx(13, LocalDate.of(2026, 12, 14), 12, 0, "资产互转", 777.0)
+        )
+        val snap = StatsAggregator.aggregate(
+            mode = 1,
+            periodDate = period,
+            transactions = txs,
+            prevTransactions = prevTxs,
+            hideOvertime = false,
+            monthlyBaseSalary = 0f,
+            today = LocalDate.of(2027, 1, 20),
+            zone = zone
+        )
+        assertNotNull(snap.overview)
+        // (300 - 200) / 200 * 100 = +50.0%
+        assertEquals(50.0, snap.overview!!.expenseMomPct ?: 0.0, 0.001)
+    }
 }

@@ -3,6 +3,7 @@ package com.example.budgetapp.miuix.stats
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.GradientDrawable
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.R
+import com.example.budgetapp.util.AmortizationHelper
 import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.ai.AiInsightsManager
 import com.example.budgetapp.ai.RecurringExpenseDetector
@@ -144,6 +147,8 @@ class StatsTabState(initialMode: Int = 2) {
     var pagerGeneration by mutableIntStateOf(0)
 }
 
+fun shouldShowAmortizeToggleToast(currentMode: Int): Boolean = currentMode != 2
+
 private fun statsDateForPage(mode: Int, anchorDate: LocalDate, page: Int): LocalDate {
     val offset = (page - STATS_CENTER_POSITION).toLong()
     return when (mode) {
@@ -196,6 +201,79 @@ fun MiuixStatsPage(
     val hideOvertime = remember(refreshTick) { ThemeConfig.isHideOvertimeEnabled(context) }
     val monthlyBaseSalary = remember(refreshTick) { AssistantConfig(context).monthlyBaseSalary }
     val effectiveLedgerId by viewModel.effectiveLedgerId.observeAsState(LedgerManager.getEffectiveLedgerId(context))
+    val resolvedLedgerId = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
+
+    // 摊销视角开关与按 ledgerId 复用的查询缓存：同一账本在切换/刷新周期内只查询一次
+    val statsModePrefs = remember(context) { context.getSharedPreferences("stats_prefs", Context.MODE_PRIVATE) }
+    var isAmortizeViewEnabled by remember {
+        mutableStateOf(statsModePrefs.getBoolean("stats_amortize_view", false))
+    }
+    var amortizedCacheLedgerId by remember { mutableStateOf<Long?>(null) }
+    var amortizedCacheRefreshTick by remember { mutableIntStateOf(-1) }
+    var amortizedCacheList by remember { mutableStateOf<List<Transaction>>(emptyList()) }
+    var isTogglingAmortize by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isAmortizeViewEnabled, state.currentMode, resolvedLedgerId, refreshTick) {
+        if (!isAmortizeViewEnabled || state.currentMode == 2) return@LaunchedEffect
+        if (amortizedCacheLedgerId == resolvedLedgerId && amortizedCacheRefreshTick == refreshTick) {
+            return@LaunchedEffect
+        }
+        val loaded = withContext(Dispatchers.IO) {
+            try {
+                AppDatabase.getDatabase(context.applicationContext)
+                    .transactionDao()
+                    .getAmortizedExpenseTransactionsByLedgerSync(resolvedLedgerId)
+                    .orEmpty()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+        amortizedCacheLedgerId = resolvedLedgerId
+        amortizedCacheRefreshTick = refreshTick
+        amortizedCacheList = loaded
+    }
+
+    val activeAmortizedAll = if (isAmortizeViewEnabled && state.currentMode != 2 && amortizedCacheLedgerId == resolvedLedgerId) {
+        amortizedCacheList
+    } else {
+        emptyList()
+    }
+    val onToggleAmortize: () -> Unit = {
+        if (!isTogglingAmortize) {
+            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+            val nextEnabled = !isAmortizeViewEnabled
+            if (!nextEnabled) {
+                isAmortizeViewEnabled = false
+                statsModePrefs.edit().putBoolean("stats_amortize_view", false).apply()
+                Toast.makeText(context, "已切换至现金流视角", Toast.LENGTH_SHORT).show()
+            } else {
+                isTogglingAmortize = true
+                val targetLedgerId = resolvedLedgerId
+                val appCtx = context.applicationContext
+                scope.launch {
+                    val loaded = withContext(Dispatchers.IO) {
+                        try {
+                            AppDatabase.getDatabase(appCtx)
+                                .transactionDao()
+                                .getAmortizedExpenseTransactionsByLedgerSync(targetLedgerId)
+                                .orEmpty()
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                    }
+                    amortizedCacheLedgerId = targetLedgerId
+                    amortizedCacheRefreshTick = refreshTick
+                    amortizedCacheList = loaded
+                    isAmortizeViewEnabled = true
+                    statsModePrefs.edit().putBoolean("stats_amortize_view", true).apply()
+                    isTogglingAmortize = false
+                    if (shouldShowAmortizeToggleToast(state.currentMode)) {
+                        Toast.makeText(context, "已切换至摊销视角（大额按月均摊）", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
 
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
@@ -358,7 +436,8 @@ fun MiuixStatsPage(
                                 initialValue = null,
                                 prevRange[0],
                                 prevRange[1],
-                                effectiveLedgerId
+                                effectiveLedgerId,
+                                refreshTick
                             ) {
                                 value = withContext(Dispatchers.IO) {
                                     val lid = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
@@ -377,14 +456,30 @@ fun MiuixStatsPage(
                                 pageTx,
                                 prevTx,
                                 hideOvertime,
-                                monthlyBaseSalary
+                                monthlyBaseSalary,
+                                isAmortizeViewEnabled,
+                                activeAmortizedAll
                             ) {
                                 value = withContext(Dispatchers.Default) {
+                                    val effectivePageTx = if (isAmortizeViewEnabled && state.currentMode != 2) {
+                                        AmortizationHelper.applyAmortizationView(
+                                            pageTx, activeAmortizedAll, state.currentMode, periodDate
+                                        )
+                                    } else {
+                                        pageTx
+                                    }
+                                    val effectivePrevTx = if (isAmortizeViewEnabled && state.currentMode != 2 && prevTx != null) {
+                                        AmortizationHelper.applyAmortizationView(
+                                            prevTx, activeAmortizedAll, state.currentMode, prevDate
+                                        )
+                                    } else {
+                                        prevTx
+                                    }
                                     StatsAggregator.aggregate(
                                         mode = state.currentMode,
                                         periodDate = periodDate,
-                                        transactions = pageTx,
-                                        prevTransactions = prevTx,
+                                        transactions = effectivePageTx,
+                                        prevTransactions = effectivePrevTx,
                                         hideOvertime = hideOvertime,
                                         monthlyBaseSalary = monthlyBaseSalary
                                     )
@@ -416,6 +511,8 @@ fun MiuixStatsPage(
                                     showHabits = showHabits,
                                     showSummary = showSummary,
                                     bottomClearance = bottomClearance,
+                                    amortizeEnabled = isAmortizeViewEnabled,
+                                    onToggleAmortize = onToggleAmortize,
                                     onPieSliceClick = { category, type ->
                                         MiuixCategoryListActivity.start(
                                             context,
@@ -578,6 +675,8 @@ private fun StatsPageSections(
     showHabits: Boolean,
     showSummary: Boolean,
     bottomClearance: Dp,
+    amortizeEnabled: Boolean = false,
+    onToggleAmortize: () -> Unit = {},
     onPieSliceClick: (category: String, type: Int) -> Unit,
     onRoleClick: (roleKey: String) -> Unit = {},
     onExpenseClick: (Transaction) -> Unit
@@ -639,7 +738,12 @@ private fun StatsPageSections(
 
         if (hasOverview) {
             item(key = "sec_overview") {
-                StatsOverviewCard(overview = snapshot.overview!!)
+                StatsOverviewCard(
+                    overview = snapshot.overview,
+                    showAmortizeToggle = snapshot.mode != 2,
+                    amortizeEnabled = amortizeEnabled,
+                    onToggleAmortize = onToggleAmortize
+                )
             }
         }
         if (hasAiInsight) {
@@ -716,19 +820,51 @@ private fun StatsPageSections(
 }
 
 @Composable
-private fun StatsOverviewCard(overview: StatsOverview) {
+private fun StatsOverviewCard(
+    overview: StatsOverview,
+    showAmortizeToggle: Boolean = false,
+    amortizeEnabled: Boolean = false,
+    onToggleAmortize: () -> Unit = {}
+) {
+    val colors = MiuixTheme.colorScheme
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = "周期概览",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "周期概览",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                if (showAmortizeToggle) {
+                    val accent = colors.primary
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (amortizeEnabled) accent.copy(alpha = 0.14f)
+                                else colors.onSurfaceVariantSummary.copy(alpha = 0.10f)
+                            )
+                            .clickable(onClick = onToggleAmortize)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (amortizeEnabled) "摊销视角 ⇄" else "现金流视角 ⇄",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (amortizeEnabled) accent else colors.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("总支出", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

@@ -260,8 +260,13 @@ object StatsAggregator {
                 var prevExp = 0.0
                 var prevInc = 0.0
                 for (pt in prevTransactions) {
-                    if (pt.type == 0) prevExp += pt.amount
-                    else if (pt.type == 1 && pt.category != "加班") prevInc += pt.amount
+                    if (!pt.isSettled || pt.excludeFromStats) continue
+                    if (pt.type == 0) {
+                        if (pt.category == "资产互转") continue
+                        prevExp += pt.getEffectiveAmount()
+                    } else if (pt.type == 1 && pt.category != "加班") {
+                        prevInc += pt.amount
+                    }
                 }
                 if (prevExp > 0.01) expMom = ((totalExpense - prevExp) / prevExp) * 100.0
                 if (prevInc > 0.01) incMom = ((totalIncome - prevInc) / prevInc) * 100.0
