@@ -1,0 +1,635 @@
+package com.example.budgetapp.miuix.record
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.budgetapp.database.AssetAccount
+import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.miuix.FinanceColors
+import com.example.budgetapp.miuix.MiuixSubPageCard
+import com.example.budgetapp.miuix.MiuixSymbolIcon
+import com.example.budgetapp.miuix.MiuixToastHelper
+import com.example.budgetapp.miuix.TextButton
+import com.example.budgetapp.miuix.WindowBottomSheet
+import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.TagManager
+import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.viewmodel.FinanceViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Financial
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 「账单详情」底部弹窗（记账页点击账单后展示，替代直接进入编辑页）。
+ *
+ * 遵循 Miuix 规范：MiuixSubPageCard 承载卡片、MiuixTheme.textStyles 字阶、
+ * 状态标签使用 12% 底色 + 6dp 圆角、操作按钮使用官方 Button、危险操作走 WindowDialog 确认、
+ * Toast 使用 MiuixToastHelper；描述类文本完整换行，不做单行省略折叠。
+ */
+@Composable
+internal fun MiuixBillDetailSheet(
+    bill: Transaction?,
+    asset: AssetAccount?,
+    ledgerName: String?,
+    viewModel: FinanceViewModel,
+    onDismiss: () -> Unit,
+    onEdit: (Transaction) -> Unit,
+    onOpenDay: (Transaction) -> Unit
+) {
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val colors = MiuixTheme.colorScheme
+
+    // 关闭动画期间保留最后一份内容，避免弹窗先变空再收起。
+    var cachedBill by remember { mutableStateOf<Transaction?>(null) }
+    if (bill != null) cachedBill = bill
+    val tx = bill ?: cachedBill
+    var cachedAsset by remember { mutableStateOf<AssetAccount?>(null) }
+    if (asset != null) cachedAsset = asset
+    val shownAsset = asset ?: cachedAsset
+
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    WindowBottomSheet(
+        show = bill != null,
+        title = "账单详情",
+        backgroundColor = if (isDark) Color.Black else null,
+        startAction = {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHigh)
+                    .border(0.5.dp, colors.outline, CircleShape)
+                    .clickable {
+                        HapticUtils.tap(hostView)
+                        onDismiss()
+                    }
+                    .semantics { contentDescription = "关闭" },
+                contentAlignment = Alignment.Center
+            ) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Close1,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = colors.onSurface
+                )
+            }
+        },
+        onDismissRequest = onDismiss
+    ) {
+        if (tx != null) {
+            BillDetailBody(
+                tx = tx,
+                asset = shownAsset,
+                ledgerName = ledgerName,
+                onEdit = { onEdit(tx) },
+                onCopy = {
+                    HapticUtils.confirm(hostView)
+                    viewModel.addTransactionWithAssetSync(cloneTransaction(tx).apply {
+                        id = 0
+                        isSettled = true
+                        recurringRuleId = 0
+                        scheduledExecuteTime = 0L
+                        reimburseStatus = Transaction.REIMBURSE_NONE
+                        reimbursedAmount = 0.0
+                        reimburseTime = 0L
+                        reimburseAssetId = 0
+                    })
+                    MiuixToastHelper.showShort(context, "已复制账单")
+                    onDismiss()
+                },
+                onToggleReimburse = {
+                    HapticUtils.tap(hostView)
+                    val updated = cloneTransaction(tx)
+                    val wasPending = tx.reimburseStatus == Transaction.REIMBURSE_PENDING
+                    updated.reimburseStatus = when {
+                        wasPending -> if (tx.reimbursedAmount > 0.004) {
+                            Transaction.REIMBURSE_DONE
+                        } else {
+                            Transaction.REIMBURSE_NONE
+                        }
+                        else -> Transaction.REIMBURSE_PENDING
+                    }
+                    viewModel.updateTransaction(updated)
+                    MiuixToastHelper.showShort(
+                        context,
+                        if (wasPending) "已取消待报销" else "已标记为待报销"
+                    )
+                },
+                onToggleStats = {
+                    HapticUtils.tap(hostView)
+                    val updated = cloneTransaction(tx).apply {
+                        excludeFromStats = !tx.excludeFromStats
+                    }
+                    viewModel.updateTransaction(updated)
+                    MiuixToastHelper.showShort(
+                        context,
+                        if (updated.excludeFromStats) "已设为不计入收支统计" else "已恢复计入收支统计"
+                    )
+                },
+                onOpenDay = { onOpenDay(tx) },
+                onRequestDelete = { showDeleteConfirm = true }
+            )
+        }
+    }
+
+    if (showDeleteConfirm && tx != null) {
+        WindowDialog(
+            show = true,
+            title = "删除账单",
+            summary = "确定要删除这条记录吗？删除后将无法恢复。",
+            onDismissRequest = { showDeleteConfirm = false }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showDeleteConfirm = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "删除",
+                    colors = ButtonDefaults.textButtonColors(
+                        color = MiuixTheme.colorScheme.errorContainer,
+                        textColor = MiuixTheme.colorScheme.onErrorContainer
+                    ),
+                    onClick = {
+                        viewModel.deleteTransaction(tx)
+                        MiuixToastHelper.showShort(context, "账单已删除")
+                        showDeleteConfirm = false
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillDetailBody(
+    tx: Transaction,
+    asset: AssetAccount?,
+    ledgerName: String?,
+    onEdit: () -> Unit,
+    onCopy: () -> Unit,
+    onToggleReimburse: () -> Unit,
+    onToggleStats: () -> Unit,
+    onOpenDay: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    val colors = MiuixTheme.colorScheme
+    val symbol = tx.currencySymbol?.takeIf { it.isNotEmpty() } ?: "¥"
+    val isTransfer = tx.type == 2 || tx.category == "资产互转"
+    val amountColor = when {
+        !tx.isSettled -> colors.disabledOnSurface
+        tx.type == 1 -> FinanceColors.incomeRed
+        tx.type == 0 -> FinanceColors.expenseGreen
+        else -> colors.onSurface
+    }
+    val sign = when (tx.type) {
+        1 -> "+"
+        0 -> "-"
+        else -> ""
+    }
+    val amountText = remember(tx.type, tx.amount, symbol) {
+        String.format(Locale.CHINA, "%s%s%.2f", sign, symbol, tx.amount)
+    }
+    val timeShort = remember(tx.date) {
+        SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(tx.date))
+    }
+    val timeFull = remember(tx.date) {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(tx.date))
+    }
+    val merchantText = remember(tx.note) { ThemeConfig.stripLeadingNoteTime(tx.note) }
+    val remarkText = remember(tx.note, tx.remark) { ThemeConfig.extractEditableRemark(tx.note, tx.remark) }
+    val catLabel = remember(tx.category, tx.subCategory) {
+        val cat = tx.category.orEmpty().ifBlank { "其他" }
+        val sub = tx.subCategory.orEmpty()
+        if (sub.isNotBlank()) "$cat · $sub" else cat
+    }
+    val visual = remember(tx.category, tx.type) {
+        if (tx.type == 2 || tx.category == "资产互转") {
+            QuickRecordVisuals.visualFor("杂项")
+        } else {
+            QuickRecordVisuals.visualFor(tx.category.orEmpty())
+        }
+    }
+
+    val accountLabel = when (tx.type) {
+        1 -> "收款账户"
+        0 -> "付款账户"
+        else -> "账户"
+    }
+    val accountLine = buildString {
+        append(asset?.name ?: "不关联资产")
+        if (asset != null) {
+            val balanceWord = when (asset.type) {
+                1 -> "欠款"
+                2 -> "借出"
+                else -> "余额"
+            }
+            val assetSymbol = asset.currencySymbol?.takeIf { it.isNotEmpty() } ?: symbol
+            append(" · $balanceWord ${assetSymbol}${String.format(Locale.CHINA, "%.2f", abs(asset.amount))}")
+        }
+    }
+
+    val isPending = tx.reimburseStatus == Transaction.REIMBURSE_PENDING
+    val actions = buildList {
+        if (!isTransfer) {
+            add(
+                BillDetailAction(
+                    label = "编辑",
+                    symbol = MiuixIcons.Symbol.Edit,
+                    style = BillActionStyle.PRIMARY,
+                    onClick = onEdit
+                )
+            )
+        }
+        if (!isTransfer && tx.isSettled) {
+            add(
+                BillDetailAction(
+                    label = "复制",
+                    symbol = MiuixIcons.Symbol.Copy,
+                    style = BillActionStyle.NORMAL,
+                    onClick = onCopy
+                )
+            )
+        }
+        if (tx.isSettled && tx.type == 0 && tx.reimburseStatus != Transaction.REIMBURSE_DONE) {
+            add(
+                BillDetailAction(
+                    label = if (isPending) "取消待报销" else "待报销",
+                    symbol = MiuixIcons.Symbol.Financial,
+                    style = BillActionStyle.NORMAL,
+                    onClick = onToggleReimburse
+                )
+            )
+        }
+        if (tx.isSettled && (tx.type == 0 || tx.type == 1)) {
+            val excluded = tx.excludeFromStats
+            add(
+                BillDetailAction(
+                    label = if (excluded) "计入收支" else "不计收支",
+                    symbol = if (excluded) MiuixIcons.Symbol.Show else MiuixIcons.Symbol.Hide,
+                    style = BillActionStyle.NORMAL,
+                    onClick = onToggleStats
+                )
+            )
+        }
+        add(
+            BillDetailAction(
+                label = "当日明细",
+                symbol = MiuixIcons.Symbol.Notes,
+                style = BillActionStyle.NORMAL,
+                onClick = onOpenDay
+            )
+        )
+        add(
+            BillDetailAction(
+                label = "删除",
+                symbol = MiuixIcons.Symbol.Delete,
+                style = BillActionStyle.DANGER,
+                onClick = onRequestDelete
+            )
+        )
+    }
+
+    // 明细字段卡（按存在的数据动态生成行）
+    val detailRows = buildList {
+        add(accountLabel to (asset?.name ?: "不关联资产"))
+        add("交易时间" to timeFull)
+        if (merchantText.isNotEmpty()) add("商户 / 对手方" to merchantText)
+        if (ledgerName != null && ledgerName.isNotBlank()) add("所属账本" to ledgerName)
+        if (tx.type == 0) {
+            add("预算统计" to if (tx.excludeFromBudget) "不计入本月预算" else "计入本月预算")
+        }
+        if (tx.type == 0 || tx.type == 1) {
+            add("收支统计" to if (tx.excludeFromStats) "不计收支" else "计入收支")
+        }
+        if (tx.type == 0 && (tx.reimburseStatus != Transaction.REIMBURSE_NONE || tx.reimbursedAmount > 0.004)) {
+            val reimburseText = when {
+                tx.reimburseStatus == Transaction.REIMBURSE_PENDING && tx.reimbursedAmount > 0.004 ->
+                    "待报销 · 已报 ${symbol}${String.format(Locale.CHINA, "%.2f", tx.reimbursedAmount)}"
+                tx.reimburseStatus == Transaction.REIMBURSE_PENDING -> "待报销"
+                tx.reimbursedAmount > 0.004 ->
+                    "已报销 / 抵扣 ${symbol}${String.format(Locale.CHINA, "%.2f", tx.reimbursedAmount)}"
+                else -> "已报销"
+            }
+            add("报销状态" to reimburseText)
+        }
+        if (tx.amortizeMonths >= 2) add("按月摊销" to "${tx.amortizeMonths} 个月")
+        if (tx.recurringRuleId > 0) {
+            add("周期账单" to if (tx.isSettled) "已生效" else "待生效")
+        }
+        if (tx.hasTags()) {
+            val tagText = TagManager.parseTags(tx.tags).joinToString("  ") { "#$it" }
+            if (tagText.isNotBlank()) add("标签" to tagText)
+        }
+        if (tx.payerLabel.isNotBlank()) add("付款人" to tx.payerLabel)
+        if (tx.location.isNotBlank()) add("位置" to tx.location)
+        if (!tx.photoPath.isNullOrBlank()) add("照片备注" to "已添加")
+        if (remarkText.isNotEmpty() && remarkText != merchantText) add("备注" to remarkText)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .heightIn(max = 620.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 顶部摘要卡
+        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(visual.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(visual.iconRes),
+                            contentDescription = null,
+                            tint = QuickRecordVisuals.Ink,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = catLabel,
+                            style = MiuixTheme.textStyles.headline1,
+                            color = colors.onSurface
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = timeShort,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onSurfaceVariantSummary
+                            )
+                            if (!tx.isSettled) {
+                                BillStatusTag(
+                                    text = "待生效",
+                                    color = colors.primary
+                                )
+                            }
+                            if (merchantText.isNotEmpty()) {
+                                BillStatusTag(
+                                    text = merchantText,
+                                    color = colors.primary,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = amountText,
+                            style = MiuixTheme.textStyles.headline1,
+                            color = amountColor
+                        )
+                        Text(
+                            text = accountLine,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = colors.onSurfaceVariantSummary,
+                            textAlign = TextAlign.End
+                        )
+                    }
+                }
+                if (remarkText.isNotEmpty() && remarkText != merchantText) {
+                    Text(
+                        text = remarkText,
+                        style = MiuixTheme.textStyles.body2,
+                        color = colors.onSurface
+                    )
+                }
+            }
+        }
+
+        // 操作按钮网格（3 列，官方 Button）
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.chunked(3).forEach { rowActions ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowActions.forEach { action ->
+                        BillDetailActionButton(action = action, modifier = Modifier.weight(1f))
+                    }
+                    repeat(3 - rowActions.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // 明细字段卡
+        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            ) {
+                detailRows.forEachIndexed { index, (label, value) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = label,
+                            style = MiuixTheme.textStyles.body2,
+                            color = colors.onSurfaceVariantSummary,
+                            modifier = Modifier.width(96.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = value,
+                            style = MiuixTheme.textStyles.body2,
+                            color = colors.onSurface,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (index < detailRows.lastIndex) {
+                        HorizontalDivider(color = colors.dividerLine.copy(alpha = 0.5f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Miuix 规范状态标签：12% 底色 + 6dp 圆角。 */
+@Composable
+private fun BillStatusTag(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote2,
+            color = color
+        )
+    }
+}
+
+private enum class BillActionStyle { PRIMARY, NORMAL, DANGER }
+
+private data class BillDetailAction(
+    val label: String,
+    val symbol: VariableSymbol,
+    val style: BillActionStyle,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun BillDetailActionButton(
+    action: BillDetailAction,
+    modifier: Modifier = Modifier
+) {
+    val colors = MiuixTheme.colorScheme
+    val buttonColors = when (action.style) {
+        BillActionStyle.PRIMARY -> ButtonDefaults.buttonColorsPrimary()
+        BillActionStyle.DANGER -> ButtonDefaults.buttonColors(
+            color = colors.error.copy(alpha = 0.12f),
+            contentColor = colors.error
+        )
+        BillActionStyle.NORMAL -> ButtonDefaults.buttonColors()
+    }
+    val contentColor = buttonColors.contentColor
+    Button(
+        onClick = action.onClick,
+        modifier = modifier,
+        colors = buttonColors,
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MiuixSymbolIcon(
+                symbol = action.symbol,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = contentColor
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = action.label,
+                style = MiuixTheme.textStyles.footnote1,
+                color = contentColor,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/** 深拷贝一条账单用于复制或字段开关回写（保留 id，复制场景调用方再将 id 置 0）。 */
+private fun cloneTransaction(src: Transaction): Transaction {
+    val copy = Transaction(src.date, src.type, src.category, src.amount, src.note, src.remark)
+    copy.id = src.id
+    copy.assetId = src.assetId
+    copy.currencySymbol = src.currencySymbol
+    copy.photoPath = src.photoPath
+    copy.subCategory = src.subCategory
+    copy.targetObject = src.targetObject
+    copy.location = src.location
+    copy.payerLabel = src.payerLabel
+    copy.excludeFromBudget = src.excludeFromBudget
+    copy.excludeFromStats = src.excludeFromStats
+    copy.isSettled = src.isSettled
+    copy.recurringRuleId = src.recurringRuleId
+    copy.scheduledExecuteTime = src.scheduledExecuteTime
+    copy.ledgerId = src.ledgerId
+    copy.reimburseStatus = src.reimburseStatus
+    copy.reimbursedAmount = src.reimbursedAmount
+    copy.reimburseTime = src.reimburseTime
+    copy.reimburseAssetId = src.reimburseAssetId
+    copy.amortizeMonths = src.amortizeMonths
+    copy.tags = src.tags
+    return copy
+}

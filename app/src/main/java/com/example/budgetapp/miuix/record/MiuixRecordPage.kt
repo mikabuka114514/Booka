@@ -91,12 +91,9 @@ import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
-import com.example.budgetapp.miuix.TextButton
-import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.AiChatDialogActivity
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -106,6 +103,7 @@ import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.MonthlyBudget
 import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
@@ -768,8 +766,7 @@ fun MiuixRecordTabScreen(
         state.refresh(context)
     }
 
-    var deletingTransfer by remember { mutableStateOf<Transaction?>(null) }
-    var actionBill by remember { mutableStateOf<Transaction?>(null) }
+    var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
     var showQuickRecord by remember { mutableStateOf(false) }
@@ -803,13 +800,8 @@ fun MiuixRecordTabScreen(
         }
     }
 
-    val openBill: (Transaction) -> Unit = { tx ->
-        if (tx.type == 2 || tx.category == "资产互转") {
-            deletingTransfer = tx
-        } else {
-            MiuixRecordEditorActivity.startForEdit(context, tx.id)
-        }
-    }
+    // 点击账单：打开「账单详情」底部弹窗（编辑入口在弹窗内），不再直接进入编辑页。
+    val openBill: (Transaction) -> Unit = { tx -> detailBillId = tx.id }
 
     val selectedDate = state.dateSelection.date
     val month = YearMonth.from(selectedDate)
@@ -927,6 +919,9 @@ fun MiuixRecordTabScreen(
     val assets by viewModel.allAssets.observeAsState(emptyList())
     val assetsById = remember(assets) { assets.orEmpty().associateBy { it.id } }
     val dayBills = ledger.billsByDay[selectedDate].orEmpty()
+    val detailBill = remember(detailBillId, dayBills) {
+        if (detailBillId == 0) null else dayBills.firstOrNull { it.id == detailBillId }
+    }
     val initialLunar = remember(firstDay, endDay) { snapshotRecordLunar(firstDay, endDay) }
     val lunar by produceState(initialLunar, firstDay, endDay) {
         value = withContext(Dispatchers.Default) { resolveRecordLunarRange(firstDay, endDay) }
@@ -1156,7 +1151,7 @@ fun MiuixRecordTabScreen(
                         drawerBackground = drawerBackground,
                         summaryBackground = summaryBackground,
                         openBill = openBill,
-                        billActions = { actionBill = it },
+                        billActions = { detailBillId = it.id },
                         onAddBill = {
                             HapticUtils.tap(hostView)
                             quickRecordInitialDate = selectedDate
@@ -1265,66 +1260,27 @@ fun MiuixRecordTabScreen(
     }
     }
 
-    deletingTransfer?.let { tx ->
-        WindowDialog(
-            show = true,
-            title = "删除记录",
-            summary = "确定要删除这条资产转移记录吗？",
-            onDismissRequest = { deletingTransfer = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { deletingTransfer = null },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "删除",
-                    colors = ButtonDefaults.textButtonColors(
-                        color = MiuixTheme.colorScheme.errorContainer,
-                        textColor = MiuixTheme.colorScheme.onErrorContainer
-                    ),
-                    onClick = {
-                        viewModel.deleteTransaction(tx)
-                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
-                        deletingTransfer = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+    // 点击账单后的「账单详情」弹窗（编辑、复制、待报销、不计收支、当日明细、删除均在此完成）
+    MiuixBillDetailSheet(
+        bill = detailBill,
+        asset = detailBill?.assetId?.let { assetsById[it] },
+        ledgerName = detailBill?.let { tx ->
+            if (LedgerManager.isMultiLedgerEnabled(context)) {
+                LedgerManager.findLedgerName(tx.ledgerId, allLedgers.orEmpty())
+            } else {
+                null
             }
+        },
+        viewModel = viewModel,
+        onDismiss = { detailBillId = 0 },
+        onEdit = { tx ->
+            detailBillId = 0
+            MiuixRecordEditorActivity.startForEdit(context, tx.id)
+        },
+        onOpenDay = { tx ->
+            detailBillId = 0
+            val d = Instant.ofEpochMilli(tx.date).atZone(ZoneId.systemDefault()).toLocalDate()
+            MiuixDateDetailActivity.start(context, d)
         }
-    }
-
-    actionBill?.let { tx ->
-        val transfer = tx.type == 2 || tx.category == "资产互转"
-        WindowDialog(
-            show = true,
-            title = if (transfer) "转账操作" else "账单操作",
-            onDismissRequest = { actionBill = null }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(
-                    text = if (transfer) "删除转账" else "编辑账单",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        actionBill = null
-                        openBill(tx)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(
-                    text = "查看当日明细",
-                    onClick = {
-                        actionBill = null
-                        val d = Instant.ofEpochMilli(tx.date).atZone(ZoneId.systemDefault()).toLocalDate()
-                        MiuixDateDetailActivity.start(context, d)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
+    )
 }
