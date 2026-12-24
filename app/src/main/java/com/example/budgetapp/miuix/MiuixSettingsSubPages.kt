@@ -1394,6 +1394,14 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        TextButton(
+                            text = "一键填入坚果云地址",
+                            onClick = {
+                                url = "https://dav.jianguoyun.com/dav/"
+                                MiuixToastHelper.showShort(activity, "已填入坚果云地址，请填写邮箱和应用密码")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         TextField(
                             value = username,
                             onValueChange = { username = it },
