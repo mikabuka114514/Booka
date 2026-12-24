@@ -561,6 +561,55 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                     .rotate(180f)
                             )
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/chuncui24"))
+                                        )
+                                    } catch (_: Exception) {
+                                        MiuixToastHelper.showShort(context, "无法打开浏览器")
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.dev_chuncui24_avatar),
+                                contentDescription = "开发者头像",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp)
+                            ) {
+                                Text(
+                                    text = "chuncui24",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "@chuncui24 · GitHub",
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(180f)
+                            )
+                        }
                     }
                 }
                 item {
