@@ -410,7 +410,7 @@ private fun CardFacePickerScreen(
                 TextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = "搜索账户类型、银行或借贷品牌",
+                    label = "搜索卡名、银行或联名 IP（如 bilibili）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

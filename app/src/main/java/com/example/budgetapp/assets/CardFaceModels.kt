@@ -80,6 +80,9 @@ object CardFaceFilter {
     /** 钱包与品牌（涵盖钱包支付、理财、借贷品牌卡面）。 */
     const val CATEGORY_WALLET = "wallet"
 
+    /** 哔哩哔哩相关搜索词互通：搜 bilibili / 哔哩哔哩 / B站 都能命中两种写法的联名卡名。 */
+    private val BILI_QUERY_ALIASES = setOf("bilibili", "哔哩哔哩", "哔哩", "b站")
+
     fun matchesCategory(item: CardFaceItem, category: String): Boolean = when (category) {
         CATEGORY_ALL -> !item.isCustom
         CATEGORY_DEBIT -> item.kind == "debit" && !item.isCustom
@@ -107,6 +110,10 @@ object CardFaceFilter {
             if (!matchesCategory(item, category)) return@filter false
             if (bank != null && item.bank != bank) return@filter false
             if (q.isEmpty()) return@filter true
+            if (q in BILI_QUERY_ALIASES) {
+                val n = item.name.lowercase()
+                if (n.contains("bilibili") || n.contains("哔哩哔哩") || n.contains("b站")) return@filter true
+            }
             if (item.name.lowercase().contains(q) ||
                 item.bank.lowercase().contains(q) ||
                 item.key.lowercase().contains(q)

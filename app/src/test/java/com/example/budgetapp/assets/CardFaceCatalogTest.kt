@@ -109,6 +109,30 @@ class CardFaceCatalogTest {
         assertEquals(items.size, CardFaceFilter.filter(items, "", CardFaceFilter.CATEGORY_ALL, null).size)
     }
 
+    @Test
+    fun catalogNamesAreRealNamesWithoutPlaceholderNumbers() {
+        val (_, items, _) = loadBundledIndex()
+        assertEquals(497, items.map { it.name }.toSet().size)
+        val numberedPlaceholder = Regex("""(储蓄卡|信用卡)\s*\d+$""")
+        for (item in items) {
+            assertFalse("placeholder name remains for ${item.key}: ${item.name}", numberedPlaceholder.containsMatchIn(item.name))
+            assertFalse("generic placeholder remains for ${item.key}: ${item.name}", item.name.endsWith("卡面"))
+        }
+
+        // 哔哩哔哩 / bilibili / B站 三种写法命中同一批联名卡
+        for (bank in listOf("中国银行", "招商银行")) {
+            val byBili = CardFaceFilter.filter(items, "bilibili", CardFaceFilter.CATEGORY_ALL, bank)
+            val byCn = CardFaceFilter.filter(items, "哔哩哔哩", CardFaceFilter.CATEGORY_ALL, bank)
+            val byBzhan = CardFaceFilter.filter(items, "B站", CardFaceFilter.CATEGORY_ALL, bank)
+            assertTrue("bilibili search should find cards for $bank", byBili.size >= 4)
+            assertEquals(byBili.map { it.key }.toSet(), byCn.map { it.key }.toSet())
+            assertEquals(byBili.map { it.key }.toSet(), byBzhan.map { it.key }.toSet())
+        }
+        val cmbBili = CardFaceFilter.filter(items, "哔哩哔哩", CardFaceFilter.CATEGORY_ALL, "招商银行")
+        assertTrue(cmbBili.any { it.name.contains("bilibili") })
+        assertTrue(cmbBili.any { it.name.contains("哔哩哔哩") })
+    }
+
     private fun findProjectRoot(): File {
         var dir = File(System.getProperty("user.dir")).absoluteFile
         while (true) {
