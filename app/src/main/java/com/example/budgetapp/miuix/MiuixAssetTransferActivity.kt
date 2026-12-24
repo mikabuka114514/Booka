@@ -60,15 +60,25 @@ class MiuixAssetTransferActivity : ComponentActivity() {
         val prefillToAssetId = intent.getIntExtra(EXTRA_TO_ASSET_ID, -1)
         val prefillAmount = intent.getDoubleExtra(EXTRA_PREFILL_AMOUNT, 0.0)
         val prefillNote = intent.getStringExtra(EXTRA_PREFILL_NOTE) ?: ""
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixAssetTransferScreen(
-                viewModel = viewModel,
-                prefillToAssetId = prefillToAssetId,
-                prefillAmount = prefillAmount,
-                prefillNote = prefillNote,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixAssetTransferActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixAssetTransferScreen(
+                    viewModel = viewModel,
+                    prefillToAssetId = prefillToAssetId,
+                    prefillAmount = prefillAmount,
+                    prefillNote = prefillNote,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -79,7 +89,16 @@ class MiuixAssetTransferActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context) {
-            context.startActivity(Intent(context, MiuixAssetTransferActivity::class.java))
+            startFromBounds(context, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, bounds: CardSourceBounds?) {
+            CardSourceBounds.startActivity(
+                context,
+                Intent(context, MiuixAssetTransferActivity::class.java),
+                bounds
+            )
         }
 
         @JvmStatic

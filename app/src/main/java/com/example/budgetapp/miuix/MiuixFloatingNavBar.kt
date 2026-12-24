@@ -13,17 +13,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.budgetapp.R
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.util.HapticUtils
@@ -181,11 +188,14 @@ fun MiuixOs4FloatingNavBar(
         )
     }
 
+    var barCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 10.dp)
+            .onGloballyPositioned { barCoords = it }
             .pointerInput(tabs) {
                 val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                 coroutineScope {
@@ -200,7 +210,19 @@ fun MiuixOs4FloatingNavBar(
                         val job = launch {
                             delay(longPressTimeoutMs)
                             triggered = true
-                            handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
+                            val tabBounds = barCoords?.takeIf { it.isAttached }?.boundsInWindow()?.let { rect ->
+                                val tabW = (rect.width / tabCount).roundToInt().coerceAtLeast(1)
+                                val tabH = rect.height.roundToInt().coerceAtLeast(1)
+                                CardSourceBounds(
+                                    left = (rect.left + tabW * idx).roundToInt(),
+                                    top = rect.top.roundToInt(),
+                                    width = tabW,
+                                    height = tabH,
+                                    cornerRadiusDp = 28f,
+                                    snapshotKey = null
+                                )
+                            }
+                            handleNavTabLongPress(hostView, tab.destinationId, tabBounds, onRecordLongPress)
                         }
                         waitForUpOrCancellation(pass = PointerEventPass.Initial)
                         job.cancel()
@@ -230,6 +252,7 @@ fun MiuixOs4FloatingNavBar(
 private fun handleNavTabLongPress(
     hostView: View,
     destinationId: Int,
+    bounds: CardSourceBounds?,
     onRecordLongPress: (() -> Unit)?
 ) {
     val ctx = hostView.context
@@ -249,7 +272,7 @@ private fun handleNavTabLongPress(
             }
             if (isMinimalist) {
                 HapticUtils.longPress(hostView)
-                ctx.startActivity(Intent(ctx, SettingsActivity::class.java))
+                CardSourceBounds.startActivity(ctx, Intent(ctx, SettingsActivity::class.java), bounds)
             }
         }
     }

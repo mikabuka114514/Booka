@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.ColorUtils
 import com.example.budgetapp.database.AssetAccount
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
@@ -404,26 +407,34 @@ fun MiuixAssetsPage(
                                     )
                                 }
                             )
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Edit,
-                                contentDescription = "定期存款",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    com.example.budgetapp.miuix.MiuixFixedDepositsActivity.start(context)
-                                }
-                            )
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Sort1,
-                                contentDescription = "资产转移",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    if (safeAccounts.size < 2) {
-                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
-                                    } else {
-                                        MiuixAssetTransferActivity.start(context)
+                            var depositBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                            Box(modifier = Modifier.onGloballyPositioned { depositBtnCoords = it }) {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.Edit,
+                                    contentDescription = "定期存款",
+                                    onClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, null)
+                                        com.example.budgetapp.miuix.MiuixFixedDepositsActivity.startFromBounds(context, bounds)
                                     }
-                                }
-                            )
+                                )
+                            }
+                            var transferBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                            Box(modifier = Modifier.onGloballyPositioned { transferBtnCoords = it }) {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.Sort1,
+                                    contentDescription = "资产转移",
+                                    onClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        if (safeAccounts.size < 2) {
+                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
+                                        } else {
+                                            val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, null)
+                                            MiuixAssetTransferActivity.startFromBounds(context, bounds)
+                                        }
+                                    }
+                                )
+                            }
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Add,
                                 contentDescription = "新增资产",
@@ -463,14 +474,14 @@ fun MiuixAssetsPage(
                                 summary = summaryDisplay,
                                 onSelectAssets = { state.currentType = 0 },
                                 onSelectLiability = { state.currentType = 1 },
-                                onOpenLiabilityDetail = {
+                                onOpenLiabilityDetail = { bounds ->
                                     HapticUtils.longPress(hostView)
-                                    MiuixDebtLentActivity.start(context, MiuixDebtLentActivity.MODE_LIABILITY)
+                                    MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LIABILITY, bounds)
                                 },
                                 onSelectLent = { state.currentType = 2 },
-                                onOpenLentDetail = {
+                                onOpenLentDetail = { bounds ->
                                     HapticUtils.longPress(hostView)
-                                    MiuixDebtLentActivity.start(context, MiuixDebtLentActivity.MODE_LENT)
+                                    MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LENT, bounds)
                                 }
                             )
                         }
@@ -632,9 +643,9 @@ private fun AssetsSummaryHeroCard(
     summary: AssetsSummaryDisplay,
     onSelectAssets: () -> Unit,
     onSelectLiability: () -> Unit,
-    onOpenLiabilityDetail: () -> Unit,
+    onOpenLiabilityDetail: (CardSourceBounds?) -> Unit,
     onSelectLent: () -> Unit,
-    onOpenLentDetail: () -> Unit
+    onOpenLentDetail: (CardSourceBounds?) -> Unit
 ) {
     val hostView = LocalView.current
     Card(
@@ -677,16 +688,22 @@ private fun AssetsSummaryHeroCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                var liabilityCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .onGloballyPositioned { liabilityCoords = it }
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
                             onClick = {
                                 HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                 onSelectLiability()
                             },
-                            onLongClick = onOpenLiabilityDetail
+                            onLongClick = {
+                                onOpenLiabilityDetail(
+                                    CardSourceBounds.fromLayoutCoordinates(liabilityCoords, 12f, null)
+                                )
+                            }
                         )
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -705,16 +722,22 @@ private fun AssetsSummaryHeroCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                var lentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .onGloballyPositioned { lentCoords = it }
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
                             onClick = {
                                 HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                 onSelectLent()
                             },
-                            onLongClick = onOpenLentDetail
+                            onLongClick = {
+                                onOpenLentDetail(
+                                    CardSourceBounds.fromLayoutCoordinates(lentCoords, 12f, null)
+                                )
+                            }
                         )
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)

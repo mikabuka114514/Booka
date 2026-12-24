@@ -104,14 +104,24 @@ class MiuixRecordEditorActivity : ComponentActivity() {
         val editTxId = intent.getIntExtra(EXTRA_TX_ID, -1)
         val epochDay = intent.getLongExtra(EXTRA_EPOCH_DAY, LocalDate.now().toEpochDay())
         val initialDate = LocalDate.ofEpochDay(epochDay)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixRecordEditorScreen(
-                editTxId = editTxId,
-                initialDate = initialDate,
-                viewModel = viewModel,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixRecordEditorActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixRecordEditorScreen(
+                    editTxId = editTxId,
+                    initialDate = initialDate,
+                    viewModel = viewModel,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -121,19 +131,29 @@ class MiuixRecordEditorActivity : ComponentActivity() {
 
         @JvmStatic
         fun startForNew(context: Context, date: LocalDate) {
+            startForNewFromBounds(context, date, null)
+        }
+
+        @JvmStatic
+        fun startForNewFromBounds(context: Context, date: LocalDate, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixRecordEditorActivity::class.java).apply {
                 putExtra(EXTRA_TX_ID, -1)
                 putExtra(EXTRA_EPOCH_DAY, date.toEpochDay())
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
 
         @JvmStatic
         fun startForEdit(context: Context, transactionId: Int) {
+            startForEditFromBounds(context, transactionId, null)
+        }
+
+        @JvmStatic
+        fun startForEditFromBounds(context: Context, transactionId: Int, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixRecordEditorActivity::class.java).apply {
                 putExtra(EXTRA_TX_ID, transactionId)
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 }

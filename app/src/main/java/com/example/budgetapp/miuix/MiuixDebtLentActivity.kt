@@ -88,13 +88,23 @@ class MiuixDebtLentActivity : ComponentActivity() {
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val mode = intent.getIntExtra(EXTRA_MODE, MODE_LENT)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixDebtLentRoot(
-                mode = mode,
-                viewModel = viewModel,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixDebtLentActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixDebtLentRoot(
+                    mode = mode,
+                    viewModel = viewModel,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -105,10 +115,15 @@ class MiuixDebtLentActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context, mode: Int) {
+            startFromBounds(context, mode, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, mode: Int, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixDebtLentActivity::class.java).apply {
                 putExtra(EXTRA_MODE, mode)
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 }

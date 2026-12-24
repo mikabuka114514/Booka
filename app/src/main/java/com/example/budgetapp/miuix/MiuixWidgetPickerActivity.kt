@@ -41,7 +41,19 @@ class MiuixWidgetPickerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
-        setContent { WidgetPickerScreen(onBack = { finish() }) }
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
+        setContent {
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixWidgetPickerActivity, isOpen = false)
+                }
+            ) { controller ->
+                WidgetPickerScreen(onBack = { controller.dismiss() })
+            }
+        }
     }
 }
 

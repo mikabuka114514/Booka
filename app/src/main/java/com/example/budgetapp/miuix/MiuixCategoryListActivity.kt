@@ -81,19 +81,29 @@ class MiuixCategoryListActivity : ComponentActivity() {
         val subCategory = intent.getStringExtra(EXTRA_SUB_CATEGORY) ?: ""
         val filterByPayer = intent.getBooleanExtra(EXTRA_FILTER_BY_PAYER, false)
         val payerFilter = intent.getStringExtra(EXTRA_PAYER_FILTER) ?: ""
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixCategoryListScreen(
-                category = category,
-                type = type,
-                timeMode = timeMode,
-                selectedDate = selectedDate,
-                initialSubCategory = subCategory,
-                filterByPayer = filterByPayer,
-                payerFilter = payerFilter,
-                viewModel = viewModel,
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixCategoryListActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixCategoryListScreen(
+                    category = category,
+                    type = type,
+                    timeMode = timeMode,
+                    selectedDate = selectedDate,
+                    initialSubCategory = subCategory,
+                    filterByPayer = filterByPayer,
+                    payerFilter = payerFilter,
+                    viewModel = viewModel,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 

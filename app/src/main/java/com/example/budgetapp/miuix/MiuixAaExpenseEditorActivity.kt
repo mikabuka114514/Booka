@@ -98,14 +98,24 @@ class MiuixAaExpenseEditorActivity : ComponentActivity() {
         }
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixAaExpenseEditorScreen(
-                ledgerId = ledgerId,
-                editExpenseId = editExpenseId,
-                viewModel = viewModel,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixAaExpenseEditorActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixAaExpenseEditorScreen(
+                    ledgerId = ledgerId,
+                    editExpenseId = editExpenseId,
+                    viewModel = viewModel,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 

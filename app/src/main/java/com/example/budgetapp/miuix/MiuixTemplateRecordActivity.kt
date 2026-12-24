@@ -77,8 +77,18 @@ class MiuixTemplateRecordActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val templateId = intent.getIntExtra(EXTRA_TEMPLATE_ID, 0)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixTemplateRecordScreen(templateId, viewModel, onFinish = { finish() })
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixTemplateRecordActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixTemplateRecordScreen(templateId, viewModel, onFinish = { controller.dismiss() })
+            }
         }
     }
 }

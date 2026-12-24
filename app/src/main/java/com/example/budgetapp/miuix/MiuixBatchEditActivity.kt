@@ -94,12 +94,22 @@ class MiuixBatchEditActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val initialSelectionId = intent.getIntExtra(EXTRA_INITIAL_ID, 0)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixBatchEditScreen(
-                viewModel = viewModel,
-                onBack = { finish() },
-                initialSelectionId = initialSelectionId
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixBatchEditActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixBatchEditScreen(
+                    viewModel = viewModel,
+                    onBack = { controller.dismiss() },
+                    initialSelectionId = initialSelectionId
+                )
+            }
         }
     }
 }

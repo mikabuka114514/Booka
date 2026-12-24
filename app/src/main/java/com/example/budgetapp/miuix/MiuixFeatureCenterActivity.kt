@@ -36,7 +36,19 @@ class MiuixFeatureCenterActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
-        setContent { FeatureCenterScreen(onBack = { finish() }) }
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
+        setContent {
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixFeatureCenterActivity, isOpen = false)
+                }
+            ) { controller ->
+                FeatureCenterScreen(onBack = { controller.dismiss() })
+            }
+        }
     }
 }
 

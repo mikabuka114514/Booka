@@ -48,7 +48,19 @@ class MiuixImportBatchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
-        setContent { ImportBatchScreen(activity = this, onBack = { finish() }) }
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
+        setContent {
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixImportBatchActivity, isOpen = false)
+                }
+            ) { controller ->
+                ImportBatchScreen(activity = this, onBack = { controller.dismiss() })
+            }
+        }
     }
 }
 

@@ -72,7 +72,10 @@ import com.example.budgetapp.R
 import com.example.budgetapp.aa.AaQuickRecordHelper
 import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.database.Transaction
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.BudgetMiuixTheme
+import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_SIZE_SP
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_WEIGHT
 import com.example.budgetapp.miuix.MiuixAaLedgerActivity
@@ -361,23 +364,31 @@ class MiuixRecordPage(
                     onClick = { openDatePicker(hostView) }
                 )
                 if (activeTakeoverAaLedger != null) {
+                    var aaBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    Box(modifier = Modifier.onGloballyPositioned { aaBtnCoords = it }) {
+                        MiuixTopBarCircleButton(
+                            symbol = MiuixIcons.Symbol.Community,
+                            contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, null)
+                                MiuixAaLedgerActivity.startFromBounds(activity, activeTakeoverAaLedger.id, bounds)
+                            }
+                        )
+                    }
+                }
+                var templateBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                Box(modifier = Modifier.onGloballyPositioned { templateBtnCoords = it }) {
                     MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.Community,
-                        contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
+                        symbol = MiuixIcons.Symbol.Edit,
+                        contentDescription = "记账模板",
                         onClick = {
                             HapticUtils.tap(hostView)
-                            MiuixAaLedgerActivity.start(activity, activeTakeoverAaLedger.id)
+                            val bounds = CardSourceBounds.fromLayoutCoordinates(templateBtnCoords, 21f, null)
+                            com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.startFromBounds(activity, bounds)
                         }
                     )
                 }
-                MiuixTopBarCircleButton(
-                    symbol = MiuixIcons.Symbol.Edit,
-                    contentDescription = "记账模板",
-                    onClick = {
-                        HapticUtils.tap(hostView)
-                        com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.start(activity)
-                    }
-                )
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.Add,
                     contentDescription = "记一笔",
@@ -386,11 +397,21 @@ class MiuixRecordPage(
                     onLongClick = { quickAi.asBoolean }
                 )
                 if (showSettings) {
-                    MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.More,
-                        contentDescription = "设置",
-                        onClick = { activity.startActivity(Intent(activity, SettingsActivity::class.java)) }
-                    )
+                    var settingsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    Box(modifier = Modifier.onGloballyPositioned { settingsBtnCoords = it }) {
+                        MiuixTopBarCircleButton(
+                            symbol = MiuixIcons.Symbol.More,
+                            contentDescription = "设置",
+                            onClick = {
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, null)
+                                CardSourceBounds.startActivity(
+                                    activity,
+                                    Intent(activity, SettingsActivity::class.java),
+                                    bounds
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1004,14 +1025,18 @@ fun MiuixRecordTabScreen(
                     }
                 )
                 if (activeTakeoverAaLedger != null) {
-                    MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.Community,
-                        contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
-                        onClick = {
-                            HapticUtils.tap(hostView)
-                            MiuixAaLedgerActivity.start(context, activeTakeoverAaLedger.id)
-                        }
-                    )
+                    var aaBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    Box(modifier = Modifier.onGloballyPositioned { aaBtnCoords = it }) {
+                        MiuixTopBarCircleButton(
+                            symbol = MiuixIcons.Symbol.Community,
+                            contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, null)
+                                MiuixAaLedgerActivity.startFromBounds(context, activeTakeoverAaLedger.id, bounds)
+                            }
+                        )
+                    }
                 }
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.Add,

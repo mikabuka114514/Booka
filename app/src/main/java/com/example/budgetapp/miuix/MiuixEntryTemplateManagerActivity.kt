@@ -64,7 +64,16 @@ class MiuixEntryTemplateManagerActivity : ComponentActivity() {
     companion object {
         @JvmStatic
         fun start(context: Context) {
-            context.startActivity(Intent(context, MiuixEntryTemplateManagerActivity::class.java))
+            startFromBounds(context, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, bounds: CardSourceBounds?) {
+            CardSourceBounds.startActivity(
+                context,
+                Intent(context, MiuixEntryTemplateManagerActivity::class.java),
+                bounds
+            )
         }
     }
 
@@ -72,8 +81,18 @@ class MiuixEntryTemplateManagerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixEntryTemplateManagerScreen(viewModel = viewModel, onBack = { finish() })
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixEntryTemplateManagerActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixEntryTemplateManagerScreen(viewModel = viewModel, onBack = { controller.dismiss() })
+            }
         }
     }
 }

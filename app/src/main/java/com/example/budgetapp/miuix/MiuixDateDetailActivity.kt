@@ -82,13 +82,23 @@ class MiuixDateDetailActivity : ComponentActivity() {
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val epochDay = intent.getLongExtra(EXTRA_EPOCH_DAY, LocalDate.now().toEpochDay())
         val targetDate = LocalDate.ofEpochDay(epochDay)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixDateDetailScreen(
-                date = targetDate,
-                viewModel = viewModel,
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixDateDetailActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixDateDetailScreen(
+                    date = targetDate,
+                    viewModel = viewModel,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -97,10 +107,15 @@ class MiuixDateDetailActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context, date: LocalDate) {
+            startFromBounds(context, date, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, date: LocalDate, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixDateDetailActivity::class.java).apply {
                 putExtra(EXTRA_EPOCH_DAY, date.toEpochDay())
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 }

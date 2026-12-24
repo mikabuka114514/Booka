@@ -58,10 +58,14 @@ class MiuixAccountFundLogActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context, accountId: Int) {
-            context.startActivity(
-                Intent(context, MiuixAccountFundLogActivity::class.java)
-                    .putExtra(EXTRA_ACCOUNT_ID, accountId)
-            )
+            startFromBounds(context, accountId, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, accountId: Int, bounds: CardSourceBounds?) {
+            val intent = Intent(context, MiuixAccountFundLogActivity::class.java)
+                .putExtra(EXTRA_ACCOUNT_ID, accountId)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 
@@ -69,8 +73,18 @@ class MiuixAccountFundLogActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val accountId = intent.getIntExtra(EXTRA_ACCOUNT_ID, 0)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixAccountFundLogScreen(accountId = accountId, onBack = { finish() })
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixAccountFundLogActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixAccountFundLogScreen(accountId = accountId, onBack = { controller.dismiss() })
+            }
         }
     }
 }

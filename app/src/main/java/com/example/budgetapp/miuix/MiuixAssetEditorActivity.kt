@@ -99,14 +99,24 @@ class MiuixAssetEditorActivity : ComponentActivity() {
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val editAssetId = intent.getIntExtra(EXTRA_ASSET_ID, -1)
         val initType = intent.getIntExtra(EXTRA_INIT_TYPE, 0)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixAssetEditorScreen(
-                editAssetId = editAssetId,
-                initType = initType,
-                viewModel = viewModel,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixAssetEditorActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixAssetEditorScreen(
+                    editAssetId = editAssetId,
+                    initType = initType,
+                    viewModel = viewModel,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -116,11 +126,16 @@ class MiuixAssetEditorActivity : ComponentActivity() {
 
         @JvmStatic
         fun startForNew(context: Context, initType: Int) {
+            startForNewFromBounds(context, initType, null)
+        }
+
+        @JvmStatic
+        fun startForNewFromBounds(context: Context, initType: Int, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixAssetEditorActivity::class.java).apply {
                 putExtra(EXTRA_ASSET_ID, -1)
                 putExtra(EXTRA_INIT_TYPE, initType)
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
 
         @JvmStatic

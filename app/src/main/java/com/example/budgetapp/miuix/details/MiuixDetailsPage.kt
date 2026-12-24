@@ -57,6 +57,9 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.MiuixDateDetailActivity
 import com.example.budgetapp.miuix.MiuixDatePickerHelper
 import com.example.budgetapp.miuix.MiuixModuleDialogsHelper
@@ -249,11 +252,11 @@ fun MiuixDetailsPage(
     val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
     val topBarTitle = if (collapsed) detailsCompactPeriodTitle(state.currentMode, visibleDate) else "明细"
 
-    val openQuickRecord = {
+    val openQuickRecord: (CardSourceBounds?) -> Unit = { bounds ->
         HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
         val quickMode = appPrefs.getInt("quick_record_mode", 0)
         when (quickMode) {
-            1 -> MiuixRecordEditorActivity.startForNew(context, LocalDate.now())
+            1 -> MiuixRecordEditorActivity.startForNewFromBounds(context, LocalDate.now(), bounds)
             2 -> {
                 val aiCfg = AiConfig.load(context)
                 if (aiCfg.isEnabledAndReady) {
@@ -262,7 +265,7 @@ fun MiuixDetailsPage(
                     com.example.budgetapp.miuix.MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
                 }
             }
-            else -> MiuixDateDetailActivity.start(context, LocalDate.now())
+            else -> MiuixDateDetailActivity.startFromBounds(context, LocalDate.now(), bounds)
         }
     }
 
@@ -357,13 +360,20 @@ fun MiuixDetailsPage(
                                 iconModifier = Modifier.glassPopupAnchorContent(filterAnchor)
                             )
                             if (showQuickButton) {
-                                MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Add,
-                                    contentDescription = "快捷记账",
-                                    onClick = openQuickRecord,
-                                    onLongClickLabel = "AI 记账",
-                                    onLongClick = openQuickAi
-                                )
+                                var addBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                Box(modifier = Modifier.onGloballyPositioned { addBtnCoords = it }) {
+                                    MiuixTopBarCircleButton(
+                                        symbol = MiuixIcons.Symbol.Add,
+                                        contentDescription = "快捷记账",
+                                        onClick = {
+                                            openQuickRecord(
+                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, null)
+                                            )
+                                        },
+                                        onLongClickLabel = "AI 记账",
+                                        onLongClick = openQuickAi
+                                    )
+                                }
                             }
                         }
                     }

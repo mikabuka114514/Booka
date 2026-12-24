@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.Goal
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
@@ -311,14 +314,22 @@ fun MiuixBudgetPage(
                                     )
                                 }
                             )
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Timer,
-                                contentDescription = "预算历史",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    context.startActivity(Intent(context, BudgetHistoryActivity::class.java))
-                                }
-                            )
+                            var historyBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                            Box(modifier = Modifier.onGloballyPositioned { historyBtnCoords = it }) {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.Timer,
+                                    contentDescription = "预算历史",
+                                    onClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        val bounds = CardSourceBounds.fromLayoutCoordinates(historyBtnCoords, 21f, null)
+                                        CardSourceBounds.startActivity(
+                                            context,
+                                            Intent(context, BudgetHistoryActivity::class.java),
+                                            bounds
+                                        )
+                                    }
+                                )
+                            }
                             if (!isDetailedEnabled || pagerState.currentPage == 1) {
                                 MiuixTopBarCircleButton(
                                     symbol = MiuixIcons.Symbol.Add,

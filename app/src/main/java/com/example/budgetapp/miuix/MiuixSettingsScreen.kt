@@ -53,13 +53,23 @@ object MiuixSettingsEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity, callbacks: MiuixSettingsCallbacks) {
         val routeKey = activity.intent?.getStringExtra(EXTRA_ROUTE)
+        val sourceBounds = CardSourceBounds.readFromIntent(activity.intent)
+        CardSourceBounds.disableActivityTransition(activity, isOpen = true)
         activity.setContent {
-            MiuixSettingsScreen(
-                activity = activity,
-                onBack = { activity.finish() },
-                callbacks = callbacks,
-                initialRoute = routeFromKey(routeKey)
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    activity.finish()
+                    CardSourceBounds.disableActivityTransition(activity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixSettingsScreen(
+                    activity = activity,
+                    onBack = { controller.dismiss() },
+                    callbacks = callbacks,
+                    initialRoute = routeFromKey(routeKey)
+                )
+            }
         }
     }
 

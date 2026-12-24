@@ -53,8 +53,18 @@ class MiuixBudgetOverviewActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            BudgetOverviewScreen(activity = this, viewModel = viewModel, onBack = { finish() })
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixBudgetOverviewActivity, isOpen = false)
+                }
+            ) { controller ->
+                BudgetOverviewScreen(activity = this, viewModel = viewModel, onBack = { controller.dismiss() })
+            }
         }
     }
 }

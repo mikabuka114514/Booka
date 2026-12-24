@@ -80,12 +80,22 @@ class MiuixA11yRuleManagerActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
 
         val initialSnapshotId = intent.getStringExtra(EXTRA_SNAPSHOT_ID)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixA11yRuleManagerRoot(
-                initialSnapshotId = initialSnapshotId,
-                onFinish = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixA11yRuleManagerActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixA11yRuleManagerRoot(
+                    initialSnapshotId = initialSnapshotId,
+                    onFinish = { controller.dismiss() }
+                )
+            }
         }
     }
 

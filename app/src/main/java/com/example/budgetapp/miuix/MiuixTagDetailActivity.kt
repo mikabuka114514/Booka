@@ -61,10 +61,15 @@ class MiuixTagDetailActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context, tagName: String) {
+            startFromBounds(context, tagName, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, tagName: String, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixTagDetailActivity::class.java).apply {
                 putExtra(EXTRA_TAG_NAME, TagManager.normalizeTag(tagName))
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 
@@ -73,13 +78,23 @@ class MiuixTagDetailActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val initialTag = intent.getStringExtra(EXTRA_TAG_NAME).orEmpty()
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixTagDetailScreen(
-                initialTag = initialTag,
-                viewModel = viewModel,
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixTagDetailActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixTagDetailScreen(
+                    initialTag = initialTag,
+                    viewModel = viewModel,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

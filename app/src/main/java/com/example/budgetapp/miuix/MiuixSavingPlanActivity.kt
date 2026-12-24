@@ -102,11 +102,21 @@ class MiuixSavingPlanActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         MiuixViewStyler.applySystemBars(this)
         val focusPlanId = intent.getIntExtra(EXTRA_PLAN_ID, 0)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixSavingPlanScreen(
-                focusPlanId = focusPlanId,
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixSavingPlanActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixSavingPlanScreen(
+                    focusPlanId = focusPlanId,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

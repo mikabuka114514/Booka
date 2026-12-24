@@ -104,13 +104,23 @@ class MiuixAaLedgerActivity : ComponentActivity() {
         }
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixAaLedgerScreen(
-                ledgerId = ledgerId,
-                viewModel = viewModel,
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixAaLedgerActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixAaLedgerScreen(
+                    ledgerId = ledgerId,
+                    viewModel = viewModel,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -119,10 +129,15 @@ class MiuixAaLedgerActivity : ComponentActivity() {
 
         @JvmStatic
         fun start(context: Context, ledgerId: Long) {
+            startFromBounds(context, ledgerId, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, ledgerId: Long, bounds: CardSourceBounds?) {
             val intent = Intent(context, MiuixAaLedgerActivity::class.java).apply {
                 putExtra(EXTRA_LEDGER_ID, ledgerId)
             }
-            context.startActivity(intent)
+            CardSourceBounds.startActivity(context, intent, bounds)
         }
     }
 }

@@ -48,17 +48,34 @@ class MiuixFixedDepositsActivity : ComponentActivity() {
     companion object {
         @JvmStatic
         fun start(context: Context) {
-            context.startActivity(Intent(context, MiuixFixedDepositsActivity::class.java))
+            startFromBounds(context, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, bounds: CardSourceBounds?) {
+            CardSourceBounds.startActivity(
+                context,
+                Intent(context, MiuixFixedDepositsActivity::class.java),
+                bounds
+            )
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            BudgetMiuixTheme {
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixFixedDepositsActivity, isOpen = false)
+                }
+            ) { controller ->
                 MiuixFixedDepositsScreen(
-                    onBack = { finish() },
+                    onBack = { controller.dismiss() },
                     onSettle = { account ->
                         // 结息走 ViewModel 事务：幂等查重 + 更新理财账户余额 + 记利息收入一次完成。
                         viewModel.settleFixedDeposit(account.id) { outcome ->

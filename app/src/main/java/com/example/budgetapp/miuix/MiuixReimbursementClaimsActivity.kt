@@ -85,8 +85,18 @@ class MiuixReimbursementClaimsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         MiuixViewStyler.applySystemBars(this)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
-            MiuixReimbursementClaimsScreen(onBack = { finish() })
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixReimbursementClaimsActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixReimbursementClaimsScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }

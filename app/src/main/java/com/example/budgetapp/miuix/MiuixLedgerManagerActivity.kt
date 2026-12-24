@@ -77,14 +77,24 @@ class MiuixLedgerManagerActivity : ComponentActivity() {
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         handleIncomingIntent(intent)
+        val sourceBounds = CardSourceBounds.readFromIntent(intent)
+        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
-            MiuixLedgerManagerScreen(
-                viewModel = viewModel,
-                initialJoinLink = incomingJoinLink,
-                onConsumeJoinLink = { incomingJoinLink = "" },
-                onBack = { finish() }
-            )
+            MiuixCardExpandContainer(
+                sourceBounds = sourceBounds,
+                onDismissed = {
+                    finish()
+                    CardSourceBounds.disableActivityTransition(this@MiuixLedgerManagerActivity, isOpen = false)
+                }
+            ) { controller ->
+                MiuixLedgerManagerScreen(
+                    viewModel = viewModel,
+                    initialJoinLink = incomingJoinLink,
+                    onConsumeJoinLink = { incomingJoinLink = "" },
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 
@@ -104,8 +114,16 @@ class MiuixLedgerManagerActivity : ComponentActivity() {
     companion object {
         @JvmStatic
         fun start(context: Context) {
-            val intent = Intent(context, MiuixLedgerManagerActivity::class.java)
-            context.startActivity(intent)
+            startFromBounds(context, null)
+        }
+
+        @JvmStatic
+        fun startFromBounds(context: Context, bounds: CardSourceBounds?) {
+            CardSourceBounds.startActivity(
+                context,
+                Intent(context, MiuixLedgerManagerActivity::class.java),
+                bounds
+            )
         }
     }
 }
