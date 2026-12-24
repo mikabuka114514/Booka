@@ -30,12 +30,69 @@ public final class AssetIconHelper {
         return rawSvg == null ? "" : rawSvg.trim();
     }
 
-    public static boolean hasSvgIcon(@Nullable String rawSvg) {
-        return !TextUtils.isEmpty(normalizeSvg(rawSvg));
+    /** 是否为内置预设图标（存储形如 preset:ic_asset_xianjin，与自定义 SVG 共用 svgIcon 字段）。 */
+    public static boolean isPresetIcon(@Nullable String rawSvg) {
+        return normalizeSvg(rawSvg).startsWith(AssetIconCatalog.PRESET_PREFIX);
     }
 
-    private static final android.util.LruCache<String, android.graphics.Picture> SVG_PICTURE_CACHE =
-            new android.util.LruCache<>(64);
+    @Nullable
+    public static String presetKeyOf(@Nullable String rawSvg) {
+        String normalized = normalizeSvg(rawSvg);
+        if (!normalized.startsWith(AssetIconCatalog.PRESET_PREFIX)) {
+            return null;
+        }
+        return normalized.substring(AssetIconCatalog.PRESET_PREFIX.length());
+    }
+
+    /** 把目录中的图标 key 编码为写入 AssetAccount.svgIcon 的预设值。 */
+    public static String encodePresetIcon(@Nullable String key) {
+        if (key == null || key.trim().isEmpty()) {
+            return "";
+        }
+        return AssetIconCatalog.PRESET_PREFIX + key.trim();
+    }
+
+    /** 解析预设图标；自定义 SVG、空值或未知 key 返回 null。 */
+    @Nullable
+    public static AssetIconCatalog.IconOption findPreset(@Nullable String rawSvg) {
+        String key = presetKeyOf(rawSvg);
+        return key == null ? null : AssetIconCatalog.findByKey(key);
+    }
+
+    public static boolean hasSvgIcon(@Nullable String rawSvg) {
+        String normalized = normalizeSvg(rawSvg);
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        if (normalized.startsWith(AssetIconCatalog.PRESET_PREFIX)) {
+            return AssetIconCatalog.isKnownKey(normalized.substring(AssetIconCatalog.PRESET_PREFIX.length()));
+        }
+        return true;
+    }
+
+    /** 资产编辑页「账户图标」摘要文案。 */
+    public static String describeIcon(@Nullable String rawSvg) {
+        String normalized = normalizeSvg(rawSvg);
+        if (normalized.isEmpty()) {
+            return "未设置";
+        }
+        if (normalized.startsWith(AssetIconCatalog.PRESET_PREFIX)) {
+            AssetIconCatalog.IconOption option = AssetIconCatalog.findByKey(
+                    normalized.substring(AssetIconCatalog.PRESET_PREFIX.length()));
+            return option == null ? "未设置" : "已选择：" + option.label;
+        }
+        return "已设置自定义 SVG 图标";
+    }
+
+    // 懒加载：纯字符串/目录相关方法可在 JVM 单元测试中直接调用，不触发 Android 类初始化。
+    private static android.util.LruCache<String, android.graphics.Picture> sSvgPictureCache;
+
+    private static android.util.LruCache<String, android.graphics.Picture> svgPictureCache() {
+        if (sSvgPictureCache == null) {
+            sSvgPictureCache = new android.util.LruCache<>(64);
+        }
+        return sSvgPictureCache;
+    }
 
     @Nullable
     public static Drawable createSvgDrawable(Context context, @Nullable String rawSvg) {
@@ -43,13 +100,32 @@ public final class AssetIconHelper {
         if (normalized.isEmpty()) {
             return null;
         }
+        if (normalized.startsWith(AssetIconCatalog.PRESET_PREFIX)) {
+            AssetIconCatalog.IconOption option = AssetIconCatalog.findByKey(
+                    normalized.substring(AssetIconCatalog.PRESET_PREFIX.length()));
+            if (option == null) {
+                return null;
+            }
+            try {
+                Drawable drawable = context.getDrawable(option.iconRes);
+                if (drawable == null) {
+                    return null;
+                }
+                drawable = drawable.mutate();
+                int sizePx = dpToPx(context, ICON_SIZE_DP);
+                drawable.setBounds(0, 0, sizePx, sizePx);
+                return drawable;
+            } catch (Exception e) {
+                return null;
+            }
+        }
         try {
-            android.graphics.Picture picture = SVG_PICTURE_CACHE.get(normalized);
+            android.graphics.Picture picture = svgPictureCache().get(normalized);
             if (picture == null) {
                 SVG svg = SVG.getFromString(normalized);
                 picture = svg.renderToPicture();
                 if (picture != null) {
-                    SVG_PICTURE_CACHE.put(normalized, picture);
+                    svgPictureCache().put(normalized, picture);
                 }
             }
             if (picture == null) {
@@ -71,7 +147,8 @@ public final class AssetIconHelper {
             imageView.setVisibility(View.GONE);
             return false;
         }
-        imageView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        // androidSVG 的 PictureDrawable 依赖软件图层；位图预设图标不需要，避免额外的软件绘制开销。
+        imageView.setLayerType(isPresetIcon(rawSvg) ? View.LAYER_TYPE_NONE : View.LAYER_TYPE_SOFTWARE, null);
         imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         imageView.setImageDrawable(drawable);
         imageView.setVisibility(View.VISIBLE);
