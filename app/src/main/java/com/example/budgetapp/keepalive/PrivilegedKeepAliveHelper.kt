@@ -225,19 +225,27 @@ object PrivilegedKeepAliveHelper {
         allowRoot: Boolean = KeepAliveSettings.isRootKeepAliveEnabled(context),
     ): ActionResult {
         if (ShizukuManager.isAccessibilityRunning(context)) {
+            AccessibilityExitTracker.recordRestored(context, "无障碍服务正在运行")
             return ActionResult(true, "无障碍服务正在运行")
         }
         if (healAccessibilityViaSecureSettings(context)) {
+            AccessibilityExitTracker.recordRestored(context, "WRITE_SECURE_SETTINGS 自动恢复")
             return ActionResult(true, "已通过 WRITE_SECURE_SETTINGS 自动恢复无障碍服务")
         }
         if (ShizukuManager.hasShizukuPermission()) {
             val ok = ShizukuManager.enableAccessibilityService(context)
-            return ActionResult(ok, if (ok) "已通过 Shizuku 恢复无障碍服务" else "Shizuku 恢复无障碍服务失败")
+            val msg = if (ok) "已通过 Shizuku 恢复无障碍服务" else "Shizuku 恢复无障碍服务失败"
+            if (ok) AccessibilityExitTracker.recordRestored(context, msg) else AccessibilityExitTracker.recordHealFailed(context, msg)
+            return ActionResult(ok, msg)
         }
         if (allowRoot && isRootAvailable()) {
             val ok = healAccessibilityViaRoot(context)
-            return ActionResult(ok, if (ok) "已通过 Root 恢复无障碍服务" else "Root 恢复无障碍服务失败")
+            val msg = if (ok) "已通过 Root 恢复无障碍服务" else "Root 恢复无障碍服务失败"
+            if (ok) AccessibilityExitTracker.recordRestored(context, msg) else AccessibilityExitTracker.recordHealFailed(context, msg)
+            return ActionResult(ok, msg)
         }
-        return ActionResult(false, "无可用自愈通道，请先通过 Shizuku 或 Root 授权")
+        val failMsg = "无可用自愈通道，请先通过 Shizuku 或 Root 授权"
+        AccessibilityExitTracker.recordHealFailed(context, failMsg)
+        return ActionResult(false, failMsg)
     }
 }

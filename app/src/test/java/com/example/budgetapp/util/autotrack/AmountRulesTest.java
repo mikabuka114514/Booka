@@ -88,6 +88,19 @@ public class AmountRulesTest {
     }
 
     @Test
+    public void findPrimaryAmount_prefersPaidAmountOverTotalReduction() {
+        List<String> lines = java.util.Arrays.asList(
+                "优惠解析",
+                "共减¥12.00",
+                "实付款 ¥28.50"
+        );
+        AmountRules.AmountCandidate primary = AmountRules.findPrimaryAmount(lines);
+        assertNotNull(primary);
+        assertEquals(28.50d, primary.value, 0.001d);
+        assertNull(AmountRules.findPrimaryAmount(java.util.Arrays.asList("优惠解析", "共减¥12.00")));
+    }
+
+    @Test
     public void firstAmount_doesNotReturnAmountDueAsPaidAmount() {
         assertEquals(-1d, AmountRules.firstAmount("应付 1.13元"), 0.001d);
         assertNull(AmountRules.findPrimaryAmount(java.util.Arrays.asList("应付金额", "1.13元")));

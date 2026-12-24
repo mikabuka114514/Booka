@@ -320,9 +320,24 @@ class KeepAliveService : Service() {
         ensureChannel()
         val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val contentIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), flags,
-        )
+        val a11yRunning = try {
+            com.example.budgetapp.util.ShizukuManager.isAccessibilityRunning(this)
+        } catch (_: Throwable) {
+            true
+        }
+        if (!a11yRunning) {
+            com.example.budgetapp.keepalive.AccessibilityExitTracker.recordDisconnected(this, "无障碍服务已断开")
+        } else {
+            com.example.budgetapp.keepalive.AccessibilityExitTracker.recordRestored(this, "无障碍运行中")
+        }
+        val contentIntent = if (!a11yRunning) {
+            val settingsIntent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            PendingIntent.getActivity(this, 0, settingsIntent, flags)
+        } else {
+            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
+        }
         // 展开通知后的「记一笔」快捷操作，直接进入记账编辑页（与悬浮交易窗/小组件同一入口）。
         val quickAddIntent = Intent(this, MiuixRecordEditorActivity::class.java).apply {
             putExtra(MiuixRecordEditorActivity.EXTRA_TX_ID, -1)
@@ -356,11 +371,13 @@ class KeepAliveService : Service() {
             bindActionButton(this, R.id.btn_keep_alive_right, rightAction, quickAddPendingIntent, REQUEST_CODE_RIGHT_ACTION, flags)
         }
         val titleText = when {
+            !a11yRunning -> "无障碍已断开，点此重新开启"
             showExpense -> "今日支出 $expenseText"
             showIncome -> "今日收入 $incomeText"
             else -> "后台保活运行中"
         }
         val subtitleText = when {
+            !a11yRunning -> "点击前往系统无障碍设置恢复自动记账"
             showExpense && showIncome -> "今日收入 $incomeText"
             else -> ""
         }

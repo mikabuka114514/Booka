@@ -36,8 +36,8 @@ public class PromptTemplate {
         b.append("\n5. reason 不超过 30 字；candidates 给最多 3 个最可能的“一级/二级”。");
 
         b.append("\n\n【分类规则】");
-        b.append("\n1. category 与 subCategory 必须从当前启用分类中逐字选择，禁止编造；优先填二级分类。");
-        b.append("\n2. 无法归类时 category 留空且 confidence=0，交由用户确认。");
+        b.append("\n1. 严格以软件本地当前启用分类为准：category 与 subCategory 只能从给定分类列表中逐字原样选择，禁止自造、改写或缩写任何不存在的分类名；优先填二级分类。");
+        b.append("\n2. 无法归类或不确定时 category 留空 \"\" 且 confidence=0，交由用户确认，不要强行凑类。");
 
         b.append("\n\n【备注与资产规则】");
         b.append("\n1. merchant 填真实商户/收款方；summary 填商品或用途摘要（≤30 字）；note 禁止放订单号/手机号/客服QQ/营销广告。");
