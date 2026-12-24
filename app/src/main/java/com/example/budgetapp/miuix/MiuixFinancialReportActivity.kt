@@ -171,7 +171,7 @@ private fun MiuixFinancialReportScreen(
             val primaryArgb = MiuixTheme.colorScheme.primary.toArgb()
             if (curReport != null && curReport.hasData) {
                 val shape = RoundedCornerShape(14.dp)
-                val bgMod = Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                val bgColor = MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.12f)
                 Text(
                     text = if (exporting) "导出中..." else "保存长图",
                     fontSize = 13.5.sp,
@@ -179,8 +179,8 @@ private fun MiuixFinancialReportScreen(
                     color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier
                         .padding(end = 12.dp)
-                        .then(bgMod)
                         .clip(shape)
+                        .background(bgColor)
                         .clickable(enabled = !exporting) {
                             HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                             exporting = true

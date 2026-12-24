@@ -314,21 +314,14 @@ fun MiuixStatsPage(
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
                             MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.GridView,
-                                contentDescription = "效率工具箱",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
-                                }
-                            )
-                            MiuixTopBarCircleButton(
                                 imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
                                 contentDescription = "统计板块管理",
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp)
+                                modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp),
+                                iconModifier = Modifier.glassPopupAnchorContent(sectionAnchor)
                             )
                         }
                     }
@@ -393,9 +386,9 @@ fun MiuixStatsPage(
 
                         HorizontalPager(
                             state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier.weight(1f)
                         ) { page ->
-                            val isCurrentPage = page == pagerState.currentPage
                             val periodDate = remember(state.currentMode, state.anchorDate, page) {
                                 statsDateForPage(state.currentMode, state.anchorDate, page)
                             }
@@ -409,29 +402,14 @@ fun MiuixStatsPage(
                                 StatsAggregator.periodRangeMillis(state.currentMode, prevDate)
                             }
 
-                            val pageTx: List<Transaction> = if (isCurrentPage) {
-                                val live = remember(range[0], range[1], effectiveLedgerId) {
-                                    viewModel.getSettledTransactionsByRangeLive(range[0], range[1])
-                                }
-                                key(live) { live.observeAsState(emptyList()).value.orEmpty() }
-                            } else {
-                                val loaded by produceState<List<Transaction>>(
-                                    initialValue = emptyList(),
-                                    range[0],
-                                    range[1],
-                                    effectiveLedgerId
-                                ) {
-                                    value = withContext(Dispatchers.IO) {
-                                        val lid = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
-                                        AppDatabase.getDatabase(context)
-                                            .transactionDao()
-                                            .getFilteredTransactionsByLedgerSync(
-                                                range[0], range[1], null, null, null, null, null, lid
-                                            ).orEmpty()
-                                    }
-                                }
-                                loaded
+                            // 所有可见及预加载页统一订阅 LiveData，避免翻页时 currentPage 变化导致数据源切换并闪回 emptyList
+                            val live = remember(range[0], range[1], effectiveLedgerId) {
+                                viewModel.getSettledTransactionsByRangeLive(range[0], range[1])
                             }
+                            val pageTxOrNull: List<Transaction>? = key(live) {
+                                live.observeAsState(initial = null).value
+                            }
+                            val pageTx: List<Transaction> = pageTxOrNull.orEmpty()
 
                             val prevTx by produceState<List<Transaction>?>(
                                 initialValue = null,
@@ -454,27 +432,29 @@ fun MiuixStatsPage(
                                 initialValue = null,
                                 state.currentMode,
                                 periodDate,
-                                pageTx,
+                                pageTxOrNull,
                                 prevTx,
                                 hideOvertime,
                                 monthlyBaseSalary,
                                 isAmortizeViewEnabled,
                                 activeAmortizedAll
                             ) {
+                                val loadedPageTx = pageTxOrNull ?: return@produceState
+                                val loadedPrevTx = prevTx ?: return@produceState
                                 value = withContext(Dispatchers.Default) {
                                     val effectivePageTx = if (isAmortizeViewEnabled && state.currentMode != 2) {
                                         AmortizationHelper.applyAmortizationView(
-                                            pageTx, activeAmortizedAll, state.currentMode, periodDate
+                                            loadedPageTx, activeAmortizedAll, state.currentMode, periodDate
                                         )
                                     } else {
-                                        pageTx
+                                        loadedPageTx
                                     }
-                                    val effectivePrevTx = if (isAmortizeViewEnabled && state.currentMode != 2 && prevTx != null) {
+                                    val effectivePrevTx = if (isAmortizeViewEnabled && state.currentMode != 2) {
                                         AmortizationHelper.applyAmortizationView(
-                                            prevTx, activeAmortizedAll, state.currentMode, prevDate
+                                            loadedPrevTx, activeAmortizedAll, state.currentMode, prevDate
                                         )
                                     } else {
-                                        prevTx
+                                        loadedPrevTx
                                     }
                                     StatsAggregator.aggregate(
                                         mode = state.currentMode,

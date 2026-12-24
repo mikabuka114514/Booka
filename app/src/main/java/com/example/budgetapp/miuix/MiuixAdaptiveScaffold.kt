@@ -27,10 +27,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.budgetapp.util.HapticUtils
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -72,11 +74,16 @@ fun TextButton(
     cornerRadius: Dp = ButtonDefaults.CornerRadius,
     minWidth: Dp = ButtonDefaults.MinWidth,
     minHeight: Dp = ButtonDefaults.MinHeight,
-    insideMargin: PaddingValues = ButtonDefaults.InsideMargin
+    insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
+    haptic: Boolean = true
 ) {
+    val hostView = LocalView.current
     MiuixBaseTextButton(
         text = text,
-        onClick = onClick,
+        onClick = {
+            if (haptic) HapticUtils.tap(hostView)
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         colors = colors,
@@ -178,14 +185,16 @@ fun MiuixTopBarCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClickLabel: String? = null,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    iconModifier: Modifier = Modifier
 ) {
+    val hostView = LocalView.current
     val iconContent: @Composable () -> Unit = {
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
             tint = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.size(MiuixTopBarActionIconSize)
+            modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
     Box(
@@ -197,15 +206,24 @@ fun MiuixTopBarCircleButton(
                     Modifier.clickable(
                         role = Role.Button,
                         onClickLabel = contentDescription,
-                        onClick = onClick
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onClick()
+                        }
                     )
                 } else {
                     Modifier.combinedClickable(
                         role = Role.Button,
                         onClickLabel = contentDescription,
-                        onClick = onClick,
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onClick()
+                        },
                         onLongClickLabel = onLongClickLabel,
-                        onLongClick = onLongClick
+                        onLongClick = {
+                            HapticUtils.longPress(hostView)
+                            onLongClick()
+                        }
                     )
                 }
             ),
@@ -225,6 +243,7 @@ fun MiuixTopBarCircleButton(
     onLongClick: (() -> Unit)? = null,
     iconModifier: Modifier = Modifier
 ) {
+    val hostView = LocalView.current
     val iconContent: @Composable () -> Unit = {
         Symbol(
             symbol = symbol,
@@ -242,15 +261,24 @@ fun MiuixTopBarCircleButton(
                     Modifier.clickable(
                         role = Role.Button,
                         onClickLabel = contentDescription,
-                        onClick = onClick
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onClick()
+                        }
                     )
                 } else {
                     Modifier.combinedClickable(
                         role = Role.Button,
                         onClickLabel = contentDescription,
-                        onClick = onClick,
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onClick()
+                        },
                         onLongClickLabel = onLongClickLabel,
-                        onLongClick = onLongClick
+                        onLongClick = {
+                            HapticUtils.longPress(hostView)
+                            onLongClick()
+                        }
                     )
                 }
             ),

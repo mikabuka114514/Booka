@@ -3,8 +3,14 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,8 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,9 +55,13 @@ import com.example.budgetapp.database.SavingPlanDao
 import com.example.budgetapp.database.SavingPlanEntry
 import com.example.budgetapp.savingplan.SavingPlanCalculator
 import com.example.budgetapp.savingplan.SavingPlanManager
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -120,6 +133,7 @@ private fun MiuixSavingPlanScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
     val manager = remember { SavingPlanManager.getInstance(context) }
     val planDao = remember { db.savingPlanDao() }
@@ -167,41 +181,34 @@ private fun MiuixSavingPlanScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "saving_plan_header") {
-                if (!showCreateForm) {
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "把目标拆成每一步",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "按固定频率存钱，或自由设定目标。可只记录进度，也可关联真实资产账户转账；所有资金变动只会在你确认存取时发生，不会自动划款。",
-                                fontSize = 12.5.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                            TextButton(
-                                text = "新建存钱计划",
-                                onClick = { showCreateForm = true },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "把目标拆成每一步",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "按固定频率存钱，或自由设定目标。可只记录进度，也可关联真实资产账户转账；所有资金变动只会在你确认存取时发生，不会自动划款。",
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        TextButton(
+                            text = "新建存钱计划",
+                            onClick = {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                showCreateForm = true
+                            },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                } else {
-                    CreatePlanForm(
-                        manager = manager,
-                        assets = allAssets,
-                        defaultCurrency = defaultCurrency,
-                        onCreated = { showCreateForm = false },
-                        onCancel = { showCreateForm = false }
-                    )
                 }
             }
 
@@ -246,10 +253,10 @@ private fun MiuixSavingPlanScreen(
                             entryInitialCents = 0L
                         },
                         onPause = { clicked ->
-                            manager.pausePlan(clicked.id, simpleResultCallback(context))
+                            manager.pausePlan(clicked.id, simpleResultCallback(context, hostView))
                         },
                         onResume = { clicked ->
-                            manager.resumePlan(clicked.id, simpleResultCallback(context))
+                            manager.resumePlan(clicked.id, simpleResultCallback(context, hostView))
                         },
                         onArchive = { clicked ->
                             archivePlanId = clicked.id
@@ -258,6 +265,15 @@ private fun MiuixSavingPlanScreen(
                 }
             }
         }
+
+        CreatePlanSheet(
+            show = showCreateForm,
+            manager = manager,
+            assets = allAssets,
+            defaultCurrency = defaultCurrency,
+            onCreated = { showCreateForm = false },
+            onDismiss = { showCreateForm = false }
+        )
 
         if (entryPlan != null) {
             SavingPlanEntryDialog(
@@ -292,7 +308,7 @@ private fun MiuixSavingPlanScreen(
                         onClick = {
                             val id = archivePlan.id
                             archivePlanId = null
-                            manager.archivePlan(id, simpleResultCallback(context))
+                            manager.archivePlan(id, simpleResultCallback(context, hostView))
                         },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f)
@@ -547,18 +563,21 @@ private fun PlanCard(
 }
 
 @Composable
-private fun CreatePlanForm(
+private fun CreatePlanSheet(
+    show: Boolean,
     manager: SavingPlanManager,
     assets: List<AssetAccount>,
     defaultCurrency: String,
     onCreated: () -> Unit,
-    onCancel: () -> Unit
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val presets = remember { SavingPlanCalculator.presets() }
     val presetTitles = remember(presets) { presets.map { it.title } }
     val frequencyLabels = remember { FIXED_FREQUENCIES.map { SavingPlanCalculator.frequencyLabel(it) } }
     val initialPreset = remember { presets.first() }
+    val scrollState = rememberScrollState()
 
     var selectedPresetIndex by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf(initialPreset.title) }
@@ -584,6 +603,24 @@ private fun CreatePlanForm(
     var sourceAssetId by remember { mutableIntStateOf(0) }
     var targetAssetId by remember { mutableIntStateOf(0) }
     var submitting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(show) {
+        if (show) {
+            selectedPresetIndex = 0
+            name = initialPreset.title
+            ruleType = initialPreset.ruleType
+            frequency = FIXED_FREQUENCIES.firstOrNull { it == initialPreset.frequency } ?: SavingPlan.FREQ_MONTHLY
+            periodCountText = if (initialPreset.periodCount > 0) initialPreset.periodCount.toString() else ""
+            startText = if (initialPreset.startAmountCents > 0L) formatCentsPlain(initialPreset.startAmountCents) else ""
+            stepText = if (initialPreset.stepCents > 0L) formatCentsPlain(initialPreset.stepCents) else ""
+            targetText = if (initialPreset.targetCents > 0L) formatCentsPlain(initialPreset.targetCents) else ""
+            currencyText = defaultCurrency
+            sourceAssetId = 0
+            targetAssetId = 0
+            submitting = false
+            scrollState.scrollTo(0)
+        }
+    }
 
     val isFlexible = ruleType == SavingPlan.RULE_FLEXIBLE
     val selectedPreset = presets.getOrNull(selectedPresetIndex) ?: initialPreset
@@ -613,181 +650,244 @@ private fun CreatePlanForm(
     } else {
         0
     }
+    val accountError = when {
+        activeSourceId > 0 && activeSourceId == activeTargetId -> "资金来源账户和目标账户不能相同。"
+        (activeSourceId == 0) != (activeTargetId == 0) -> "请同时选择资金来源账户和目标账户，或都保持不设置。"
+        else -> null
+    }
+    val groupCardColors = CardDefaults.defaultColors(
+        color = MiuixTheme.colorScheme.surfaceContainer
+    )
+    val dividerColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.14f)
 
-    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+    WindowBottomSheet(
+        show = show,
+        title = "新建存钱计划",
+        allowDismiss = !submitting,
+        onDismissRequest = { if (!submitting) onDismiss() }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "新建存钱计划",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-
-            MiuixDropdownPreference(
-                title = "选择模板",
-                items = presetTitles,
-                selectedIndex = selectedPresetIndex.coerceIn(0, presetTitles.lastIndex),
-                onSelectedIndexChange = { index ->
-                    if (index in presets.indices) {
-                        val preset = presets[index]
-                        selectedPresetIndex = index
-                        name = preset.title
-                        ruleType = preset.ruleType
-                        frequency = if (preset.frequency == SavingPlan.FREQ_FLEXIBLE) {
-                            SavingPlan.FREQ_MONTHLY
-                        } else {
-                            preset.frequency
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 分组 1：模板选择（遵循 Miuix 规范，Preference 直接放入 Card，无额外内边距）
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    insideMargin = PaddingValues(0.dp),
+                    colors = groupCardColors
+                ) {
+                    MiuixDropdownPreference(
+                        title = "选择模板",
+                        summary = selectedPreset.description,
+                        items = presetTitles,
+                        selectedIndex = selectedPresetIndex.coerceIn(0, presetTitles.lastIndex),
+                        onSelectedIndexChange = { index ->
+                            if (index in presets.indices) {
+                                val preset = presets[index]
+                                selectedPresetIndex = index
+                                name = preset.title
+                                ruleType = preset.ruleType
+                                frequency = if (preset.frequency == SavingPlan.FREQ_FLEXIBLE) {
+                                    SavingPlan.FREQ_MONTHLY
+                                } else {
+                                    preset.frequency
+                                }
+                                periodCountText = if (preset.periodCount > 0) preset.periodCount.toString() else ""
+                                startText = if (preset.startAmountCents > 0L) formatCentsPlain(preset.startAmountCents) else ""
+                                stepText = if (preset.stepCents > 0L) formatCentsPlain(preset.stepCents) else ""
+                                targetText = if (preset.targetCents > 0L) formatCentsPlain(preset.targetCents) else ""
+                            }
                         }
-                        periodCountText = if (preset.periodCount > 0) preset.periodCount.toString() else ""
-                        startText = if (preset.startAmountCents > 0L) formatCentsPlain(preset.startAmountCents) else ""
-                        stepText = if (preset.stepCents > 0L) formatCentsPlain(preset.stepCents) else ""
-                        targetText = if (preset.targetCents > 0L) formatCentsPlain(preset.targetCents) else ""
+                    )
+                }
+
+                // 分组 2：计划规则
+                Text(
+                    text = "计划规则",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+
+                TextField(
+                    value = name,
+                    onValueChange = { if (!submitting) name = it.replace("\n", "") },
+                    label = "计划名称",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                AnimatedVisibility(
+                    visible = !isFlexible,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val selectedFrequencyIndex = FIXED_FREQUENCIES.indexOf(frequency).coerceAtLeast(0)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            insideMargin = PaddingValues(0.dp),
+                            colors = groupCardColors
+                        ) {
+                            MiuixDropdownPreference(
+                                title = "存钱频率",
+                                items = frequencyLabels,
+                                selectedIndex = selectedFrequencyIndex.coerceIn(0, frequencyLabels.lastIndex),
+                                onSelectedIndexChange = { index ->
+                                    FIXED_FREQUENCIES.getOrNull(index)?.let { frequency = it }
+                                }
+                            )
+                        }
+                        TextField(
+                            value = startText,
+                            onValueChange = { if (!submitting) startText = sanitizeMoneyInput(it) },
+                            label = if (ruleType == SavingPlan.RULE_FIXED) "每期金额（元）" else "首期金额（元）",
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        AnimatedVisibility(
+                            visible = ruleType == SavingPlan.RULE_INCREASE || ruleType == SavingPlan.RULE_DECREASE,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            TextField(
+                                value = stepText,
+                                onValueChange = { if (!submitting) stepText = sanitizeMoneyInput(it) },
+                                label = if (ruleType == SavingPlan.RULE_INCREASE) "每期递增金额（元，可为 0）" else "每期递减金额（元，可为 0）",
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        TextField(
+                            value = periodCountText,
+                            onValueChange = { if (!submitting) periodCountText = sanitizeDigits(it) },
+                            label = "期数（1-1000）",
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
-            )
-            Text(
-                text = selectedPreset.description,
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
 
-            TextField(
-                value = name,
-                onValueChange = { if (!submitting) name = it.replace("\n", "") },
-                label = "计划名称",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+                AnimatedVisibility(
+                    visible = isFlexible,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Text(
+                        text = "灵活目标不设固定期数、频率和到期日，可随时按任意正金额存取。",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
 
-            if (!isFlexible) {
-                val selectedFrequencyIndex = FIXED_FREQUENCIES.indexOf(frequency).coerceAtLeast(0)
-                MiuixDropdownPreference(
-                    title = "存钱频率",
-                    items = frequencyLabels,
-                    selectedIndex = selectedFrequencyIndex.coerceIn(0, frequencyLabels.lastIndex),
-                    onSelectedIndexChange = { index ->
-                        FIXED_FREQUENCIES.getOrNull(index)?.let { frequency = it }
-                    }
-                )
                 TextField(
-                    value = startText,
-                    onValueChange = { if (!submitting) startText = sanitizeMoneyInput(it) },
-                    label = when (ruleType) {
-                        SavingPlan.RULE_FIXED -> "每期金额（元）"
-                        SavingPlan.RULE_INCREASE -> "首期金额（元）"
-                        else -> "首期金额（元）"
-                    },
+                    value = if (isFlexible) targetText else preview.targetCents?.let { formatCentsPlain(it) } ?: "",
+                    onValueChange = { if (isFlexible && !submitting) targetText = sanitizeMoneyInput(it) },
+                    label = if (isFlexible) "目标金额（元）" else "目标金额（自动计算，元）",
                     singleLine = true,
+                    readOnly = !isFlexible,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (ruleType == SavingPlan.RULE_INCREASE || ruleType == SavingPlan.RULE_DECREASE) {
-                    TextField(
-                        value = stepText,
-                        onValueChange = { if (!submitting) stepText = sanitizeMoneyInput(it) },
-                        label = if (ruleType == SavingPlan.RULE_INCREASE) "每期递增金额（元，可为 0）" else "每期递减金额（元，可为 0）",
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Text(
+                    text = preview.error ?: if (isFlexible) {
+                        "填写你希望达成的目标金额，后续可自由存取。"
+                    } else {
+                        "固定期数计划的总目标按每期金额自动求和，不能手动修改。"
+                    },
+                    fontSize = 12.sp,
+                    color = if (preview.error != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
                 TextField(
-                    value = periodCountText,
-                    onValueChange = { if (!submitting) periodCountText = sanitizeDigits(it) },
-                    label = "期数（1-1000）",
+                    value = currencyText,
+                    onValueChange = {
+                        if (!submitting) {
+                            currencyText = it.replace("\n", "").take(8)
+                            sourceAssetId = 0
+                            targetAssetId = 0
+                        }
+                    },
+                    label = "币种符号",
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-            } else {
-                Text(
-                    text = "灵活目标不设固定期数、频率和到期日，可随时按任意正金额存取。",
-                    fontSize = 12.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-            }
 
-            TextField(
-                value = if (isFlexible) targetText else preview.targetCents?.let { formatCentsPlain(it) } ?: "",
-                onValueChange = { if (isFlexible && !submitting) targetText = sanitizeMoneyInput(it) },
-                label = if (isFlexible) "目标金额（元）" else "目标金额（自动计算，元）",
-                singleLine = true,
-                readOnly = !isFlexible,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = preview.error ?: if (isFlexible) {
-                    "填写你希望达成的目标金额，后续可自由存取。"
-                } else {
-                    "固定期数计划的总目标按每期金额自动求和，不能手动修改。"
-                },
-                fontSize = 12.sp,
-                color = if (preview.error != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-
-            TextField(
-                value = currencyText,
-                onValueChange = {
-                    if (!submitting) {
-                        currencyText = it.replace("\n", "").take(8)
-                        sourceAssetId = 0
-                        targetAssetId = 0
-                    }
-                },
-                label = "币种符号",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(
-                text = "真实转账账户（可选）",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "仅列出与计划币种相同、类型为资产或理财的账户。不设置时计划仍可正常只记进度；真实转账仅在确认存取时发生。",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            )
-            MiuixDropdownPreference(
-                title = "资金来源账户",
-                items = accountItems,
-                selectedIndex = selectedSourceIndex.coerceIn(0, accountItems.lastIndex),
-                onSelectedIndexChange = { index ->
-                    sourceAssetId = eligibleAccounts.getOrNull(index - 1)?.id ?: 0
+                // 分组 3：真实转账账户（可选）
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "真实转账账户（可选）",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                    )
+                    Text(
+                        text = "仅列出与计划币种相同、类型为资产或理财的账户。不设置时仍可只记进度；真实转账仅在确认存取时发生。",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 }
-            )
-            MiuixDropdownPreference(
-                title = "目标账户",
-                items = accountItems,
-                selectedIndex = selectedTargetIndex.coerceIn(0, accountItems.lastIndex),
-                onSelectedIndexChange = { index ->
-                    targetAssetId = eligibleAccounts.getOrNull(index - 1)?.id ?: 0
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    insideMargin = PaddingValues(0.dp),
+                    colors = groupCardColors
+                ) {
+                    MiuixDropdownPreference(
+                        title = "资金来源账户",
+                        items = accountItems,
+                        selectedIndex = selectedSourceIndex.coerceIn(0, accountItems.lastIndex),
+                        onSelectedIndexChange = { index ->
+                            sourceAssetId = eligibleAccounts.getOrNull(index - 1)?.id ?: 0
+                        }
+                    )
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = dividerColor,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    MiuixDropdownPreference(
+                        title = "目标账户",
+                        items = accountItems,
+                        selectedIndex = selectedTargetIndex.coerceIn(0, accountItems.lastIndex),
+                        onSelectedIndexChange = { index ->
+                            targetAssetId = eligibleAccounts.getOrNull(index - 1)?.id ?: 0
+                        }
+                    )
                 }
-            )
-            if (activeSourceId > 0 && activeSourceId == activeTargetId) {
-                Text(
-                    text = "资金来源账户和目标账户不能相同。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            } else if ((activeSourceId == 0) != (activeTargetId == 0)) {
-                Text(
-                    text = "请同时选择资金来源账户和目标账户，或都保持不设置。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+
+                AnimatedVisibility(
+                    visible = accountError != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Text(
+                        text = accountError ?: "",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
             }
 
             Row(
@@ -796,7 +896,7 @@ private fun CreatePlanForm(
             ) {
                 TextButton(
                     text = "取消",
-                    onClick = onCancel,
+                    onClick = onDismiss,
                     enabled = !submitting,
                     modifier = Modifier.weight(1f)
                 )
@@ -865,6 +965,7 @@ private fun CreatePlanForm(
                         manager.createPlan(draft, object : SavingPlanManager.Callback {
                             override fun onResult(result: SavingPlanManager.Result) {
                                 submitting = false
+                                if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                 MiuixToastHelper.showShort(context.applicationContext, result.message)
                                 if (result.ok) onCreated()
                             }
@@ -890,6 +991,7 @@ private fun SavingPlanEntryDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val entries by remember(plan.id) { dao.getEntriesLive(plan.id) }
         .observeAsState(initial = emptyList<SavingPlanEntry>())
 
@@ -1073,6 +1175,7 @@ private fun SavingPlanEntryDialog(
                             return@TextButton
                         }
                         if (useTransfer && !transferReady) {
+                            HapticUtils.reject(hostView)
                             MiuixToastHelper.showShort(context.applicationContext, transferIssue ?: "账户不满足真实转账条件")
                             return@TextButton
                         }
@@ -1097,6 +1200,7 @@ private fun SavingPlanEntryDialog(
                             object : SavingPlanManager.Callback {
                                 override fun onResult(result: SavingPlanManager.Result) {
                                     submitting = false
+                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                     MiuixToastHelper.showShort(context.applicationContext, result.message)
                                     if (result.ok) onDismiss()
                                 }
@@ -1116,9 +1220,10 @@ private fun SavingPlanEntryDialog(
 // Formatting, parsing and small helpers
 // -------------------------------------------------------------------------------------------------
 
-private fun simpleResultCallback(context: Context): SavingPlanManager.Callback {
+private fun simpleResultCallback(context: Context, hostView: View): SavingPlanManager.Callback {
     return object : SavingPlanManager.Callback {
         override fun onResult(result: SavingPlanManager.Result) {
+            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
             MiuixToastHelper.showShort(context.applicationContext, result.message)
         }
     }
