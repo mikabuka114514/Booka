@@ -10,6 +10,8 @@ import com.example.budgetapp.database.Transaction;
 
 import org.junit.Test;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -203,5 +205,89 @@ public class AccountFundLogCalculatorTest {
         assertEquals(120.0, AccountFundLogCalculator.openingBalanceFor(onlyTransfer, ledger.currentBalance), 0.0001);
 
         assertTrue(AccountFundLogCalculator.filter(new ArrayList<>(), 0L, 0L, null).isEmpty());
+    }
+
+    private long atDay(LocalDate date) {
+        return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 12 * 3600_000L;
+    }
+
+    @Test public void flowBucketsFillDailyGapsAndSeparateInflowOutflow() {
+        AssetAccount asset = account(1, "微信钱包", 0, -30.01);
+        LocalDate base = LocalDate.of(2026, 12, 20);
+        Transaction t1 = tx(1, atDay(base), 0, "杂项", 30.0, 1, "活动收款");
+        Transaction t2 = tx(2, atDay(base.plusDays(3)), 0, "购物", 0.01, 1, "便利店");
+        Transaction t3 = tx(3, atDay(base.plusDays(3)), 1, "退款", 5.0, 1, "退款到账");
+        AccountFundLogCalculator.Ledger ledger = AccountFundLogCalculator.build(
+                asset, Collections.singletonList(asset), Arrays.asList(t2, t3, t1));
+
+        long startMs = base.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long nowMs = atDay(LocalDate.of(2026, 12, 25));
+        List<AccountFundLogCalculator.FlowBucket> buckets =
+                AccountFundLogCalculator.buildFlowBuckets(ledger.entries, startMs, nowMs);
+
+        assertEquals(6, buckets.size());
+        assertEquals("12/20", buckets.get(0).label);
+        assertEquals(30.0, buckets.get(0).outflow, 0.0001);
+        assertEquals(0.0, buckets.get(0).inflow, 0.0001);
+        assertEquals(0.0, buckets.get(1).outflow, 0.0001);
+        assertEquals("12/23", buckets.get(3).label);
+        assertEquals(0.01, buckets.get(3).outflow, 0.0001);
+        assertEquals(5.0, buckets.get(3).inflow, 0.0001);
+        assertEquals(0.0, buckets.get(5).outflow, 0.0001);
+    }
+
+    @Test public void flowBucketsUseWeeklyAndMonthlyGranularityForWideRanges() {
+        AssetAccount asset = account(1, "银行卡", 0, 200.0);
+        LocalDate base = LocalDate.of(2026, 1, 1);
+        Transaction t1 = tx(1, atDay(base), 1, "工资", 100.0, 1, "");
+        Transaction t2 = tx(2, atDay(base.plusDays(40)), 0, "购物", 40.0, 1, "");
+        AccountFundLogCalculator.Ledger weeklyLedger = AccountFundLogCalculator.build(
+                asset, Collections.singletonList(asset), Arrays.asList(t1, t2));
+        long startMs = base.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        List<AccountFundLogCalculator.FlowBucket> weekly = AccountFundLogCalculator.buildFlowBuckets(
+                weeklyLedger.entries, startMs, atDay(base.plusDays(90)));
+        assertEquals(13, weekly.size());
+        assertEquals(100.0, weekly.get(0).inflow, 0.0001);
+        assertEquals(40.0, weekly.get(5).outflow, 0.0001);
+
+        List<AccountFundLogCalculator.FlowBucket> monthly = AccountFundLogCalculator.buildFlowBuckets(
+                weeklyLedger.entries, startMs, atDay(base.plusMonths(10)));
+        assertEquals(11, monthly.size());
+        assertEquals("1月", monthly.get(0).label);
+        assertEquals(100.0, monthly.get(0).inflow, 0.0001);
+        assertEquals(40.0, monthly.get(1).outflow, 0.0001);
+    }
+
+    @Test public void categorySlicesSortAndMergeRemainderIntoOther() {
+        AssetAccount asset = account(1, "银行卡", 0, 0.0);
+        List<Transaction> txs = new ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            txs.add(tx(i, atDay(LocalDate.of(2026, 12, i)), 0, "分类" + i, i * 10.0, 1, ""));
+        }
+        txs.add(tx(8, atDay(LocalDate.of(2026, 12, 8)), 1, "工资", 500.0, 1, ""));
+        AccountFundLogCalculator.Ledger ledger = AccountFundLogCalculator.build(
+                asset, Collections.singletonList(asset), txs);
+
+        List<AccountFundLogCalculator.CategorySlice> outSlices =
+                AccountFundLogCalculator.buildCategorySlices(ledger.entries, false, 5);
+        assertEquals(5, outSlices.size());
+        assertEquals("分类7", outSlices.get(0).label);
+        assertEquals(70.0, outSlices.get(0).amount, 0.0001);
+        assertEquals("其他", outSlices.get(4).label);
+        assertEquals(10.0 + 20.0 + 30.0, outSlices.get(4).amount, 0.0001);
+        double sumFraction = 0.0;
+        double sumAmount = 0.0;
+        for (AccountFundLogCalculator.CategorySlice s : outSlices) {
+            sumFraction += s.fraction;
+            sumAmount += s.amount;
+        }
+        assertEquals(1.0, sumFraction, 0.0001);
+        assertEquals(280.0, sumAmount, 0.0001);
+
+        List<AccountFundLogCalculator.CategorySlice> inSlices =
+                AccountFundLogCalculator.buildCategorySlices(ledger.entries, true, 5);
+        assertEquals(1, inSlices.size());
+        assertEquals("工资", inSlices.get(0).label);
+        assertEquals(1.0, inSlices.get(0).fraction, 0.0001);
     }
 }

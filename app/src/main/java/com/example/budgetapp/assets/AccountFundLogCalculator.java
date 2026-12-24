@@ -3,10 +3,17 @@ package com.example.budgetapp.assets;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.Transaction;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -338,5 +345,175 @@ public final class AccountFundLogCalculator {
         if (filtered == null || filtered.isEmpty()) return currentBalance;
         Entry first = filtered.get(0);
         return first.balanceAfter - first.delta;
+    }
+
+    /** 时间桶内的资金流入/流出汇总（金额均为非负绝对值，便于柱状图直接对比）。 */
+    public static final class FlowBucket {
+        public final String label;
+        public final double inflow;
+        public final double outflow;
+
+        public FlowBucket(String label, double inflow, double outflow) {
+            this.label = label;
+            this.inflow = inflow;
+            this.outflow = outflow;
+        }
+    }
+
+    /** 分类构成切片。fraction 为该切片占当前方向总额的比例（0~1）。 */
+    public static final class CategorySlice {
+        public final String label;
+        public final double amount;
+        public final double fraction;
+
+        public CategorySlice(String label, double amount, double fraction) {
+            this.label = label;
+            this.amount = amount;
+            this.fraction = fraction;
+        }
+    }
+
+    /**
+     * 将筛选后的流水聚合成时间桶（按时间正序）。
+     * 跨度 ≤31 天按自然日；≤183 天按 7 天窗口；其余按月（>24 个月按年）。
+     * 补零填充时间桶，保证稀疏流水也能看到时间分布。
+     */
+    public static List<FlowBucket> buildFlowBuckets(List<Entry> filtered, long rangeStartMs, long nowMs) {
+        if (filtered == null || filtered.isEmpty()) return Collections.emptyList();
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate firstEntryDate = toLocalDate(filtered.get(0).date, zone);
+        LocalDate lastEntryDate = toLocalDate(filtered.get(filtered.size() - 1).date, zone);
+        LocalDate startDate = rangeStartMs > 0L ? toLocalDate(rangeStartMs, zone) : firstEntryDate;
+        LocalDate endDate = rangeStartMs > 0L
+                ? maxDate(toLocalDate(nowMs, zone), lastEntryDate)
+                : lastEntryDate;
+        if (endDate.isBefore(startDate)) endDate = startDate;
+
+        long spanDays = ChronoUnit.DAYS.between(startDate, endDate) + 1L;
+        List<FlowBucket> result = new ArrayList<>();
+        if (spanDays <= 31L) {
+            Map<LocalDate, double[]> sums = new LinkedHashMap<>();
+            for (LocalDate d = startDate; !d.isAfter(endDate); d = d.plusDays(1)) {
+                sums.put(d, new double[2]);
+            }
+            accumulateBuckets(filtered, zone, d -> sums.get(d));
+            for (Map.Entry<LocalDate, double[]> e : sums.entrySet()) {
+                LocalDate d = e.getKey();
+                result.add(new FlowBucket(String.format(Locale.CHINA, "%d/%d", d.getMonthValue(), d.getDayOfMonth()),
+                        e.getValue()[0], e.getValue()[1]));
+            }
+        } else if (spanDays <= 183L) {
+            int bucketCount = (int) ((spanDays - 1L) / 7L) + 1;
+            double[][] sums = new double[bucketCount][2];
+            for (Entry entry : filtered) {
+                long offset = ChronoUnit.DAYS.between(startDate, toLocalDate(entry.date, zone));
+                if (offset < 0) continue;
+                int idx = (int) (offset / 7L);
+                if (idx >= 0 && idx < bucketCount) addDelta(sums[idx], entry.delta);
+            }
+            for (int i = 0; i < bucketCount; i++) {
+                LocalDate bStart = startDate.plusDays(i * 7L);
+                result.add(new FlowBucket(
+                        String.format(Locale.CHINA, "%d/%d", bStart.getMonthValue(), bStart.getDayOfMonth()),
+                        sums[i][0], sums[i][1]));
+            }
+        } else {
+            YearMonth startMonth = YearMonth.from(startDate);
+            YearMonth endMonth = YearMonth.from(endDate);
+            long monthCount = ChronoUnit.MONTHS.between(startMonth, endMonth) + 1L;
+            if (monthCount <= 24L) {
+                Map<YearMonth, double[]> sums = new LinkedHashMap<>();
+                for (YearMonth ym = startMonth; !ym.isAfter(endMonth); ym = ym.plusMonths(1)) {
+                    sums.put(ym, new double[2]);
+                }
+                accumulateBuckets(filtered, zone, d -> {
+                    YearMonth ym = YearMonth.from(d);
+                    double[] s = sums.get(ym);
+                    return s != null ? s : new double[2];
+                });
+                boolean crossYear = startMonth.getYear() != endMonth.getYear();
+                for (Map.Entry<YearMonth, double[]> e : sums.entrySet()) {
+                    YearMonth ym = e.getKey();
+                    String label = crossYear
+                            ? String.format(Locale.CHINA, "%d年%d月", ym.getYear(), ym.getMonthValue())
+                            : ym.getMonthValue() + "月";
+                    result.add(new FlowBucket(label, e.getValue()[0], e.getValue()[1]));
+                }
+            } else {
+                Map<Integer, double[]> sums = new LinkedHashMap<>();
+                for (int y = startMonth.getYear(); y <= endMonth.getYear(); y++) sums.put(y, new double[2]);
+                accumulateBuckets(filtered, zone, d -> {
+                    int y = d.getYear();
+                    double[] s = sums.get(y);
+                    return s != null ? s : new double[2];
+                });
+                for (Map.Entry<Integer, double[]> e : sums.entrySet()) {
+                    result.add(new FlowBucket(e.getKey() + "年", e.getValue()[0], e.getValue()[1]));
+                }
+            }
+        }
+        return result;
+    }
+
+    private interface DateKeyMapper {
+        double[] map(LocalDate date);
+    }
+
+    private static void accumulateBuckets(List<Entry> filtered, ZoneId zone, DateKeyMapper mapper) {
+        // LinkedHashMap 预填充后按日期取桶；映射未命中（跨边界）时忽略。
+        for (Entry entry : filtered) {
+            LocalDate d = toLocalDate(entry.date, zone);
+            double[] slot = mapper.map(d);
+            if (slot != null) addDelta(slot, entry.delta);
+        }
+    }
+
+    private static void addDelta(double[] slot, double delta) {
+        if (delta > EPSILON) slot[0] += delta;
+        else if (delta < -EPSILON) slot[1] += -delta;
+    }
+
+    private static LocalDate toLocalDate(long epochMs, ZoneId zone) {
+        return java.time.Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate();
+    }
+
+    private static LocalDate maxDate(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
+    }
+
+    /**
+     * 分类构成：按资金方向汇总 title 金额并降序排列，最多 maxSlices 项，超出部分合并为「其他」。
+     * inflow=true 统计正净流入，false 统计净流出绝对值。
+     */
+    public static List<CategorySlice> buildCategorySlices(List<Entry> filtered, boolean inflow, int maxSlices) {
+        if (filtered == null || filtered.isEmpty() || maxSlices <= 0) return Collections.emptyList();
+        Map<String, Double> totals = new LinkedHashMap<>();
+        double grandTotal = 0.0;
+        for (Entry entry : filtered) {
+            double amount = inflow ? entry.delta : -entry.delta;
+            if (amount <= EPSILON) continue;
+            String label = entry.title == null || entry.title.trim().isEmpty() ? "未分类" : entry.title.trim();
+            totals.put(label, totals.containsKey(label) ? totals.get(label) + amount : amount);
+            grandTotal += amount;
+        }
+        if (totals.isEmpty() || grandTotal <= EPSILON) return Collections.emptyList();
+        List<Map.Entry<String, Double>> sorted = new ArrayList<>(totals.entrySet());
+        Collections.sort(sorted, (a, b) -> {
+            int c = Double.compare(b.getValue(), a.getValue());
+            return c != 0 ? c : a.getKey().compareTo(b.getKey());
+        });
+
+        List<CategorySlice> result = new ArrayList<>();
+        int keepCount = sorted.size() <= maxSlices ? sorted.size() : Math.max(1, maxSlices - 1);
+        for (int i = 0; i < keepCount; i++) {
+            Map.Entry<String, Double> e = sorted.get(i);
+            result.add(new CategorySlice(e.getKey(), e.getValue(), e.getValue() / grandTotal));
+        }
+        if (sorted.size() > maxSlices && maxSlices >= 2) {
+            double otherSum = 0.0;
+            for (int i = keepCount; i < sorted.size(); i++) otherSum += sorted.get(i).getValue();
+            result.add(new CategorySlice("其他", otherSum, otherSum / grandTotal));
+        }
+        return result;
     }
 }
