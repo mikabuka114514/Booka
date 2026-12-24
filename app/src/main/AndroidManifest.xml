@@ -449,6 +449,19 @@
 
         <!-- AI 语音记账：独立的 MIUIX 底部弹窗，只调用系统语音识别，不再连带打开 AI 记账助手 -->
         <activity
+            android:name=".miuix.ScreenshotQuickScanActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:finishOnTaskLaunch="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="io.github.poorka.booka.action.SCREENSHOT_QUICK_SCAN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".miuix.MiuixVoiceBookkeepingActivity"
             android:excludeFromRecents="true"
             android:exported="true"

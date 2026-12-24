@@ -245,7 +245,55 @@ public class SelectToSpeakService extends AccessibilityService {
                 null,
                 this::handleDouShengShengPaymentPage);
 
+        // 淘宝 / 天猫：收银台与支付成功页（经 PaymentVisitTracker 去重、交确认窗处理）
+        registry.register("taobao",
+                com.example.budgetapp.util.autotrack.TaobaoCashierParser::isTaobaoPackage,
+                null,
+                this::handleTaobaoCashierPage);
+
         return registry;
+    }
+
+    private boolean handleTaobaoCashierPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleNodeTexts(root, lines);
+        com.example.budgetapp.util.autotrack.TaobaoCashierParser.Result parsed =
+                com.example.budgetapp.util.autotrack.TaobaoCashierParser.parse(lines);
+        if (parsed == null) return false;
+        String pkg = root.getPackageName() == null ? "com.taobao.taobao" : root.getPackageName().toString();
+        String remark = parsed.title.isEmpty() ? "淘宝购物" : parsed.title;
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
+        item.amount = parsed.amount;
+        item.type = 0;
+        item.category = "购物";
+        item.remark = remark;
+        item.appName = "淘宝";
+        item.note = parsed.account;
+        item.packageName = pkg;
+        item.sourceText = String.join("\n", lines);
+        item.confidence = parsed.confidence;
+        openConfirmPopup(this, item);
+        return true;
+    }
+
+    private void collectVisibleNodeTexts(AccessibilityNodeInfo node, java.util.List<String> out) {
+        if (node == null || out.size() >= 200) return;
+        CharSequence text = node.getText();
+        if (text != null && text.length() > 0) {
+            String s = text.toString().trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        CharSequence desc = node.getContentDescription();
+        if (desc != null && desc.length() > 0) {
+            String s = desc.toString().trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            collectVisibleNodeTexts(node.getChild(i), out);
+        }
     }
 
     private final Runnable scanRunnable = new Runnable() {

@@ -51,4 +51,17 @@
             android:targetClass="com.example.budgetapp.miuix.MiuixRecordEditorActivity" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
+
+    <shortcut
+        android:shortcutId="screenshot_quick_scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_scan"
+        android:shortcutShortLabel="@string/shortcut_screenshot_scan"
+        android:shortcutLongLabel="@string/shortcut_screenshot_scan">
+        <intent
+            android:action="io.github.poorka.booka.action.SCREENSHOT_QUICK_SCAN"
+            android:targetPackage="io.github.poorka.booka"
+            android:targetClass="com.example.budgetapp.miuix.ScreenshotQuickScanActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
 </shortcuts>

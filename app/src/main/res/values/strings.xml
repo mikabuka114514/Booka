@@ -12,5 +12,6 @@
     <string name="shortcut_voice_record">语音记账</string>
     <string name="shortcut_template_record">模板记账</string>
     <string name="shortcut_manual_record">手动记账</string>
+    <string name="shortcut_screenshot_scan">截图识别</string>
 
 </resources>
