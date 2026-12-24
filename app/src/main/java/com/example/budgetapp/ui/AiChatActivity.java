@@ -126,6 +126,9 @@ public class AiChatActivity extends AppCompatActivity {
         aiClient.setConfig(aiConfig);
         ocrHelper = new ScreenshotOcrHelper();
         screenshotAutoSaveManager = new ScreenshotAutoSaveManager(this);
+        if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
+            com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
+        }
 
         setupLaunchers();
         updateClearHistoryButtonVisibility();

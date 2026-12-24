@@ -42,7 +42,7 @@ public class PromptTemplate {
         b.append("\n\n【备注与资产规则】");
         b.append("\n1. merchant 填真实商户/收款方；summary 填商品或用途摘要（≤30 字）；note 禁止放订单号/手机号/客服QQ/营销广告。");
         b.append("\n2. 出现明确的『转账备注/付款备注/收款理由』时，note 优先使用该用途说明。");
-        b.append("\n3. asset 尽量匹配给定资产列表（含银行卡尾号），无法判断留空。");
+        b.append("\n3. asset / fromAsset / toAsset 仅在画面或文本明确出现付款方式/银行卡名时填写（精确匹配给定资产列表，含银行卡尾号）；未显示付款方式时必须留空 \"\"，严禁猜测（留空将自动使用默认资产）。");
 
         return b.toString();
     }

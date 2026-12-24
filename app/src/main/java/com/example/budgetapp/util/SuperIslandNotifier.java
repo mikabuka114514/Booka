@@ -105,6 +105,148 @@ public final class SuperIslandNotifier {
         return post(app, transaction);
     }
 
+    /**
+     * 在超级岛展示「识别中」进行态胶囊（复用同一通知 ID，后续成功/拦截/失败可无缝替换或关闭）。
+     * @return true 表示已上岛展示
+     */
+    public static boolean showProgress(Context context, String shortLabel, String content) {
+        if (context == null) return false;
+        final Context app = context.getApplicationContext();
+        if (!isEnabled(app) || !MODE_SUPER_ISLAND.equals(getMode(app)) || !canShowIsland(app)) {
+            return false;
+        }
+        String label = (shortLabel == null || shortLabel.trim().isEmpty()) ? "识别中" : shortLabel.trim();
+        String text = (content == null || content.trim().isEmpty()) ? "正在处理…" : content.trim();
+        return postIslandStatus(app, label, text, label, "", true, 0, 30_000L);
+    }
+
+    /**
+     * 在超级岛展示防重复拦截结果（无缝替换进行态胶囊）。
+     * @return true 表示已上岛展示
+     */
+    public static boolean showDedupBlocked(Context context, String sourceTag, double amount, boolean mergedFields) {
+        if (context == null) return false;
+        final Context app = context.getApplicationContext();
+        if (!isEnabled(app) || !MODE_SUPER_ISLAND.equals(getMode(app)) || !canShowIsland(app)) {
+            return false;
+        }
+        String amtText = "¥" + String.format(Locale.CHINA, "%.2f", amount);
+        String src = (sourceTag == null || sourceTag.trim().isEmpty()) ? "防重复" : sourceTag.trim();
+        String detail = mergedFields ? (src + " · 已合并字段") : (src + " · 已跳过");
+        return postIslandStatus(app, "已拦截重复", detail, "已拦截 " + amtText, amtText, false, 4, 15_000L);
+    }
+
+    /** 关闭当前超级岛/记账通知（例如识别失败或改走手动确认窗时）。 */
+    public static void dismiss(Context context) {
+        if (context == null) return;
+        try {
+            NotificationManager manager = (NotificationManager) context.getApplicationContext()
+                    .getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.cancel(NOTIFICATION_ID);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static boolean postIslandStatus(
+            Context context,
+            String title,
+            String content,
+            String islandTitle,
+            String hintAmount,
+            boolean ongoing,
+            int islandTimeoutSec,
+            long timeoutAfterMs
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return false;
+
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "记账提醒", NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription("记账成功后的提醒通知");
+        manager.createNotificationChannel(channel);
+
+        Intent openIntent = new Intent(context, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_booka)
+                .setContentTitle(title)
+                .setContentText(content)
+                .setAutoCancel(!ongoing)
+                .setOngoing(ongoing)
+                .setContentIntent(contentIntent)
+                .setTimeoutAfter(timeoutAfterMs);
+
+        try {
+            JSONObject textInfo = new JSONObject()
+                    .put("title", islandTitle)
+                    .put("content", content)
+                    .put("showHighlightColor", false);
+            JSONObject logoPic = new JSONObject()
+                    .put("type", 1)
+                    .put("pic", PIC_KEY);
+            JSONObject paramIsland = new JSONObject()
+                    .put("islandProperty", 1)
+                    .put("bigIslandArea", new JSONObject()
+                            .put("imageTextInfoLeft", new JSONObject()
+                                    .put("type", 1)
+                                    .put("picInfo", logoPic)
+                                    .put("textInfo", textInfo)))
+                    .put("smallIslandArea", new JSONObject().put("picInfo", logoPic));
+            if (islandTimeoutSec > 0) {
+                paramIsland.put("islandTimeout", islandTimeoutSec);
+            }
+
+            JSONObject paramV2 = new JSONObject()
+                    .put("protocol", 1)
+                    .put("business", "ledger")
+                    .put("enableFloat", !ongoing)
+                    .put("updatable", ongoing)
+                    .put("timeout", 1)
+                    .put("ticker", title)
+                    .put("aodTitle", title)
+                    .put("param_island", paramIsland)
+                    .put("baseInfo", new JSONObject()
+                            .put("title", title)
+                            .put("content", content)
+                            .put("colorTitle", "#006EFF")
+                            .put("type", 2));
+            if (hintAmount != null && !hintAmount.isEmpty()) {
+                paramV2.put("hintInfo", new JSONObject()
+                        .put("type", 1)
+                        .put("title", hintAmount)
+                        .put("actionInfo", new JSONObject().put("action", ACTION_KEY)));
+            }
+
+            Bundle pics = new Bundle();
+            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher));
+            Bundle actions = new Bundle();
+            actions.putParcelable(ACTION_KEY, new Notification.Action
+                    .Builder(Icon.createWithResource(context, R.drawable.ic_stat_booka), "查看", contentIntent)
+                    .build());
+
+            Bundle extras = new Bundle();
+            extras.putString("miui.focus.param", new JSONObject().put("param_v2", paramV2).toString());
+            extras.putBundle("miui.focus.pics", pics);
+            extras.putBundle("miui.focus.actions", actions);
+            builder.addExtras(extras);
+
+            manager.notify(NOTIFICATION_ID, builder.build());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private static boolean post(Context context, Transaction transaction) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)

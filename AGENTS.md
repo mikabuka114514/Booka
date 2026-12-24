@@ -139,7 +139,7 @@ app/app/src/main/java/com/example/budgetapp/
 
 ### WebDAV 自动同步规范
 - 自动同步开关保存在 SharedPreferences (`webdav_prefs`, key: `webdav_auto_sync`)
-- 使用 `BackupManager.triggerAutoUploadIfEnabled(Context)` 触发自动上传
+- 使用 `BackupManager.triggerAutoUploadIfEnabled(Context)` 触发自动上传（内置 `3s` 防抖、`15s/60s` 失败重试、`webdav_sync_dirty` 前台补传、`.tmp` + `MOVE` 原子替换与 `restoreDepth` / `runWithAutoSyncSuppressed` 恢复期抑制）
 - 自动上传在后台线程执行，不阻塞主线程
 - 上传成功后自动保存备份时间戳 (`webdav_last_backup_time`)
 - 上传失败静默处理，不打扰用户
@@ -185,8 +185,8 @@ com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
 
 ## 发布包与系统页面往返约定
 
-- Release 走 R8，POI 读 Excel 依赖多处反射，以下无参构造必须保留：log4j `MessageFactory`（`org.apache.logging.log4j.message.**`）、commons-compress `ExtraField`（`org.apache.commons.compress.archivers.zip.**`）、xmlbeans `TypeSystemHolder`。少一条就会出现「debug 能导入、release 一点导入就闪退」：`ExceptionInInitializerError`（`Class<ReusableMessageFactory> cannot be instantiated`）或 `RuntimeException: class xxx is not a concrete class`。
-- 账单导入解析必须在后台线程执行，并在 `catch (Throwable)` 里带上异常类型提示；500 行级 POI 解析放主线程会卡死设置页。
+- 项目已移除 Apache POI（`poi-ooxml`）：`.xlsx` 读/写由零依赖的 `util/SimpleExcelReader.java`（`ZipInputStream` + `SAXParser`，兼容 JVM 单测）与 `util/SimpleXlsxWriter.java` 处理，`.xls` 由轻量 `net.sourceforge.jexcelapi:jxl:2.6.12`（排除 `log4j`）读取。无需再保留 log4j / commons-compress / xmlbeans 反射 keep 规则。
+- 账单导入解析必须在后台线程执行，并在 `catch (Throwable)` 里带上异常类型提示；大批量 Excel 解析放主线程会卡死设置页。
 - `SettingsActivity` 发起系统文件选择器前会 `PickerGuard.begin()`：`background_hide_recents_enabled` 开启时 `KeepAliveController` 会在应用退到后台 260ms 后 `finishAndRemoveTask()`，正在返回的 `ActivityResult` 会被一起吞掉，表现为「选完文件什么都没发生」。新增使用 `registerForActivityResult` 的页面时同样要在发起前置位，否则该页面的选择结果也会丢。
 - 账单导入的交易单号只作为文件内去重键，**不写进 `remark`**；`RemarkText.stripOrderNo` 负责在展示层剥掉历史数据里的「单号 xxx」，`BackupManager.isDuplicateTransaction` 与 `SettingsActivity.isDuplicateTransaction` 比较前也要先剥离，保证新旧备注等价、重复导入仍能拦住。
 

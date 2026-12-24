@@ -181,20 +181,25 @@ public class TransactionDraftMapper {
         List<String> primaryCategories = getAiPrimaryCategories(context, draft.type);
 
         CategoryMatch preferredPrimary = matchPrimary(primaryCategories, rawCategory);
-        CategoryMatch matchedSubCategory = matchSubCategoryAcrossAll(context, primaryCategories, rawSubCategory, preferredPrimary == null ? null : preferredPrimary.value);
+
+        // 1. 若 AI 已给出明确的一级分类，仅在该一级分类内部匹配 rawSubCategory，
+        //    避免跨大类劫持或拿 rawCategory 本身去凑二级分类。
+        if (preferredPrimary != null) {
+            draft.category = preferredPrimary.value;
+            draft.subCategory = matchSubCategory(context, preferredPrimary.value, rawSubCategory);
+            draft.categoryFallback = false;
+            return;
+        }
+
+        // 2. 仅当 rawCategory 不是有效一级分类时，才跨类查找二级分类。
+        CategoryMatch matchedSubCategory = matchSubCategoryAcrossAll(context, primaryCategories, rawSubCategory, null);
         if (matchedSubCategory == null) {
-            matchedSubCategory = matchSubCategoryAcrossAll(context, primaryCategories, rawCategory, preferredPrimary == null ? null : preferredPrimary.value);
+            matchedSubCategory = matchSubCategoryAcrossAll(context, primaryCategories, rawCategory, null);
         }
 
         if (matchedSubCategory != null) {
             draft.category = matchedSubCategory.parent;
             draft.subCategory = matchedSubCategory.value;
-            return;
-        }
-
-        if (preferredPrimary != null) {
-            draft.category = preferredPrimary.value;
-            draft.subCategory = "";
             draft.categoryFallback = false;
             return;
         }

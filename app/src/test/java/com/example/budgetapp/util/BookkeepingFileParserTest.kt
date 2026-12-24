@@ -1,6 +1,5 @@
 package com.example.budgetapp.util
 
-import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -80,25 +79,21 @@ class BookkeepingFileParserTest {
 
     @Test
     fun xlsxDateCellsAreParsed() {
-        val workbook = XSSFWorkbook()
-        val sheet = workbook.createSheet("账单")
-        val meta = sheet.createRow(0)
-        meta.createCell(0).setCellValue("导出时间")
-        meta.createCell(1).setCellValue("2026-12-02")
-        val header = sheet.createRow(1)
-        listOf("日期", "类型", "分类", "金额", "账户", "备注").forEachIndexed { idx, text ->
-            header.createCell(idx).setCellValue(text)
-        }
-        val row = sheet.createRow(2)
         val cal = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 30, 12, 30, 0); set(Calendar.MILLISECOND, 0) }
-        row.createCell(0).setCellValue(cal.time)
-        row.createCell(1).setCellValue("支出")
-        row.createCell(2).setCellValue("餐饮")
-        row.createCell(3).setCellValue(42.0)
-        row.createCell(4).setCellValue("现金")
-        row.createCell(5).setCellValue("午饭")
+        val rows = listOf(
+            listOf(SimpleXlsxWriter.CellValue.str("导出时间"), SimpleXlsxWriter.CellValue.str("2026-12-02")),
+            listOf("日期", "类型", "分类", "金额", "账户", "备注").map { SimpleXlsxWriter.CellValue.str(it) },
+            listOf(
+                SimpleXlsxWriter.CellValue.date(cal.time),
+                SimpleXlsxWriter.CellValue.str("支出"),
+                SimpleXlsxWriter.CellValue.str("餐饮"),
+                SimpleXlsxWriter.CellValue.num(42.0),
+                SimpleXlsxWriter.CellValue.str("现金"),
+                SimpleXlsxWriter.CellValue.str("午饭")
+            )
+        )
         val out = ByteArrayOutputStream()
-        workbook.use { it.write(out) }
+        SimpleXlsxWriter.write(out, listOf(SimpleXlsxWriter.SheetSpec("账单", rows, null, false)))
 
         val parsed = BookkeepingFileParser.parse(out.toByteArray(), "bills.xlsx")
         assertEquals("Excel", parsed.format)

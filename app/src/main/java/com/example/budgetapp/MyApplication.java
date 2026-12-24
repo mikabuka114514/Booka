@@ -79,21 +79,7 @@ public class MyApplication extends Application {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
         Shizuku.addRequestPermissionResultListener(permissionResultListener);
 
-        // 2. 启动守护 Worker
-        AccessibilityGuardWorker.startPeriodicWork(this);
-
-        // 3. 【向量分类】模型预热 + 消费上次遗留的学习队列（失败静默，不影响启动；放后台线程避免占用主线程）
-        new Thread(() -> {
-            try {
-                if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
-                    com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
-                    com.example.budgetapp.vector.VectorLearningQueue.get(this).resumePending();
-                }
-            } catch (Throwable ignored) {
-            }
-        }, "vector-warmup").start();
-
-        // 1. 监听系统锁屏广播（一旦屏幕熄灭，就将状态改为未解锁）
+        // 1a. 监听系统锁屏广播（一旦屏幕熄灭，就将状态改为未解锁）
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         registerReceiver(new BroadcastReceiver() {
             @Override
@@ -158,6 +144,32 @@ public class MyApplication extends Application {
             public void onActivityDestroyed(Activity activity) {}
         });
     
+        // 3. 首帧优先策略：将非首帧必需的后台初始化延后到主线程空闲且首帧完成后执行，
+        //    缩短冷启动耗时、避免与首屏渲染争抢 CPU/IO
+        android.os.Looper.myQueue().addIdleHandler(() -> {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    this::runDeferredBackgroundInit,
+                    1200L
+            );
+            return false;
+        });
+    }
+
+    private void runDeferredBackgroundInit() {
+        // 启动守护 Worker
+        AccessibilityGuardWorker.startPeriodicWork(this);
+
+        // 【向量分类】模型预热 + 消费上次遗留的学习队列（失败静默，放后台线程避免占用主线程）
+        new Thread(() -> {
+            try {
+                if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
+                    com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
+                    com.example.budgetapp.vector.VectorLearningQueue.get(this).resumePending();
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "vector-warmup").start();
+
         // 检查是否有活期理财资产，自动安排每日计息闹钟
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             try {

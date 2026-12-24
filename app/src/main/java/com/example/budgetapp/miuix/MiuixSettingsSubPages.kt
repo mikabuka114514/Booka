@@ -1421,7 +1421,12 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                                         .putString("webdav_password", com.example.budgetapp.util.SecretStore.encrypt(activity, password.trim()))
                                         .putBoolean("webdav_auto_sync", autoSync)
                                         .apply()
-                                    MiuixToastHelper.showShort(activity, "WebDAV 配置已保存")
+                                    val tip = if (url.trim().lowercase(java.util.Locale.ROOT).startsWith("http://")) {
+                                        "WebDAV 配置已保存（建议改用 https:// 以保护隐私）"
+                                    } else {
+                                        "WebDAV 配置已保存"
+                                    }
+                                    MiuixToastHelper.showShort(activity, tip)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1537,24 +1542,26 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                             try {
                                 val data = com.example.budgetapp.BackupManager.downloadFromWebDAV(activity, u, usr, pwd)
                                 val db = AppDatabase.getDatabase(activity.applicationContext)
-                                db.runInTransaction {
-                                    // 覆盖式同步会替换交易 ID，旧的导入批次不能再指向新账单。
-                                    db.importBatchDao().deleteAllItems()
-                                    db.importBatchDao().deleteAll()
-                                    db.transactionDao().deleteAll()
-                                    db.goalDao().deleteAll()
-                                    db.assetAccountDao().getAllAssetsSync()?.forEach {
-                                        db.assetAccountDao().delete(it)
+                                com.example.budgetapp.BackupManager.runWithAutoSyncSuppressed {
+                                    db.runInTransaction {
+                                        // 覆盖式同步会替换交易 ID，旧的导入批次不能再指向新账单。
+                                        db.importBatchDao().deleteAllItems()
+                                        db.importBatchDao().deleteAll()
+                                        db.transactionDao().deleteAll()
+                                        db.goalDao().deleteAll()
+                                        db.assetAccountDao().getAllAssetsSync()?.forEach {
+                                            db.assetAccountDao().delete(it)
+                                        }
+                                        if (!data.records.isNullOrEmpty()) {
+                                            db.transactionDao().insertAll(data.records)
+                                        }
+                                        data.assets?.forEach { db.assetAccountDao().insert(it) }
+                                        if (!data.goals.isNullOrEmpty()) {
+                                            db.goalDao().insertAll(data.goals)
+                                        }
+                                        // 与 WebdavSettingsActivity 的覆盖恢复保持一致：同一事务恢复模板、存钱计划、资产快照、报销单等 v9+ 新表
+                                        com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data)
                                     }
-                                    if (!data.records.isNullOrEmpty()) {
-                                        db.transactionDao().insertAll(data.records)
-                                    }
-                                    data.assets?.forEach { db.assetAccountDao().insert(it) }
-                                    if (!data.goals.isNullOrEmpty()) {
-                                        db.goalDao().insertAll(data.goals)
-                                    }
-                                    // 与 WebdavSettingsActivity 的覆盖恢复保持一致：同一事务恢复模板、存钱计划、资产快照、报销单等 v9+ 新表
-                                    com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data)
                                 }
                                 activity.runOnUiThread {
                                     isSyncing = false

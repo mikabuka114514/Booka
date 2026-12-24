@@ -116,12 +116,9 @@ object TransactionDedupEngine {
         val now = System.currentTimeMillis()
         if (now - lastDedupToastAtMs > 4_000L) {
             lastDedupToastAtMs = now
+            val msg = "已拦截重复账单（¥%.2f）".format(candidate.amount)
             mainHandler.post {
-                Toast.makeText(
-                    appCtx,
-                    "已拦截重复账单（¥%.2f）".format(candidate.amount),
-                    Toast.LENGTH_SHORT
-                ).show()
+                BookkeepingToastHelper.showDedupBlocked(appCtx, sourceTag, candidate.amount, changed, msg)
             }
         }
         Log.i(TAG, "[$sourceTag] merged duplicate into txId=${best.id} (changed=$changed)")

@@ -4,11 +4,6 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import org.apache.poi.ss.usermodel.Cell
-import org.apache.poi.ss.usermodel.DateUtil
-import org.apache.poi.ss.usermodel.Row
-import org.apache.poi.ss.usermodel.Sheet
-import org.apache.poi.ss.usermodel.WorkbookFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -115,59 +110,34 @@ object BookkeepingFileParser {
 
     private fun parseWorkbook(bytes: ByteArray): ParsedFile {
         val result = ParsedFile("Excel", mutableListOf())
-        WorkbookFactory.create(ByteArrayInputStream(bytes)).use { workbook ->
-            val formatter = org.apache.poi.ss.usermodel.DataFormatter(Locale.CHINA)
-            val allHeaders = LinkedHashSet<String>()
-            for (sheetIndex in 0 until workbook.numberOfSheets) {
-                val sheet = workbook.getSheetAt(sheetIndex)
-                val rows = sheetRows(sheet, formatter)
-                val (headerIndex, mapping) = findHeader(rows)
-                if (headerIndex < 0 || !mapping.hasAmount) {
-                    continue
-                }
-                val headers = rows[headerIndex].map { it.trim() }
-                allHeaders.addAll(headers.filter { it.isNotEmpty() })
-                for (r in headerIndex + 1 until rows.size) {
-                    val row = rows[r]
-                    if (row.all { it.isBlank() }) continue
-                    val rec = toRecord(row, mapping)
-                    if (rec == null) {
-                        if (rowHasAnyValue(row)) result.skippedRows++
-                    } else {
-                        result.records.add(rec)
-                    }
+        val workbook = SimpleExcelReader.read(bytes)
+        val allHeaders = LinkedHashSet<String>()
+        for (sheetIndex in 0 until workbook.sheetCount) {
+            val sheet = workbook.getSheetAt(sheetIndex) ?: continue
+            val rows = sheet.rows
+            val (headerIndex, mapping) = findHeader(rows)
+            if (headerIndex < 0 || !mapping.hasAmount) {
+                continue
+            }
+            val headers = rows[headerIndex].map { it.trim() }
+            allHeaders.addAll(headers.filter { it.isNotEmpty() })
+            for (r in headerIndex + 1 until rows.size) {
+                val row = rows[r]
+                if (row.all { it.isBlank() }) continue
+                val rec = toRecord(row, mapping)
+                if (rec == null) {
+                    if (rowHasAnyValue(row)) result.skippedRows++
+                } else {
+                    result.records.add(rec)
                 }
             }
-            if (result.records.isEmpty()) {
-                result.warnings += "未在 Excel 中识别到同时包含日期和金额的数据表"
-            }
-            result.headers.clear()
-            result.headers.addAll(allHeaders)
         }
+        if (result.records.isEmpty()) {
+            result.warnings += "未在 Excel 中识别到同时包含日期和金额的数据表"
+        }
+        result.headers.clear()
+        result.headers.addAll(allHeaders)
         return result
-    }
-
-    private fun sheetRows(sheet: Sheet, formatter: org.apache.poi.ss.usermodel.DataFormatter): List<List<String>> {
-        val rows = ArrayList<List<String>>()
-        for (row: Row in sheet) {
-            val maxCols = row.lastCellNum.coerceAtLeast(1).toInt()
-            val cells = ArrayList<String>(maxCols)
-            for (c in 0 until maxCols) {
-                val cell: Cell? = row.getCell(c)
-                val value = try {
-                    if (cell != null && DateUtil.isCellDateFormatted(cell)) {
-                        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(cell.dateCellValue)
-                    } else {
-                        formatter.formatCellValue(cell).trim()
-                    }
-                } catch (_: Throwable) {
-                    formatter.formatCellValue(cell).trim()
-                }
-                cells.add(value)
-            }
-            rows.add(cells)
-        }
-        return rows
     }
 
     private fun parseDelimited(text: String, expectedDelimiter: Char?): ParsedFile {

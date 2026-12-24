@@ -116,11 +116,14 @@ public final class CategoryPredictor {
         // ---------- 1. 细分类样本分 ----------
         Map<String, Float> pairScore = new HashMap<>();   // key: cat|sub
         Map<String, Integer> pairCount = new HashMap<>();
+        Map<String, Float> parentRawSim = new HashMap<>(); // key: cat -> max raw cosine sim
         for (int i = 0; i < idx.size; i++) {
             String cat = idx.cats[i];
             String sub = idx.subs[i];
             float sim = CategoryVectorStore.dot(idx.vectors[i], q);
             if (sim < 0) sim = 0;
+            Float oldRaw = parentRawSim.get(cat);
+            if (oldRaw == null || sim > oldRaw) parentRawSim.put(cat, sim);
             double pop = 1.0 + 0.1 * Math.log(1.0 + Math.max(0, idx.hits[i]));
             float s = (float) (sim * sim * idx.weights[i] * pop);
             String key = cat + "|" + sub;
@@ -161,9 +164,8 @@ public final class CategoryPredictor {
                 float anchorScore = dotNormalized(anchor, q);
                 if (anchorScore < 0) anchorScore = 0;
                 if (samplePart <= 0f) {
-                    // 该分类一条样本都没有 → 纯锚点零样本分类。
-                    // 不能套用 γ 加权，否则 0.25×anchor 会被直接打到阈值以下。
-                    score = anchorScore * 0.9f;
+                    // 本机无历史样本时禁止纯锚点零样本硬猜，避免未平方的锚点分反超真实样本抢答
+                    score = 0f;
                 } else {
                     score = gamma * anchorScore + (1 - gamma) * samplePart;
                 }
@@ -185,8 +187,12 @@ public final class CategoryPredictor {
         if (bestCat == null || bestCatScore <= 0) return null;
 
         // ---------- 3. 一级阈值判定 ----------
+        float bestRawSim = parentRawSim.containsKey(bestCat) ? parentRawSim.get(bestCat) : 0f;
         boolean catAccepted;
-        if (bestCatScore >= tHigh) {
+        if (bestRawSim < 0.65f) {
+            // 要求存在真实高相似历史样本，过滤单字蹭分抢答，未达标时放行给后续规则/AI
+            catAccepted = false;
+        } else if (bestCatScore >= tHigh) {
             catAccepted = true;
         } else if (bestCatScore >= tLow && (bestCatScore - Math.max(0, secondCatScore)) >= 0.05f) {
             catAccepted = true;
@@ -241,8 +247,8 @@ public final class CategoryPredictor {
                 float anchorScore = dotNormalized(anchor, q);
                 if (anchorScore < 0) anchorScore = 0;
                 if (cnt == 0) {
-                    // 零样本细分类：纯锚点，不能套 β 加权（否则只剩 0.35×anchor）
-                    score = anchorScore * 0.85f;
+                    // 零样本细分类禁止纯锚点硬猜，避免未平方锚点分反超真实样本
+                    score = 0f;
                 } else {
                     score = beta * anchorScore + (1 - beta) * samplePart;
                 }

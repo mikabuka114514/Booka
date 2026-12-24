@@ -168,6 +168,7 @@ fun MiuixOs4FloatingNavBar(
     selectedDestinationId: Int,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    onRecordLongPress: (() -> Unit)? = null,
     onSelect: (Int) -> Unit
 ) {
     val hostView = LocalView.current
@@ -199,7 +200,7 @@ fun MiuixOs4FloatingNavBar(
                         val job = launch {
                             delay(longPressTimeoutMs)
                             triggered = true
-                            handleNavTabLongPress(hostView, tab.destinationId)
+                            handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
                         }
                         waitForUpOrCancellation(pass = PointerEventPass.Initial)
                         job.cancel()
@@ -226,9 +227,19 @@ fun MiuixOs4FloatingNavBar(
     }
 }
 
-private fun handleNavTabLongPress(hostView: View, destinationId: Int) {
+private fun handleNavTabLongPress(
+    hostView: View,
+    destinationId: Int,
+    onRecordLongPress: (() -> Unit)?
+) {
     val ctx = hostView.context
     when (destinationId) {
+        R.id.nav_record -> {
+            if (onRecordLongPress != null) {
+                HapticUtils.longPress(hostView)
+                onRecordLongPress()
+            }
+        }
         R.id.nav_stats -> {
             val prefs = ctx.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE)
             val isMinimalist = try {

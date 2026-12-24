@@ -274,9 +274,13 @@ fun MiuixStatsPage(
                             tabs = listOf("年", "月", "周"),
                             selectedTabIndex = state.currentMode,
                             onTabSelected = { newMode ->
-                                state.currentMode = newMode
-                                state.anchorDate = visibleDate
-                                state.pagerGeneration++
+                                if (newMode != state.currentMode) {
+                                    state.currentMode = newMode
+                                    context.getSharedPreferences("stats_prefs", Context.MODE_PRIVATE)
+                                        .edit().putInt("stats_time_mode", newMode).apply()
+                                    state.anchorDate = visibleDate
+                                    state.pagerGeneration++
+                                }
                             },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )

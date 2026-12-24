@@ -1,8 +1,6 @@
 package com.example.budgetapp.util.statement;
 
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import com.example.budgetapp.util.SimpleXlsxWriter;
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -146,30 +144,41 @@ public class WeChatAlipayStatementParserTest {
 
     @Test
     public void xlsxBillsWithDateAndNumericAmountAreSupported() throws Exception {
-        XSSFWorkbook workbook = new XSSFWorkbook();
-        Sheet sheet = workbook.createSheet("账单");
-        sheet.createRow(0).createCell(0).setCellValue("微信支付账单明细");
-        Row header = sheet.createRow(1);
-        String[] cols = {"交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "支付方式", "当前状态", "交易单号", "商户单号", "备注"};
-        for (int i = 0; i < cols.length; i++) header.createCell(i).setCellValue(cols[i]);
-        Row row = sheet.createRow(2);
         Calendar cal = Calendar.getInstance();
         cal.set(2026, Calendar.DECEMBER, 2, 9, 10, 0);
         cal.set(Calendar.MILLISECOND, 0);
-        row.createCell(0).setCellValue(cal.getTime());
-        row.createCell(1).setCellValue("商户消费");
-        row.createCell(2).setCellValue("全家便利店");
-        row.createCell(3).setCellValue("饭团");
-        row.createCell(4).setCellValue("支出");
-        row.createCell(5).setCellValue(15.5);
-        row.createCell(6).setCellValue("零钱");
-        row.createCell(7).setCellValue("支付成功");
-        row.createCell(8).setCellValue("42000020");
-        row.createCell(9).setCellValue("2001");
-        row.createCell(10).setCellValue("");
+        List<List<SimpleXlsxWriter.CellValue>> sheetRows = java.util.Arrays.asList(
+                java.util.Collections.singletonList(SimpleXlsxWriter.CellValue.str("微信支付账单明细")),
+                java.util.Arrays.asList(
+                        SimpleXlsxWriter.CellValue.str("交易时间"),
+                        SimpleXlsxWriter.CellValue.str("交易类型"),
+                        SimpleXlsxWriter.CellValue.str("交易对方"),
+                        SimpleXlsxWriter.CellValue.str("商品"),
+                        SimpleXlsxWriter.CellValue.str("收/支"),
+                        SimpleXlsxWriter.CellValue.str("金额(元)"),
+                        SimpleXlsxWriter.CellValue.str("支付方式"),
+                        SimpleXlsxWriter.CellValue.str("当前状态"),
+                        SimpleXlsxWriter.CellValue.str("交易单号"),
+                        SimpleXlsxWriter.CellValue.str("商户单号"),
+                        SimpleXlsxWriter.CellValue.str("备注")
+                ),
+                java.util.Arrays.asList(
+                        SimpleXlsxWriter.CellValue.dateSerialUnstyled(cal.getTime()),
+                        SimpleXlsxWriter.CellValue.str("商户消费"),
+                        SimpleXlsxWriter.CellValue.str("全家便利店"),
+                        SimpleXlsxWriter.CellValue.str("饭团"),
+                        SimpleXlsxWriter.CellValue.str("支出"),
+                        SimpleXlsxWriter.CellValue.num(15.5),
+                        SimpleXlsxWriter.CellValue.str("零钱"),
+                        SimpleXlsxWriter.CellValue.str("支付成功"),
+                        SimpleXlsxWriter.CellValue.str("42000020"),
+                        SimpleXlsxWriter.CellValue.str("2001"),
+                        SimpleXlsxWriter.CellValue.str("")
+                )
+        );
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        workbook.write(out);
-        workbook.close();
+        SimpleXlsxWriter.write(out, java.util.Collections.singletonList(
+                new SimpleXlsxWriter.SheetSpec("账单", sheetRows, null, false)));
 
         byte[] xlsxBytes = out.toByteArray();
         // 该单元格故意不设置日期样式（POI 读到的是 Excel 序列号），解析器也应兼容

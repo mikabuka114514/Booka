@@ -186,6 +186,10 @@ tasks.configureEach {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability.conf"))
+}
+
 dependencies {
     // Shizuku 核心依赖
     val shizukuVersion = "13.1.5"
@@ -227,7 +231,10 @@ dependencies {
 
     implementation("androidx.documentfile:documentfile:1.0.1")
 
-    implementation("org.apache.poi:poi-ooxml:5.2.3")
+    // 轻量 .xls 解析器 (~700 KB)；.xlsx 由项目内 SimpleExcelReader/SimpleXlsxWriter 零依赖处理
+    implementation("net.sourceforge.jexcelapi:jxl:2.6.12") {
+        exclude(group = "log4j", module = "log4j")
+    }
 
     implementation("androidx.biometric:biometric:1.1.0")
 
@@ -248,6 +255,7 @@ dependencies {
     // 11. Jetpack Compose & Miuix OS4 UI
     implementation(libs.activity.compose)
     implementation("androidx.compose.runtime:runtime-livedata:1.10.5")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation(libs.miuix.ui)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.blur)

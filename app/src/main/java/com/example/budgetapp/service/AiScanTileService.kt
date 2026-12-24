@@ -49,6 +49,11 @@ class AiScanTileService : TileService() {
         }
         lastClickElapsedMs = now
 
+        // 趁控制中心收起动画期间提前异步预热本地向量模型，降低识屏后首次分类耗时
+        if (com.example.budgetapp.vector.VectorConfig.isEnabled(applicationContext)) {
+            com.example.budgetapp.vector.BgeEmbedder.get(applicationContext).warmUpAsync()
+        }
+
         val intent = CaptureActivity.createIntent(this).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }

@@ -1,16 +1,8 @@
 package com.example.budgetapp.util.statement;
 
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
+import com.example.budgetapp.util.SimpleExcelReader;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -170,53 +162,14 @@ public final class WeChatAlipayStatementParser {
     }
 
     private static List<List<String>> readExcelTable(byte[] data) throws IOException {
-        try (ByteArrayInputStream in = new ByteArrayInputStream(data);
-             Workbook workbook = WorkbookFactory.create(in)) {
-            if (workbook.getNumberOfSheets() <= 0) return new ArrayList<>();
-            Sheet sheet = workbook.getSheetAt(0);
-            List<List<String>> table = new ArrayList<>();
-            SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA);
-            for (Row row : sheet) {
-                if (row == null) continue;
-                int last = row.getLastCellNum();
-                List<String> cells = new ArrayList<>();
-                for (int c = 0; c < Math.max(0, last); c++) {
-                    Cell cell = row.getCell(c);
-                    cells.add(cellText(cell, dateFormat));
-                }
-                table.add(cells);
-            }
-            return table;
+        try {
+            SimpleExcelReader.WorkbookData workbook = SimpleExcelReader.read(data);
+            SimpleExcelReader.SheetData sheet = workbook.getSheetAt(0);
+            return sheet == null ? new ArrayList<>() : sheet.rows;
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
             throw new IOException("无法解析 Excel 账单文件: " + e.getMessage(), e);
-        }
-    }
-
-    private static String cellText(Cell cell, SimpleDateFormat dateFormat) {
-        if (cell == null) return "";
-        CellType type = cell.getCellType();
-        if (type == CellType.FORMULA) {
-            type = cell.getCachedFormulaResultType();
-        }
-        switch (type) {
-            case STRING:
-                return cell.getStringCellValue();
-            case NUMERIC:
-                if (DateUtil.isCellDateFormatted(cell)) {
-                    Date d = cell.getDateCellValue();
-                    return d == null ? "" : dateFormat.format(d);
-                }
-                double v = cell.getNumericCellValue();
-                if (v == Math.rint(v) && !Double.isInfinite(v)) {
-                    return String.valueOf((long) v);
-                }
-                return BigDecimal.valueOf(v).stripTrailingZeros().toPlainString();
-            case BOOLEAN:
-                return String.valueOf(cell.getBooleanCellValue());
-            default:
-                return "";
         }
     }
 
@@ -438,7 +391,7 @@ public final class WeChatAlipayStatementParser {
         try {
             double serial = Double.parseDouble(raw.trim());
             if (serial > 20000d && serial < 80000d) {
-                Date d = DateUtil.getJavaDate(serial);
+                Date d = SimpleExcelReader.excelSerialToDate(serial);
                 if (d != null) return d.getTime();
             }
         } catch (Exception ignored) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -104,7 +105,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -112,8 +112,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
-import java.util.Date
 import java.util.Locale
+
+private val DETAILS_NOTE_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA)
+private val DETAILS_DAY_HEADER_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 EEEE", Locale.CHINA)
 
 private const val DETAILS_CENTER_POSITION = 5000
 private const val DETAILS_TOTAL_PAGES = 10000
@@ -759,7 +761,12 @@ private fun DetailsPeriodContent(
         }.entries.sortedByDescending { it.key }
     }
 
-    val dayHeaderFmt = remember { DateTimeFormatter.ofPattern("MM月dd日 EEEE", Locale.CHINA) }
+    val context = LocalContext.current
+    val assetColorMap = remember(assetMap, context) {
+        assetMap.mapValues { (_, acc) -> Color(ThemeConfig.resolveAssetDisplayColor(context, acc)) }
+    }
+    val expenseGreen = FinanceColors.expenseGreen
+    val incomeRed = FinanceColors.incomeRed
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -814,7 +821,7 @@ private fun DetailsPeriodContent(
             groupedByDay.forEach { (day, dayList) ->
                 item(key = "hdr_${day.toEpochDay()}") {
                     SmallTitle(
-                        text = day.format(dayHeaderFmt),
+                        text = day.format(DETAILS_DAY_HEADER_FMT),
                         insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                     )
                 }
@@ -829,6 +836,9 @@ private fun DetailsPeriodContent(
                                 DetailsTransactionRow(
                                     transaction = tx,
                                     asset = if (tx.assetId == 0) null else assetMap[tx.assetId],
+                                    assetColorMap = assetColorMap,
+                                    expenseGreen = expenseGreen,
+                                    incomeRed = incomeRed,
                                     showCurrency = showCurrency,
                                     unifiedRemarkMode = unifiedRemarkMode,
                                     singleLineRemark = singleLineRemark,
@@ -854,37 +864,42 @@ private fun DetailsPeriodContent(
 private fun DetailsTransactionRow(
     transaction: Transaction,
     asset: AssetAccount?,
+    assetColorMap: Map<Int, Color>,
+    expenseGreen: Color,
+    incomeRed: Color,
     showCurrency: Boolean,
     unifiedRemarkMode: Boolean,
     singleLineRemark: Boolean,
     onClick: () -> Unit,
     onPhotoClick: (String) -> Unit
 ) {
-    val context = LocalContext.current
-    val noteTimeFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.CHINA) }
     val settled = transaction.isSettled
 
     val symbol = if (!transaction.currencySymbol.isNullOrEmpty()) transaction.currencySymbol else "¥"
-    val amountStr = String.format(Locale.CHINA, "%.2f", transaction.amount)
-    val baseAmount = if (showCurrency) "$symbol $amountStr" else amountStr
-    val displayAmount = when (transaction.type) {
-        2 -> baseAmount
-        1 -> "+$baseAmount"
-        else -> "-$baseAmount"
+    val displayAmount = remember(transaction.type, transaction.amount, showCurrency, symbol) {
+        val amountStr = String.format(Locale.CHINA, "%.2f", transaction.amount)
+        val baseAmount = if (showCurrency) "$symbol $amountStr" else amountStr
+        when (transaction.type) {
+            2 -> baseAmount
+            1 -> "+$baseAmount"
+            else -> "-$baseAmount"
+        }
     }
 
     val amountColor = when {
         !settled -> MiuixTheme.colorScheme.disabledOnSurface
         transaction.type == 2 -> MiuixTheme.colorScheme.primary
-        transaction.type == 1 -> FinanceColors.incomeRed
-        else -> FinanceColors.expenseGreen
+        transaction.type == 1 -> incomeRed
+        else -> expenseGreen
     }
     val primaryColor = if (settled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
     val secondaryColor = if (settled) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.disabledOnSurface
 
     val noteText = remember(transaction.date, transaction.note, transaction.remark, unifiedRemarkMode) {
         if (unifiedRemarkMode) {
-            val timeStr = noteTimeFormat.format(Date(transaction.date))
+            val timeStr = Instant.ofEpochMilli(transaction.date)
+                .atZone(ZoneId.systemDefault())
+                .format(DETAILS_NOTE_TIME_FMT)
             val clean = ThemeConfig.extractEditableRemark(transaction.note, transaction.remark)
             if (clean.isEmpty()) timeStr else "$timeStr $clean"
         } else {
@@ -974,10 +989,11 @@ private fun DetailsTransactionRow(
                 val assetColor = if (!settled) {
                     MiuixTheme.colorScheme.disabledOnSurface
                 } else if (unifiedRemarkMode) {
-                    androidx.compose.ui.graphics.Color(ThemeConfig.resolveAssetDisplayColor(context, asset))
+                    val hasRemarkOrPhoto = !transaction.remark.isNullOrEmpty() || !transaction.photoPath.isNullOrEmpty()
+                    assetColorMap[asset.id] ?: if (hasRemarkOrPhoto) expenseGreen else incomeRed
                 } else {
                     val hasRemarkOrPhoto = !transaction.remark.isNullOrEmpty() || !transaction.photoPath.isNullOrEmpty()
-                    if (hasRemarkOrPhoto) FinanceColors.expenseGreen else FinanceColors.incomeRed
+                    if (hasRemarkOrPhoto) expenseGreen else incomeRed
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (AssetIconHelper.hasSvgIcon(asset.svgIcon)) {
@@ -1001,7 +1017,7 @@ private fun DetailsTransactionRow(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (hasRemarkOrPhoto) FinanceColors.expenseGreen else FinanceColors.incomeRed)
+                        .background(if (hasRemarkOrPhoto) expenseGreen else incomeRed)
                 )
             }
         }

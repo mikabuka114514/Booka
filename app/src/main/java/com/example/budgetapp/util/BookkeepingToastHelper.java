@@ -58,6 +58,38 @@ public final class BookkeepingToastHelper {
         showMessage(context, sb.toString());
     }
 
+    /**
+     * 展示进行态提示（优先上超级岛胶囊，否则回退 Toast）。
+     */
+    public static void showProgress(Context context, String shortLabel, String content, String fallbackMessage) {
+        if (context == null) return;
+        if (SuperIslandNotifier.showProgress(context, shortLabel, content)) {
+            return;
+        }
+        showMessage(context, fallbackMessage);
+    }
+
+    /**
+     * 展示防重复拦截结果（优先无缝替换超级岛胶囊，否则回退 Toast）。
+     */
+    public static void showDedupBlocked(
+            Context context,
+            String sourceTag,
+            double amount,
+            boolean mergedFields,
+            String fallbackMessage
+    ) {
+        if (context == null) return;
+        if (SuperIslandNotifier.showDedupBlocked(context, sourceTag, amount, mergedFields)) {
+            return;
+        }
+        showMessage(context, fallbackMessage);
+    }
+
+    public static void dismissProgress(Context context) {
+        SuperIslandNotifier.dismiss(context);
+    }
+
     public static void showMessage(Context context, String message) {
         if (context == null || TextUtils.isEmpty(message)) return;
         final Context appCtx = context.getApplicationContext();

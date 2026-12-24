@@ -69,52 +69,12 @@
 -keep class com.example.budgetapp.service.RecurringTransactionWorker { <init>(android.content.Context, androidx.work.WorkerParameters); *; }
 
 # ---------------------------------------------------------------------------
-# Apache POI / XMLBeans：WorkbookFactory 使用 ServiceLoader，XMLBeans 通过反射
-# 加载生成的 OpenXML schema 与 TypeSystemHolder。
+# jxl (.xls 解析)：抑制可选依赖警告
 # ---------------------------------------------------------------------------
--keep class org.apache.poi.ss.usermodel.WorkbookProvider { *; }
--keep class * implements org.apache.poi.ss.usermodel.WorkbookProvider { *; }
--keep class org.apache.poi.xssf.usermodel.XSSFWorkbookFactory { *; }
--keep class org.apache.poi.hssf.usermodel.HSSFWorkbookFactory { *; }
--keep class org.apache.poi.schemas.** { *; }
--keep class org.apache.xmlbeans.** { *; }
--keep class org.openxmlformats.** { *; }
--keep class schemaorg_apache_xmlbeans.** { *; }
-
-# ---------------------------------------------------------------------------
-# Apache Commons Compress：ExtraFieldUtils 的静态块会反射 newInstance() 每一个
-# ExtraField 实现（AsiExtraField / X5455_ExtendedTimestamp 等）来建注册表。R8 裁掉
-# 无参构造后，POI 打开 xlsx 会抛 RuntimeException: class xxx is not a concrete class。
-# ---------------------------------------------------------------------------
--keep class org.apache.commons.compress.archivers.zip.** { *; }
-
-# ---------------------------------------------------------------------------
-# log4j-api（POI 的日志门面，未携带 log4j-core，运行时回退到 SimpleLogger）：
-# AbstractLogger 通过 Class.newInstance() 反射实例化这两个工厂，R8 看不到该引用，
-# 会删掉无参构造器并导致 ExceptionInInitializerError / InstantiationException，
-# 所有 Excel 导入路径都会在 WorkbookFactory.create 处崩溃。
-# ---------------------------------------------------------------------------
--keep class org.apache.logging.log4j.message.DefaultFlowMessageFactory { <init>(); }
--keep class org.apache.logging.log4j.message.ParameterizedMessageFactory { <init>(); }
-# AbstractLogger 用 Class.newInstance() 反射实例化「任意」MessageFactory（默认就是
-# ReusableMessageFactory），只保留上面两个具体工厂不够：一旦需要的那个工厂无参构造器被
-# 裁掉，IOUtils 的静态初始化就会抛 ExceptionInInitializerError，POI 读 Excel 直接闪退。
--keepclassmembers class org.apache.logging.log4j.** { <init>(); }
-
--dontwarn org.apache.poi.**
--dontwarn org.apache.xmlbeans.**
--dontwarn org.openxmlformats.**
--dontwarn org.apache.commons.**
--dontwarn org.apache.logging.log4j.**
+-dontwarn jxl.**
 -dontwarn org.slf4j.**
--dontwarn com.graphbuilder.**
--dontwarn org.osgi.**
 -dontwarn javax.**
 -dontwarn java.awt.**
--dontwarn com.zaxxer.sparsebits.**
--dontwarn org.brotli.**
--dontwarn org.tukaani.xz.**
--dontwarn com.github.luben.zstd.**
 -dontwarn org.junit.**
 # ---------------------------------------------------------------------------
 # PDFBox-Android：银行流水 PDF 解析（反射加载字体与解密 provider）

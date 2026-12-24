@@ -290,6 +290,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        // 若上次 WebDAV 自动同步因断网或后台被杀未完成，回到前台后自动补传
+        BackupManager.flushPendingAutoUploadIfNeeded(getApplicationContext());
+
         new Thread(() -> {
             try {
                 RecurringTransactionManager.activatePendingTransactions(this);

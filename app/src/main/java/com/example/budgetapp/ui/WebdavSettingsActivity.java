@@ -157,7 +157,7 @@ public class WebdavSettingsActivity extends AppCompatActivity {
                                 // 2. 执行数据库覆盖操作
                                 com.example.budgetapp.database.AppDatabase db = com.example.budgetapp.database.AppDatabase.getDatabase(getApplicationContext());
 
-                                db.runInTransaction(() -> {
+                                BackupManager.runWithAutoSyncSuppressed(() -> db.runInTransaction(() -> {
                                     // 1. 清理旧数据
                                     // 覆盖式恢复会替换交易 ID，旧的导入批次不能再指向新账单。
                                     db.importBatchDao().deleteAllItems();
@@ -191,7 +191,7 @@ public class WebdavSettingsActivity extends AppCompatActivity {
 
                                     // v9：同一覆盖事务内恢复模板、存钱计划/明细、资产快照。
                                     com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data);
-                                });
+                                }));
 
                                 // 3. 成功后切回主线程更新 UI
                                 runOnUiThread(() -> {
@@ -248,7 +248,10 @@ public class WebdavSettingsActivity extends AppCompatActivity {
                 .putBoolean(KEY_AUTO_SYNC, switchAutoSync.isChecked())
                 .apply();
 
-        Toast.makeText(this, "WebDAV 配置已保存", Toast.LENGTH_SHORT).show();
+        String tip = url.toLowerCase(java.util.Locale.ROOT).startsWith("http://")
+                ? "WebDAV 配置已保存（建议改用 https:// 以保护隐私）"
+                : "WebDAV 配置已保存";
+        Toast.makeText(this, tip, Toast.LENGTH_SHORT).show();
         // 移除了 finish()，允许用户保存后停留在当前页面继续点击"上传"或"同步"
     }
 
