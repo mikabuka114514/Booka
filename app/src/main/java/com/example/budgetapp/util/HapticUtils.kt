@@ -2,6 +2,7 @@ package com.example.budgetapp.util
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -30,7 +31,42 @@ object HapticUtils {
         BUTTON_ACTION("haptic_scope_button_action", "按钮与保存操作", "点击记一笔、保存账单、确认与错误提示"),
         KEYBOARD("haptic_scope_keyboard", "计算器与数字键盘", "快捷记账计算器数字、小数点、运算符与退格按键"),
         SWITCH_TOGGLE("haptic_scope_switch_toggle", "开关切换", "切换各项设置开关"),
-        LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单")
+        LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单"),
+        LIST_ITEM("haptic_scope_list_item", "列表与设置项轻触", "点击设置入口、列表卡片与选项")
+    }
+
+    internal const val PRIORITY_TICK = 1
+    internal const val PRIORITY_TAP = 2
+    internal const val PRIORITY_STRONG = 3
+    internal const val PULSE_THROTTLE_MS = 40L
+
+    private val pulseLock = Any()
+    private var lastPulseAtMs: Long = 0L
+    private var lastPulsePriority: Int = 0
+
+    internal fun shouldEmitPulse(
+        nowMs: Long,
+        lastPulseMs: Long,
+        priority: Int,
+        lastPriority: Int,
+        minIntervalMs: Long = PULSE_THROTTLE_MS
+    ): Boolean {
+        if (lastPulseMs == 0L) return true
+        val elapsed = nowMs - lastPulseMs
+        if (elapsed < 0L || elapsed >= minIntervalMs) return true
+        return priority > lastPriority
+    }
+
+    private fun tryAcquirePulse(priority: Int): Boolean {
+        val now = SystemClock.uptimeMillis()
+        synchronized(pulseLock) {
+            if (!shouldEmitPulse(now, lastPulseAtMs, priority, lastPulsePriority)) {
+                return false
+            }
+            lastPulseAtMs = now
+            lastPulsePriority = priority
+            return true
+        }
     }
 
     @Volatile
@@ -157,6 +193,7 @@ object HapticUtils {
     @JvmStatic
     fun tick(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_TICK)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -188,6 +225,7 @@ object HapticUtils {
     @JvmStatic
     fun tap(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_TAP)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -219,6 +257,7 @@ object HapticUtils {
     @JvmStatic
     fun toggle(view: View?, checked: Boolean, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_TAP)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -255,6 +294,7 @@ object HapticUtils {
     @JvmStatic
     fun confirm(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_STRONG)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -287,6 +327,7 @@ object HapticUtils {
     @JvmStatic
     fun reject(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_STRONG)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -321,6 +362,7 @@ object HapticUtils {
     @JvmStatic
     fun longPress(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
+        if (!tryAcquirePulse(PRIORITY_STRONG)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -348,7 +390,7 @@ object HapticUtils {
     fun preview(view: View?, scope: Scope) {
         if (view == null || !isEnabled(view.context)) return
         when (scope) {
-            Scope.PICKER -> tick(view, scope)
+            Scope.PICKER, Scope.LIST_ITEM -> tick(view, scope)
             Scope.SWITCH_TOGGLE -> toggle(view, true, scope)
             Scope.LONG_PRESS -> longPress(view, scope)
             else -> tap(view, scope)

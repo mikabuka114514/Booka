@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,7 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.reimbursement.ReimbursementClaimCalculator
 import com.example.budgetapp.reimbursement.ReimbursementClaimManager
 import com.example.budgetapp.reimbursement.ReimbursementPayoutCalculator
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -103,6 +105,7 @@ private data class ClaimRevokeRequest(
 @Composable
 private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
     val dao = remember { db.reimbursementClaimDao() }
     val manager = remember { ReimbursementClaimManager.getInstance(context) }
@@ -176,7 +179,10 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .clickable { showCreateDialog = true }
+                                        .clickable {
+                                            HapticUtils.tap(hostView)
+                                            showCreateDialog = true
+                                        }
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -284,6 +290,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
                         object : ReimbursementClaimManager.Callback {
                             override fun onResult(result: ReimbursementClaimManager.Result) {
                                 metadataSubmitting = false
+                                if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                 toastClaim(context, result.message)
                                 if (result.ok) {
                                     showCreateDialog = false
@@ -313,6 +320,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
                         object : ReimbursementClaimManager.Callback {
                             override fun onResult(result: ReimbursementClaimManager.Result) {
                                 metadataSubmitting = false
+                                if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                 toastClaim(context, result.message)
                                 if (result.ok) editTarget = null
                             }
@@ -351,6 +359,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
                                 object : ReimbursementClaimManager.Callback {
                                     override fun onResult(result: ReimbursementClaimManager.Result) {
                                         archiveSubmitting = false
+                                        if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                         toastClaim(context, result.message)
                                         if (result.ok) {
                                             archiveTarget = null
@@ -396,6 +405,7 @@ private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
                                 object : ReimbursementClaimManager.Callback {
                                     override fun onResult(result: ReimbursementClaimManager.Result) {
                                         revoking = false
+                                        if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                         toastClaim(context, result.message)
                                         if (result.ok) revokeRequest = null
                                     }
@@ -448,6 +458,7 @@ private fun ClaimSummaryCard(
     selected: Boolean,
     onSelect: () -> Unit
 ) {
+    val hostView = LocalView.current
     val status = ReimbursementClaimCalculator.statusOf(summary)
     val statusLabel = ReimbursementClaimCalculator.labelFor(status)
     val symbol = ReimbursementClaimCalculator.normalizeCurrency(summary.currencySymbol)
@@ -469,7 +480,10 @@ private fun ClaimSummaryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onSelect)
+                .clickable {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
+                    onSelect()
+                }
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -588,6 +602,7 @@ private fun ClaimDetailSection(
     onRevokePayout: (ReimbursementClaimPayout) -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val status = ReimbursementClaimCalculator.statusOf(summary)
     val symbol = ReimbursementClaimCalculator.normalizeCurrency(summary.currencySymbol)
     val items by remember(summary.id) { dao.getItemsLive(summary.id) }
@@ -875,10 +890,12 @@ private fun ClaimDetailSection(
                             if (payoutSubmitting) return@TextButton
                             val cents = parseClaimYuanToCents(payoutAmountText)
                             if (cents == null) {
+                                HapticUtils.reject(hostView)
                                 toastClaim(context, "请输入有效的到账金额（最多两位小数）")
                                 return@TextButton
                             }
                             if (cents <= 0L) {
+                                HapticUtils.reject(hostView)
                                 toastClaim(context, "到账金额必须大于0")
                                 return@TextButton
                             }
@@ -894,6 +911,7 @@ private fun ClaimDetailSection(
                                 object : ReimbursementClaimManager.Callback {
                                     override fun onResult(result: ReimbursementClaimManager.Result) {
                                         payoutSubmitting = false
+                                        if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                                         toastClaim(context, result.message)
                                         if (result.ok) {
                                             payoutAmountText = ""

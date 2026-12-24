@@ -27,8 +27,12 @@ object TransactionDedupEngine {
     private const val PREFS_NAME = "app_prefs"
     private const val KEY_DEDUP_ENABLED = "dedup_protection_enabled"
     private const val KEY_AUTO_WINDOW_MIN = "dedup_auto_window_minutes"
+    private const val KEY_SCAN_WINDOW_MILLIS = "dedup_scan_window_millis"
 
     const val WINDOW_SAME_DAY = -1L
+    const val DEFAULT_SCAN_WINDOW_MILLIS = 5L * 60_000L
+    const val MIN_CUSTOM_SCAN_WINDOW_MILLIS = 60_000L
+    const val MAX_CUSTOM_SCAN_WINDOW_MILLIS = 30L * 24L * 60L * 60_000L
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     @Volatile
@@ -75,6 +79,48 @@ object TransactionDedupEngine {
             .edit()
             .putInt(KEY_AUTO_WINDOW_MIN, minutes.coerceIn(1, 30))
             .apply()
+    }
+
+    @JvmStatic
+    fun normalizeScanWindowMillis(windowMillis: Long): Long {
+        if (windowMillis == WINDOW_SAME_DAY) return WINDOW_SAME_DAY
+        if (windowMillis <= 0L) return DEFAULT_SCAN_WINDOW_MILLIS
+        return windowMillis.coerceIn(MIN_CUSTOM_SCAN_WINDOW_MILLIS, MAX_CUSTOM_SCAN_WINDOW_MILLIS)
+    }
+
+    @JvmStatic
+    fun getScanWindowMillis(context: Context): Long {
+        val stored = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_SCAN_WINDOW_MILLIS, DEFAULT_SCAN_WINDOW_MILLIS)
+        return normalizeScanWindowMillis(stored)
+    }
+
+    @JvmStatic
+    fun setScanWindowMillis(context: Context, windowMillis: Long) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_SCAN_WINDOW_MILLIS, normalizeScanWindowMillis(windowMillis))
+            .apply()
+    }
+
+    @JvmStatic
+    fun formatScanWindowLabel(windowMillis: Long): String {
+        val normalized = normalizeScanWindowMillis(windowMillis)
+        if (normalized == WINDOW_SAME_DAY) return "同一天"
+        val totalMinutes = normalized / 60_000L
+        val minutesPerDay = 24L * 60L
+        return when {
+            totalMinutes % minutesPerDay == 0L -> "${totalMinutes / minutesPerDay} 天"
+            totalMinutes % 60L == 0L -> "${totalMinutes / 60L} 小时"
+            totalMinutes > 60L -> {
+                val hours = totalMinutes / 60L
+                val mins = totalMinutes % 60L
+                "${hours} 小时 ${mins} 分钟"
+            }
+            else -> "$totalMinutes 分钟"
+        }
     }
 
     /**

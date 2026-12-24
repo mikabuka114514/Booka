@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.EntryTemplate
 import com.example.budgetapp.entrytemplate.EntryTemplateManager
 import com.example.budgetapp.util.BookkeepingToastHelper
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -88,6 +90,7 @@ private fun MiuixTemplateRecordScreen(
     onFinish: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
     var loaded by remember(templateId) { mutableStateOf(false) }
     var template by remember(templateId) { mutableStateOf<EntryTemplate?>(null) }
@@ -250,7 +253,10 @@ private fun MiuixTemplateRecordScreen(
                                             if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
                                             else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                                         )
-                                        .clickable(enabled = !saving) { assetId = id }
+                                        .clickable(enabled = !saving) {
+                                            HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                                            assetId = id
+                                        }
                                         .padding(horizontal = 12.dp, vertical = 7.dp)
                                 ) {
                                     Text(
@@ -292,6 +298,7 @@ private fun MiuixTemplateRecordScreen(
                                 -1.0
                             }
                             if (!(amount > 0.0) || amount > 999999999.99) {
+                                HapticUtils.reject(hostView)
                                 MiuixToastHelper.showShort(context, "请输入大于 0 的有效金额")
                                 return@MiuixGlassTextButton
                             }
@@ -308,10 +315,12 @@ private fun MiuixTemplateRecordScreen(
                                     t.note.orEmpty(), safeRemark
                                 )
                             } catch (e: Throwable) {
+                                HapticUtils.reject(hostView)
                                 MiuixToastHelper.showShort(context, e.message ?: "无法创建账单")
                                 return@MiuixGlassTextButton
                             }
                             saving = true
+                            HapticUtils.confirm(hostView)
                             val merged = TagManager.mergeTagsWithRemark(TagManager.parseTags(t.tags), safeRemark)
                             TagManager.recordUsedTags(context, merged)
                             viewModel.addTransactionWithAssetSync(tx)

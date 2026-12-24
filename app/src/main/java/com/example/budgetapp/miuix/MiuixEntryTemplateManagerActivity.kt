@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +47,7 @@ import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.EntryTemplate
 import com.example.budgetapp.entrytemplate.EntryTemplateManager
 import com.example.budgetapp.util.CategoryManager
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.widget.EntryTemplateWidget
 import top.yukonga.miuix.kmp.basic.Text
@@ -82,6 +84,7 @@ private fun MiuixEntryTemplateManagerScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
     val assets by viewModel.allAssets.observeAsState(emptyList())
     val templates by db.entryTemplateDao().getActiveTemplatesLive().observeAsState(emptyList())
@@ -108,11 +111,13 @@ private fun MiuixEntryTemplateManagerScreen(
                         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
                         EntryTemplateWidget.refreshAllWidgets(context)
                         Handler(Looper.getMainLooper()).post {
+                            HapticUtils.confirm(hostView)
                             MiuixToastHelper.showShort(context, "模板已保存")
                             editing = null
                         }
                     } catch (e: Throwable) {
                         Handler(Looper.getMainLooper()).post {
+                            HapticUtils.reject(hostView)
                             MiuixToastHelper.showLong(context, "保存失败：${e.message ?: "请重试"}")
                         }
                     }
@@ -189,6 +194,7 @@ private fun MiuixEntryTemplateManagerScreen(
                                 MiuixGlassTextButton(
                                     text = "确认归档",
                                     onClick = {
+                                        HapticUtils.confirm(hostView)
                                         pendingArchive = null
                                         val now = System.currentTimeMillis()
                                         AppDatabase.databaseWriteExecutor.execute {
@@ -323,6 +329,7 @@ private fun MiuixEntryTemplateEditor(
     onSave: (EntryTemplate) -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
     val defaultSymbol = remember { prefs.getString("default_currency_symbol", "¥") ?: "¥" }
     val expenseCategories = remember { CategoryManager.getExpenseCategories(context) }
@@ -491,7 +498,11 @@ private fun MiuixEntryTemplateEditor(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                                    .clickable { excludeBudget = !excludeBudget }
+                                    .clickable {
+                                        val next = !excludeBudget
+                                        HapticUtils.toggle(hostView, next)
+                                        excludeBudget = next
+                                    }
                                     .padding(horizontal = 12.dp, vertical = 11.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
@@ -532,6 +543,7 @@ private fun MiuixEntryTemplateEditor(
                                 }
                             }
                             if (parsedAmount < 0.0) {
+                                HapticUtils.reject(hostView)
                                 MiuixToastHelper.showShort(context, "请输入正确的预设金额，或留空")
                             } else {
                                 val edited = copyTemplate(original).apply {
@@ -551,6 +563,7 @@ private fun MiuixEntryTemplateEditor(
                                 }
                                 val error = EntryTemplateManager.validateForSave(edited)
                                 if (error != null) {
+                                    HapticUtils.reject(hostView)
                                     MiuixToastHelper.showShort(context, error)
                                 } else {
                                     onSave(edited)
@@ -582,6 +595,7 @@ private fun ChipStrip(
     selected: Int,
     onSelected: (Int) -> Unit
 ) {
+    val hostView = LocalView.current
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -595,7 +609,10 @@ private fun ChipStrip(
                         if (isSelected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
                         else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                     )
-                    .clickable { onSelected(value) }
+                    .clickable {
+                        HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                        onSelected(value)
+                    }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Text(

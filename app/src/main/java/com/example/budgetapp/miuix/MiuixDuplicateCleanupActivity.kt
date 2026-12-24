@@ -6,9 +6,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,10 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.batch.BulkDeleteResult
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TransactionDedupEngine
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -45,10 +53,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 重复账单扫描与清理页：
+ * 疑似重复账单处理页：
  * - 支持开关自动通道防重复记账
- * - 按 3 分钟 / 5 分钟 / 同一天扫描历史疑似重复组（Miuix 分段切换）
- * - 一键清理重复项统一委托给 TransactionDedupEngine.deleteDuplicates（BulkTransactionManager 白名单事务路径）
+ * - 扫描时间窗口支持常用快捷选择与自定义时长（分钟 / 小时 / 天）
+ * - 一键处理重复项统一委托给 TransactionDedupEngine.deleteDuplicates（BulkTransactionManager 白名单事务路径）
  */
 class MiuixDuplicateCleanupActivity : ComponentActivity() {
     companion object {
@@ -65,28 +73,79 @@ class MiuixDuplicateCleanupActivity : ComponentActivity() {
     }
 }
 
+private enum class CustomWindowUnit(
+    val label: String,
+    val unitMillis: Long,
+    val maxValue: Int
+) {
+    MINUTES("分钟", 60_000L, 43_200),
+    HOURS("小时", 60L * 60_000L, 720),
+    DAYS("天", 24L * 60L * 60_000L, 30)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DuplicateCleanupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
 
     var dedupEnabled by remember { mutableStateOf(TransactionDedupEngine.isDedupEnabled(context)) }
-    var windowMillis by remember { mutableLongStateOf(5L * 60_000L) }
+    var windowMillis by remember { mutableLongStateOf(TransactionDedupEngine.getScanWindowMillis(context)) }
     var groups by remember { mutableStateOf<List<TransactionDedupEngine.DuplicateGroup>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var cleaning by remember { mutableStateOf(false) }
     var scanToken by remember { mutableIntStateOf(0) }
     var showCleanAllConfirm by remember { mutableStateOf(false) }
     var pendingCleanGroup by remember { mutableStateOf<TransactionDedupEngine.DuplicateGroup?>(null) }
+    var showCustomWindowDialog by remember { mutableStateOf(false) }
+    var customInputText by remember { mutableStateOf("10") }
+    var customUnit by remember { mutableStateOf(CustomWindowUnit.MINUTES) }
 
-    val windowOptions = remember {
+    val quickWindowOptions = remember {
         listOf(
+            1L * 60_000L to "1 分钟",
             3L * 60_000L to "3 分钟",
             5L * 60_000L to "5 分钟",
+            15L * 60_000L to "15 分钟",
+            30L * 60_000L to "30 分钟",
+            60L * 60_000L to "1 小时",
             TransactionDedupEngine.WINDOW_SAME_DAY to "同一天"
         )
     }
-    val selectedWindowIndex = windowOptions.indexOfFirst { it.first == windowMillis }.coerceAtLeast(0)
+    val isCustomWindowSelected = quickWindowOptions.none { it.first == windowMillis }
+
+    val updateScanWindow: (Long) -> Unit = { newMillis ->
+        val normalized = TransactionDedupEngine.normalizeScanWindowMillis(newMillis)
+        windowMillis = normalized
+        TransactionDedupEngine.setScanWindowMillis(context, normalized)
+    }
+
+    val openCustomWindowDialog: () -> Unit = {
+        val current = TransactionDedupEngine.normalizeScanWindowMillis(windowMillis)
+        if (current == TransactionDedupEngine.WINDOW_SAME_DAY) {
+            customUnit = CustomWindowUnit.MINUTES
+            customInputText = "10"
+        } else {
+            val totalMinutes = current / 60_000L
+            val minutesPerDay = 24L * 60L
+            when {
+                totalMinutes % minutesPerDay == 0L -> {
+                    customUnit = CustomWindowUnit.DAYS
+                    customInputText = (totalMinutes / minutesPerDay).toString()
+                }
+                totalMinutes % 60L == 0L -> {
+                    customUnit = CustomWindowUnit.HOURS
+                    customInputText = (totalMinutes / 60L).toString()
+                }
+                else -> {
+                    customUnit = CustomWindowUnit.MINUTES
+                    customInputText = totalMinutes.toString()
+                }
+            }
+        }
+        showCustomWindowDialog = true
+    }
 
     LaunchedEffect(windowMillis, scanToken) {
         scanning = true
@@ -113,13 +172,18 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
             cleaning = true
             TransactionDedupEngine.deleteDuplicates(context, toDelete) { result ->
                 cleaning = false
+                if (result.deletedCount > 0) {
+                    HapticUtils.confirm(hostView)
+                } else {
+                    HapticUtils.reject(hostView)
+                }
                 MiuixToastHelper.showShort(context, formatCleanResult(result))
                 scanToken++
             }
         }
     }
 
-    MiuixAdaptiveScaffold(title = "重复账单清理", onBack = onBack) { paddingValues, listState ->
+    MiuixAdaptiveScaffold(title = "疑似重复账单处理", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -140,6 +204,7 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
                         checked = dedupEnabled,
                         onCheckedChange = { checked ->
                             dedupEnabled = checked
+                            HapticUtils.toggle(hostView, checked)
                             TransactionDedupEngine.setDedupEnabled(context, checked)
                         }
                     )
@@ -148,11 +213,55 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
 
             item {
                 SmallTitle(text = "扫描时间窗口")
-                MiuixSlidingTabRow(
-                    tabs = windowOptions.map { it.second },
-                    selectedTabIndex = selectedWindowIndex,
-                    onTabSelected = { index -> windowMillis = windowOptions[index].first }
-                )
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "当前窗口：${TransactionDedupEngine.formatScanWindowLabel(windowMillis)}",
+                                style = MiuixTheme.textStyles.headline2,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "同收支类型且金额一致的账单在该时间窗口内会归为一组",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            quickWindowOptions.forEach { (presetMillis, label) ->
+                                ScanWindowChip(
+                                    text = label,
+                                    selected = windowMillis == presetMillis,
+                                    onClick = {
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                                        updateScanWindow(presetMillis)
+                                    }
+                                )
+                            }
+                            ScanWindowChip(
+                                text = if (isCustomWindowSelected) {
+                                    "自定义（${TransactionDedupEngine.formatScanWindowLabel(windowMillis)}）"
+                                } else {
+                                    "自定义…"
+                                },
+                                selected = isCustomWindowSelected,
+                                onClick = {
+                                    HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                                    openCustomWindowDialog()
+                                }
+                            )
+                        }
+                    }
+                }
             }
 
             when {
@@ -216,7 +325,10 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = !cleaning && !scanning,
                                     colors = ButtonDefaults.buttonColorsPrimary(),
-                                    onClick = { showCleanAllConfirm = true }
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        showCleanAllConfirm = true
+                                    }
                                 ) {
                                     Text(
                                         text = if (cleaning) "正在清理…" else "一键清理全部推荐重复项（${removableList.size} 笔）",
@@ -241,8 +353,8 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
 
         WindowDialog(
             show = showCleanAllConfirm,
-            title = "清理全部推荐重复项",
-            summary = "将清理 ${removableList.size} 笔重复账单，每组保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。",
+            title = "处理全部推荐重复项",
+            summary = "将清理 ${removableList.size} 笔疑似重复账单，每组保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。",
             onDismissRequest = { showCleanAllConfirm = false }
         ) {
             Row(
@@ -269,10 +381,10 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
         val groupToClean = pendingCleanGroup
         WindowDialog(
             show = groupToClean != null,
-            title = "清理本组重复账单",
+            title = "处理本组疑似重复账单",
             summary = groupToClean?.let { group ->
                 val cleanCount = group.transactions.count { it.id != group.recommendedKeepId }
-                "将清理本组 $cleanCount 笔重复账单，保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。"
+                "将清理本组 $cleanCount 笔疑似重复账单，保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。"
             },
             onDismissRequest = { pendingCleanGroup = null }
         ) {
@@ -299,6 +411,97 @@ private fun DuplicateCleanupScreen(onBack: () -> Unit) {
                 )
             }
         }
+
+        WindowDialog(
+            show = showCustomWindowDialog,
+            title = "自定义扫描时间窗口",
+            summary = "范围 1–${customUnit.maxValue} ${customUnit.label}（最长 30 天）",
+            onDismissRequest = { showCustomWindowDialog = false }
+        ) {
+            val units = CustomWindowUnit.entries
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MiuixSlidingTabRow(
+                    tabs = units.map { it.label },
+                    selectedTabIndex = units.indexOf(customUnit).coerceAtLeast(0),
+                    onTabSelected = { index -> customUnit = units[index] }
+                )
+                TextField(
+                    value = customInputText,
+                    onValueChange = { raw ->
+                        customInputText = raw.filter { it.isDigit() }.take(5)
+                    },
+                    label = "时长（${customUnit.label}）",
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showCustomWindowDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "应用",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val value = customInputText.toIntOrNull()
+                            if (value == null || value !in 1..customUnit.maxValue) {
+                                HapticUtils.reject(hostView)
+                                MiuixToastHelper.showShort(
+                                    context,
+                                    "请输入 1–${customUnit.maxValue} ${customUnit.label}之间的整数"
+                                )
+                                return@TextButton
+                            }
+                            HapticUtils.confirm(hostView)
+                            showCustomWindowDialog = false
+                            updateScanWindow(value.toLong() * customUnit.unitMillis)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanWindowChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val containerColor = if (selected) {
+        MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    }
+    val contentColor = if (selected) {
+        MiuixTheme.colorScheme.primary
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = contentColor
+        )
     }
 }
 
@@ -431,6 +634,6 @@ private fun formatCleanResult(result: BulkDeleteResult): String {
     return if (result.skippedCount > 0) {
         "已清理 ${result.deletedCount} 笔，跳过 ${result.skippedCount} 笔复杂账单"
     } else {
-        "已清理 ${result.deletedCount} 笔重复账单"
+        "已清理 ${result.deletedCount} 笔疑似重复账单"
     }
 }

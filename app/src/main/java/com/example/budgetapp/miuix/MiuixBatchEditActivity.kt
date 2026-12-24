@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import com.example.budgetapp.batch.BulkEditSpec
 import com.example.budgetapp.batch.BulkTransactionManager
 import com.example.budgetapp.batch.BulkUndoResult
 import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
@@ -109,6 +111,7 @@ private fun MiuixBatchEditScreen(
     initialSelectionId: Int = 0
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val appContext = remember { context.applicationContext }
     val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
     val showCurrency = remember { prefs.getBoolean("enable_currency", false) }
@@ -177,6 +180,7 @@ private fun MiuixBatchEditScreen(
 
     fun toggleSelection(id: Int) {
         if (busy) return
+        HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
@@ -217,6 +221,7 @@ private fun MiuixBatchEditScreen(
         }
         val error = spec.validate()
         if (error != null) {
+            HapticUtils.reject(hostView)
             MiuixToastHelper.showShort(appContext, error)
             return null
         }
@@ -226,6 +231,7 @@ private fun MiuixBatchEditScreen(
     fun applyEdit() {
         if (busy) return
         if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
             MiuixToastHelper.showShort(appContext, "请先选择要修改的交易")
             return
         }
@@ -240,9 +246,12 @@ private fun MiuixBatchEditScreen(
                 busy = false
                 MiuixToastHelper.showLong(appContext, result.message)
                 if (result.failedCount == 0 && result.successCount > 0) {
+                    HapticUtils.confirm(hostView)
                     selectedIds = emptySet()
                     showEditPanel = false
                     resetEditForm()
+                } else {
+                    HapticUtils.reject(hostView)
                 }
             }
         )
@@ -251,6 +260,7 @@ private fun MiuixBatchEditScreen(
     fun confirmDelete() {
         if (busy) return
         if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
             MiuixToastHelper.showShort(appContext, "请先选择要删除的交易")
             return
         }
@@ -266,8 +276,11 @@ private fun MiuixBatchEditScreen(
                 lastDeletedCount = result.deletedCount
                 MiuixToastHelper.showLong(appContext, result.message)
                 if (result.failedCount == 0 && result.deletedCount > 0) {
+                    HapticUtils.confirm(hostView)
                     selectedIds = emptySet()
                     showEditPanel = false
+                } else {
+                    HapticUtils.reject(hostView)
                 }
             }
         )
@@ -280,6 +293,7 @@ private fun MiuixBatchEditScreen(
             appContext,
             BulkTransactionManager.Callback<BulkUndoResult> { result ->
                 busy = false
+                if (result.success) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
                 // 无论成功、过期还是 id 冲突，本次尝试后都不再展示旧的撤销入口；消息由 Toast 明确说明。
                 undoAvailable = false
                 lastDeletedCount = 0
@@ -480,7 +494,10 @@ private fun MiuixBatchEditScreen(
                                         }
                                         Switch(
                                             checked = editExcludeValue,
-                                            onCheckedChange = { editExcludeValue = it }
+                                            onCheckedChange = {
+                                                HapticUtils.toggle(hostView, it)
+                                                editExcludeValue = it
+                                            }
                                         )
                                     }
                                 }
@@ -782,6 +799,7 @@ private fun EditSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hostView = LocalView.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -802,7 +820,13 @@ private fun EditSwitchRow(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                HapticUtils.toggle(hostView, it)
+                onCheckedChange(it)
+            }
+        )
     }
 }
 

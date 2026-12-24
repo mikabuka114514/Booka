@@ -68,4 +68,44 @@ class TransactionDedupEngineTest {
         assertFalse(TransactionDedupEngine.isBetterText("瑞幸咖啡", "瑞幸咖啡(后台)"))
         assertTrue(TransactionDedupEngine.isBetterText("咖啡", "瑞幸咖啡-生椰拿铁"))
     }
+
+    @Test
+    fun normalizeAndFormatScanWindow_handlesPresetsAndCustomValues() {
+        assertEquals(
+            TransactionDedupEngine.WINDOW_SAME_DAY,
+            TransactionDedupEngine.normalizeScanWindowMillis(TransactionDedupEngine.WINDOW_SAME_DAY)
+        )
+        assertEquals(
+            TransactionDedupEngine.DEFAULT_SCAN_WINDOW_MILLIS,
+            TransactionDedupEngine.normalizeScanWindowMillis(0L)
+        )
+        assertEquals(
+            TransactionDedupEngine.MIN_CUSTOM_SCAN_WINDOW_MILLIS,
+            TransactionDedupEngine.normalizeScanWindowMillis(10_000L)
+        )
+        assertEquals(
+            TransactionDedupEngine.MAX_CUSTOM_SCAN_WINDOW_MILLIS,
+            TransactionDedupEngine.normalizeScanWindowMillis(90L * 24L * 60L * 60_000L)
+        )
+
+        assertEquals("同一天", TransactionDedupEngine.formatScanWindowLabel(TransactionDedupEngine.WINDOW_SAME_DAY))
+        assertEquals("15 分钟", TransactionDedupEngine.formatScanWindowLabel(15L * 60_000L))
+        assertEquals("2 小时", TransactionDedupEngine.formatScanWindowLabel(2L * 60L * 60_000L))
+        assertEquals("1 小时 30 分钟", TransactionDedupEngine.formatScanWindowLabel(90L * 60_000L))
+        assertEquals("3 天", TransactionDedupEngine.formatScanWindowLabel(3L * 24L * 60L * 60_000L))
+    }
+
+    @Test
+    fun findDuplicateGroups_supportsCustomScanWindow() {
+        val base = 1_700_000_000_000L
+        val list = listOf(
+            tx(id = 1, amount = 48.0, date = base, category = "餐饮"),
+            tx(id = 2, amount = 48.0, date = base + 45 * 60_000L, category = "餐饮", remark = "外卖")
+        )
+
+        assertTrue(TransactionDedupEngine.findDuplicateGroups(list, windowMillis = 30L * 60_000L).isEmpty())
+        val groups = TransactionDedupEngine.findDuplicateGroups(list, windowMillis = 60L * 60_000L)
+        assertEquals(1, groups.size)
+        assertEquals(2, groups[0].recommendedKeepId)
+    }
 }

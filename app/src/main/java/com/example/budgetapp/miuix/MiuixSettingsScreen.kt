@@ -37,7 +37,7 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 interface MiuixSettingsCallbacks {
@@ -284,6 +284,7 @@ fun MiuixSettingsScreen(
                                         items = quickItems,
                                         selectedIndex = quickMode,
                                         onSelectedIndexChange = { idx ->
+                                            HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
                                             quickMode = idx
                                             appPrefs.edit().putInt("quick_record_mode", idx).apply()
                                             MiuixToastHelper.showShort(context, "已设置为: ${quickItems[idx]}")
@@ -470,8 +471,8 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
                                     )
                                     ArrowPreference(
-                                        title = "重复账单清理",
-                                        summary = "防重复记账开关与历史重复账单扫描清理",
+                                        title = "疑似重复账单处理",
+                                        summary = "防重复记账开关与历史疑似重复账单扫描处理",
                                         onClick = {
                                             MiuixDuplicateCleanupActivity.start(context)
                                         }

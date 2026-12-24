@@ -1,0 +1,81 @@
+package com.example.budgetapp.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HapticUtilsTest {
+
+    @Test
+    fun shouldEmitPulse_allowsFirstPulse() {
+        assertTrue(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 100L,
+                lastPulseMs = 0L,
+                priority = HapticUtils.PRIORITY_TICK,
+                lastPriority = 0
+            )
+        )
+    }
+
+    @Test
+    fun shouldEmitPulse_suppressesSameOrLowerPriorityWithinThrottleWindow() {
+        assertFalse(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 120L,
+                lastPulseMs = 100L,
+                priority = HapticUtils.PRIORITY_TAP,
+                lastPriority = HapticUtils.PRIORITY_TAP
+            )
+        )
+        assertFalse(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 139L,
+                lastPulseMs = 100L,
+                priority = HapticUtils.PRIORITY_TICK,
+                lastPriority = HapticUtils.PRIORITY_TAP
+            )
+        )
+    }
+
+    @Test
+    fun shouldEmitPulse_allowsHigherPriorityOverrideWithinThrottleWindow() {
+        assertTrue(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 110L,
+                lastPulseMs = 100L,
+                priority = HapticUtils.PRIORITY_STRONG,
+                lastPriority = HapticUtils.PRIORITY_TAP
+            )
+        )
+        assertTrue(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 105L,
+                lastPulseMs = 100L,
+                priority = HapticUtils.PRIORITY_TAP,
+                lastPriority = HapticUtils.PRIORITY_TICK
+            )
+        )
+    }
+
+    @Test
+    fun shouldEmitPulse_allowsAnyPriorityAtOrAfterThrottleWindow() {
+        assertTrue(
+            HapticUtils.shouldEmitPulse(
+                nowMs = 100L + HapticUtils.PULSE_THROTTLE_MS,
+                lastPulseMs = 100L,
+                priority = HapticUtils.PRIORITY_TICK,
+                lastPriority = HapticUtils.PRIORITY_STRONG
+            )
+        )
+    }
+
+    @Test
+    fun listItemScope_hasUniquePrefKeyAndMetadata() {
+        val scopes = HapticUtils.Scope.values()
+        assertTrue(scopes.contains(HapticUtils.Scope.LIST_ITEM))
+        assertEquals("haptic_scope_list_item", HapticUtils.Scope.LIST_ITEM.prefKey)
+        assertEquals(scopes.size, scopes.map { it.prefKey }.toSet().size)
+    }
+}
