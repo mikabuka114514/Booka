@@ -80,9 +80,17 @@ object MiuixImportDialogs {
     /** 回调给 Java 的 AI 批量校对接口：返回 index(String) -> TransactionDraft */
     interface AiProofreadRunner {
         fun run(records: List<Transaction>, onDone: (Map<String, TransactionDraft>?, String?) -> Unit)
+
+        fun runWithProgress(
+            records: List<Transaction>,
+            onProgress: (processed: Int, total: Int) -> Unit,
+            onDone: (Map<String, TransactionDraft>?, String?) -> Unit
+        ) {
+            run(records, onDone)
+        }
     }
 
-    private enum class PreviewFilter { ALL, MODIFIED, PENDING }
+    private enum class PreviewFilter { ALL, MODIFIED, PENDING, DUPLICATE }
 
     private class PreviewItem(
         val index: Int,
@@ -96,7 +104,8 @@ object MiuixImportDialogs {
         val needsReview: Boolean = false,
         val suggestedCategory: String = "",
         val suggestedSubCategory: String = "",
-        val suggestedReason: String = ""
+        val suggestedReason: String = "",
+        val isDuplicate: Boolean = false
     ) {
         val isModified: Boolean get() = aiModified || manualModified
     }
@@ -128,6 +137,7 @@ object MiuixImportDialogs {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun showImportPreview(
         activity: Activity,
         sourceName: String,
@@ -135,7 +145,8 @@ object MiuixImportDialogs {
         expenseCategories: List<String>?,
         incomeCategories: List<String>?,
         aiProofreadRunner: AiProofreadRunner?,
-        onConfirmWithDedupe: Consumer<Boolean>
+        onConfirmWithDedupe: Consumer<Boolean>,
+        onCancel: Runnable? = null
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -161,11 +172,11 @@ object MiuixImportDialogs {
                     }
 
                     LaunchedEffect(Unit) { visible = true }
-                    BackHandler(enabled = visible) { dismiss() }
+                    BackHandler(enabled = visible) { dismiss { onCancel?.run() } }
 
                     ImportBottomSheetOverlay(
                         visible = visible,
-                        onDismissRequest = { dismiss() }
+                        onDismissRequest = { dismiss { onCancel?.run() } }
                     ) {
                         ImportPreviewContent(
                             sourceName = sourceName,
@@ -173,7 +184,7 @@ object MiuixImportDialogs {
                             expenseCategories = expCats,
                             incomeCategories = incCats,
                             aiProofreadRunner = aiProofreadRunner,
-                            onCancel = { dismiss() },
+                            onCancel = { dismiss { onCancel?.run() } },
                             onConfirm = { skipDuplicates -> dismiss { onConfirmWithDedupe.accept(skipDuplicates) } }
                         )
                     }
@@ -496,23 +507,24 @@ object MiuixImportDialogs {
                 com.example.budgetapp.ai.AiFeatureFlags.Feature.SEMANTIC_DEDUP
             )
         }
-        val semanticDupCount = remember(records, semanticDupEnabled) {
-            if (!semanticDupEnabled || records.size < 2) 0
+        val duplicateIndices = remember(records, semanticDupEnabled) {
+            if (!semanticDupEnabled || records.size < 2) emptySet()
             else {
-                var count = 0
+                val dups = mutableSetOf<Int>()
                 for (i in 0 until records.size - 1) {
                     val rest = records.subList(i + 1, records.size)
                     if (com.example.budgetapp.ai.SemanticDuplicateMatcher
                             .findPotentialDuplicates(listOf(records[i]), rest)
                             .isNotEmpty()
                     ) {
-                        count++
+                        dups.add(i)
                     }
                 }
-                count
+                dups
             }
         }
-        val items = remember(records) {
+        val semanticDupCount = duplicateIndices.size
+        val items = remember(records, duplicateIndices) {
             mutableStateListOf<PreviewItem>().apply {
                 records.forEachIndexed { idx, t ->
                     val origCat = t.category?.trim().orEmpty()
@@ -523,7 +535,8 @@ object MiuixImportDialogs {
                             originalCategory = origCat,
                             currentCategory = origCat,
                             subCategory = t.subCategory?.trim().orEmpty(),
-                            needsReview = isDefaultOrEmptyCategory(origCat)
+                            needsReview = isDefaultOrEmptyCategory(origCat),
+                            isDuplicate = idx in duplicateIndices
                         )
                     )
                 }
@@ -532,17 +545,20 @@ object MiuixImportDialogs {
 
         var filter by remember { mutableStateOf(PreviewFilter.ALL) }
         var aiRunning by remember { mutableStateOf(false) }
+        var aiProgressText by remember { mutableStateOf("") }
         var suggestedItemIndex by remember { mutableStateOf<Int?>(null) }
         var aiStatus by remember { mutableStateOf("") }
         var editingItemIndex by remember { mutableStateOf<Int?>(null) }
 
         val modifiedCount = items.count { it.isModified }
         val pendingCount = items.count { it.needsReview && !it.manualModified }
+        val duplicateCount = items.count { it.isDuplicate }
 
         val filteredItems = when (filter) {
             PreviewFilter.ALL -> items.take(PREVIEW_LIMIT)
             PreviewFilter.MODIFIED -> items.filter { it.isModified }
             PreviewFilter.PENDING -> items.filter { it.needsReview && !it.manualModified }
+            PreviewFilter.DUPLICATE -> items.filter { it.isDuplicate }
         }
 
         val dayFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
@@ -590,10 +606,12 @@ object MiuixImportDialogs {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "准备导入 ${items.size} 条来源记录",
+                        text = "准备导入 ${items.size} 条记录",
                         color = textPrimary,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -619,9 +637,20 @@ object MiuixImportDialogs {
                             .background(if (aiRunning) textSecondary.copy(alpha = 0.25f) else accent.copy(alpha = 0.18f))
                             .clickable(enabled = !aiRunning) {
                                 aiRunning = true
+                                aiProgressText = ""
                                 aiStatus = "AI 正在全量校对分类…"
-                                aiProofreadRunner.run(records) { resultMap, error ->
+                                aiProofreadRunner.runWithProgress(
+                                    records,
+                                    { processed, total ->
+                                        if (total > 0) {
+                                            val pct = (processed * 100) / total
+                                            aiProgressText = "$processed/$total"
+                                            aiStatus = "AI 校对中 $processed/$total ($pct%)…"
+                                        }
+                                    }
+                                ) { resultMap, error ->
                                     aiRunning = false
+                                    aiProgressText = ""
                                     if (resultMap == null) {
                                         aiStatus = error ?: "AI 校对失败，请稍后重试"
                                     } else {
@@ -655,7 +684,8 @@ object MiuixImportDialogs {
                                                     needsReview = draft.categoryFallback || draft.confidence < 0.85,
                                                     suggestedCategory = draft.suggestedCategory?.trim().orEmpty(),
                                                     suggestedSubCategory = draft.suggestedSubCategory?.trim().orEmpty(),
-                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty()
+                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty(),
+                                                    isDuplicate = item.isDuplicate
                                                 )
                                             } else if (draft.categoryFallback || draft.confidence < 0.85 || !draft.suggestedCategory.isNullOrBlank()) {
                                                 items[i] = PreviewItem(
@@ -670,7 +700,8 @@ object MiuixImportDialogs {
                                                     needsReview = true,
                                                     suggestedCategory = draft.suggestedCategory?.trim().orEmpty(),
                                                     suggestedSubCategory = draft.suggestedSubCategory?.trim().orEmpty(),
-                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty()
+                                                    suggestedReason = draft.suggestedCategoryReason?.trim().orEmpty(),
+                                                    isDuplicate = item.isDuplicate
                                                 )
                                             }
                                         }
@@ -683,7 +714,11 @@ object MiuixImportDialogs {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (aiRunning) "校对中…" else "AI 校对",
+                            text = if (aiRunning) {
+                                if (aiProgressText.isNotBlank()) aiProgressText else "校对中…"
+                            } else {
+                                "AI 校对"
+                            },
                             color = if (aiRunning) textSecondary else accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -727,6 +762,17 @@ object MiuixImportDialogs {
                 textSecondary = textSecondary,
                 onClick = { filter = PreviewFilter.PENDING }
             )
+            if (duplicateCount > 0) {
+                FilterChip(
+                    text = "重复 ($duplicateCount)",
+                    selected = filter == PreviewFilter.DUPLICATE,
+                    accent = TRANSFER_COLOR,
+                    cardBg = cardBg,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onClick = { filter = PreviewFilter.DUPLICATE }
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -825,6 +871,19 @@ object MiuixImportDialogs {
                                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
+                                    if (item.isDuplicate) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "疑似重复",
+                                            color = TRANSFER_COLOR,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(TRANSFER_COLOR.copy(alpha = 0.16f))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -913,7 +972,8 @@ object MiuixImportDialogs {
                         reason = cur.reason,
                         aiModified = true,
                         manualModified = true,
-                        needsReview = false
+                        needsReview = false,
+                        isDuplicate = cur.isDuplicate
                     )
                 }
             }
@@ -976,7 +1036,8 @@ object MiuixImportDialogs {
                                                 reason = target.reason,
                                                 aiModified = target.aiModified,
                                                 manualModified = true,
-                                                needsReview = false
+                                                needsReview = false,
+                                                isDuplicate = target.isDuplicate
                                             )
                                             editingItemIndex = null
                                         }
@@ -1015,7 +1076,12 @@ object MiuixImportDialogs {
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = if (skipDuplicates) "自动过滤与现有流水重复的记录" else "全部导入，不自动过滤重复记录",
+                    text = if (skipDuplicates) {
+                        if (duplicateCount > 0) "自动过滤重复记录（当前批次疑似重复 $duplicateCount 条）"
+                        else "自动过滤与现有流水重复的记录"
+                    } else {
+                        "全部导入，不自动过滤重复记录"
+                    },
                     color = textSecondary,
                     fontSize = 11.sp,
                     lineHeight = 15.sp

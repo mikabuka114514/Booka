@@ -90,6 +90,15 @@ public final class ImportProgressNotifier {
         post(context, sourceLabel, errorText, 0, 0, false, false, true);
     }
 
+    public static void cancel(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_ID);
+        }
+    }
+
     private static void post(
             Context context,
             String sourceLabel,

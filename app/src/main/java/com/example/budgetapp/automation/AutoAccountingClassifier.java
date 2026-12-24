@@ -23,6 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AI 账单分类器：统一调用文本/视觉模型，把结果约束到项目当前启用的分类树，并保留可解释字段。
@@ -34,6 +38,7 @@ public final class AutoAccountingClassifier {
     private static final int CONNECT_TIMEOUT_MS = 6000;
     private static final int READ_TIMEOUT_MS = 12000;
     private static final int BATCH_SIZE = 20;
+    private static final int BATCH_CONCURRENCY = 2;
 
     public static final class Classification {
         public final List<TransactionDraft> drafts = new ArrayList<>();
@@ -258,48 +263,85 @@ public final class AutoAccountingClassifier {
         AiAccountingClient client = new AiAccountingClient();
         client.setConfig(AiConfig.load(context));
         String systemPrompt = client.buildSystemPrompt(context);
-        int processed = 0;
+        List<List<BatchRequest>> chunks = new ArrayList<>();
         for (int start = 0; start < total; start += BATCH_SIZE) {
-            List<BatchRequest> chunk = representatives.subList(start, Math.min(total, start + BATCH_SIZE));
-            try {
-                JSONArray input = new JSONArray();
-                StringBuilder historySeed = new StringBuilder();
-                for (BatchRequest r : chunk) {
-                    String key = BankStatementRuleClassifier.buildDedupeKey(r.type, r.merchant, r.summary);
-                    List<BatchRequest> bucket = grouped.get(key);
-                    String safeMerchant = AiPrivacySanitizer.sanitizeForCloudAi(r.merchant);
-                    String safeSummary = AiPrivacySanitizer.sanitizeForCloudAi(r.summary);
-                    JSONObject o = new JSONObject();
-                    o.put("id", r.id);
-                    o.put("merchant", safeMerchant);
-                    o.put("summary", safeSummary);
-                    o.put("amount", r.amount);
-                    if (bucket != null && bucket.size() > 1) {
-                        o.put("count", bucket.size());
-                    }
-                    o.put("time", r.time > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(new java.util.Date(r.time)) : "");
-                    o.put("type", r.type);
-                    o.put("sourceCategory", r.sourceCategory);
-                    input.put(o);
-                    if (historySeed.length() < 500) historySeed.append(' ').append(safeMerchant).append(' ').append(safeSummary);
+            chunks.add(new ArrayList<>(representatives.subList(start, Math.min(total, start + BATCH_SIZE))));
+        }
+        AtomicInteger processedCounter = new AtomicInteger(0);
+        if (chunks.size() == 1) {
+            classifyChunk(context, client, systemPrompt, sanitizedHint, chunks.get(0), grouped, out, processedCounter, total, progressListener);
+            return out;
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(BATCH_CONCURRENCY, chunks.size()));
+        List<Future<?>> futures = new ArrayList<>(chunks.size());
+        try {
+            for (List<BatchRequest> chunk : chunks) {
+                futures.add(pool.submit(() ->
+                        classifyChunk(context, client, systemPrompt, sanitizedHint, chunk, grouped, out, processedCounter, total, progressListener)));
+            }
+            for (Future<?> f : futures) {
+                try {
+                    f.get();
+                } catch (Throwable ignored) {
                 }
-                StringBuilder prompt = new StringBuilder();
-                prompt.append("下面是一批已经从账单文件中解析出的去重记录。请逐条结合商户、摘要、金额、频次(count)、时间与来源平台分类提示，重新判断最准确的当前启用科目。");
-                prompt.append("\n银行流水专项规则：");
-                prompt.append("\n1. 活期/定期理财本金申赎（如朝朝宝、代销理财快赎、申购/赎回）、同名互转、数字人民币兑换、信用还款（花呗/支付宝信贷待还款/京东白条/信用卡还款）属于内部流转，必须判为 type=2、category=\"资产互转\"、isTransfer=true。");
-                prompt.append("\n2. 银行鼓励金、活动现金红包、体验金收益、理财分红属于真实收入（type=1）。");
-                prompt.append("\n3. 遇到学校/学院/单位统一收款抬头时，优先按后缀场所词分类（食堂→餐饮，体育馆/游泳馆→运动，校医院→医疗，超市→购物/日用百货）；无后缀时结合金额与频次判断（高频小额偏向餐饮，大额请降低 confidence）。");
-                prompt.append("\n4. 尽量穿透工商主体名称还原实际消费场景（如“XX餐饮管理”“XX电子商务”“XX交运信息”）。");
-                if (!TextUtils.isEmpty(sanitizedHint)) {
-                    prompt.append("\n用户补充说明 / 分类纠正要求（请优先遵循）：").append(sanitizedHint);
+            }
+        } finally {
+            pool.shutdown();
+        }
+        return out;
+    }
+
+    private static void classifyChunk(
+            Context context,
+            AiAccountingClient client,
+            String systemPrompt,
+            String sanitizedHint,
+            List<BatchRequest> chunk,
+            Map<String, List<BatchRequest>> grouped,
+            Map<String, TransactionDraft> out,
+            AtomicInteger processedCounter,
+            int total,
+            ProgressListener progressListener) {
+        try {
+            JSONArray input = new JSONArray();
+            StringBuilder historySeed = new StringBuilder();
+            for (BatchRequest r : chunk) {
+                String key = BankStatementRuleClassifier.buildDedupeKey(r.type, r.merchant, r.summary);
+                List<BatchRequest> bucket = grouped.get(key);
+                String safeMerchant = AiPrivacySanitizer.sanitizeForCloudAi(r.merchant);
+                String safeSummary = AiPrivacySanitizer.sanitizeForCloudAi(r.summary);
+                JSONObject o = new JSONObject();
+                o.put("id", r.id);
+                o.put("merchant", safeMerchant);
+                o.put("summary", safeSummary);
+                o.put("amount", r.amount);
+                if (bucket != null && bucket.size() > 1) {
+                    o.put("count", bucket.size());
                 }
-                prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；每笔 ID 必须属于该记录，无法区分时留空。");
-                prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
-                appendHistory(prompt, context, historySeed.toString(), "", -1);
-                prompt.append("\n待分类记录：\n").append(input.toString());
-                String reply = client.completeTextFast(systemPrompt, prompt.toString(), 0);
-                List<TransactionDraft> drafts = client.parseDrafts(context, reply);
-                boolean sameCount = drafts.size() == chunk.size();
+                o.put("time", r.time > 0 ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(new java.util.Date(r.time)) : "");
+                o.put("type", r.type);
+                o.put("sourceCategory", r.sourceCategory);
+                input.put(o);
+                if (historySeed.length() < 500) historySeed.append(' ').append(safeMerchant).append(' ').append(safeSummary);
+            }
+            StringBuilder prompt = new StringBuilder();
+            prompt.append("下面是一批已经从账单文件中解析出的去重记录。请逐条结合商户、摘要、金额、频次(count)、时间与来源平台分类提示，重新判断最准确的当前启用科目。");
+            prompt.append("\n银行流水专项规则：");
+            prompt.append("\n1. 活期/定期理财本金申赎（如朝朝宝、代销理财快赎、申购/赎回）、同名互转、数字人民币兑换、信用还款（花呗/支付宝信贷待还款/京东白条/信用卡还款）属于内部流转，必须判为 type=2、category=\"资产互转\"、isTransfer=true。");
+            prompt.append("\n2. 银行鼓励金、活动现金红包、体验金收益、理财分红属于真实收入（type=1）。");
+            prompt.append("\n3. 遇到学校/学院/单位统一收款抬头时，优先按后缀场所词分类（食堂→餐饮，体育馆/游泳馆→运动，校医院→医疗，超市→购物/日用百货）；无后缀时结合金额与频次判断（高频小额偏向餐饮，大额请降低 confidence）。");
+            prompt.append("\n4. 尽量穿透工商主体名称还原实际消费场景（如“XX餐饮管理”“XX电子商务”“XX交运信息”）。");
+            if (!TextUtils.isEmpty(sanitizedHint)) {
+                prompt.append("\n用户补充说明 / 分类纠正要求（请优先遵循）：").append(sanitizedHint);
+            }
+            prompt.append("\n必须原样返回相同数量的 JSON 数组，每项包含 id，并给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；每笔 ID 必须属于该记录，无法区分时留空。");
+            prompt.append("\n不要合并或遗漏记录；无法判断的记录降低 confidence；只能使用系统提示词中列出的分类。");
+            appendHistory(prompt, context, historySeed.toString(), "", -1);
+            prompt.append("\n待分类记录：\n").append(input.toString());
+            String reply = client.completeTextFast(systemPrompt, prompt.toString(), 0);
+            List<TransactionDraft> drafts = client.parseDrafts(context, reply);
+            boolean sameCount = drafts.size() == chunk.size();
+            synchronized (out) {
                 for (int i = 0; i < drafts.size(); i++) {
                     TransactionDraft d = drafts.get(i);
                     prepareDraft(context, d, -1);
@@ -324,18 +366,17 @@ public final class AutoAccountingClassifier {
                         out.put(id, d);
                     }
                 }
-            } catch (Throwable t) {
-                // 单批失败不阻塞其他批次；记录日志便于排查网络/鉴权/解析问题，缺失项由调用方进入待确认队列。
-                android.util.Log.w("AutoAccountingClassifier",
-                        "classifyBatch chunk failed (start=" + start + ", size=" + chunk.size() + "): "
-                                + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
             }
-            processed = Math.min(total, start + chunk.size());
-            if (progressListener != null) {
-                try { progressListener.onProgress(processed, total); } catch (Throwable ignored) {}
-            }
+        } catch (Throwable t) {
+            // 单批失败不阻塞其他批次；记录日志便于排查网络/鉴权/解析问题，缺失项由调用方进入待确认队列。
+            android.util.Log.w("AutoAccountingClassifier",
+                    "classifyBatch chunk failed (size=" + chunk.size() + "): "
+                            + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()));
         }
-        return out;
+        int processed = Math.min(total, processedCounter.addAndGet(chunk.size()));
+        if (progressListener != null) {
+            try { progressListener.onProgress(processed, total); } catch (Throwable ignored) {}
+        }
     }
 
     private static void appendHistory(StringBuilder prompt, Context context, String rawText,

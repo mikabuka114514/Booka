@@ -624,28 +624,45 @@ public class SettingsActivity extends AppCompatActivity {
         }
         java.util.List<String> expenseCats = com.example.budgetapp.util.CategoryManager.getExpenseCategories(this);
         java.util.List<String> incomeCats = com.example.budgetapp.util.CategoryManager.getIncomeCategories(this);
-        com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner aiRunner = (list, onDone) -> new Thread(() -> {
-            try {
-                java.util.List<com.example.budgetapp.automation.AutoAccountingClassifier.BatchRequest> reqs =
-                        new java.util.ArrayList<>();
-                for (int i = 0; i < list.size(); i++) {
-                    Transaction t = list.get(i);
-                    if (t == null || t.amount <= 0d || t.date <= 0L || t.type < 0 || t.type > 2) continue;
-                    String note = t.note == null ? "" : t.note.trim();
-                    String remark = t.remark == null ? "" : t.remark.trim();
-                    String cat = t.category == null ? "" : t.category.trim();
-                    reqs.add(com.example.budgetapp.automation.AutoAccountingClassifier.batchRequest(
-                            String.valueOf(i), note, remark, t.amount, t.date, t.type, cat));
-                }
-                java.util.Map<String, com.example.budgetapp.ai.TransactionDraft> result =
-                        com.example.budgetapp.automation.AutoAccountingClassifier.classifyBatch(
-                                getApplicationContext(), reqs);
-                runOnUiThread(() -> onDone.invoke(result, null));
-            } catch (Throwable t) {
-                String err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                runOnUiThread(() -> onDone.invoke(null, "AI 校对失败：" + err));
-            }
-        }, "import-ai-proofread").start();
+        com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner aiRunner =
+                new com.example.budgetapp.miuix.MiuixImportDialogs.AiProofreadRunner() {
+                    @Override
+                    public void run(java.util.List<Transaction> list,
+                                    kotlin.jvm.functions.Function2<? super java.util.Map<String, com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
+                        runWithProgress(list, (p, t) -> kotlin.Unit.INSTANCE, onDone);
+                    }
+
+                    @Override
+                    public void runWithProgress(
+                            java.util.List<Transaction> list,
+                            kotlin.jvm.functions.Function2<? super Integer, ? super Integer, kotlin.Unit> onProgress,
+                            kotlin.jvm.functions.Function2<? super java.util.Map<String, com.example.budgetapp.ai.TransactionDraft>, ? super String, kotlin.Unit> onDone) {
+                        new Thread(() -> {
+                            try {
+                                java.util.List<com.example.budgetapp.automation.AutoAccountingClassifier.BatchRequest> reqs =
+                                        new java.util.ArrayList<>();
+                                for (int i = 0; i < list.size(); i++) {
+                                    Transaction t = list.get(i);
+                                    if (t == null || t.amount <= 0d || t.date <= 0L || t.type < 0 || t.type > 2) continue;
+                                    String note = t.note == null ? "" : t.note.trim();
+                                    String remark = t.remark == null ? "" : t.remark.trim();
+                                    String cat = t.category == null ? "" : t.category.trim();
+                                    reqs.add(com.example.budgetapp.automation.AutoAccountingClassifier.batchRequest(
+                                            String.valueOf(i), note, remark, t.amount, t.date, t.type, cat));
+                                }
+                                java.util.Map<String, com.example.budgetapp.ai.TransactionDraft> result =
+                                        com.example.budgetapp.automation.AutoAccountingClassifier.classifyBatch(
+                                                getApplicationContext(),
+                                                reqs,
+                                                (processed, total) -> runOnUiThread(() -> onProgress.invoke(processed, total)));
+                                runOnUiThread(() -> onDone.invoke(result, null));
+                            } catch (Throwable t) {
+                                String err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                                runOnUiThread(() -> onDone.invoke(null, "AI 校对失败：" + err));
+                            }
+                        }, "import-ai-proofread").start();
+                    }
+                };
         com.example.budgetapp.miuix.MiuixImportDialogs.showImportPreview(
                 this,
                 sourceName,
@@ -720,7 +737,8 @@ public class SettingsActivity extends AppCompatActivity {
                                         }
                                 );
                             }));
-                }
+                },
+                () -> com.example.budgetapp.util.ImportProgressNotifier.cancel(getApplicationContext())
         );
     }
 
