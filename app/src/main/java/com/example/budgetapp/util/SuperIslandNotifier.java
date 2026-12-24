@@ -306,9 +306,8 @@ public final class SuperIslandNotifier {
         if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(context)) {
             islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
         } else if (MODE_LIVE.equals(mode)) {
-            if (!OemLiveNoticeRouter.attachNonXiaomiLiveExtras(builder, title, content, amountText, false)) {
-                attachLiveParams(builder, amountText);
-            }
+            // 非小米机型尝试厂商实况协议；不支持时直接降级为普通高优先级弹出通知
+            OemLiveNoticeRouter.attachNonXiaomiLiveExtras(builder, title, content, amountText, false);
         }
 
         try {
@@ -392,18 +391,6 @@ public final class SuperIslandNotifier {
         } catch (Exception ignored) {
             // 岛参数构建失败时退回普通通知
             return false;
-        }
-    }
-
-    private static void attachLiveParams(Notification.Builder builder, String amountText) {
-        if (Build.VERSION.SDK_INT < 36) return;
-        try {
-            Method setPromoted = Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class);
-            setPromoted.invoke(builder, true);
-            Method setShortCritical = Notification.Builder.class.getMethod("setShortCriticalText", String.class);
-            setShortCritical.invoke(builder, amountText);
-        } catch (Exception ignored) {
-            // 系统不支持实况通知参数时退回高优先级通知
         }
     }
 
