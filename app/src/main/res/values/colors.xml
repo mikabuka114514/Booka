@@ -66,4 +66,5 @@
     <color name="ai_guide_hint_text">#E65100</color>
     <color name="ai_guide_example_bg">#F5F5F5</color>
     <color name="ai_guide_link">@color/app_blue</color>
+    <color name="ic_launcher_march7_hunt_bg">#FBD9EC</color>
 </resources>

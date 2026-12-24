@@ -1,6 +1,10 @@
 package com.example.budgetapp.miuix
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,11 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.budgetapp.util.AppIconManager
 import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Text
@@ -55,6 +65,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
     var topBarStyle by remember { mutableIntStateOf(ThemeConfig.getMiuixTopBarStyle(context)) }
     var monetUsePalette by remember { mutableStateOf(ThemeConfig.isMiuixMonetUsePaletteStyle(context)) }
     var tiltLightEnabled by remember { mutableStateOf(ThemeConfig.isMiuixTiltLightEnabled(context)) }
+    var currentAppIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
 
     val colorMode = remember(selectedDarkMode, selectedColorSource) {
         val base = if (selectedColorSource == ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT) {
@@ -223,6 +234,77 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = "应用图标")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconManager.AppIcon.entries.forEach { icon ->
+                            val isSelected = icon == currentAppIcon
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(
+                                                2.5.dp,
+                                                MiuixTheme.colorScheme.primary,
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                        } else {
+                                            Modifier.border(
+                                                1.dp,
+                                                MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                        }
+                                    )
+                                    .semantics { selected = isSelected }
+                                    .clickable {
+                                        if (!isSelected && AppIconManager.switchIcon(context, icon)) {
+                                            currentAppIcon = icon
+                                            MiuixToastHelper.showShort(
+                                                context,
+                                                "已切换应用图标，部分桌面需返回桌面等待几秒刷新"
+                                            )
+                                        }
+                                    }
+                                    .padding(if (isSelected) 2.5.dp else 0.dp)
+                            ) {
+                                val iconBitmap = remember(icon.previewRes) {
+                                    val drawable = ContextCompat.getDrawable(context, icon.previewRes)
+                                        ?: return@remember null
+                                    val px = (context.resources.displayMetrics.density * 56f)
+                                        .toInt()
+                                        .coerceAtLeast(112)
+                                    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                                    val canvas = Canvas(bmp)
+                                    drawable.setBounds(0, 0, px, px)
+                                    drawable.draw(canvas)
+                                    bmp.asImageBitmap()
+                                }
+                                if (iconBitmap != null) {
+                                    Image(
+                                        bitmap = iconBitmap,
+                                        contentDescription = icon.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(if (isSelected) 11.5.dp else 14.dp))
+                                    )
+                                }
                             }
                         }
                     }

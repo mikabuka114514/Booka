@@ -64,10 +64,6 @@
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -75,10 +71,97 @@
                     android:scheme="budgetapp"
                     android:host="xiaoai" />
             </intent-filter>
+        </activity>
+
+        <!-- 动态桌面图标：默认图标别名 -->
+        <activity-alias
+            android:name=".MainActivityDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
+
+        <!-- 动态桌面图标：三月七-巡猎 -->
+        <activity-alias
+            android:name=".MainActivityMarch7Hunt"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_march7_hunt"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_march7_hunt_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- 动态桌面图标：备选 1 -->
+        <activity-alias
+            android:name=".MainActivityMarch7Alt1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_march7_alt1"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_march7_alt1_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- 动态桌面图标：备选 2 -->
+        <activity-alias
+            android:name=".MainActivityMarch7Alt2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_march7_alt2"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_march7_alt2_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- 动态桌面图标：备选 3 -->
+        <activity-alias
+            android:name=".MainActivityMarch7Alt3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_march7_alt3"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_march7_alt3_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
 
         <activity

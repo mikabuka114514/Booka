@@ -25,6 +25,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.ThemeSettings)
         ),
         SettingsSearchItem(
+            title = "应用图标",
+            path = "外观与交互 › 主题设置",
+            keywords = "桌面图标 换图标 图标 自定义 三月七 巡猎 樱花 icon launcher",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.ThemeSettings)
+        ),
+        SettingsSearchItem(
             title = "应用默认页面设置",
             path = "外观与交互",
             keywords = "启动页 首页 默认 tab 账单 记账 资产 预算 统计",
@@ -248,9 +254,9 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.WebdavSettings)
         ),
         SettingsSearchItem(
-            title = "重复账单清理",
+            title = "疑似重复账单处理",
             path = "数据与安全",
-            keywords = "防重复 重复记账 去重 清理 合并",
+            keywords = "防重复 疑似重复 重复记账 重复账单 去重 清理 处理 合并",
             action = SettingsSearchAction.Launch { MiuixDuplicateCleanupActivity.start(it) }
         ),
         SettingsSearchItem(
