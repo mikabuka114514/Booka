@@ -77,7 +77,9 @@ object MiuixAssetCategorySettingsEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixAssetCategorySettingsScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAssetCategorySettingsScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -311,7 +313,9 @@ object MiuixKeywordSettingEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixKeywordSettingScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixKeywordSettingScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -497,7 +501,9 @@ object MiuixAiModelManagerEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity, modelType: String) {
         activity.setContent {
-            MiuixAiModelManagerScreen(modelType = modelType, onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAiModelManagerScreen(modelType = modelType, onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -747,7 +753,9 @@ object MiuixAiCategoryRuleEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixAiCategoryRuleScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAiCategoryRuleScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -1133,11 +1141,13 @@ object MiuixAiPromptEditorEntry {
         callbacks: MiuixPromptEditorCallbacks
     ) {
         activity.setContent {
-            MiuixAiPromptEditorScreen(
-                bridge = bridge,
-                callbacks = callbacks,
-                onBack = { activity.finish() }
-            )
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAiPromptEditorScreen(
+                    bridge = bridge,
+                    callbacks = callbacks,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

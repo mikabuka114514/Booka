@@ -90,6 +90,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Calendar
 import java.util.Locale
@@ -101,7 +102,9 @@ object MiuixAiSettingEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixAiSettingScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAiSettingScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -312,7 +315,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                     navigator?.invoke(MiuixSettingsRoute.AiGuide)
                         ?: context.startActivity(Intent(context, AiGuideActivity::class.java))
                 },
-                modifier = Modifier.padding(end = 14.dp)
+                modifier = Modifier.padding(end = 14.dp).navTransitionSource(MiuixSettingsRoute.AiGuide)
             )
         }
     ) { paddingValues, listState ->
@@ -689,6 +692,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                     SmallTitle(text = "进阶配置")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiModelManager()),
                             title = "模型预设管理",
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiModelManager())
@@ -696,6 +700,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiCategoryRule),
                             title = "AI 分类关键字规则",
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiCategoryRule)
@@ -707,6 +712,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             onClick = { context.startActivity(Intent(context, AiPromptEditorActivity::class.java)) }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账配置指南",
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiGuide)
@@ -913,10 +919,12 @@ object MiuixAssistantManagerEntry {
         onToggleShizuku: java.util.function.Consumer<Boolean>
     ) {
         activity.setContent {
-            MiuixAssistantManagerScreen(
-                onToggleShizuku = { checked -> onToggleShizuku.accept(checked) },
-                onBack = { activity.finish() }
-            )
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAssistantManagerScreen(
+                    onToggleShizuku = { checked -> onToggleShizuku.accept(checked) },
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

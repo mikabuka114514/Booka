@@ -107,23 +107,36 @@ class MiuixOnboardingActivity : ComponentActivity() {
 
         val fromSettings = intent.getBooleanExtra(EXTRA_FROM_SETTINGS, false)
 
+        var openMainAfterDismiss = false
         setContent {
-            OnboardingRootScreen(
-                fromSettings = fromSettings,
-                pageCount = PAGE_COUNT,
-                onFinish = {
-                    markCompleted(this)
-                    // 完成或重看新手引导后，开启主界面轻量气泡提示
-                    MiuixCoachMarkHelper.resetAll(this)
-                    if (!fromSettings) {
-                        val intent = Intent(this, MainActivity::class.java).apply {
+            MiuixCardExpandContainer(
+                sourceBounds = null,
+                onDismissed = {
+                    this@MiuixOnboardingActivity.finish()
+                    if (openMainAfterDismiss) {
+                        openMainAfterDismiss = false
+                        val intent = Intent(this@MiuixOnboardingActivity, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                         }
-                        startActivity(intent)
+                        this@MiuixOnboardingActivity.startActivity(intent)
                     }
-                    finish()
                 }
-            )
+            ) { controller ->
+                OnboardingRootScreen(
+                    fromSettings = fromSettings,
+                    pageCount = PAGE_COUNT,
+                    onFinish = {
+                        markCompleted(this@MiuixOnboardingActivity)
+                        // 完成或重看新手引导后，开启主界面轻量气泡提示
+                        MiuixCoachMarkHelper.resetAll(this@MiuixOnboardingActivity)
+                        if (!fromSettings) {
+                            openMainAfterDismiss = true
+                        }
+                        controller.dismiss()
+                    }
+                )
+            }
         }
     }
 }

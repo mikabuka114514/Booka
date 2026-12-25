@@ -49,11 +49,15 @@ object MiuixImageViewerEntry {
         val composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                BudgetMiuixTheme {
+                MiuixSeamlessPage(
+                    activity = activity,
+                    pageBackgroundColor = Color.Black,
+                    themeColorMode = com.example.budgetapp.util.ThemeConfig.MIUIX_COLOR_DARK
+                ) { controller ->
                     MiuixImageViewerScreen(
                         initialBitmap = bitmap,
                         imageUri = imageUri,
-                        onClose = { onClose.run() }
+                        onClose = { controller.dismiss() }
                     )
                 }
             }

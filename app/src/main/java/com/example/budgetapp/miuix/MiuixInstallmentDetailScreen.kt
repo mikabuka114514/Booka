@@ -62,11 +62,11 @@ object MiuixInstallmentDetailEntry {
         val composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                BudgetMiuixTheme {
+                MiuixSeamlessPage(activity = activity) { controller ->
                     MiuixInstallmentDetailScreen(
                         viewModel = viewModel,
                         accountId = accountId,
-                        onBack = { activity.finish() }
+                        onBack = { controller.dismiss() }
                     )
                 }
             }

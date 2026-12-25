@@ -58,7 +58,9 @@ object MiuixAutoTagSettingsEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixAutoTagSettingsScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAutoTagSettingsScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }

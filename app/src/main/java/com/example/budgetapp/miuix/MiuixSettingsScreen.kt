@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 interface MiuixSettingsCallbacks {
@@ -139,6 +142,7 @@ fun MiuixSettingsScreen(
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
+    val searchClearScope = rememberCoroutineScope()
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
@@ -275,14 +279,28 @@ fun MiuixSettingsScreen(
                                                 )
                                             } else {
                                                 results.forEach { entry ->
+                                                    val targetRoute = (entry.action as? SettingsSearchAction.Route)?.route
                                                     ArrowPreference(
+                                                        modifier = if (targetRoute != null) {
+                                                            Modifier.navTransitionSource(
+                                                                targetRoute,
+                                                                corners = middleRowCorners,
+                                                                containerColor = cardSurfaceColor
+                                                            )
+                                                        } else {
+                                                            Modifier
+                                                        },
                                                         title = entry.title,
                                                         summary = entry.path,
                                                         onClick = {
                                                             when (val action = entry.action) {
                                                                 is SettingsSearchAction.Route -> {
-                                                                    searchExpanded = false
                                                                     navState.push(action.route)
+                                                                    // 延迟收起搜索面板，保证展开转场首帧能捕获到该行锚点与图层
+                                                                    searchClearScope.launch {
+                                                                        delay(220)
+                                                                        searchExpanded = false
+                                                                    }
                                                                 }
                                                                 is SettingsSearchAction.Launch -> {
                                                                     searchExpanded = false

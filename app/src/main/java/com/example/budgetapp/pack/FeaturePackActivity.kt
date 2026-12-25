@@ -68,11 +68,13 @@ class FeaturePackActivity : ComponentActivity() {
         val initialPackId = intent.getStringExtra(EXTRA_PACK)
         val autoStart = intent.getBooleanExtra(EXTRA_AUTO_START, false)
         setContent {
-            FeaturePackScreen(
-                initialPackId = initialPackId,
-                autoStart = autoStart,
-                onBack = { finish() }
-            )
+            com.example.budgetapp.miuix.MiuixSeamlessPage(activity = this) { controller ->
+                FeaturePackScreen(
+                    initialPackId = initialPackId,
+                    autoStart = autoStart,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

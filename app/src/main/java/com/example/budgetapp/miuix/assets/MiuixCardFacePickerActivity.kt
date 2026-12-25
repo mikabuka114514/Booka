@@ -126,27 +126,29 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
         }
 
         setContent {
-            MiuixAdaptiveScaffold(
-                title = "选择卡面",
-                onBack = { finish() }
-            ) { paddingValues, _ ->
-                CardFacePickerScreen(
-                    accountId = accountId,
-                    returnResultOnly = returnResultOnly,
-                    initialCardFace = intent.getStringExtra(EXTRA_INITIAL_CARD_FACE).orEmpty(),
-                    previewNameOverride = intent.getStringExtra(EXTRA_PREVIEW_NAME).orEmpty(),
-                    previewAmountOverride = intent.getStringExtra(EXTRA_PREVIEW_AMOUNT).orEmpty(),
-                    topPadding = paddingValues.calculateTopPadding(),
-                    onPickResult = { value ->
-                        setResult(
-                            Activity.RESULT_OK,
-                            Intent().putExtra(EXTRA_SELECTED_CARD_FACE, value)
-                        )
-                        PickerGuard.end()
-                        finish()
-                    },
-                    onClose = { finish() }
-                )
+            com.example.budgetapp.miuix.MiuixSeamlessPage(activity = this@MiuixCardFacePickerActivity) { controller ->
+                MiuixAdaptiveScaffold(
+                    title = "选择卡面",
+                    onBack = { controller.dismiss() }
+                ) { paddingValues, _ ->
+                    CardFacePickerScreen(
+                        accountId = accountId,
+                        returnResultOnly = returnResultOnly,
+                        initialCardFace = intent.getStringExtra(EXTRA_INITIAL_CARD_FACE).orEmpty(),
+                        previewNameOverride = intent.getStringExtra(EXTRA_PREVIEW_NAME).orEmpty(),
+                        previewAmountOverride = intent.getStringExtra(EXTRA_PREVIEW_AMOUNT).orEmpty(),
+                        topPadding = paddingValues.calculateTopPadding(),
+                        onPickResult = { value ->
+                            setResult(
+                                Activity.RESULT_OK,
+                                Intent().putExtra(EXTRA_SELECTED_CARD_FACE, value)
+                            )
+                            PickerGuard.end()
+                            controller.dismiss()
+                        },
+                        onClose = { controller.dismiss() }
+                    )
+                }
             }
         }
     }

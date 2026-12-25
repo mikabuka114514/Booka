@@ -1,5 +1,6 @@
 package com.example.budgetapp.miuix
 
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,23 +91,28 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
                 SmallTitle(text = "分类与自动化")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.CategorySettings),
                         title = "分类预设设置",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.CategorySettings) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TagManager),
                         title = "标签管理",
                         summary = "统一查看、重命名或移除全部 #场景标签",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.TagManager) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecurringTransaction),
                         title = "周期记账设置",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.RecurringTransaction) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoRenewal),
                         title = "自动续费设置",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AutoRenewal) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetReminder),
                         title = "资产提醒",
                         summary = "余额不足与定期存款到期通知",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AssetReminder) }

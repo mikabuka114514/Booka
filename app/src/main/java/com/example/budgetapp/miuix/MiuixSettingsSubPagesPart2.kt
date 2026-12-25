@@ -72,6 +72,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // =====================================================================
@@ -181,6 +182,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetCategorySettings),
                             title = "资产分类设置",
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AssetCategorySettings)

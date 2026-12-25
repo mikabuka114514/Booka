@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // =========================================================================
@@ -429,6 +430,7 @@ fun MiuixRecognitionSettingsScreen(
                     SmallTitle(text = "在线识别服务")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting),
                             title = "AI 记账配置",
                             summary = "配置视觉 / 文本模型、接口地址与 API Key",
                             onClick = onOpenAiSettings,

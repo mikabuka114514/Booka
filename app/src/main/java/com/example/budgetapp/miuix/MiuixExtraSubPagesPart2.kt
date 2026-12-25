@@ -96,11 +96,13 @@ object MiuixVectorLearningEntry {
         callbacks: MiuixVectorLearningCallbacks
     ) {
         activity.setContent {
-            MiuixVectorLearningScreen(
-                bridge = bridge,
-                callbacks = callbacks,
-                onBack = { activity.finish() }
-            )
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixVectorLearningScreen(
+                    bridge = bridge,
+                    callbacks = callbacks,
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
     }
 }

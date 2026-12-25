@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,6 +99,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackAllowlist),
                         title = "监听范围",
                         summary = allowlistLabel,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackAllowlist) }
@@ -109,11 +111,13 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 SmallTitle(text = "识别与截图")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecognitionSettings),
                         title = "识别方式",
                         summary = recognitionLabel,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.RecognitionSettings) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ScreenshotSettings),
                         title = "截图方式",
                         summary = captureLabel,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.ScreenshotSettings) }
@@ -139,6 +143,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 SmallTitle(text = "诊断")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackDiagnostics),
                         title = "无障碍诊断",
                         summary = "服务状态、最近扫描、按渠道统计（仅本机，可复制脱敏摘要）",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackDiagnostics) }

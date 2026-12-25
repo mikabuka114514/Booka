@@ -97,6 +97,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.YearMonth
 import java.util.Calendar
@@ -121,7 +122,9 @@ object MiuixDefaultPageEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixDefaultPageScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixDefaultPageScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -627,6 +630,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.UserNotice),
                             title = "用户须知",
                             summary = "功能说明与默认配置",
                             onClick = {
@@ -635,6 +639,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账使用指南",
                             summary = "API 配置与使用技巧",
                             onClick = {
@@ -653,6 +658,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             .background(cardBg)
                     ) {
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PrivacyPolicy),
                             title = "隐私政策",
                             summary = "本地存储与数据安全说明",
                             onClick = {
@@ -674,6 +680,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OpenSourceLicense),
                             title = "开源许可",
                             summary = "Miuix、Room、MPAndroidChart 等",
                             onClick = {
@@ -1022,11 +1029,13 @@ object MiuixPhotoBackupEntry {
     ): MiuixPhotoBackupController {
         val pathState = mutableStateOf(initialPath)
         activity.setContent {
-            MiuixPhotoBackupScreen(
-                pathText = pathState.value,
-                onPickFolder = { onPickFolder.run() },
-                onBack = { activity.finish() }
-            )
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixPhotoBackupScreen(
+                    pathText = pathState.value,
+                    onPickFolder = { onPickFolder.run() },
+                    onBack = { controller.dismiss() }
+                )
+            }
         }
         return MiuixPhotoBackupController(pathState)
     }
@@ -1386,7 +1395,9 @@ object MiuixWebdavEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixWebdavScreen(activity = activity, onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixWebdavScreen(activity = activity, onBack = { controller.dismiss() })
+            }
         }
     }
 }

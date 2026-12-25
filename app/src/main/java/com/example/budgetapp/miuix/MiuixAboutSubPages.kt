@@ -231,7 +231,9 @@ object MiuixUserNoticeEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixUserNoticeScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixUserNoticeScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -472,7 +474,9 @@ object MiuixPrivacyPolicyEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixPrivacyPolicyScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixPrivacyPolicyScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -668,7 +672,9 @@ object MiuixOpenSourceLicenseEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixOpenSourceLicenseScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixOpenSourceLicenseScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }
@@ -754,7 +760,9 @@ object MiuixAiGuideEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity) {
         activity.setContent {
-            MiuixAiGuideScreen(onBack = { activity.finish() })
+            MiuixSeamlessPage(activity = activity) { controller ->
+                MiuixAiGuideScreen(onBack = { controller.dismiss() })
+            }
         }
     }
 }

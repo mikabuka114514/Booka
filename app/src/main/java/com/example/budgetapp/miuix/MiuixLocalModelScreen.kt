@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -274,6 +275,7 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                         onClick = { MobiInferClient.openDownloadPage(context) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting),
                         title = "去 AI 记账配置",
                         summary = "查看完整模型配置与「启用 AI 记账」开关",
                         onClick = {
