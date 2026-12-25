@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "4.4.1",
+      "platform": "android",
+      "title": "4.4.1 版本亮点",
+      "summary": "",
+      "items": [
+        "assets：卡面占位名替换为真实卡名并支持B站别名搜索",
+        "assets：online on-demand card faces with cache and iCost icons",
+        "资产：移除卡片颜色设置改为换卡面，补充Room 46 schema并合并图标选择器",
+        "资产：资产页支持重命名删除与卡面库选择",
+        "资产：移除合并后 MiuixAssetsPage 重复的 MutableInteractionSource 导入",
+        "弹窗：重命名资产等文本输入弹窗改为 Miuix 原生底部 WindowDialog",
+        "ui(assets): Like-style card face picker with bank/kind dropdown filters and Miuix dialogs"
+      ]
+    },
+    {
       "version": "4.4.0",
       "platform": "android",
       "title": "4.4.0 版本亮点",
