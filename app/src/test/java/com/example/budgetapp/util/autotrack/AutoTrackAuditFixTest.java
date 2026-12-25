@@ -157,6 +157,34 @@ public class AutoTrackAuditFixTest {
                 LocalAutoTrackRulePack.matchBlockWord("温馨提示：您的订单支付失败，请更换支付方式重新付款，详情查看订单页面"));
     }
 
+    @Test
+    public void p1_6b_balanceInsufficientAutoSwitchCompletedNotBlocked() {
+        String wechatSingleLine = "三明学院-南区第一食堂\n-7.00\n当前状态 支付成功\n"
+                + "支付方式 招商银行储蓄卡(0056)\n"
+                + "支付说明 优先支付方式零钱余额不足，已自动更换支付方式完成支付";
+        assertNull("已自动更换支付方式完成支付不应被余额不足硬阻断",
+                LocalAutoTrackRulePack.matchBlockWord(wechatSingleLine));
+
+        String wechatWrappedTwoLines = "三明学院-南区第一食堂\n-7.00\n当前状态 支付成功\n"
+                + "支付方式 招商银行储蓄卡(0056)\n"
+                + "支付说明 优先支付方式零钱余额不足，已自动更换\n支付方式完成支付";
+        assertNull("折行后的自动更换支付方式完成支付不应被误杀",
+                LocalAutoTrackRulePack.matchBlockWord(wechatWrappedTwoLines));
+
+        String alipaySwitched = "交易详情\n-18.50\n交易成功\n"
+                + "付款方式 招商银行储蓄卡(0056)\n"
+                + "支付说明 余额不足，已自动切换付款方式完成支付";
+        assertNull("支付宝自动切换付款方式完成支付不应被误杀",
+                LocalAutoTrackRulePack.matchBlockWord(alipaySwitched));
+
+        assertEquals("无成交事实词的余额不足仍须拦截", "余额不足",
+                LocalAutoTrackRulePack.matchBlockWord("优先支付方式零钱余额不足"));
+        assertEquals("余额不足且未完成更换仍须拦截", "余额不足",
+                LocalAutoTrackRulePack.matchBlockWord("支付成功 10.00\n您的零钱余额不足，请充值"));
+        assertNotNull("真正的余额不足支付失败仍须拦截",
+                LocalAutoTrackRulePack.matchBlockWord("支付成功 10.00\n零钱余额不足，支付失败，请更换支付方式重新付款"));
+    }
+
     // ==================== P0-4 / P1-1：三态状态词解析（收入 / 支出 / 流转） ====================
 
     @Test

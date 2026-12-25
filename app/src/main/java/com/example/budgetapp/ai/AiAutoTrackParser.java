@@ -76,11 +76,37 @@ public final class AiAutoTrackParser {
         // 若同时出现待支付确认词且无明确金额完成态，保守拦截
         int pendingHits = 0;
         for (String exclude : EXCLUDE_PENDING_SIGNALS) {
-            if (text.contains(exclude)) {
-                pendingHits++;
+            if (!text.contains(exclude)) {
+                continue;
             }
+            if ("余额不足".equals(exclude) && isOnlyBalanceSwitchCompletedNote(text)) {
+                continue;
+            }
+            pendingHits++;
         }
         return pendingHits < 2;
+    }
+
+    private static boolean isOnlyBalanceSwitchCompletedNote(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        String[] lines = text.split("\\r?\\n");
+        boolean foundSwitchNote = false;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (!line.contains("余额不足")) {
+                continue;
+            }
+            String paired = (i + 1 < lines.length) ? line + lines[i + 1] : line;
+            if (com.example.budgetapp.recognition.LocalAutoTrackRulePack.isBalanceSwitchCompletedContext(line)
+                    || com.example.budgetapp.recognition.LocalAutoTrackRulePack.isBalanceSwitchCompletedContext(paired)) {
+                foundSwitchNote = true;
+            } else {
+                return false;
+            }
+        }
+        return foundSwitchNote;
     }
 
     /**
