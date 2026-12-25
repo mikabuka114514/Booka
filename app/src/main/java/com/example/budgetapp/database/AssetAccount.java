@@ -70,6 +70,11 @@ public class AssetAccount {
     @androidx.room.ColumnInfo(defaultValue = "''")
     public String cardFace = "";
 
+    // 手动排序权重：数值越小越靠前，用于资产页账户自定义排序（v47 新增）
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public int sortOrder = 0;
+
     public boolean hasCreditBillingConfig() {
         return type == 1 && billingDay >= 1 && billingDay <= 31 && repaymentDayValue > 0;
     }

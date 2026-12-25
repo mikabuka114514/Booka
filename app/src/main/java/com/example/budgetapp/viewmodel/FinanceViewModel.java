@@ -31,6 +31,7 @@ import com.example.budgetapp.util.LedgerManager;
 import com.example.budgetapp.util.TransferDiscountRules;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -615,7 +616,29 @@ public class FinanceViewModel extends AndroidViewModel {
 
     public void addAsset(AssetAccount asset) {
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            assetDao.insert(asset);
+            database.runInTransaction(() -> {
+                // 新账户排到当前列表末尾，不打乱用户已经调整好的顺序
+                asset.sortOrder = assetDao.getMaxSortOrder() + 1;
+                assetDao.insert(asset);
+            });
+            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+        });
+    }
+
+    /** 整体重写资产账户顺序（按传入列表依次写入 sortOrder = 0..n-1）。 */
+    public void updateAssetSortOrders(List<AssetAccount> orderedAccounts) {
+        if (orderedAccounts == null || orderedAccounts.isEmpty()) return;
+        final List<Integer> ids = new ArrayList<>();
+        for (AssetAccount account : orderedAccounts) {
+            if (account != null) ids.add(account.id);
+        }
+        if (ids.isEmpty()) return;
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            database.runInTransaction(() -> {
+                for (int i = 0; i < ids.size(); i++) {
+                    assetDao.updateAssetSortOrder(ids.get(i), i);
+                }
+            });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
         });
     }

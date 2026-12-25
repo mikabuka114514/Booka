@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix.assets
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -47,16 +45,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.ColorUtils
 import android.app.Activity
 import com.example.budgetapp.assets.AssetAccountManageRules
+import com.example.budgetapp.assets.AssetAccountSortRules
 import com.example.budgetapp.assets.CardFaceCodec
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.miuix.MiuixDialogHelper
@@ -80,7 +77,6 @@ import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.InstallmentDetailActivity
 import com.example.budgetapp.util.AssetCategoryManager
-import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.HapticUtils
@@ -105,6 +101,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort2
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import java.time.Instant
@@ -374,9 +371,6 @@ fun MiuixAssetsPage(
                 }
             }
         }
-        if (state.currentType == 0) {
-            list.sortBy { it.type }
-        }
         list
     }
 
@@ -475,6 +469,7 @@ fun MiuixAssetsPage(
 
     val addAnchor = rememberGlassPopupAnchor()
     var showAddMenu by remember { mutableStateOf(false) }
+    var showSortDialog by remember { mutableStateOf(false) }
     val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
     val transferIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
@@ -499,6 +494,17 @@ fun MiuixAssetsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Sort2,
+                                contentDescription = "账户排序",
+                                onClick = {
+                                    if (filteredAccounts.size < 2) {
+                                        MiuixToastHelper.showShort(context, "当前列表不足两个账户，无需排序")
+                                    } else {
+                                        showSortDialog = true
+                                    }
+                                }
+                            )
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Settings,
                                 contentDescription = "资产设置",
@@ -729,6 +735,20 @@ fun MiuixAssetsPage(
                 }
             )
         }
+        AssetSortDialog(
+            show = showSortDialog,
+            accounts = filteredAccounts,
+            onDismiss = { showSortDialog = false },
+            onConfirm = { ordered ->
+                val merged = AssetAccountSortRules.mergeVisibleOrder(safeAccounts, ordered)
+                for (index in merged.indices) {
+                    merged[index].sortOrder = index
+                }
+                viewModel.updateAssetSortOrders(merged)
+                showSortDialog = false
+                MiuixToastHelper.showShort(context, "账户排序已保存")
+            }
+        )
         }
     }
 }
@@ -883,53 +903,6 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun AssetAccountIcon(
-    account: AssetAccount,
-    iconSize: Dp,
-    onFaceCard: Boolean
-) {
-    val effectiveIcon = remember(account.svgIcon, account.name, account.type) {
-        AssetIconHelper.effectiveIcon(account.svgIcon, account.name, account.type)
-    }
-    val preset = remember(effectiveIcon) { AssetIconHelper.findPreset(effectiveIcon) }
-    when {
-        preset != null -> {
-            if (onFaceCard) {
-                Box(
-                    modifier = Modifier
-                        .size(iconSize)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.95f))
-                        .padding(3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = preset.iconRes),
-                        contentDescription = preset.label,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            } else {
-                Image(
-                    painter = painterResource(id = preset.iconRes),
-                    contentDescription = preset.label,
-                    modifier = Modifier.size(iconSize),
-                    contentScale = ContentScale.Fit
-                )
-            }
-        }
-        AssetIconHelper.hasSvgIcon(effectiveIcon) -> {
-            AndroidView(
-                modifier = Modifier.size(iconSize),
-                factory = { ctx -> ImageView(ctx) },
-                update = { iv -> AssetIconHelper.bindSvgIcon(iv, effectiveIcon) }
-            )
-        }
-    }
-}
-
-@Composable
 private fun AssetAccountCard(
     account: AssetAccount,
     isDefault: Boolean,
@@ -974,6 +947,11 @@ private fun AssetAccountCard(
         else -> MiuixTheme.colorScheme.onSurface
     }
     val subColor = if (hasColoredBg) contentColor.copy(alpha = 0.8f) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val avatarContainerColor = if (hasColoredBg) {
+        contentColor.copy(alpha = 0.16f)
+    } else {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1022,7 +1000,7 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AssetAccountIcon(account = account, iconSize = 36.dp, onFaceCard = false)
+                AssetAccountAvatar(account = account, containerColor = avatarContainerColor)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = info,
@@ -1072,7 +1050,7 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AssetAccountIcon(account = account, iconSize = 32.dp, onFaceCard = false)
+                AssetAccountAvatar(account = account, containerColor = avatarContainerColor)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1250,7 +1228,10 @@ private fun AssetCardWithFaceBackground(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AssetAccountIcon(account = account, iconSize = 28.dp, onFaceCard = true)
+                        AssetAccountAvatar(
+                            account = account,
+                            containerColor = Color.White.copy(alpha = 0.94f)
+                        )
                         Text(
                             text = account.name,
                             fontSize = 14.sp,
@@ -1274,7 +1255,10 @@ private fun AssetCardWithFaceBackground(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AssetAccountIcon(account = account, iconSize = 30.dp, onFaceCard = true)
+                        AssetAccountAvatar(
+                            account = account,
+                            containerColor = Color.White.copy(alpha = 0.94f)
+                        )
                         Text(
                             text = account.name,
                             fontSize = 16.sp,

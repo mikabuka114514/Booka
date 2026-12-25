@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
         ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class,
         AutoTrackFingerprintEntity.class},
-        version = 46, exportSchema = true)
+        version = 47, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
@@ -638,6 +638,27 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // 46 -> 47：资产账户新增手动排序权重 sortOrder，并按旧版展示顺序回填，升级后列表顺序保持不变。
+    static final Migration MIGRATION_46_47 = new Migration(46, 47) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE `asset_accounts` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0");
+            java.util.List<Integer> orderedIds = new java.util.ArrayList<>();
+            try (android.database.Cursor c = database.query(
+                    "SELECT id FROM asset_accounts ORDER BY " +
+                            "CASE WHEN type = 0 THEN 0 WHEN type = 3 THEN 1 WHEN type IN (1, 4) THEN 2 ELSE 3 END ASC, " +
+                            "updateTime DESC, id ASC")) {
+                while (c.moveToNext()) {
+                    orderedIds.add(c.getInt(0));
+                }
+            }
+            for (int i = 0; i < orderedIds.size(); i++) {
+                database.execSQL("UPDATE asset_accounts SET sortOrder = ? WHERE id = ?",
+                        new Object[]{i, orderedIds.get(i)});
+            }
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -692,10 +713,10 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                                     MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
-                                    MIGRATION_44_45, MIGRATION_45_46
+                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
-                            // 2→46 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            // 2→47 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
                             .fallbackToDestructiveMigrationOnDowngrade()
                             .fallbackToDestructiveMigrationFrom(1)
                             .build();

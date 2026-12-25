@@ -22,11 +22,17 @@ public interface AssetAccountDao {
     @Update
     void update(AssetAccount account);
 
-    @Query("SELECT * FROM asset_accounts ORDER BY updateTime DESC")
+    @Query("SELECT * FROM asset_accounts ORDER BY sortOrder ASC, updateTime DESC, id ASC")
     LiveData<List<AssetAccount>> getAllAssets();
 
     @Query("SELECT * FROM asset_accounts")
     List<AssetAccount> getAllAssetsSync();
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM asset_accounts")
+    int getMaxSortOrder();
+
+    @Query("UPDATE asset_accounts SET sortOrder = :sortOrder WHERE id = :id")
+    void updateAssetSortOrder(int id, int sortOrder);
 
     // 【新增】同步方法，供Service使用，仅查询特定类型的资产（如 type=0 为资产）
     @Query("SELECT * FROM asset_accounts WHERE type = :type ORDER BY updateTime DESC")

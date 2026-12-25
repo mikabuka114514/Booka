@@ -1,6 +1,5 @@
 package com.example.budgetapp.miuix
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,13 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.budgetapp.miuix.assets.AssetPresetIcon
 import com.example.budgetapp.util.AssetIconCatalog
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
@@ -223,11 +221,10 @@ private fun CategoryIconCell(
                 .then(if (selected) Modifier.border(1.5.dp, primary, corner) else Modifier),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = option.iconRes),
+            AssetPresetIcon(
+                iconRes = option.iconRes,
                 contentDescription = option.label,
-                modifier = Modifier.size(38.dp),
-                contentScale = ContentScale.Fit
+                modifier = Modifier.size(38.dp)
             )
         }
         Text(
@@ -325,11 +322,10 @@ private fun BankIconRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            painter = painterResource(id = option.iconRes),
+        AssetPresetIcon(
+            iconRes = option.iconRes,
             contentDescription = null,
-            modifier = Modifier.size(30.dp),
-            contentScale = ContentScale.Fit
+            modifier = Modifier.size(30.dp)
         )
         Spacer(Modifier.width(12.dp))
         Text(
