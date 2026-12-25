@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +79,7 @@ import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -143,6 +145,14 @@ private fun RecordDayBillRow(
         bottomEnd = if (isLast) 18.dp else 0.dp
     )
     val catLabel = if (!bill.subCategory.isNullOrBlank()) "${bill.category} / ${bill.subCategory}" else bill.category.orEmpty()
+    val isTransfer = bill.type == 2 || bill.category == "资产互转"
+    val visual = remember(bill.category, bill.type) {
+        when {
+            isTransfer -> QuickRecordVisuals.visualFor("杂项")
+            bill.category.isNullOrBlank() -> QuickRecordVisuals.visualFor("其他")
+            else -> QuickRecordVisuals.visualFor(bill.category, abs(bill.category.hashCode()))
+        }
+    }
     val noteText = com.example.budgetapp.util.ThemeConfig.extractEditableRemark(bill.note, bill.remark)
     val timeStr = remember(bill.date) {
         RECORD_DAY_TIME_FORMAT.get()!!.format(java.util.Date(bill.date))
@@ -173,8 +183,22 @@ private fun RecordDayBillRow(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(visual.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(visual.iconRes),
+                    contentDescription = null,
+                    tint = QuickRecordVisuals.Ink,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
