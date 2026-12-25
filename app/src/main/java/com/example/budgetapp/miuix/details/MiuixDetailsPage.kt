@@ -254,7 +254,7 @@ fun MiuixDetailsPage(
     val topBarTitle = if (collapsed) detailsCompactPeriodTitle(state.currentMode, visibleDate) else "明细"
 
     val openQuickRecord: (CardSourceBounds?) -> Unit = { bounds ->
-        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
         val quickMode = appPrefs.getInt("quick_record_mode", 0)
         when (quickMode) {
             1 -> MiuixRecordEditorActivity.startForNewFromBounds(context, LocalDate.now(), bounds)
@@ -354,7 +354,7 @@ fun MiuixDetailsPage(
                                 symbol = MiuixIcons.Symbol.Filter,
                                 contentDescription = "筛选",
                                 onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showFilterMenu = true
                                 },
                                 modifier = Modifier.glassPopupAnchor(filterAnchor, cornerRadius = 21.dp),
@@ -368,7 +368,7 @@ fun MiuixDetailsPage(
                                         contentDescription = "快捷记账",
                                         onClick = {
                                             openQuickRecord(
-                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, null)
+                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                             )
                                         },
                                         onLongClickLabel = "AI 记账",

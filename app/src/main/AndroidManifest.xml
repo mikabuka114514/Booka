@@ -423,7 +423,7 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp" />
+            android:theme="@style/Theme.BudgetApp.CardTransform" />
 
         <!-- AI 记账弹窗：以半透明浮层弹窗展示，不进入全屏页面，减少打扰 -->
         <activity

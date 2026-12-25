@@ -320,8 +320,8 @@ fun MiuixBudgetPage(
                                     symbol = MiuixIcons.Symbol.Timer,
                                     contentDescription = "预算历史",
                                     onClick = {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        val bounds = CardSourceBounds.fromLayoutCoordinates(historyBtnCoords, 21f, null)
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        val bounds = CardSourceBounds.fromLayoutCoordinates(historyBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                         CardSourceBounds.startActivity(
                                             context,
                                             Intent(context, BudgetHistoryActivity::class.java),

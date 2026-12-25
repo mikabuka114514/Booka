@@ -383,6 +383,7 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String> exportImportTemplateLauncher = registerForActivityResult(
             new ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
             uri -> {
+                com.example.budgetapp.util.PickerGuard.end();
                 if (uri != null) {
                     new Thread(() -> {
                         try {
@@ -394,6 +395,27 @@ public class SettingsActivity extends AppCompatActivity {
                                     Toast.LENGTH_LONG).show());
                         }
                     }, "export-import-template").start();
+                }
+            }
+    );
+
+    private final ActivityResultLauncher<String> exportTemplateLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("text/csv"),
+            uri -> {
+                com.example.budgetapp.util.PickerGuard.end();
+                if (uri != null) {
+                    new Thread(() -> {
+                        try {
+                            BackupManager.exportBillTemplateCsv(this, uri);
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "账单导入模板 (CSV) 已保存，填写后可通过「导入账单」导入",
+                                    Toast.LENGTH_LONG).show());
+                        } catch (Throwable t) {
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "模板导出失败：" + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()),
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }, "export-bill-template-csv").start();
                 }
             }
     );
@@ -424,50 +446,65 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri != null) {
-                    try {
-                        BackupData data = BackupManager.importFromExcel(this, uri);
-                        int recordCount = 0;
-                        int assetCount = 0;
+                    new Thread(() -> {
+                        try {
+                            if (BackupManager.isStandardBillTemplate(this, uri)) {
+                                BackupData data = BackupManager.importFromBillTemplate(this, uri, allAssets);
+                                ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "标准账单模板", data, "标准账单模板");
+                                runOnUiThread(() -> showImportPreview("标准账单模板", data, info, null));
+                                return;
+                            }
+                            BackupData data = BackupManager.importFromExcel(this, uri);
+                            int recordCount = 0;
+                            int assetCount = 0;
 
-                        List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
-                        if (data.assets != null && !data.assets.isEmpty()) {
-                            for (AssetAccount a : data.assets) {
-                                if (!isDuplicateAsset(a, currentAssets)) {
-                                    a.id = 0;
-                                    financeViewModel.addAsset(a);
-                                    currentAssets.add(a);
-                                    assetCount++;
+                            List<AssetAccount> currentAssets = new ArrayList<>(allAssets);
+                            if (data.assets != null && !data.assets.isEmpty()) {
+                                for (AssetAccount a : data.assets) {
+                                    if (!isDuplicateAsset(a, currentAssets)) {
+                                        a.id = 0;
+                                        financeViewModel.addAsset(a);
+                                        currentAssets.add(a);
+                                        assetCount++;
+                                    }
                                 }
                             }
-                        }
 
-                        if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
-                            CategoryManager.saveExpenseCategories(this, data.expenseCategories);
-                        }
-                        if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
-                            CategoryManager.saveIncomeCategories(this, data.incomeCategories);
-                        }
+                            if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
+                                CategoryManager.saveExpenseCategories(this, data.expenseCategories);
+                            }
+                            if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
+                                CategoryManager.saveIncomeCategories(this, data.incomeCategories);
+                            }
 
-                        List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
-                        com.example.budgetapp.util.TransactionImportDedup.Index dedupIndex =
-                                new com.example.budgetapp.util.TransactionImportDedup.Index(currentTransactions);
-                        if (data.records != null && !data.records.isEmpty()) {
-                            for (Transaction t : data.records) {
-                                if (!dedupIndex.isDuplicate(t)) {
-                                    t.id = 0;
-                                    financeViewModel.addTransaction(t);
-                                    currentTransactions.add(t);
-                                    dedupIndex.add(t);
-                                    recordCount++;
+                            List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
+                            com.example.budgetapp.util.TransactionImportDedup.Index dedupIndex =
+                                    new com.example.budgetapp.util.TransactionImportDedup.Index(currentTransactions);
+                            if (data.records != null && !data.records.isEmpty()) {
+                                for (Transaction t : data.records) {
+                                    if (!dedupIndex.isDuplicate(t)) {
+                                        t.id = 0;
+                                        financeViewModel.addTransaction(t);
+                                        currentTransactions.add(t);
+                                        dedupIndex.add(t);
+                                        recordCount++;
+                                    }
                                 }
                             }
-                        }
 
-                        Toast.makeText(this, String.format("Excel导入成功: %d条账单, %d个资产 (已过滤重复)", recordCount, assetCount), Toast.LENGTH_LONG).show();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "Excel导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                            final int finalRec = recordCount;
+                            final int finalAsset = assetCount;
+                            runOnUiThread(() -> Toast.makeText(
+                                    this,
+                                    String.format("Excel导入成功: %d条账单, %d个资产 (已过滤重复)", finalRec, finalAsset),
+                                    Toast.LENGTH_LONG).show());
+                        } catch (Throwable e) {
+                            e.printStackTrace();
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "Excel导入失败: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()),
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }, "import-excel").start();
                 }
             }
     );
@@ -476,26 +513,22 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    InputStream inputStream = getContentResolver().openInputStream(uri);
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) sb.append(line);
-                    reader.close();
-                    inputStream.close();
-                    List<Transaction> externalTransactions = ExternalImportHelper.parseExternalData(sb.toString());
-                    if (externalTransactions == null || externalTransactions.isEmpty()) {
-                        Toast.makeText(this, "未解析到有效数据，请检查文件格式", Toast.LENGTH_LONG).show();
-                        return;
+                new Thread(() -> {
+                    try {
+                        BackupData data = BackupManager.importFromQianji(this, uri, allAssets);
+                        if (data == null || data.records == null || data.records.isEmpty()) {
+                            runOnUiThread(() -> Toast.makeText(this, "未解析到有效数据，请检查文件格式（支持钱迹 JSON 或 CSV）", Toast.LENGTH_LONG).show());
+                            return;
+                        }
+                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "钱迹", data, "钱迹账单");
+                        runOnUiThread(() -> showImportPreview("钱迹", data, info, null));
+                    } catch (Throwable e) {
+                        e.printStackTrace();
+                        runOnUiThread(() -> Toast.makeText(this,
+                                "钱迹导入失败: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()),
+                                Toast.LENGTH_LONG).show());
                     }
-                    BackupData data = new BackupData(externalTransactions, new ArrayList<>());
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "外部 JSON", data, "外部 JSON 账单");
-                    showImportPreview("外部 JSON", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "外部导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                }, "import-qianji").start();
             }
     );
 
@@ -672,74 +705,306 @@ public class SettingsActivity extends AppCompatActivity {
                 aiRunner,
                 (Boolean skipDuplicates) -> {
                     boolean dedupe = skipDuplicates == null || skipDuplicates;
-                    Toast.makeText(this, sourceName + " 正在快速本地导入…", Toast.LENGTH_SHORT).show();
-                    com.example.budgetapp.util.ImportProgressNotifier.start(
-                            getApplicationContext(), sourceName, "正在写入 " + records.size() + " 笔账单...");
-                    com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
-                            getApplicationContext(), data, sourceName, sourceInfo, false, dedupe, accountHolderName,
-                            outcome -> runOnUiThread(() -> {
-                                if (outcome == null) {
-                                    com.example.budgetapp.util.ImportProgressNotifier.fail(
-                                            getApplicationContext(), sourceName, "导入失败：无返回结果");
-                                    return;
-                                }
-                                com.example.budgetapp.util.ImportProgressNotifier.finish(
-                                        getApplicationContext(), sourceName,
-                                        "已导入 " + outcome.posted + " 笔，重复 " + outcome.duplicate + " 笔");
-                                if (isFinishing() || isDestroyed()) return;
-                                int assetCount = outcome.importResult != null ? outcome.importResult.assetCount : 0;
-                                long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
-                                String message = outcome.message == null || outcome.message.isEmpty()
-                                        ? sourceName + " 导入完成" : outcome.message;
-                                boolean canOfferAi = outcome.posted > 0 && batchId > 0L
-                                        && com.example.budgetapp.automation.AutoAccountingClassifier.isTextAiReady(this);
-                                if (canOfferAi) {
-                                    com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
-                                            this,
-                                            "使用 AI 批量重分类？",
-                                            "已快速完成本地导入 " + outcome.posted + " 笔。\n是否在后台使用 AI 重新分类这批账单？",
-                                            "开始 AI 分类",
-                                            "暂不需要",
-                                            false,
-                                            () -> {
-                                                Toast.makeText(this, "正在后台使用 AI 重新分类…", Toast.LENGTH_SHORT).show();
-                                                com.example.budgetapp.automation.AutoAccountingBatchProcessor.reclassifyBatchAsync(
-                                                        getApplicationContext(), batchId, sourceName, reclassOut -> runOnUiThread(() -> {
-                                                            if (isFinishing() || isDestroyed() || reclassOut == null) return;
-                                                            Toast.makeText(this, reclassOut.message, Toast.LENGTH_LONG).show();
-                                                        }));
-                                            }
-                                    );
-                                    return;
-                                }
-                                com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(
-                                        this,
-                                        sourceName,
-                                        outcome.posted,
-                                        assetCount,
-                                        outcome.duplicate,
-                                        outcome.skipped,
-                                        batchId,
-                                        message,
-                                        () -> startActivity(new Intent(
-                                                this, com.example.budgetapp.miuix.MiuixImportBatchActivity.class)),
-                                        () -> {
-                                            Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
-                                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                            startActivity(intent);
-                                            finish();
-                                        },
-                                        () -> {
-                                            Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
-                                            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                            startActivity(intent);
-                                            finish();
-                                        }
-                                );
-                            }));
+                    resolveImportLedgersAndRun(sourceName, data, sourceInfo, dedupe, accountHolderName);
                 },
                 () -> com.example.budgetapp.util.ImportProgressNotifier.cancel(getApplicationContext())
         );
+    }
+
+    /**
+     * 在确认导入后、写入批次事务前解析多账本归属：
+     * - 文件包含原账本名：支持按原账本自动匹配/新建，或合并到单个指定账本；
+     * - 文件不含账本名但开启了多账本或存在多个普通账本：弹出目标账本选择（含新建）；
+     * - 单账本默认直接写入默认账本，保持零打扰。
+     */
+    private void resolveImportLedgersAndRun(
+            String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo,
+            boolean dedupe, String accountHolderName) {
+        final java.util.List<Transaction> records = data != null && data.records != null
+                ? data.records : java.util.Collections.emptyList();
+        final java.util.LinkedHashMap<String, Integer> detectedLedgerCounts = new java.util.LinkedHashMap<>();
+        if (data != null && data.recordLedgerNames != null && data.recordLedgerNames.size() == records.size()) {
+            for (String rawName : data.recordLedgerNames) {
+                String name = rawName != null ? rawName.trim() : "";
+                if (!name.isEmpty()) {
+                    Integer prev = detectedLedgerCounts.get(name);
+                    detectedLedgerCounts.put(name, prev == null ? 1 : prev + 1);
+                }
+            }
+        }
+
+        new Thread(() -> {
+            com.example.budgetapp.database.AppDatabase db =
+                    com.example.budgetapp.database.AppDatabase.getDatabase(getApplicationContext());
+            List<com.example.budgetapp.database.LedgerEntity> allLedgers = db.ledgerDao().getAllLedgersSync();
+            List<com.example.budgetapp.database.LedgerEntity> normalLedgers = new ArrayList<>();
+            long defaultLedgerId = com.example.budgetapp.database.LedgerEntity.DEFAULT_LEDGER_ID;
+            if (allLedgers != null) {
+                for (com.example.budgetapp.database.LedgerEntity l : allLedgers) {
+                    if (com.example.budgetapp.database.LedgerEntity.TYPE_NORMAL.equals(l.type) && !l.isArchived) {
+                        normalLedgers.add(l);
+                        if (l.isDefault) {
+                            defaultLedgerId = l.id;
+                        }
+                    }
+                }
+            }
+            final long finalDefaultLedgerId = defaultLedgerId;
+            boolean multiLedgerEnabled = com.example.budgetapp.util.LedgerManager.isMultiLedgerEnabled(getApplicationContext());
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!detectedLedgerCounts.isEmpty()) {
+                    StringBuilder summary = new StringBuilder();
+                    summary.append("识别到以下原账本（共 ").append(detectedLedgerCounts.size()).append(" 个）：");
+                    int shown = 0;
+                    for (java.util.Map.Entry<String, Integer> entry : detectedLedgerCounts.entrySet()) {
+                        if (shown > 0) summary.append("、");
+                        summary.append(entry.getKey()).append("(").append(entry.getValue()).append(")");
+                        shown++;
+                        if (shown >= 5) break;
+                    }
+                    if (detectedLedgerCounts.size() > 5) summary.append("…");
+                    String[] actions = new String[]{
+                            "按原账本导入（自动匹配/新建）",
+                            "合并到指定账本"
+                    };
+                    com.example.budgetapp.miuix.MiuixDialogHelper.showActionMenuDialog(
+                            this,
+                            "多账本导入 · " + sourceName + "\n" + summary,
+                            actions,
+                            idx -> {
+                                if (idx == 0) {
+                                    applyLedgersAndStartImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                                            true, finalDefaultLedgerId, null);
+                                } else if (idx == 1) {
+                                    showTargetLedgerPickerForImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                                            normalLedgers, finalDefaultLedgerId);
+                                }
+                            }
+                    );
+                } else if (multiLedgerEnabled || normalLedgers.size() > 1) {
+                    showTargetLedgerPickerForImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                            normalLedgers, finalDefaultLedgerId);
+                } else {
+                    applyLedgersAndStartImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                            false, finalDefaultLedgerId, null);
+                }
+            });
+        }, "resolve-import-ledgers").start();
+    }
+
+    private void showTargetLedgerPickerForImport(
+            String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo,
+            boolean dedupe, String accountHolderName,
+            List<com.example.budgetapp.database.LedgerEntity> normalLedgers, long defaultLedgerId) {
+        List<String> labels = new ArrayList<>();
+        for (com.example.budgetapp.database.LedgerEntity l : normalLedgers) {
+            labels.add(l.isDefault ? (l.name + "（默认）") : l.name);
+        }
+        labels.add("＋ 新建账本并导入");
+        com.example.budgetapp.miuix.MiuixDialogHelper.showActionMenuDialog(
+                this,
+                "选择导入目标账本 · " + sourceName,
+                labels.toArray(new String[0]),
+                which -> {
+                    if (which >= 0 && which < normalLedgers.size()) {
+                        long targetId = normalLedgers.get(which).id;
+                        applyLedgersAndStartImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                                false, targetId, null);
+                    } else if (which == normalLedgers.size()) {
+                        com.example.budgetapp.miuix.MiuixDialogHelper.showTextInputDialog(
+                                this,
+                                "新建账本并导入",
+                                "输入新账本名称（例如：" + sourceName + "）",
+                                "确定导入",
+                                "取消",
+                                input -> {
+                                    String newName = input != null ? input.trim() : "";
+                                    if (newName.isEmpty()) {
+                                        Toast.makeText(this, "账本名称不能为空", Toast.LENGTH_SHORT).show();
+                                        return;
+                                    }
+                                    applyLedgersAndStartImport(sourceName, data, sourceInfo, dedupe, accountHolderName,
+                                            false, defaultLedgerId, newName);
+                                }
+                        );
+                    }
+                }
+        );
+    }
+
+    private void applyLedgersAndStartImport(
+            String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo,
+            boolean dedupe, String accountHolderName,
+            boolean splitBySourceLedger, long fallbackLedgerId, String createNewSingleLedgerName) {
+        new Thread(() -> {
+            com.example.budgetapp.database.AppDatabase db =
+                    com.example.budgetapp.database.AppDatabase.getDatabase(getApplicationContext());
+            com.example.budgetapp.database.LedgerDao ledgerDao = db.ledgerDao();
+            List<com.example.budgetapp.database.LedgerEntity> existingLedgers = ledgerDao.getAllLedgersSync();
+            if (existingLedgers == null) existingLedgers = new ArrayList<>();
+
+            long singleTargetLedgerId = fallbackLedgerId;
+            java.util.Map<String, Long> nameToLedgerId = new java.util.HashMap<>();
+            int createdLedgerCount = 0;
+
+            if (!splitBySourceLedger && createNewSingleLedgerName != null && !createNewSingleLedgerName.trim().isEmpty()) {
+                String trimmed = createNewSingleLedgerName.trim();
+                com.example.budgetapp.database.LedgerEntity matched = findMatchingNormalLedger(existingLedgers, trimmed);
+                if (matched != null) {
+                    singleTargetLedgerId = matched.id;
+                } else {
+                    com.example.budgetapp.database.LedgerEntity created = new com.example.budgetapp.database.LedgerEntity(
+                            trimmed, "从" + sourceName + "导入",
+                            com.example.budgetapp.database.LedgerEntity.TYPE_NORMAL, true);
+                    created.sortOrder = existingLedgers.size();
+                    long newId = ledgerDao.insert(created);
+                    created.id = newId;
+                    existingLedgers.add(created);
+                    singleTargetLedgerId = newId;
+                    createdLedgerCount++;
+                }
+            }
+
+            if (data != null && data.records != null) {
+                boolean hasPerRowLedger = splitBySourceLedger
+                        && data.recordLedgerNames != null
+                        && data.recordLedgerNames.size() == data.records.size();
+                for (int i = 0; i < data.records.size(); i++) {
+                    Transaction t = data.records.get(i);
+                    if (t == null) continue;
+                    if (hasPerRowLedger) {
+                        String rawName = data.recordLedgerNames.get(i);
+                        String trimmed = rawName != null ? rawName.trim() : "";
+                        if (trimmed.isEmpty()) {
+                            t.ledgerId = fallbackLedgerId;
+                        } else {
+                            String key = trimmed.toLowerCase(Locale.ROOT);
+                            Long cached = nameToLedgerId.get(key);
+                            if (cached != null) {
+                                t.ledgerId = cached;
+                            } else {
+                                com.example.budgetapp.database.LedgerEntity matched = findMatchingNormalLedger(existingLedgers, trimmed);
+                                long targetId;
+                                if (matched != null) {
+                                    targetId = matched.id;
+                                } else {
+                                    com.example.budgetapp.database.LedgerEntity created = new com.example.budgetapp.database.LedgerEntity(
+                                            trimmed, "从" + sourceName + "导入",
+                                            com.example.budgetapp.database.LedgerEntity.TYPE_NORMAL, true);
+                                    created.sortOrder = existingLedgers.size();
+                                    long newId = ledgerDao.insert(created);
+                                    created.id = newId;
+                                    existingLedgers.add(created);
+                                    targetId = newId;
+                                    createdLedgerCount++;
+                                }
+                                nameToLedgerId.put(key, targetId);
+                                t.ledgerId = targetId;
+                            }
+                        }
+                    } else {
+                        t.ledgerId = singleTargetLedgerId;
+                    }
+                }
+            }
+
+            final int finalCreated = createdLedgerCount;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (finalCreated > 0) {
+                    Toast.makeText(this, "已自动创建 " + finalCreated + " 个账本", Toast.LENGTH_SHORT).show();
+                }
+                startConfirmedImport(sourceName, data, sourceInfo, dedupe, accountHolderName);
+            });
+        }, "apply-import-ledgers").start();
+    }
+
+    private com.example.budgetapp.database.LedgerEntity findMatchingNormalLedger(
+            List<com.example.budgetapp.database.LedgerEntity> ledgers, String name) {
+        if (ledgers == null || name == null) return null;
+        String target = name.trim();
+        for (com.example.budgetapp.database.LedgerEntity l : ledgers) {
+            if (l != null && !l.isArchived
+                    && com.example.budgetapp.database.LedgerEntity.TYPE_NORMAL.equals(l.type)
+                    && l.name != null && l.name.trim().equalsIgnoreCase(target)) {
+                return l;
+            }
+        }
+        return null;
+    }
+
+    private void startConfirmedImport(
+            String sourceName, BackupData data, ImportBatchManager.SourceInfo sourceInfo,
+            boolean dedupe, String accountHolderName) {
+        final java.util.List<Transaction> records = data != null && data.records != null
+                ? data.records : java.util.Collections.emptyList();
+        Toast.makeText(this, sourceName + " 正在快速本地导入…", Toast.LENGTH_SHORT).show();
+        com.example.budgetapp.util.ImportProgressNotifier.start(
+                getApplicationContext(), sourceName, "正在写入 " + records.size() + " 笔账单...");
+        com.example.budgetapp.automation.AutoAccountingBatchProcessor.processAsync(
+                getApplicationContext(), data, sourceName, sourceInfo, false, dedupe, accountHolderName,
+                outcome -> runOnUiThread(() -> {
+                    if (outcome == null) {
+                        com.example.budgetapp.util.ImportProgressNotifier.fail(
+                                getApplicationContext(), sourceName, "导入失败：无返回结果");
+                        return;
+                    }
+                    com.example.budgetapp.util.ImportProgressNotifier.finish(
+                            getApplicationContext(), sourceName,
+                            "已导入 " + outcome.posted + " 笔，重复 " + outcome.duplicate + " 笔");
+                    if (isFinishing() || isDestroyed()) return;
+                    int assetCount = outcome.importResult != null ? outcome.importResult.assetCount : 0;
+                    long batchId = outcome.importResult != null ? outcome.importResult.batchId : -1L;
+                    String message = outcome.message == null || outcome.message.isEmpty()
+                            ? sourceName + " 导入完成" : outcome.message;
+                    boolean canOfferAi = outcome.posted > 0 && batchId > 0L
+                            && com.example.budgetapp.automation.AutoAccountingClassifier.isTextAiReady(this);
+                    if (canOfferAi) {
+                        com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
+                                this,
+                                "使用 AI 批量重分类？",
+                                "已快速完成本地导入 " + outcome.posted + " 笔。\n是否在后台使用 AI 重新分类这批账单？",
+                                "开始 AI 分类",
+                                "暂不需要",
+                                false,
+                                () -> {
+                                    Toast.makeText(this, "正在后台使用 AI 重新分类…", Toast.LENGTH_SHORT).show();
+                                    com.example.budgetapp.automation.AutoAccountingBatchProcessor.reclassifyBatchAsync(
+                                            getApplicationContext(), batchId, sourceName, reclassOut -> runOnUiThread(() -> {
+                                                if (isFinishing() || isDestroyed() || reclassOut == null) return;
+                                                Toast.makeText(this, reclassOut.message, Toast.LENGTH_LONG).show();
+                                            }));
+                                }
+                        );
+                        return;
+                    }
+                    com.example.budgetapp.miuix.MiuixImportDialogs.showImportComplete(
+                            this,
+                            sourceName,
+                            outcome.posted,
+                            assetCount,
+                            outcome.duplicate,
+                            outcome.skipped,
+                            batchId,
+                            message,
+                            () -> startActivity(new Intent(
+                                    this, com.example.budgetapp.miuix.MiuixImportBatchActivity.class)),
+                            () -> {
+                                Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                startActivity(intent);
+                                finish();
+                            },
+                            () -> {
+                                Intent intent = new Intent(this, com.example.budgetapp.MainActivity.class);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                startActivity(intent);
+                                finish();
+                            }
+                    );
+                }));
     }
 
     // =========================================================
@@ -907,6 +1172,11 @@ public class SettingsActivity extends AppCompatActivity {
                 exportImportTemplateLauncher.launch("布卡记账_通用导入模板.xlsx");
                 break;
             }
+            case "export_template": {
+                com.example.budgetapp.util.PickerGuard.begin();
+                exportTemplateLauncher.launch("布卡记账_账单导入模板.csv");
+                break;
+            }
             case "export_category": {
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd", Locale.getDefault());
                 exportCategoryJsonLauncher.launch("布卡记账_分类预设_" + sdf.format(new Date()) + ".json");
@@ -916,7 +1186,9 @@ public class SettingsActivity extends AppCompatActivity {
                 importCategoryJsonLauncher.launch(jsonTypes);
                 break;
             case "import_external":
-                importExternalJsonLauncher.launch(jsonTypes);
+                importExternalJsonLauncher.launch(new String[]{
+                        "application/json", "text/csv", "text/plain",
+                        "application/vnd.ms-excel", "*/*"});
                 break;
             case "import_beecount":
                 importBeeCountLauncher.launch(excelTypes);

@@ -706,48 +706,58 @@ private fun MineChatBubble(
 private fun AiTextBubble(content: String) {
     val primaryColor = MiuixTheme.colorScheme.onSurface
     val codeBg = primaryColor.copy(alpha = 0.08f)
-    val annotated = remember(content, primaryColor, codeBg) {
-        parseSimpleMarkdown(content, codeBg)
+    val parsed = remember(content) {
+        AiChatChartParser.parse(content)
+    }
+    val displayText = parsed.displayText
+    val annotated = remember(displayText, primaryColor, codeBg) {
+        parseSimpleMarkdown(displayText, codeBg)
     }
     val chatCtx = LocalContext.current
-    val parsedIntent = remember(content) {
+    val parsedIntent = remember(displayText) {
         if (com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
                 chatCtx,
                 com.example.budgetapp.ai.AiFeatureFlags.Feature.LEDGER_QUERY_INTENT
             )
-        ) com.example.budgetapp.ai.LedgerQueryIntent.parseJson(content) else null
+        ) com.example.budgetapp.ai.LedgerQueryIntent.parseJson(displayText) else null
     }
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Start
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Card(
-            modifier = Modifier.widthIn(max = 320.dp),
-            cornerRadius = 20.dp
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                Text(
-                    text = annotated,
-                    fontSize = 14.5.sp,
-                    lineHeight = 21.sp,
-                    color = primaryColor
-                )
-                if (parsedIntent != null) {
-                    val hintParts = listOfNotNull(
-                        parsedIntent.category?.let { "分类:$it" },
-                        parsedIntent.keyword?.let { "关键词:$it" },
-                        parsedIntent.startDate?.let { "自$it" }
+        if (displayText.isNotEmpty() || parsed.charts.isEmpty()) {
+            Card(
+                modifier = Modifier.widthIn(max = 320.dp),
+                cornerRadius = 20.dp
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                    Text(
+                        text = annotated,
+                        fontSize = 14.5.sp,
+                        lineHeight = 21.sp,
+                        color = primaryColor
                     )
-                    if (hintParts.isNotEmpty()) {
-                        Text(
-                            text = "已识别查账条件：${hintParts.joinToString(" · ")}",
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp)
+                    if (parsedIntent != null) {
+                        val hintParts = listOfNotNull(
+                            parsedIntent.category?.let { "分类:$it" },
+                            parsedIntent.keyword?.let { "关键词:$it" },
+                            parsedIntent.startDate?.let { "自$it" }
                         )
+                        if (hintParts.isNotEmpty()) {
+                            Text(
+                                text = "已识别查账条件：${hintParts.joinToString(" · ")}",
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }
+        }
+        if (parsed.charts.isNotEmpty()) {
+            AiChatChartList(charts = parsed.charts)
         }
     }
 }

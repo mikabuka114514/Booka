@@ -366,8 +366,8 @@ class MiuixRecordPage(
                             symbol = MiuixIcons.Symbol.Community,
                             contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
                             onClick = {
-                                HapticUtils.tap(hostView)
-                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, null)
+                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                 MiuixAaLedgerActivity.startFromBounds(activity, activeTakeoverAaLedger.id, bounds)
                             }
                         )
@@ -379,8 +379,8 @@ class MiuixRecordPage(
                         symbol = MiuixIcons.Symbol.Edit,
                         contentDescription = "记账模板",
                         onClick = {
-                            HapticUtils.tap(hostView)
-                            val bounds = CardSourceBounds.fromLayoutCoordinates(templateBtnCoords, 21f, null)
+                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            val bounds = CardSourceBounds.fromLayoutCoordinates(templateBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                             com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.startFromBounds(activity, bounds)
                         }
                     )
@@ -398,7 +398,7 @@ class MiuixRecordPage(
                         symbol = MiuixIcons.Symbol.More,
                         contentDescription = "设置",
                         onClick = {
-                            val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, null)
+                            val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                             CardSourceBounds.startActivity(
                                 activity,
                                 Intent(activity, SettingsActivity::class.java),
@@ -1020,8 +1020,8 @@ fun MiuixRecordTabScreen(
                             symbol = MiuixIcons.Symbol.Community,
                             contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
                             onClick = {
-                                HapticUtils.tap(hostView)
-                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, null)
+                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                 MiuixAaLedgerActivity.startFromBounds(context, activeTakeoverAaLedger.id, bounds)
                             }
                         )

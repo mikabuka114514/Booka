@@ -3,6 +3,7 @@ package com.example.budgetapp.miuix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -191,6 +193,7 @@ fun MiuixTopBarCircleButton(
     iconModifier: Modifier = Modifier
 ) {
     val hostView = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Icon(
             imageVector = imageVector,
@@ -203,31 +206,22 @@ fun MiuixTopBarCircleButton(
         modifier = modifier
             .size(MiuixTopBarActionSize)
             .clip(CircleShape)
-            .then(
-                if (onLongClick == null) {
-                    Modifier.clickable(
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tap(hostView)
-                            onClick()
-                        }
-                    )
-                } else {
-                    Modifier.combinedClickable(
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tap(hostView)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    )
-                }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                    onClick()
+                },
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        HapticUtils.longPress(hostView)
+                        onLongClick()
+                    }
+                } else null
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -246,6 +240,7 @@ fun MiuixTopBarCircleButton(
     iconModifier: Modifier = Modifier
 ) {
     val hostView = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Symbol(
             symbol = symbol,
@@ -258,31 +253,22 @@ fun MiuixTopBarCircleButton(
         modifier = modifier
             .size(MiuixTopBarActionSize)
             .clip(CircleShape)
-            .then(
-                if (onLongClick == null) {
-                    Modifier.clickable(
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tap(hostView)
-                            onClick()
-                        }
-                    )
-                } else {
-                    Modifier.combinedClickable(
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tap(hostView)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    )
-                }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                    onClick()
+                },
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        HapticUtils.longPress(hostView)
+                        onLongClick()
+                    }
+                } else null
             ),
         contentAlignment = Alignment.Center
     ) {

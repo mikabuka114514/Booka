@@ -76,6 +76,9 @@ object HapticUtils {
     @Volatile
     private var cachedVibrator: Vibrator? = null
 
+    @Volatile
+    private var lastVibrateElapsedMs: Long = 0L
+
     @JvmStatic
     fun isEnabled(context: Context?): Boolean {
         if (context == null) return false
@@ -147,6 +150,9 @@ object HapticUtils {
     }
 
     private fun playEffect(view: View, effect: VibrationEffect, fallbackConstant: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastVibrateElapsedMs < 25L) return
+        lastVibrateElapsedMs = now
         try {
             val vib = getVibrator(view.context)
             if (vib != null) {

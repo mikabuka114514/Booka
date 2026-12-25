@@ -6,6 +6,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -413,8 +414,8 @@ fun MiuixAssetsPage(
                                     symbol = MiuixIcons.Symbol.Edit,
                                     contentDescription = "定期存款",
                                     onClick = {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, null)
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                         com.example.budgetapp.miuix.MiuixFixedDepositsActivity.startFromBounds(context, bounds)
                                     }
                                 )
@@ -425,11 +426,11 @@ fun MiuixAssetsPage(
                                     symbol = MiuixIcons.Symbol.Sort1,
                                     contentDescription = "资产转移",
                                     onClick = {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         if (safeAccounts.size < 2) {
                                             com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
                                         } else {
-                                            val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, null)
+                                            val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
                                             MiuixAssetTransferActivity.startFromBounds(context, bounds)
                                         }
                                     }
@@ -653,20 +654,26 @@ private fun AssetsSummaryHeroCard(
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(0.dp)
     ) {
+        val surfaceContainerArgb = MiuixTheme.colorScheme.surfaceContainer.toArgb()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val assetsInteraction = remember { MutableInteractionSource() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(onClick = {
-                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                        onSelectAssets()
-                    })
+                    .combinedClickable(
+                        interactionSource = assetsInteraction,
+                        indication = null,
+                        onClick = {
+                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            onSelectAssets()
+                        }
+                    )
                     .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -689,19 +696,26 @@ private fun AssetsSummaryHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 var liabilityCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                val liabilityInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .onGloballyPositioned { liabilityCoords = it }
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
+                            interactionSource = liabilityInteraction,
+                            indication = null,
                             onClick = {
-                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                 onSelectLiability()
                             },
                             onLongClick = {
                                 onOpenLiabilityDetail(
-                                    CardSourceBounds.fromLayoutCoordinates(liabilityCoords, 12f, null)
+                                    CardSourceBounds.fromLayoutCoordinates(
+                                        liabilityCoords, 12f, hostView,
+                                        pinSnapshotInPlace = true,
+                                        startSurfaceColorArgb = surfaceContainerArgb
+                                    )
                                 )
                             }
                         )
@@ -723,19 +737,26 @@ private fun AssetsSummaryHeroCard(
                     )
                 }
                 var lentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                val lentInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .onGloballyPositioned { lentCoords = it }
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
+                            interactionSource = lentInteraction,
+                            indication = null,
                             onClick = {
-                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                 onSelectLent()
                             },
                             onLongClick = {
                                 onOpenLentDetail(
-                                    CardSourceBounds.fromLayoutCoordinates(lentCoords, 12f, null)
+                                    CardSourceBounds.fromLayoutCoordinates(
+                                        lentCoords, 12f, hostView,
+                                        pinSnapshotInPlace = true,
+                                        startSurfaceColorArgb = surfaceContainerArgb
+                                    )
                                 )
                             }
                         )

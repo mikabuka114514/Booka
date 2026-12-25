@@ -241,7 +241,7 @@ fun MiuixStatsPage(
     }
     val onToggleAmortize: () -> Unit = {
         if (!isTogglingAmortize) {
-            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
             val nextEnabled = !isAmortizeViewEnabled
             if (!nextEnabled) {
                 isAmortizeViewEnabled = false
@@ -317,7 +317,7 @@ fun MiuixStatsPage(
                                 imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
                                 contentDescription = "统计板块管理",
                                 onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
                                 modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp),

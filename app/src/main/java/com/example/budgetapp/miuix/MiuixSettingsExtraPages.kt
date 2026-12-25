@@ -178,6 +178,11 @@ fun MiuixBackupRestorePage(
                         onClick = { onAction("download_import_template") }
                     )
                     ArrowPreference(
+                        title = "导出账单模板 (CSV)",
+                        summary = "含多账本、币种、标签字段，可在 Excel 编辑后通过「导入账单」导入",
+                        onClick = { onAction("export_template") }
+                    )
+                    ArrowPreference(
                         title = "通用智能导入 (CSV / Excel / JSON / ZIP)",
                         summary = "自动识别日期、收支、金额、分类、备注与账户列",
                         onClick = { onAction("import_generic") }
@@ -188,7 +193,7 @@ fun MiuixBackupRestorePage(
             item {
                 SmallTitle(text = "从其他记账应用导入")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(title = "钱迹 (JSON)", onClick = { onAction("import_external") })
+                    ArrowPreference(title = "钱迹 (JSON/CSV)", onClick = { onAction("import_external") })
                     ArrowPreference(title = "蜜蜂记账 (CSV)", onClick = { onAction("import_beecount") })
                     ArrowPreference(title = "一木记账 (xls)", onClick = { onAction("import_yimu") })
                     ArrowPreference(title = "咔皮记账 (xlsx)", onClick = { onAction("import_kapi") })
