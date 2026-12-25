@@ -381,6 +381,10 @@ public class AutoTrackLogManager {
         if ("System".equals(t) && m.startsWith("Attempt to load writable file:")) return true;
         if ("System.out".equals(t) && m.contains("Skipping backdrop self-sampling")) return true;
         if ("Looper".equals(t) && m.startsWith("PerfMonitor longMsg")) return true;
+        if ("VibratorInfo".equals(t) && m.contains("Invalid frequency profile received from HAL")) return true;
+        if ("MQSEventManagerDelegate".equals(t) && m.contains("failed to get MQSService")) return true;
+        if ("libunwindstack".equals(t) && m.contains("system timeout")) return true;
+        if ("RemoteInputConnectionImpl".equals(t) && m.contains("getExtractedText on inactive InputConnection")) return true;
         if (m.contains("FrameInsert open fail")
                 || m.contains("BufferQueueProducer::setFrameRate failed")
                 || m.contains("avc:  denied")

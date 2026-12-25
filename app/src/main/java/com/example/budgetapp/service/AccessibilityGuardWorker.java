@@ -52,7 +52,7 @@ public class AccessibilityGuardWorker extends Worker {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 guardRequest
         );
     }

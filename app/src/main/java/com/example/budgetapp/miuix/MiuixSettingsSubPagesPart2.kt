@@ -1001,7 +1001,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
     var a11yCaptureEnabled by remember { mutableStateOf(AutoTrackLogManager.isLogEnabled(activity)) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
-    val levelLabels = remember { listOf("全部", "仅报错", "警告+", "信息", "调试") }
+    val levelLabels = remember { listOf("全部", "报错", "警告", "信息", "调试") }
     val levelValues = remember {
         listOf(
             AutoTrackLogManager.LEVEL_ALL,

@@ -217,7 +217,7 @@ public class MyApplication extends Application {
             androidx.work.WorkManager.getInstance(this)
                     .enqueueUniquePeriodicWork(
                             "RecurringTransactionWorker",
-                            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
                             workRequest);
         } catch (Exception e) {
             e.printStackTrace();
@@ -240,7 +240,7 @@ public class MyApplication extends Application {
             androidx.work.WorkManager.getInstance(this)
                     .enqueueUniquePeriodicWork(
                             com.example.budgetapp.service.AssetReminderWorker.UNIQUE_WORK_NAME,
-                            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
                             workRequest);
         } catch (Exception e) {
             e.printStackTrace();
