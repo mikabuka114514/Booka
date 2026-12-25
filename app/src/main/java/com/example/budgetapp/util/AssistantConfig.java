@@ -23,6 +23,20 @@ public class AssistantConfig {
     private static final String KEY_AUTO_TRACK_ALLOWLIST_MODE = "key_auto_track_allowlist_mode";
     private static final String KEY_AUTO_TRACK_ALLOWLIST_PACKAGES = "key_auto_track_allowlist_packages";
 
+    // 自动记账附加功能开关 Key
+    private static final String KEY_AUTO_MEAL_TIME = "key_auto_track_meal_time";
+    private static final String KEY_AUTO_LOCATION = "key_auto_track_location";
+    private static final String KEY_AUTO_LINK_ACCOUNT = "key_auto_track_link_account";
+    private static final String KEY_AUTO_MEMORY_CATEGORY = "key_auto_track_memory_category";
+    private static final String KEY_AUTO_SCREENSHOT_BILL = "key_auto_track_screenshot_bill";
+    private static final String KEY_AUTO_DUPLICATE_HINT = "key_auto_track_duplicate_hint";
+    private static final String KEY_AUTO_TAG = "key_auto_track_auto_tag";
+    private static final String KEY_LARGE_AMOUNT_CONFIRM = "key_auto_track_large_amount_confirm";
+    private static final String KEY_SILENT_POST_TOAST = "key_auto_track_silent_post_toast";
+    private static final String KEY_AUTO_STRIP_ORDER_NO = "key_auto_track_strip_order_no";
+    private static final String KEY_LOW_CONFIDENCE_CONFIRM = "key_auto_track_low_confidence_confirm";
+    private static final String KEY_AUTO_TRACK_SILENT_POST = "key_auto_track_silent_post";
+
     // 关键字管理 Key
     private static final String KEY_KEYWORDS_EXPENSE = "key_keywords_expense";
     private static final String KEY_KEYWORDS_INCOME = "key_keywords_income";
@@ -261,6 +275,103 @@ public class AssistantConfig {
             }
         }
         prefs.edit().putStringSet(KEY_AUTO_TRACK_ALLOWLIST_PACKAGES, copy).apply();
+    }
+
+    // --- 自动记账附加功能开关 ---
+    public boolean isAutoMealTimeEnabled() {
+        return prefs.getBoolean(KEY_AUTO_MEAL_TIME, true);
+    }
+
+    public void setAutoMealTimeEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_MEAL_TIME, enabled).apply();
+    }
+
+    public boolean isAutoLocationEnabled() {
+        return prefs.getBoolean(KEY_AUTO_LOCATION, false);
+    }
+
+    public void setAutoLocationEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_LOCATION, enabled).apply();
+    }
+
+    public boolean isAutoLinkAccountEnabled() {
+        return prefs.getBoolean(KEY_AUTO_LINK_ACCOUNT, true);
+    }
+
+    public void setAutoLinkAccountEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_LINK_ACCOUNT, enabled).apply();
+    }
+
+    public boolean isAutoMemoryCategoryEnabled() {
+        return prefs.getBoolean(KEY_AUTO_MEMORY_CATEGORY, true);
+    }
+
+    public void setAutoMemoryCategoryEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_MEMORY_CATEGORY, enabled).apply();
+    }
+
+    public boolean isAutoScreenshotBillEnabled() {
+        return prefs.getBoolean(KEY_AUTO_SCREENSHOT_BILL, false);
+    }
+
+    public void setAutoScreenshotBillEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_SCREENSHOT_BILL, enabled).apply();
+    }
+
+    public boolean isAutoDuplicateHintEnabled() {
+        return prefs.getBoolean(KEY_AUTO_DUPLICATE_HINT, true);
+    }
+
+    public void setAutoDuplicateHintEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_DUPLICATE_HINT, enabled).apply();
+    }
+
+    public boolean isAutoTagEnabled() {
+        return prefs.getBoolean(KEY_AUTO_TAG, true);
+    }
+
+    public void setAutoTagEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_TAG, enabled).apply();
+    }
+
+    public boolean isLargeAmountConfirmEnabled() {
+        return prefs.getBoolean(KEY_LARGE_AMOUNT_CONFIRM, true);
+    }
+
+    public void setLargeAmountConfirmEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_LARGE_AMOUNT_CONFIRM, enabled).apply();
+    }
+
+    public boolean isSilentPostToastEnabled() {
+        return prefs.getBoolean(KEY_SILENT_POST_TOAST, true);
+    }
+
+    public void setSilentPostToastEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SILENT_POST_TOAST, enabled).apply();
+    }
+
+    public boolean isAutoStripOrderNoEnabled() {
+        return prefs.getBoolean(KEY_AUTO_STRIP_ORDER_NO, true);
+    }
+
+    public void setAutoStripOrderNoEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_STRIP_ORDER_NO, enabled).apply();
+    }
+
+    public boolean isLowConfidenceConfirmEnabled() {
+        return prefs.getBoolean(KEY_LOW_CONFIDENCE_CONFIRM, true);
+    }
+
+    public void setLowConfidenceConfirmEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_LOW_CONFIDENCE_CONFIRM, enabled).apply();
+    }
+
+    public boolean isAutoTrackSilentPostEnabled() {
+        return prefs.getBoolean(KEY_AUTO_TRACK_SILENT_POST, false);
+    }
+
+    public void setAutoTrackSilentPostEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_TRACK_SILENT_POST, enabled).apply();
     }
 
 }

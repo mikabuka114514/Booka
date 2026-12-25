@@ -127,7 +127,7 @@ object MiuixSettingsSearchIndex {
         ),
         SettingsSearchItem(
             title = "货币单位设置",
-            path = "记账与 AI",
+            path = "记账与分类",
             keywords = "多币种 汇率 默认货币 美元 日元 港币 currency",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.CurrencySettings)
         ),
@@ -226,7 +226,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "自动记账",
             path = "记账与 AI",
-            keywords = "无障碍 监听 支付 自动入账 autotrack",
+            keywords = "无障碍 监听 支付 自动入账 autotrack 附加功能 早中晚餐 自动定位 自动关联账户 自动记忆类别 自动截图账单 疑似重复账单提示 自动添加标签 大额消费强制确认 静默入账轻提示 去除备注单号 低置信度弹窗确认 自动静默入账",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrack)
         ),
 
@@ -289,7 +289,7 @@ object MiuixSettingsSearchIndex {
         ),
         SettingsSearchItem(
             title = "无障碍规则集",
-            path = "高级与诊断",
+            path = "自动记账",
             keywords = "自定义规则 规则集 无障碍 导入 导出 a11y 抓包 快照",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.A11yRuleManager)
         ),

@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.ui.AssistantManagerActivity
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /**
  * 自动记账统一入口：把原先散落在设置根页的「记账助手设置 / 识别方式 / 截图方式」
@@ -58,6 +59,18 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
             }
         )
     }
+    var autoMealTime by remember { mutableStateOf(assistantConfig.isAutoMealTimeEnabled) }
+    var autoLocation by remember { mutableStateOf(assistantConfig.isAutoLocationEnabled) }
+    var autoLinkAccount by remember { mutableStateOf(assistantConfig.isAutoLinkAccountEnabled) }
+    var autoMemoryCategory by remember { mutableStateOf(assistantConfig.isAutoMemoryCategoryEnabled) }
+    var autoScreenshotBill by remember { mutableStateOf(assistantConfig.isAutoScreenshotBillEnabled) }
+    var autoDuplicateHint by remember { mutableStateOf(assistantConfig.isAutoDuplicateHintEnabled) }
+    var autoTag by remember { mutableStateOf(assistantConfig.isAutoTagEnabled) }
+    var largeAmountConfirm by remember { mutableStateOf(assistantConfig.isLargeAmountConfirmEnabled) }
+    var silentPostToast by remember { mutableStateOf(assistantConfig.isSilentPostToastEnabled) }
+    var autoStripOrderNo by remember { mutableStateOf(assistantConfig.isAutoStripOrderNoEnabled) }
+    var lowConfidenceConfirm by remember { mutableStateOf(assistantConfig.isLowConfidenceConfirmEnabled) }
+    var silentPost by remember { mutableStateOf(assistantConfig.isAutoTrackSilentPostEnabled) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -126,6 +139,126 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         summary = captureLabel,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.ScreenshotSettings) }
                     )
+                    SwitchPreference(
+                        title = "自动截图账单",
+                        summary = "识别账单时自动保存截图凭证到该笔记录",
+                        checked = autoScreenshotBill,
+                        onCheckedChange = {
+                            autoScreenshotBill = it
+                            assistantConfig.setAutoScreenshotBillEnabled(it)
+                        }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "智能补全")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = "自动根据时间区分早中晚餐",
+                        summary = "餐饮类按消费时段自动区分早餐、午餐、晚餐、夜宵",
+                        checked = autoMealTime,
+                        onCheckedChange = {
+                            autoMealTime = it
+                            assistantConfig.setAutoMealTimeEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "自动定位",
+                        summary = "记账时自动附带当前位置信息（需定位权限）",
+                        checked = autoLocation,
+                        onCheckedChange = {
+                            autoLocation = it
+                            assistantConfig.setAutoLocationEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "自动关联账户",
+                        summary = "根据支付方式自动匹配已有资产账户",
+                        checked = autoLinkAccount,
+                        onCheckedChange = {
+                            autoLinkAccount = it
+                            assistantConfig.setAutoLinkAccountEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "自动记忆类别",
+                        summary = "修改分类后记住商户映射，下次自动带出",
+                        checked = autoMemoryCategory,
+                        onCheckedChange = {
+                            autoMemoryCategory = it
+                            assistantConfig.setAutoMemoryCategoryEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "自动添加标签",
+                        summary = "按规则或商户自动打标，如 #外卖、#订阅",
+                        checked = autoTag,
+                        onCheckedChange = {
+                            autoTag = it
+                            assistantConfig.setAutoTagEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "自动去除备注单号噪声",
+                        summary = "清理“单号 xxx”等冗余文字，保持备注简洁",
+                        checked = autoStripOrderNo,
+                        onCheckedChange = {
+                            autoStripOrderNo = it
+                            assistantConfig.setAutoStripOrderNoEnabled(it)
+                        }
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "确认与入账")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = "自动静默入账",
+                        summary = "高置信度账单直接入账（默认关闭，仅弹窗确认）",
+                        checked = silentPost,
+                        onCheckedChange = {
+                            silentPost = it
+                            assistantConfig.setAutoTrackSilentPostEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "静默入账轻提示",
+                        summary = "自动入账后弹出简要提示，方便及时核对",
+                        checked = silentPostToast,
+                        onCheckedChange = {
+                            silentPostToast = it
+                            assistantConfig.setSilentPostToastEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "疑似重复账单提示",
+                        summary = "短时间同金额/同商户提醒，避免重复入账",
+                        checked = autoDuplicateHint,
+                        onCheckedChange = {
+                            autoDuplicateHint = it
+                            assistantConfig.setAutoDuplicateHintEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "大额消费强制确认",
+                        summary = "金额 ≥ 500 元时始终弹窗确认，不静默入账",
+                        checked = largeAmountConfirm,
+                        onCheckedChange = {
+                            largeAmountConfirm = it
+                            assistantConfig.setLargeAmountConfirmEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "低置信度弹窗确认",
+                        summary = "识别不确定时自动弹确认窗，不直接落库",
+                        checked = lowConfidenceConfirm,
+                        onCheckedChange = {
+                            lowConfidenceConfirm = it
+                            assistantConfig.setLowConfidenceConfirmEnabled(it)
+                        }
+                    )
                 }
             }
 
@@ -144,8 +277,14 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                SmallTitle(text = "诊断")
+                SmallTitle(text = "规则与诊断")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.A11yRuleManager),
+                        title = "无障碍规则集",
+                        summary = "管理自定义无障碍识别规则与导入/导出",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.A11yRuleManager) }
+                    )
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackDiagnostics),
                         title = "无障碍诊断",

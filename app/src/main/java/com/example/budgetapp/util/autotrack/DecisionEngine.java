@@ -114,6 +114,22 @@ public final class DecisionEngine {
                 && d.type >= 0 && d.type <= 2;
     }
 
+    /** 综合用户设置与决策置信度，判断是否允许静默自动入账。 */
+    public static boolean shouldAutoPost(Context ctx, Decision d) {
+        if (ctx == null || !meetsHardConditions(d)) return false;
+        com.example.budgetapp.util.AssistantConfig cfg =
+                new com.example.budgetapp.util.AssistantConfig(ctx);
+        if (!cfg.isAutoTrackSilentPostEnabled()) return false;
+        if (cfg.isLargeAmountConfirmEnabled() && d.amount >= AUTO_POST_MAX_AMOUNT) return false;
+        if (cfg.isLowConfidenceConfirmEnabled() && d.confidence < CONFIDENCE_AUTO_POST) return false;
+        return true;
+    }
+
+    /** 静默自动入账后是否显示轻提示。 */
+    public static boolean shouldShowSilentPostToast(Context ctx) {
+        return ctx != null && new com.example.budgetapp.util.AssistantConfig(ctx).isSilentPostToastEnabled();
+    }
+
     /** 是否允许静默自动入账（集中落实 AGENTS.md 硬门控：高置信度、非大额、非转账/退款/不计收支/特殊流转）。 */
     public static boolean canSilentAutoPost(Decision d) {
         return meetsHardConditions(d)
@@ -550,7 +566,8 @@ public final class DecisionEngine {
             debugLog("buildActiveTree for user rule failed", t);
         }
         try {
-            String tagCategory = AutoTagStore.matchCategory(ctx, subject, bill.amount);
+            boolean autoTagOn = new com.example.budgetapp.util.AssistantConfig(ctx).isAutoTagEnabled();
+            String tagCategory = autoTagOn ? AutoTagStore.matchCategory(ctx, subject, bill.amount) : null;
             if (tagCategory != null && !tagCategory.trim().isEmpty()
                     && tree != null && tree.containsKey(tagCategory.trim())) {
                 double conf = isOverride ? USER_OVERRIDE_MAX_CONFIDENCE : 0.95d;
@@ -814,7 +831,7 @@ public final class DecisionEngine {
         java.util.Map<String, java.util.List<String>> incomeTree = type == 1 ? tree : null;
 
         // 1. 用户 AutoTag 规则：关键词 + 金额区间 → 分类（使用剥离壳子的主体文本）
-        if (ctx != null) {
+        if (ctx != null && new com.example.budgetapp.util.AssistantConfig(ctx).isAutoTagEnabled()) {
             try {
                 String tagCategory = AutoTagStore.matchCategory(ctx, subject, bill.amount);
                 if (tagCategory != null && !tagCategory.trim().isEmpty()
@@ -842,7 +859,8 @@ public final class DecisionEngine {
         }
 
         // 2.5 用户确认过的商户/摘要历史记忆：优先于平台与内置规则，仍须落在启用分类树内。
-        if (ctx != null && (type == 0 || type == 1) && !merchant.trim().isEmpty()) {
+        if (ctx != null && (type == 0 || type == 1) && !merchant.trim().isEmpty()
+                && new com.example.budgetapp.util.AssistantConfig(ctx).isAutoMemoryCategoryEnabled()) {
             try {
                 MerchantCategoryMemory.Entry memory =
                         MerchantCategoryMemory.lookup(ctx, type, memoryLookup);

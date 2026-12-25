@@ -116,7 +116,11 @@ class ScreenCaptureService : Service() {
             req.appName = "截屏"
             req.imageBytes = file.readBytes()
             req.imageMime = "image/jpeg"
-            req.photoPath = uri.toString()
+            req.photoPath = if (com.example.budgetapp.util.AssistantConfig(applicationContext).isAutoScreenshotBillEnabled) {
+                uri.toString()
+            } else {
+                null
+            }
             req.realtime = true
             req.receivedAt = System.currentTimeMillis()
             com.example.budgetapp.automation.AutoAccountingEngine.processAsync(

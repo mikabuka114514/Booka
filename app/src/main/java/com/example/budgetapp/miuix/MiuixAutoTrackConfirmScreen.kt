@@ -249,11 +249,40 @@ private fun MiuixAutoTrackConfirmScreen(
     var customCategory by remember { mutableStateOf(state.customCategory.orEmpty()) }
     var targetObject by remember { mutableStateOf(state.targetObject.orEmpty()) }
     var noteText by remember { mutableStateOf(ThemeConfig.stripLeadingNoteTime(state.note)) }
-    var remarkText by remember { mutableStateOf(state.remark.orEmpty()) }
+    var remarkText by remember {
+        mutableStateOf(
+            run {
+                var base = if (config.isAutoStripOrderNoEnabled) {
+                    com.example.budgetapp.util.RemarkText.stripOrderNo(state.remark.orEmpty())
+                } else {
+                    state.remark.orEmpty()
+                }
+                if (config.isAutoMealTimeEnabled && (selectedCategory.contains("餐") || selectedCategory.contains("饮食"))) {
+                    val hasMeal = listOf("早餐", "午餐", "晚餐", "夜宵").any { base.contains(it) }
+                    if (!hasMeal) {
+                        val cal = java.util.Calendar.getInstance()
+                        cal.timeInMillis = if (state.transactionTime > 0L) state.transactionTime else System.currentTimeMillis()
+                        val mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                        val meal = when {
+                            mins in 300..629 -> "早餐"
+                            mins in 630..870 -> "午餐"
+                            mins in 990..1260 -> "晚餐"
+                            mins >= 1261 || mins < 300 -> "夜宵"
+                            else -> ""
+                        }
+                        if (meal.isNotEmpty()) {
+                            base = if (base.isBlank()) meal else "$base · $meal"
+                        }
+                    }
+                }
+                base
+            }
+        )
+    }
     var selectedAssetId by remember {
         mutableIntStateOf(
             if (state.selectedAssetId >= 0) state.selectedAssetId
-            else if (state.matchedAssetId > 0) state.matchedAssetId
+            else if (config.isAutoLinkAccountEnabled && state.matchedAssetId > 0) state.matchedAssetId
             else config.defaultAssetId
         )
     }
@@ -272,9 +301,30 @@ private fun MiuixAutoTrackConfirmScreen(
     var similarMatch by remember { mutableStateOf<SemanticDuplicateMatcher.SimilarMatch?>(null) }
     var dismissedSimilarKey by remember { mutableStateOf<String?>(null) }
     var saveInProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(config.isAutoLocationEnabled) {
+        if (!config.isAutoLocationEnabled) return@LaunchedEffect
+        val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return@LaunchedEffect
+        val locText = withContext(Dispatchers.IO) {
+            runCatching {
+                val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+                val loc = lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                    ?: lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                loc?.let { String.format(java.util.Locale.US, "%.4f,%.4f", it.latitude, it.longitude) }
+            }.getOrNull()
+        }
+        if (!locText.isNullOrBlank() && !remarkText.contains(locText)) {
+            remarkText = if (remarkText.isBlank()) "位置 $locText" else "$remarkText · 位置 $locText"
+        }
+    }
     LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
         val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
-        if (parsedAmount <= 0.0) {
+        if (!config.isAutoDuplicateHintEnabled || parsedAmount <= 0.0) {
             similarMatch = null
             return@LaunchedEffect
         }
