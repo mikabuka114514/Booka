@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -203,7 +204,7 @@ private fun CategoryIconCell(
     onSurface: Color,
     onClick: () -> Unit
 ) {
-    val corner = RoundedCornerShape(14.dp)
+    val circleBg = MiuixTheme.colorScheme.surfaceContainerHigh
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -216,15 +217,15 @@ private fun CategoryIconCell(
         Box(
             modifier = Modifier
                 .size(46.dp)
-                .clip(corner)
-                .background(if (selected) primary.copy(alpha = 0.16f) else Color.Transparent)
-                .then(if (selected) Modifier.border(1.5.dp, primary, corner) else Modifier),
+                .clip(CircleShape)
+                .background(if (selected) primary.copy(alpha = 0.16f) else circleBg)
+                .then(if (selected) Modifier.border(1.5.dp, primary, CircleShape) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             AssetPresetIcon(
                 iconRes = option.iconRes,
                 contentDescription = option.label,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(36.dp)
             )
         }
         Text(
@@ -322,11 +323,19 @@ private fun BankIconRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AssetPresetIcon(
-            iconRes = option.iconRes,
-            contentDescription = null,
-            modifier = Modifier.size(30.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            AssetPresetIcon(
+                iconRes = option.iconRes,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = option.label,

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -31,8 +32,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val AssetAccountAvatarSize = 40.dp
 
-/** 圆形头像内图标占直径的比例：既留出统一的圆形留白，又让内容不显小。 */
-private const val AVATAR_CONTENT_FRACTION = 0.6f
+/** 圆形头像内图标占直径的比例：既留出统一的圆形留白，又让内容饱满不显小。 */
+private const val AVATAR_CONTENT_FRACTION = 0.78f
 
 /**
  * 资产页统一的圆形账户图标：
@@ -89,7 +90,8 @@ internal fun AssetPresetIcon(
             bitmap = trimmed,
             contentDescription = contentDescription,
             modifier = modifier,
-            contentScale = ContentScale.Fit
+            contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.High
         )
     } else {
         Image(
@@ -102,7 +104,7 @@ internal fun AssetPresetIcon(
 }
 
 private object TrimmedAssetIconCache {
-    private val cache = LruCache<Int, ImageBitmap>(32)
+    private val cache = LruCache<Int, ImageBitmap>(128)
 
     fun get(context: Context, @DrawableRes resId: Int): ImageBitmap? {
         cache.get(resId)?.let { return it }
@@ -111,14 +113,14 @@ private object TrimmedAssetIconCache {
         } catch (_: Throwable) {
             null
         } ?: return null
-        val trimmed = try {
-            trimTransparentEdges(raw)
+        val processed = try {
+            processIconBitmap(raw)
         } catch (_: Throwable) {
             null
         } ?: raw
-        val image = trimmed.asImageBitmap()
+        val image = processed.asImageBitmap()
         cache.put(resId, image)
-        if (trimmed !== raw) {
+        if (processed !== raw) {
             try {
                 raw.recycle()
             } catch (_: Throwable) {
@@ -127,14 +129,16 @@ private object TrimmedAssetIconCache {
         return image
     }
 
-    /** 裁掉四周透明像素（忽略极淡的抗锯齿/阴影），返回新的位图；内容已铺满或无法裁剪时返回 null。 */
-    private fun trimTransparentEdges(bitmap: Bitmap): Bitmap? {
-        if (!bitmap.hasAlpha()) return null
+    /** 先从边缘泛洪清除不透明白底，再裁掉四周透明像素，避免白底把图标主体挤小。 */
+    private fun processIconBitmap(bitmap: Bitmap): Bitmap? {
         val w = bitmap.width
         val h = bitmap.height
         if (w <= 0 || h <= 0) return null
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val changedBg = removeEdgeWhiteBackground(pixels, w, h)
+
         var minX = w
         var minY = h
         var maxX = -1
@@ -152,7 +156,74 @@ private object TrimmedAssetIconCache {
             }
         }
         if (maxX < minX || maxY < minY) return null
-        if (minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1) return null
-        return Bitmap.createBitmap(bitmap, minX, minY, maxX - minX + 1, maxY - minY + 1)
+        if (!changedBg && minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1) return null
+
+        val outW = maxX - minX + 1
+        val outH = maxY - minY + 1
+        val outPixels = if (outW == w && outH == h) {
+            pixels
+        } else {
+            IntArray(outW * outH).also { dst ->
+                for (y in 0 until outH) {
+                    System.arraycopy(pixels, (minY + y) * w + minX, dst, y * outW, outW)
+                }
+            }
+        }
+        return Bitmap.createBitmap(outPixels, outW, outH, Bitmap.Config.ARGB_8888)
+    }
+
+    /** 从四条边向内清除高亮度、低饱和度的背景像素（不误伤图标内部的白色图案/文字）。 */
+    private fun removeEdgeWhiteBackground(pixels: IntArray, w: Int, h: Int): Boolean {
+        val total = w * h
+        val visited = BooleanArray(total)
+        val queue = IntArray(total)
+        var head = 0
+        var tail = 0
+        var removed = false
+
+        fun isEdgeBg(pixel: Int): Boolean {
+            val a = (pixel ushr 24) and 0xFF
+            if (a <= 24) return true
+            val r = (pixel ushr 16) and 0xFF
+            val g = (pixel ushr 8) and 0xFF
+            val b = pixel and 0xFF
+            val max = maxOf(r, g, b)
+            val min = minOf(r, g, b)
+            return r >= 235 && g >= 235 && b >= 235 && (max - min) <= 18
+        }
+
+        fun enqueue(x: Int, y: Int) {
+            if (x < 0 || x >= w || y < 0 || y >= h) return
+            val idx = y * w + x
+            if (visited[idx]) return
+            if (!isEdgeBg(pixels[idx])) return
+            visited[idx] = true
+            queue[tail++] = idx
+        }
+
+        for (x in 0 until w) {
+            enqueue(x, 0)
+            enqueue(x, h - 1)
+        }
+        for (y in 1 until h - 1) {
+            enqueue(0, y)
+            enqueue(w - 1, y)
+        }
+
+        while (head < tail) {
+            val idx = queue[head++]
+            val a = (pixels[idx] ushr 24) and 0xFF
+            if (a > 0) {
+                pixels[idx] = 0
+                removed = true
+            }
+            val x = idx % w
+            val y = idx / w
+            enqueue(x - 1, y)
+            enqueue(x + 1, y)
+            enqueue(x, y - 1)
+            enqueue(x, y + 1)
+        }
+        return removed
     }
 }
