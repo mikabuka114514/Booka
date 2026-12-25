@@ -703,20 +703,59 @@ public final class LocalAutoTrackRulePack {
         return s.trim();
     }
 
+    private static final String[] PAYMENT_SWITCH_COMPLETED_PHRASES = {
+            "已自动更换支付方式", "已更换支付方式", "已自动切换支付方式", "已切换支付方式",
+            "已自动更换付款方式", "已更换付款方式", "已自动切换付款方式", "已切换付款方式",
+            "更换支付方式完成支付", "切换支付方式完成支付", "更换付款方式完成支付", "切换付款方式完成支付"
+    };
+
+    private static final String[] REAL_PAYMENT_FAILURE_WORDS = {
+            "支付失败", "付款失败", "扣款失败", "交易失败", "请更换支付方式", "请切换支付方式", "请重新支付", "请重新付款"
+    };
+
+    /**
+     * 判断「余额不足」是否仅作为“因余额不足已自动更换/切换支付方式并完成支付”的历史说明出现，
+     * 避免把已成交账单误判为失败交易。
+     */
+    public static boolean isBalanceSwitchCompletedContext(String text) {
+        if (text == null || text.isEmpty()) return false;
+        String compact = text.replaceAll("\\s+", "");
+        if (!compact.contains("余额不足")) return false;
+        for (String fail : REAL_PAYMENT_FAILURE_WORDS) {
+            if (compact.contains(fail)) return false;
+        }
+        for (String phrase : PAYMENT_SWITCH_COMPLETED_PHRASES) {
+            if (compact.contains(phrase)) return true;
+        }
+        return false;
+    }
+
     private static Hit findBlockHit(String text) {
         if (text == null || text.trim().isEmpty()) return null;
         boolean paidFact = hasStrongPaymentFact(text);
         String trimmed = text.trim();
         String[] lines = trimmed.split("\\r?\\n");
-        for (String rawLine : lines) {
-            String cleaned = cleanBlockLine(rawLine);
+        String[] cleanedLines = new String[lines.length];
+        for (int i = 0; i < lines.length; i++) {
+            cleanedLines[i] = cleanBlockLine(lines[i]);
+        }
+        for (int i = 0; i < cleanedLines.length; i++) {
+            String cleaned = cleanedLines[i];
             if (cleaned.isEmpty()) continue;
             String compact = cleaned.replace(" ", "");
             boolean shortLine = compact.length() <= BLOCK_LINE_MAX_COMPACT;
+            String pairedWithNext = (i + 1 < cleanedLines.length && !cleanedLines[i + 1].isEmpty())
+                    ? cleaned + cleanedLines[i + 1]
+                    : cleaned;
             List<Hit> hits = findHits(1, variants(cleaned));
             for (Hit h : hits) {
                 if (h.keyword.length() < 2) continue;
                 if (!(shortLine || STRONG_BLOCK_WORDS.contains(h.keyword))) continue;
+                // 真实成交页上因「余额不足」已自动更换/切换支付方式完成支付的说明不拦截；兼容 OCR 两行折行。
+                if (paidFact && "余额不足".equals(h.keyword)
+                        && (isBalanceSwitchCompletedContext(cleaned) || isBalanceSwitchCompletedContext(pairedWithNext))) {
+                    continue;
+                }
                 // 真实成交页上的营销/物流/签约状态词不再误杀；验证码/失败/冻结等硬阻断仍然生效。
                 if (paidFact && !HARD_BLOCK_WORDS.contains(h.keyword)) continue;
                 return h;
