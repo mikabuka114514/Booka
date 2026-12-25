@@ -8,8 +8,8 @@ import android.os.ResultReceiver
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,9 +42,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -109,6 +111,8 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.vector.SampleFilter
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -695,9 +699,27 @@ private fun MiuixAutoTrackConfirmScreen(
 
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val maxBodyHeight = if (imeVisible) 200.dp else (screenHeight * 0.50f).coerceIn(300.dp, 440.dp)
-    val pickerMaxHeight = if (imeVisible) 280.dp else (screenHeight * 0.68f).coerceIn(380.dp, 560.dp)
+    val screenHeightPx = with(density) { screenHeight.toPx() }
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val statusTopPx = WindowInsets.statusBars.getTop(density)
+    val imeVisible = imeBottomPx > 0
+
+    // 半屏默认档内容区高度（保持原视觉：键盘弹出时 200dp，平时屏幕 50% 夹在 300~440dp）
+    val halfBodyHeightDp = if (imeVisible) 200.dp else (screenHeight * 0.50f).coerceIn(300.dp, 440.dp)
+    val halfBodyHeightPx = with(density) { halfBodyHeightDp.toPx() }
+
+    // 顶部把手触控区 28dp + 标题栏 44dp；imePadding 生效时 navigationBarsPadding 会被消费为 0
+    val handleAreaPx = with(density) { 28.dp.toPx() }
+    val headerHeightPx = with(density) { 44.dp.toPx() }
+    val bottomSafePx = if (imeVisible) 0f else navBottomPx.toFloat()
+    val topGapPx = with(density) { 8.dp.toPx() }
+
+    // 放大档（全屏）内容区最大高度：填满状态栏与键盘/导航栏之间的全部空间
+    val fullBodyHeightPx = (
+        screenHeightPx - statusTopPx - topGapPx - handleAreaPx - headerHeightPx - bottomSafePx - imeBottomPx
+    ).coerceAtLeast(halfBodyHeightPx)
+    val expandSpanPx = (fullBodyHeightPx - halfBodyHeightPx).coerceAtLeast(1f)
 
     val sheetBg = MiuixTheme.colorScheme.background
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -705,28 +727,64 @@ private fun MiuixAutoTrackConfirmScreen(
 
     var cardHeightPx by remember { mutableFloatStateOf(with(density) { 560.dp.toPx() }) }
     val peekPx = remember { MinimizedAutoTrackHandle.getPeekContentHeightPx(context).toFloat() }
-    val cardOffsetY = remember { Animatable(if (fromPeek) (cardHeightPx - peekPx).coerceAtLeast(0f) else cardHeightPx) }
-    val scrimAlpha = remember { Animatable(0f) }
+
+    // 同步驱动跟手状态：expandProgress ∈ [0,1]（0=半屏，1=全屏放大），sheetOffsetYPx ≥ 0（向下拖动最小化位移）。
+    // 直接同步写 mutableFloatStateOf，避免在 draggable 回调里反复 launch snapTo 造成多协程竞争与掉帧。
+    var expandProgress by remember { mutableFloatStateOf(0f) }
+    var sheetOffsetYPx by remember {
+        mutableFloatStateOf(
+            if (fromPeek) {
+                (halfBodyHeightPx + handleAreaPx + headerHeightPx + bottomSafePx - peekPx).coerceAtLeast(0f)
+            } else {
+                screenHeightPx
+            }
+        )
+    }
+    var sheetAnimJob by remember { mutableStateOf<Job?>(null) }
     var isMinimizing by remember { mutableStateOf(false) }
+
+    // 内容区当前高度在半屏与全屏之间连续插值，放大时页面与底部按钮同步跟手伸缩
+    val currentBodyHeightPx = halfBodyHeightPx + (fullBodyHeightPx - halfBodyHeightPx) * expandProgress
+    val currentBodyHeightDp = with(density) { currentBodyHeightPx.toDp() }
+
+    fun animateSheetTo(
+        targetOffsetY: Float,
+        durationMs: Int,
+        targetExpand: Float = expandProgress,
+        onFinished: (() -> Unit)? = null
+    ) {
+        sheetAnimJob?.cancel()
+        val startExpand = expandProgress
+        val startOffset = sheetOffsetYPx
+        sheetAnimJob = scope.launch {
+            coroutineScope {
+                launch {
+                    animate(
+                        initialValue = startExpand,
+                        targetValue = targetExpand.coerceIn(0f, 1f),
+                        animationSpec = tween(durationMs, easing = HyperOsEase)
+                    ) { value, _ -> expandProgress = value }
+                }
+                launch {
+                    animate(
+                        initialValue = startOffset,
+                        targetValue = targetOffsetY.coerceAtLeast(0f),
+                        animationSpec = tween(durationMs, easing = HyperOsEase)
+                    ) { value, _ -> sheetOffsetYPx = value }
+                }
+            }
+            onFinished?.invoke()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val enterMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_ENTER_MS)
-        launch {
-            cardOffsetY.animateTo(
-                0f,
-                animationSpec = tween(enterMs, easing = HyperOsEase)
-            )
+        animateSheetTo(targetOffsetY = 0f, durationMs = enterMs, targetExpand = 0f) {
             // 从 Peek 条展开时，旧悬浮条之前只靠视觉叠层过渡、从未关闭，
             // 会一直悬浮在确认窗底部挡住「取消/保存」按钮；展开动画结束后关闭它。
             if (fromPeek) {
                 MinimizedAutoTrackHandle.dismiss()
             }
-        }
-        launch {
-            scrimAlpha.animateTo(
-                0.45f,
-                animationSpec = tween(enterMs, easing = HyperOsEase)
-            )
         }
     }
 
@@ -734,12 +792,10 @@ private fun MiuixAutoTrackConfirmScreen(
         if (isMinimizing || saveInProgress) return
         isMinimizing = true
         saveDraftToState()
-        scope.launch {
-            val exitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_EXIT_MS)
-            val targetY = (cardHeightPx - peekPx).coerceAtLeast(0f)
-            launch { cardOffsetY.animateTo(targetY, tween(exitMs, easing = HyperOsEase)) }
-            launch { scrimAlpha.animateTo(0f, tween(exitMs, easing = HyperOsEase)) }
-        }.invokeOnCompletion {
+        val exitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_EXIT_MS)
+        // 退出时保持当前展开高度不变，平滑下移到只露底部 Peek 高度，避免高度收缩导致位移过头
+        val targetY = (cardHeightPx - peekPx).coerceAtLeast(0f)
+        animateSheetTo(targetOffsetY = targetY, durationMs = exitMs) {
             onMinimized()
         }
     }
@@ -760,14 +816,16 @@ private fun MiuixAutoTrackConfirmScreen(
 
     val dragThresholdPx = with(density) { 64.dp.toPx() }
     val minorDragPx = with(density) { 16.dp.toPx() }
+    val minimizeSpanPx = (cardHeightPx - peekPx).coerceAtLeast(1f)
+    val scrimAlphaValue = 0.45f * (1f - (sheetOffsetYPx / minimizeSpanPx).coerceIn(0f, 1f))
 
     CompositionLocalProvider(LocalMiuixBackdrop provides backdrop) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Scrim: strict sibling of Card; drag/collapse/expand ONLY adjusts scrimAlpha
+            // Scrim: strict sibling of Card; drag/collapse/expand ONLY adjusts scrimAlphaValue
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
+                    .background(Color.Black.copy(alpha = scrimAlphaValue.coerceIn(0f, 0.45f)))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -781,7 +839,7 @@ private fun MiuixAutoTrackConfirmScreen(
                     .fillMaxWidth()
                     .imePadding()
                     .onSizeChanged { cardHeightPx = it.height.toFloat() }
-                    .graphicsLayer { translationY = cardOffsetY.value }
+                    .graphicsLayer { translationY = sheetOffsetYPx }
                     .clip(sheetShape)
                     .layerBackdrop(backdrop)
                     .background(sheetBg)
@@ -793,41 +851,79 @@ private fun MiuixAutoTrackConfirmScreen(
                     .navigationBarsPadding()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Drag Handle
+                    // 顶部可拖拽把手：上拉放大到全屏、下拉缩回半屏、再下拉最小化；轻点在半屏/全屏间切换
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(28.dp)
                             .draggable(
                                 orientation = Orientation.Vertical,
                                 state = rememberDraggableState { delta ->
-                                    val next = (cardOffsetY.value + delta).coerceAtLeast(0f)
-                                    val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
-                                    scope.launch {
-                                        cardOffsetY.snapTo(next)
-                                        scrimAlpha.snapTo(0.45f * (1f - (next / maxSpan).coerceIn(0f, 1f)))
+                                    if (!isMinimizing) {
+                                        sheetAnimJob?.cancel()
+                                        var d = delta
+                                        if (d < 0f) {
+                                            // 手指上滑：先抵消向下位移（若有），再把页面拉高放大
+                                            val newOffset = (sheetOffsetYPx + d).coerceAtLeast(0f)
+                                            val consumed = sheetOffsetYPx - newOffset
+                                            sheetOffsetYPx = newOffset
+                                            val rest = d + consumed
+                                            if (rest < 0f) {
+                                                expandProgress = (expandProgress + (-rest / expandSpanPx)).coerceIn(0f, 1f)
+                                            }
+                                        } else if (d > 0f) {
+                                            // 手指下滑：先把放大页面缩回半屏，再继续向下拖入最小化
+                                            val extraHeight = expandProgress * expandSpanPx
+                                            if (extraHeight > 0f) {
+                                                val used = minOf(extraHeight, d)
+                                                expandProgress = ((extraHeight - used) / expandSpanPx).coerceIn(0f, 1f)
+                                                d -= used
+                                            }
+                                            if (d > 0f) {
+                                                sheetOffsetYPx += d
+                                            }
+                                        }
                                     }
                                 },
                                 onDragStopped = { velocity ->
-                                    if (cardOffsetY.value > dragThresholdPx ||
-                                        (velocity > 900f && cardOffsetY.value > minorDragPx)
-                                    ) {
-                                        triggerMinimize()
-                                    } else {
-                                        scope.launch {
-                                            launch { cardOffsetY.animateTo(0f, tween(260, easing = HyperOsEase)) }
-                                            launch { scrimAlpha.animateTo(0.45f, tween(260, easing = HyperOsEase)) }
+                                    if (!isMinimizing) {
+                                        if (sheetOffsetYPx > dragThresholdPx ||
+                                            (velocity > 900f && sheetOffsetYPx > minorDragPx)
+                                        ) {
+                                            triggerMinimize()
+                                        } else {
+                                            // velocity 向下为正、向上为负；结合位置与速度预测目标档位并平滑吸附
+                                            val projected = (expandProgress - velocity * 0.16f / expandSpanPx).coerceIn(0f, 1f)
+                                            val targetExpand = if (projected >= 0.5f) 1f else 0f
+                                            animateSheetTo(
+                                                targetOffsetY = 0f,
+                                                durationMs = 280,
+                                                targetExpand = targetExpand
+                                            )
                                         }
                                     }
                                 }
                             )
-                            .padding(top = 10.dp, bottom = 4.dp),
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (!isMinimizing) {
+                                    val targetExpand = if (expandProgress >= 0.5f) 0f else 1f
+                                    animateSheetTo(
+                                        targetOffsetY = 0f,
+                                        durationMs = 300,
+                                        targetExpand = targetExpand
+                                    )
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(width = 36.dp, height = 4.dp)
                                 .clip(CircleShape)
-                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.24f))
                         )
                     }
 
@@ -917,6 +1013,7 @@ private fun MiuixAutoTrackConfirmScreen(
 
                     AnimatedContent(
                         targetState = controller.currentPage,
+                        modifier = Modifier.height(currentBodyHeightDp),
                         transitionSpec = {
                             val forward = targetState > initialState
                             slideInHorizontally(
@@ -945,7 +1042,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                     expenseCategories = loadFilteredCategories(context, 0)
                                     incomeCategories = loadFilteredCategories(context, 1)
                                 },
-                                maxPanelHeight = pickerMaxHeight
+                                maxPanelHeight = currentBodyHeightDp
                             )
                             2 -> AutoTrackAssetPickerPage(
                                 assets = loadedAssets,
@@ -957,7 +1054,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                     else selectedAssetId = id
                                     controller.currentPage = 0
                                 },
-                                maxPanelHeight = pickerMaxHeight
+                                maxPanelHeight = currentBodyHeightDp
                             )
                             else -> AutoTrackMainPage(
                                 currentType = currentType,
@@ -1073,7 +1170,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                     }
                                     activity.startActivity(intent)
                                 },
-                                maxBodyHeight = maxBodyHeight,
+                                bodyHeight = currentBodyHeightDp,
                                 onCancel = dismissSession,
                                 onSave = {
                                     if (saveInProgress) return@AutoTrackMainPage
@@ -2003,7 +2100,7 @@ private fun AutoTrackMainPage(
     photoPath: String?,
     onPickPhoto: () -> Unit,
     onViewPhoto: () -> Unit,
-    maxBodyHeight: Dp,
+    bodyHeight: Dp,
     onCancel: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -2056,11 +2153,11 @@ private fun AutoTrackMainPage(
         else -> categorySymbolFor(if (selectedCategory.isBlank()) "其他" else selectedCategory, isIncomeType)
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().height(bodyHeight)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxBodyHeight)
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp)
                 .padding(top = 2.dp, bottom = 6.dp),
