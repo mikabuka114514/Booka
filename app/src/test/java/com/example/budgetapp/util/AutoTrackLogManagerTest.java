@@ -25,6 +25,40 @@ public class AutoTrackLogManagerTest {
         assertTrue(AutoTrackLogManager.isVendorNoiseLine(
                 "SKIA",
                 "CreateGraphicsPipeline shader cache missed."));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "SKIA",
+                "CreateGraphicsPipeline pipeline cache missed. elapsed time: 33.74 ms."));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "RenderInspector",
+                "DequeueBuffer time out on io.github.poorka.booka/com.example.budgetapp.MainActivityMarch7Alt2, count=1, avg=13 ms, max=13 ms."));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "DragSharePoC",
+                "cropComposeImage failed"));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "InsetsAnimThreadDebug",
+                "allViewsRemoved! last root=android.view.ViewRootImpl@f50e8cb isSwipeUpWindow=false release=true"));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "IconCustomizer",
+                "getCustomizedIconW 251"));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "InputTransport",
+                "PerfMonitor: 242ms so far, channel 'c633ecc io.github.poorka.booka/com.example.budgetapp.ui.SettingsActivity' consumer ~ consumed montion event,seq=2846253"));
+    }
+
+    @Test
+    public void gcNoise_dropsArtInlineCacheAndHistogramLogs() {
+        assertTrue(AutoTrackLogManager.isGcNoiseLine(
+                "ub.poorka.booka",
+                "Missing inline cache for java.lang.Object m01.d(java.lang.Object, aq0)"));
+        assertTrue(AutoTrackLogManager.isGcNoiseLine(
+                "ub.poorka.booka",
+                "Reducing the number of considered missed Gc histogram windows from 271 to 100"));
+        assertFalse(AutoTrackLogManager.isGcNoiseLine(
+                "ub.poorka.booka",
+                "something unexpected happened"));
+        assertFalse(AutoTrackLogManager.isGcNoiseLine(
+                "AutoTrack",
+                "Missing inline cache for something"));
     }
 
     @Test

@@ -199,7 +199,7 @@ public class AutoTrackLogManager {
             "PipelineManager", "DecoupledTextDelegate", "LB", "FlingPromotion",
             "libbinder.Binder", "libbinder.BpBinder", "Activity",
             "WM-WrkMgrInitializer", "WM-PackageManagerHelper", "WM-Schedulers", "WM-WorkerWrapper",
-            "MiInputConsumer"
+            "MiInputConsumer", "AutofillManager", "VibrateUtils", "IconCustomizer"
     ));
 
     // =========================================================================
@@ -349,10 +349,20 @@ public class AutoTrackLogManager {
         // HyperOS 智能拖拽（dev.dragshare.catcher）在应用进程里反射 View$ListenerInfo，
         // Android 17 hiddenapi 拒绝后打印的日志（tag 是截断的进程名，只能按消息过滤）
         if (m.contains("Ldev/dragshare/catcher")) return true;
-        // HyperOS 背景模糊 / RenderInspector / Skia 图形管线的调试噪声
+        if ("DragSharePoC".equals(t) || "InsetsAnimThreadDebug".equals(t) || "IconCustomizer".equals(t)) {
+            return true;
+        }
+        // HyperOS 背景模糊 / RenderInspector / Skia 图形管线 / 输入耗时监控的调试噪声
         if (m.startsWith("backgroundBlur prePrepareTree")) return true;
-        if ("RenderInspector".equals(t) && m.startsWith("QueueBuffer time out")) return true;
-        if ("SKIA".equals(t) && m.contains("CreateGraphicsPipeline shader cache missed")) return true;
+        if ("RenderInspector".equals(t) && (m.startsWith("QueueBuffer time out")
+                || m.startsWith("DequeueBuffer time out"))) {
+            return true;
+        }
+        if ("SKIA".equals(t) && (m.contains("CreateGraphicsPipeline shader cache missed")
+                || m.contains("CreateGraphicsPipeline pipeline cache missed"))) {
+            return true;
+        }
+        if ("InputTransport".equals(t) && m.startsWith("PerfMonitor:")) return true;
         // Jetpack Compose 无障碍代理在系统无障碍先取子节点再取父节点时的已知无害告警
         if ("AccessibilityDelegate".equals(t) && m.startsWith("Drawing order is not available")) return true;
         // 系统 QoS 设置线程优先级失败
@@ -380,7 +390,8 @@ public class AutoTrackLogManager {
         return false;
     }
 
-    private static boolean isGcNoiseLine(String tag, String msg) {
+    /** 包内可见便于单元测试直接校验 GC/ART 噪声过滤规则。 */
+    static boolean isGcNoiseLine(String tag, String msg) {
         if (msg == null) return false;
         boolean appProcessTag = tag != null && (tag.contains("booka") || tag.contains("budgetapp")
                 || tag.startsWith("ample.") || tag.startsWith("ub."));
@@ -393,7 +404,9 @@ public class AutoTrackLogManager {
                 || msg.startsWith("JIT allocated ")
                 || msg.startsWith("ProcessProfilingInfo ")
                 || msg.startsWith("Cleared Reference was only reachable")
-                || msg.startsWith("blurUtils, initBackgroundBlurMinInterval");
+                || msg.startsWith("blurUtils, initBackgroundBlurMinInterval")
+                || msg.startsWith("Missing inline cache ")
+                || msg.startsWith("Reducing the number of considered missed Gc histogram windows");
     }
 
     private static boolean isNoisySystemTag(String tag) {
