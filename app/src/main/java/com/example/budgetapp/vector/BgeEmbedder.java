@@ -138,11 +138,11 @@ public final class BgeEmbedder {
             }
             env = OrtEnvironment.getEnvironment();
 
-            OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-            opts.setIntraOpNumThreads(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 2)));
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
-
-            session = env.createSession(modelFile.getAbsolutePath(), opts);
+            try (OrtSession.SessionOptions opts = new OrtSession.SessionOptions()) {
+                opts.setIntraOpNumThreads(Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 2)));
+                opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+                session = env.createSession(modelFile.getAbsolutePath(), opts);
+            }
             ready = true;
             lastLoadError = "";
             VectorConfig.setModelReady(appContext, true);
@@ -262,7 +262,7 @@ public final class BgeEmbedder {
         return out;
     }
 
-    public void close() {
+    public synchronized void close() {
         try {
             if (session != null) session.close();
         } catch (Exception ignored) {

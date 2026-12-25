@@ -20,7 +20,7 @@ public class PromptTemplate {
         b.append("\n1. 必须始终返回 JSON 数组，每一项代表一笔独立账单。");
         b.append("\n2. 每项必须包含：type、amount、merchant、summary、note、category、subCategory、asset、time、dateExplicit、status、confidence、reason、candidates。");
         b.append("\n3. type：0 支出，1 收入，2 转账；无法判断方向时填 -1 并在 reason 说明，不要猜测。");
-        b.append("\n4. amount 为正数纯数字（无符号/单位/逗号）；不要返回 null，未知字符串填空串 \"\"。");
+        b.append("\n4. amount 为正数纯数字（无符号/单位/逗号）；不要返回 null，未知字符串填空串 \"\"，禁止编造不存在的金额、商户或时间。");
         b.append("\n5. 转账须额外包含：isTransfer、fromAsset、toAsset、discount。");
 
         b.append("\n\n【转账与收支规则】");

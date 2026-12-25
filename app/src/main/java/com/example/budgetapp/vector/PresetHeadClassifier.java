@@ -77,7 +77,7 @@ public final class PresetHeadClassifier {
             File packDir = FeaturePackManager.getPackDir(ctx, FeaturePackManager.Pack.PRESET_HEAD);
             File modelFile = new File(packDir, "models/preset_head_v1.bin");
             if (!modelFile.exists() || modelFile.length() <= 0L) {
-                loaded = true;
+                // 不锁死 loaded，允许后续下载完成 PRESET_HEAD 组件包后无需重启即时加载
                 return;
             }
             try (InputStream raw = new FileInputStream(modelFile);

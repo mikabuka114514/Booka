@@ -134,7 +134,8 @@ private fun MiuixAccountFundLogScreen(accountId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val db = remember(appContext) { AppDatabase.getDatabase(appContext) }
-    val accounts by db.assetAccountDao().getAllAssets().observeAsState(emptyList())
+    val accountsLiveData = remember(db) { db.assetAccountDao().getAllAssets() }
+    val accounts by accountsLiveData.observeAsState(emptyList())
     val account = accounts.firstOrNull { it.id == accountId }
     val accountName = account?.name.orEmpty()
     val txLiveData = remember(db, accountId, accountName) {

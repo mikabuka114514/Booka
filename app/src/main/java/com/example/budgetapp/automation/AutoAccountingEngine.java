@@ -989,7 +989,11 @@ public final class AutoAccountingEngine {
         item.assetId = p.assetId;
         item.currencySymbol = req.currencySymbol == null ? "¥" : req.currencySymbol;
         item.transactionTime = p.time;
-        int precision = p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE;
+        int precision = p.local != null && p.local.dateExplicit
+                ? p.local.timePrecision : normalizedTimePrecision(p.normalizedTransaction);
+        if (precision == TimeRules.PRECISION_NONE && p.dateExplicit) {
+            precision = TimeRules.PRECISION_MINUTE;
+        }
         item.fingerprintTimePrecision = precision;
         item.confidence = p.policy.confidence;
         item.decisionSource = p.decisionSource;
@@ -1030,7 +1034,7 @@ public final class AutoAccountingEngine {
                 fp = TransactionFingerprintStore.build(
                         item.amount, item.type, item.merchant, item.summary, "", item.assetId,
                         item.transactionTime,
-                        p.dateExplicit ? TimeRules.PRECISION_MINUTE : TimeRules.PRECISION_NONE,
+                        precision,
                         raw == null ? "" : raw, item.currencySymbol);
             }
             item.disableFingerprint = req.disableSourceFingerprint && !fp.isUsable();

@@ -98,7 +98,8 @@ class MiuixFixedDepositsActivity : ComponentActivity() {
 private fun MiuixFixedDepositsScreen(onBack: () -> Unit, onSettle: (AssetAccount) -> Unit) {
     val context = LocalContext.current
     val db = remember { AppDatabase.getDatabase(context) }
-    val assets by db.assetAccountDao().getAllAssets().observeAsState(emptyList())
+    val assetsLiveData = remember(db) { db.assetAccountDao().getAllAssets() }
+    val assets by assetsLiveData.observeAsState(emptyList())
     val deposits = assets.filter { it.type == 3 && it.isFixedTerm }
     val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.CHINA) }
     val today = LocalDate.now()

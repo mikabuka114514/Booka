@@ -309,7 +309,8 @@ public class SelectToSpeakService extends AccessibilityService {
                             if (bill == null) return;
                             try {
                                 deliverUnifiedBill(channel, "com.eg.android.AlipayGphone",
-                                        bill, pageKey, "alipay_hidden_root_ocr", engineLabel);
+                                        bill, "alipay_hidden_root_ocr",
+                                        "支付宝隐藏根节点 OCR (" + engineLabel + ")", bill.rawText);
                             } catch (Throwable t) {
                                 Log.w(TAG, "alipay hidden root OCR deliverUnifiedBill failed", t);
                             }
@@ -382,20 +383,8 @@ public class SelectToSpeakService extends AccessibilityService {
                     return;
                 }
 
-                // ======= 全局节点树日志捕获 =======
-                // 只有在日志页面的“开启抓取”被打开时才会进行记录；覆盖所有应用（系统界面除外），
-                // 且节点文本在写入前统一经 LogRedactor 脱敏。
-                if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
-                    // 先加载历史日志，再写入本次抓取，避免旧日志顺序错乱
-                    com.example.budgetapp.util.AutoTrackLogManager.loadLogsIfNeeded(SelectToSpeakService.this);
-                    String appName = getAppNameReadable(packageName);
-                    logNodeTreeSnapshot(rootNode, packageName, appName);
-                    com.example.budgetapp.util.AutoTrackLogManager.saveLogsToDisk(SelectToSpeakService.this);
-                }
-                // =====================================
-
-                // ======= 敏感页硬中止 =======
-                // 密码 / 验证码 / 安全键盘 / 可编辑输入框页面：不进入任何页面处理器，也不触发 OCR。
+                // ======= 敏感页硬中止（必须先于节点树日志捕获，防止密码/验证码落盘）=======
+                // 密码 / 验证码 / 安全键盘 / 可编辑输入框页面：不进入任何页面处理器，不抓取节点日志，也不触发 OCR。
                 // 覆盖所有应用，避免银行 App 等未注册渠道绕过敏感页保护。
                 String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
                         .detectSensitiveNode(rootNode);
@@ -413,15 +402,19 @@ public class SelectToSpeakService extends AccessibilityService {
                     return;
                 }
 
-                // A-06：微信付款方式缓存移到敏感守卫之后、节流扫描内部执行（每 180ms 最多一次），
-                // 不再在每个无障碍事件里同步遍历整棵树。
-                if ("com.tencent.mm".equals(packageName) && !isWindowShowing) {
-                    try {
-                        cacheWeChatPaymentMethodFromConfirmPage(rootNode);
-                    } catch (Throwable t) {
-                        Log.w(TAG, "cacheWeChatPaymentMethodFromConfirmPage failed", t);
-                    }
+                // ======= 全局节点树日志捕获 =======
+                // 只有在日志页面的“开启抓取”被打开时才会进行记录；覆盖所有应用（系统界面与敏感页除外），
+                // 且节点文本在写入前统一经 LogRedactor 脱敏。
+                if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
+                    // 先加载历史日志，再写入本次抓取，避免旧日志顺序错乱
+                    com.example.budgetapp.util.AutoTrackLogManager.loadLogsIfNeeded(SelectToSpeakService.this);
+                    String appName = getAppNameReadable(packageName);
+                    logNodeTreeSnapshot(rootNode, packageName, appName);
+                    com.example.budgetapp.util.AutoTrackLogManager.saveLogsToDisk(SelectToSpeakService.this);
                 }
+                // =====================================
+
+                // A-06：微信付款方式缓存已统一注册在 ParserRegistry.preScan，此处不再重复遍历整棵节点树。
 
 //                // ==========================================
 //                // 【测试阶段临时添加】如果是微信，则打印整棵节点树
@@ -978,7 +971,8 @@ public class SelectToSpeakService extends AccessibilityService {
                                 handler.post(() -> {
                                     if (bill == null) return;
                                     try {
-                                        deliverUnifiedBill(channel, pkg, bill, pageKey, "manual_notif", engineLabel);
+                                        deliverUnifiedBill(channel, pkg, bill, "manual_screenshot_ocr",
+                                                "手动截图记账 (" + engineLabel + ")", bill.rawText);
                                     } catch (Throwable t) {
                                         Log.w(TAG, "manual screenshot deliverUnifiedBill failed", t);
                                     }
@@ -6466,13 +6460,27 @@ public class SelectToSpeakService extends AccessibilityService {
         scanPending = false;
     }
 
+    private void removeKeepAliveWindow() {
+        View view = keepAliveView;
+        keepAliveView = null;
+        if (view != null) {
+            try {
+                WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                if (wm != null) wm.removeViewImmediate(view);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     @Override public boolean onUnbind(Intent intent) {
+        removeKeepAliveWindow();
         resetRuntimeState();
         return super.onUnbind(intent);
     }
 
     @Override public void onDestroy() {
         sInstance = null;
+        removeKeepAliveWindow();
         try {
             maybeFlushRate(true);
             com.example.budgetapp.metrics.AutoTrackDiagnostics.flushNow(this);

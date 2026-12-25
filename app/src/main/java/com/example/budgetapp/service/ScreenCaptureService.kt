@@ -50,7 +50,7 @@ class ScreenCaptureService : Service() {
         val useShizuku = !useRoot && (explicitShizuku || storedMode == CaptureSettings.MODE_SHIZUKU)
 
         if (!startAsForeground()) {
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
@@ -59,19 +59,19 @@ class ScreenCaptureService : Service() {
                 delay(if (fromShortcut) 900L else 500L)
                 val bitmap = RootHelper.captureScreenshot()
                 handleCaptured(bitmap, "Root 截图失败，请确认已授予 Root 权限")
-                stopSelf()
+                stopSelf(startId)
             }
 
             useShizuku -> scope.launch {
                 delay(if (fromShortcut) 900L else 500L)
                 val bitmap = ShizukuManager.captureScreenshot()
                 handleCaptured(bitmap, "Shizuku 截图失败，请确认 Shizuku 正在运行且已授权")
-                stopSelf()
+                stopSelf(startId)
             }
 
             else -> {
                 toast("当前版本已移除共享屏幕截图，请使用 Shizuku 或 Root 方案")
-                stopSelf()
+                stopSelf(startId)
             }
         }
         return START_NOT_STICKY
@@ -80,13 +80,12 @@ class ScreenCaptureService : Service() {
     private fun startAsForeground(): Boolean {
         return try {
             val notification = buildNotification()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                }
-                startForeground(NOTIFICATION_ID, notification, type)
+                )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
@@ -179,7 +178,7 @@ class ScreenCaptureService : Service() {
     companion object {
         private const val TAG = "TallyScreenCapture"
         private const val CHANNEL_ID = "tally_screen_capture"
-        private const val NOTIFICATION_ID = 1001
+        private const val NOTIFICATION_ID = 1008
         const val CapturesDir = "captures"
 
         const val EXTRA_RESULT_CODE = "resultCode"

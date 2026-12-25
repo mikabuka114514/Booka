@@ -71,7 +71,8 @@ private fun ImportBatchScreen(
 ) {
     val context = LocalContext.current
     val db = remember { AppDatabase.getDatabase(context) }
-    val batches by db.importBatchDao().getAllLive().observeAsState(emptyList())
+    val batchesLiveData = remember(db) { db.importBatchDao().getAllLive() }
+    val batches by batchesLiveData.observeAsState(emptyList())
     var busyBatchId by remember { mutableLongStateOf(-1L) }
 
     MiuixAdaptiveScaffold(title = "导入批次管理", onBack = onBack) { paddingValues, listState ->

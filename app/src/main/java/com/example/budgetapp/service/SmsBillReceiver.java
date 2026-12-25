@@ -40,48 +40,56 @@ public class SmsBillReceiver extends BroadcastReceiver {
         if (!SmsBillParser.isEnabled(context)) return;
         if (!"android.provider.Telephony.SMS_RECEIVED".equals(intent.getAction())) return;
 
-        String body = extractBody(intent);
+        final String body = extractBody(intent);
         if (body == null || body.isEmpty()) return;
-        if (SmsBillParser.isFiltered(context, body)) {
-            log(context, "短信命中过滤关键字，已跳过");
-            return;
-        }
-        if (!SmsBillParser.isBankSms(context, body)) return;
 
-        NormalizedTransaction normalized = SmsBillParser.parseNormalized(context, body);
-        if (normalized == null) {
-            log(context, "短信解析失败，金额或方向未识别");
-            return;
-        }
-
-        // 银行短信与读屏/截图共用本地分类与置信度门控，识别完成后弹确认窗，由用户确认是否入账。
+        // 立刻转交后台线程做单次规则解析，避免在主线程同步扫描两遍 921 条规则
+        final Context appContext = context.getApplicationContext();
         final PendingResult pending = goAsync();
-        com.example.budgetapp.automation.AutoAccountingEngine.Request req =
-                new com.example.budgetapp.automation.AutoAccountingEngine.Request();
-        req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_SMS;
-        req.sourceName = "银行短信";
-        req.packageName = "sms";
-        req.appName = "短信";
-        req.rawText = body;
-        req.normalizedTransaction = normalized;
-        req.realtime = true;
-        req.receivedAt = System.currentTimeMillis();
-        com.example.budgetapp.automation.AutoAccountingEngine.processAsync(context, req, results -> {
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
-                if (results != null) {
-                    for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
-                        if (r == null) continue;
-                        log(context, "短信自动引擎：" + r.action + " / " + r.reason
-                                + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
-                        final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
-                        if (confirmItem != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(
-                                    () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                            .openConfirmPopup(context, confirmItem));
-                        }
-                    }
+                if (SmsBillParser.isFiltered(appContext, body)) {
+                    log(appContext, "短信命中过滤关键字，已跳过");
+                    return;
                 }
-            } finally {
+                NormalizedTransaction normalized = SmsBillParser.parseNormalized(appContext, body);
+                if (normalized == null) {
+                    log(appContext, "短信解析失败，金额或方向未识别");
+                    return;
+                }
+
+                // 银行短信与读屏/截图共用本地分类与置信度门控，识别完成后弹确认窗，由用户确认是否入账。
+                com.example.budgetapp.automation.AutoAccountingEngine.Request req =
+                        new com.example.budgetapp.automation.AutoAccountingEngine.Request();
+                req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_SMS;
+                req.sourceName = "银行短信";
+                req.packageName = "sms";
+                req.appName = "短信";
+                req.rawText = body;
+                req.normalizedTransaction = normalized;
+                req.realtime = true;
+                req.receivedAt = System.currentTimeMillis();
+                com.example.budgetapp.automation.AutoAccountingEngine.processAsync(appContext, req, results -> {
+                    try {
+                        if (results != null) {
+                            for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
+                                if (r == null) continue;
+                                log(appContext, "短信自动引擎：" + r.action + " / " + r.reason
+                                        + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
+                                final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
+                                if (confirmItem != null) {
+                                    new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                            () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                                    .openConfirmPopup(appContext, confirmItem));
+                                }
+                            }
+                        }
+                    } finally {
+                        try { pending.finish(); } catch (Throwable ignored) {}
+                    }
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "SmsBillReceiver background parse failed", t);
                 try { pending.finish(); } catch (Throwable ignored) {}
             }
         });

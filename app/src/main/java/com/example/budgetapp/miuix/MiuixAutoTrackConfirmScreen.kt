@@ -373,13 +373,13 @@ private fun MiuixAutoTrackConfirmScreen(
         if (config.isAssetsEnabled) {
             val list = withContext(Dispatchers.IO) {
                 val db = AppDatabase.getDatabase(context.applicationContext)
-                val assets = db.assetAccountDao().allAssetsSync.orEmpty()
+                val assets = db.assetAccountDao().getAssetsByTypeSync(0).orEmpty()
                 val liabilities = db.assetAccountDao().getAssetsByTypeSync(1).orEmpty()
                 buildList {
                     add(AssetAccount("不关联资产", 0.0, 0).apply { id = 0 })
                     addAll(assets)
                     addAll(liabilities)
-                }
+                }.distinctBy { it.id }
             }
             loadedAssets.clear()
             loadedAssets.addAll(list)

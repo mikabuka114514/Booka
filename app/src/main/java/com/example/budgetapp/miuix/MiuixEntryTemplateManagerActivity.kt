@@ -106,7 +106,8 @@ private fun MiuixEntryTemplateManagerScreen(
     val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }
     val assets by viewModel.allAssets.observeAsState(emptyList())
-    val templates by db.entryTemplateDao().getActiveTemplatesLive().observeAsState(emptyList())
+    val templatesLiveData = remember(db) { db.entryTemplateDao().getActiveTemplatesLive() }
+    val templates by templatesLiveData.observeAsState(emptyList())
     var editing by remember { mutableStateOf<EntryTemplate?>(null) }
     var pendingArchive by remember { mutableStateOf<EntryTemplate?>(null) }
 

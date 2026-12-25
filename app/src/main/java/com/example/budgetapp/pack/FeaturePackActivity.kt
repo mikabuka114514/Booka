@@ -196,6 +196,7 @@ private fun FeaturePackScreen(
                     },
                     onImport = {
                         importTarget = pack
+                        com.example.budgetapp.util.PickerGuard.begin()
                         importLauncher.launch(arrayOf("*/*"))
                     }
                 )

@@ -741,7 +741,10 @@ private fun MiuixPhotoBackupHost(onBack: () -> Unit) {
     }
     MiuixPhotoBackupScreen(
         pathText = pathText,
-        onPickFolder = { openDocTreeLauncher.launch(null) },
+        onPickFolder = {
+            com.example.budgetapp.util.PickerGuard.begin()
+            openDocTreeLauncher.launch(null)
+        },
         onBack = onBack
     )
 }

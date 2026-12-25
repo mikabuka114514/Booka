@@ -163,12 +163,12 @@ private fun MiuixAaLedgerScreen(
         }
     }
 
-    val ledger by viewModel.getLedgerByIdLive(ledgerId).observeAsState()
-    val activeMembersState by viewModel.getAaActiveMembers(ledgerId).observeAsState(null)
+    val ledger by remember(ledgerId) { viewModel.getLedgerByIdLive(ledgerId) }.observeAsState()
+    val activeMembersState by remember(ledgerId) { viewModel.getAaActiveMembers(ledgerId) }.observeAsState(null)
     val activeMembers = activeMembersState ?: emptyList()
-    val allMembers by viewModel.getAaAllMembers(ledgerId).observeAsState(emptyList())
-    val expenses by viewModel.getAaActiveExpenses(ledgerId).observeAsState(emptyList())
-    val pendingExpenseIds by viewModel.getAaPendingExpenseIds(ledgerId).observeAsState(emptyList())
+    val allMembers by remember(ledgerId) { viewModel.getAaAllMembers(ledgerId) }.observeAsState(emptyList())
+    val expenses by remember(ledgerId) { viewModel.getAaActiveExpenses(ledgerId) }.observeAsState(emptyList())
+    val pendingExpenseIds by remember(ledgerId) { viewModel.getAaPendingExpenseIds(ledgerId) }.observeAsState(emptyList())
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
 
     val normalLedgers = remember(allLedgers) { allLedgers.filter { it.isNormalMode } }

@@ -286,7 +286,9 @@ fun MiuixStatsPage(
     val visibleDate = remember(state.currentMode, state.anchorDate, pagerState.currentPage) {
         statsDateForPage(state.currentMode, state.anchorDate, pagerState.currentPage)
     }
-    val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
+    val collapsed by remember(scrollBehavior) {
+        androidx.compose.runtime.derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f }
+    }
     val topBarTitle = if (collapsed) statsCompactPeriodTitle(state.currentMode, visibleDate) else "统计"
 
     val sectionAnchor = rememberGlassPopupAnchor()
@@ -473,7 +475,7 @@ fun MiuixStatsPage(
                                 prevTx
                             ) {
                                 value = withContext(Dispatchers.Default) {
-                                    RecurringExpenseDetector.detect((pageTx + prevTx).filterIsInstance<Transaction>())
+                                    RecurringExpenseDetector.detect(pageTx + prevTx.orEmpty())
                                 }
                             }
 

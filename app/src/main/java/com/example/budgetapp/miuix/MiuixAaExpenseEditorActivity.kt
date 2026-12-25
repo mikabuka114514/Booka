@@ -178,9 +178,9 @@ private fun MiuixAaExpenseEditorScreen(
     val expenseCategories = remember { CategoryManager.getExpenseCategories(context) }
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
 
-    val ledger by viewModel.getLedgerByIdLive(ledgerId).observeAsState()
-    val members by viewModel.getAaActiveMembers(ledgerId).observeAsState(emptyList())
-    val expenses by viewModel.getAaActiveExpenses(ledgerId).observeAsState(emptyList())
+    val ledger by remember(ledgerId) { viewModel.getLedgerByIdLive(ledgerId) }.observeAsState()
+    val members by remember(ledgerId) { viewModel.getAaActiveMembers(ledgerId) }.observeAsState(emptyList())
+    val expenses by remember(ledgerId) { viewModel.getAaActiveExpenses(ledgerId) }.observeAsState(emptyList())
 
     val isEditMode = !editExpenseId.isNullOrBlank()
     val existingExpense = remember(editExpenseId, expenses) {

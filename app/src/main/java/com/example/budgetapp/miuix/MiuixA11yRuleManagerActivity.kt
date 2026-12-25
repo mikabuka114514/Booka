@@ -419,6 +419,7 @@ private fun MiuixA11yRuleManagerRoot(
                 onClick = {
                     showExportDialog = false
                     val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
+                    com.example.budgetapp.util.PickerGuard.begin()
                     exportFileLauncher.launch("布卡记账_无障碍规则集_$ts.json")
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -460,6 +461,7 @@ private fun MiuixA11yRuleManagerRoot(
                 text = "选择本地 .json 文件",
                 onClick = {
                     showImportDialog = false
+                    com.example.budgetapp.util.PickerGuard.begin()
                     importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
                 modifier = Modifier.fillMaxWidth()

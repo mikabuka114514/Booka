@@ -77,6 +77,7 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null) return;
+        if (!new com.example.budgetapp.util.AssistantConfig(this).isEnabled()) return;
         final String pkg = sbn.getPackageName();
         if (pkg == null || !ALLOWED_PACKAGES.contains(pkg)) return;
 

@@ -126,7 +126,6 @@ public final class SmsRuleEngine {
         if (ctx == null) return false;
         synchronized (SmsRuleEngine.class) {
             if (loadAttempted) return rules != null && !rules.isEmpty();
-            loadAttempted = true;
             List<Rule> list = new ArrayList<>();
             try (InputStream is = ctx.getAssets().open(ASSET_RULES);
                  BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
@@ -151,6 +150,7 @@ public final class SmsRuleEngine {
                 Log.w(TAG, "短信规则加载失败", e);
             }
             rules = list;
+            loadAttempted = true;
             Log.d(TAG, "短信规则已加载：" + list.size() + " 条");
             return !list.isEmpty();
         }

@@ -262,6 +262,7 @@ fun AaJoinRoomDialog(
                         text = "相册识码",
                         onClick = {
                             HapticUtils.tap(hostView)
+                            com.example.budgetapp.util.PickerGuard.begin()
                             qrImagePicker.launch("image/*")
                         },
                         modifier = Modifier.weight(1f)

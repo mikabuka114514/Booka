@@ -250,7 +250,9 @@ fun MiuixDetailsPage(
     val pageTransactionsCache = remember(state.pagerGeneration, isGlobal, effectiveLedgerId, refreshTick) {
         HashMap<Long, List<Transaction>>()
     }
-    val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
+    val collapsed by remember(scrollBehavior) {
+        androidx.compose.runtime.derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f }
+    }
     val topBarTitle = if (collapsed) detailsCompactPeriodTitle(state.currentMode, visibleDate) else "明细"
 
     val openQuickRecord: (CardSourceBounds?) -> Unit = { bounds ->

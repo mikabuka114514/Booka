@@ -109,7 +109,10 @@ public class ScreenshotOcrHelper {
                     try {
                         FeaturePackManager.requireLegacyMlkitRuntime(context);
                         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
-                        Text text = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)));
+                        Text text = Tasks.await(
+                                recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)),
+                                10,
+                                java.util.concurrent.TimeUnit.SECONDS);
                         List<OcrLineBox> legacyBoxes = collectLineBoxes(text);
                         if (!onnxSuccess) {
                             boxes = legacyBoxes;

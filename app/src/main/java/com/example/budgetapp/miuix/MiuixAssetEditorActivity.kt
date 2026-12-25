@@ -883,6 +883,7 @@ private fun MiuixAssetEditorScreen(
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
                                             HapticUtils.tap(hostView)
+                                            com.example.budgetapp.util.PickerGuard.begin()
                                             multiPhotoLauncher.launch("image/*")
                                         }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
