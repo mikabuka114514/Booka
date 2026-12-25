@@ -304,7 +304,10 @@ public class SelectToSpeakService extends AccessibilityService {
                     "当前系统版本不支持无障碍截屏，可改用分享截图识别");
             return false;
         }
-        String pageKey = "alipay_hidden_root|" + System.currentTimeMillis();
+        // 稳定 pageKey（包名 + 当前 Activity 类名，不再拼时间戳）：让 ScreenOcrFallback 的
+        // 8s 同页冷却 / 30s 失败退避 / 重启后持久化退避真正生效，避免停在隐藏根节点页时每 15s 重复截屏 OCR。
+        String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
+        String pageKey = "alipay_hidden_root|" + capturedClassName;
         com.example.budgetapp.util.AutoTrackLogManager.addLog(
                 "com.eg.android.AlipayGphone",
                 "检测到支付宝隐藏根节点，触发无障碍截屏 OCR 兜底");
@@ -1160,12 +1163,17 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
             };
 
+    /**
+     * 跨来源短窗口防重 key：只用「金额（分）+ 收支方向」，不带包名。
+     *
+     * <p>同一笔消费常被截图识别、银行通知监听、无障碍统一管道等多个来源先后上报，
+     * 各来源包名不同（如 com.tencent.mm 与建行 App），带包名会导致 key 不同而拦不住重复弹窗；
+     * 不带包名后，120 秒内同额同方向的后续来源会被归一拦截（见 {@link #CROSS_SOURCE_PROMPT_SUPPRESS_MS}）。</p>
+     */
     private static String buildCrossSourcePromptKey(String packageName, double amount, int type, int batchIndex) {
         if (batchIndex >= 0 || !(amount > 0d) || Double.isNaN(amount) || Double.isInfinite(amount)) return "";
-        String pkg = packageName == null ? "" : packageName.trim();
-        if (pkg.isEmpty()) return "";
         long amountCents = Math.round(amount * 100d);
-        return pkg + "|" + amountCents + "|" + type;
+        return amountCents + "|" + type;
     }
 
     private static boolean isCrossSourcePromptSuppressed(String key, long nowElapsed) {
@@ -2647,6 +2655,8 @@ public class SelectToSpeakService extends AccessibilityService {
 
         if (enqueueResult != null) {
             if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.ENQUEUED) {
+                // 入队同样记一次跨来源 key：排队等待确认期间，其他来源再报同一笔（同额同方向）应被拦下。
+                rememberCrossSourcePrompt(crossSourceKey, nowElapsed);
                 persistConfirmationRecovery();
                 Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
                 logConfirmFlow(appContext, item, "openConfirmPopup 入队：待处理 " + pendingCount + " 笔");
