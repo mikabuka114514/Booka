@@ -89,6 +89,16 @@ public class SelectToSpeakService extends AccessibilityService {
     private static volatile com.example.budgetapp.util.autotrack.AutoTrackConfirmItem activeConfirmItem;
     private static volatile Context pendingConfirmContext;
     private volatile boolean scanPending = false;
+    /** 统一管道整页文本解析专用后台线程：避免主线程做长文本正则解析时卡死（ANR）。 */
+    private static final java.util.concurrent.ExecutorService UNIFIED_PARSE_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "booka-unified-parse");
+                t.setDaemon(true);
+                return t;
+            });
+    private final java.util.concurrent.atomic.AtomicBoolean unifiedParseInFlight =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile boolean unifiedParseSkippedWhileInFlight = false;
     private View keepAliveView;
     private long lastRecordTime = 0;
     private static volatile String lastContentSignature = "";
@@ -450,7 +460,8 @@ public class SelectToSpeakService extends AccessibilityService {
                 // 先让 ChannelRouter / 通用 Parser 使用完整渠道字段；只有这些路径都未接管时，
                 // 才允许用户自定义规则提供分类/账户提示，避免宽泛 selector 截断更强的渠道证据。
                 if (tryUnifiedPipeline(rootNode, packageName)) {
-                    logHitSource(packageName, "统一管道");
+                    // 命中来源日志（"统一管道"）由 tryUnifiedPipeline 按实际接管结果记录：
+                    // 整页文本解析已异步化，命中结果在解析完成后才落定。
                     return;
                 }
 
@@ -1287,6 +1298,10 @@ public class SelectToSpeakService extends AccessibilityService {
      * 判断是否为微信主界面底部 Tab 列表页（含「微信」「通讯录」「发现」「我」）。
      * 聊天列表中的「微信支付」会话摘要（如「已支付¥12.00」）是历史预览，不应触发自动记账。
      */
+    /** 主线程逐行扫描时复用预编译 Pattern，避免每行 String.matches 重新编译正则。 */
+    private static final java.util.regex.Pattern WECHAT_TAB_COUNT_PATTERN =
+            java.util.regex.Pattern.compile("微信[（(]\\d+[)）]");
+
     public static boolean isWeChatMainTabList(String packageName, java.util.List<String> rawLines) {
         if (!"com.tencent.mm".equals(packageName) || rawLines == null || rawLines.isEmpty()) {
             return false;
@@ -1299,7 +1314,7 @@ public class SelectToSpeakService extends AccessibilityService {
         for (String line : rawLines) {
             if (line == null) continue;
             String t = line.trim();
-            if ("微信".equals(t) || t.matches("微信[（(]\\d+[)）]")) {
+            if ("微信".equals(t) || WECHAT_TAB_COUNT_PATTERN.matcher(t).matches()) {
                 hasWeChat = true;
             } else if ("通讯录".equals(t)) {
                 hasContacts = true;
@@ -1342,6 +1357,7 @@ public class SelectToSpeakService extends AccessibilityService {
         // 微信主界面聊天列表（底部 Tab 含「微信 / 通讯录 / 发现 / 我」）只用于浏览历史消息/会话摘要，
         // 直接吞掉本次扫描，避免误弹确认窗或继续走 OCR / scanAndAnalyze。
         if (isWeChatPayMessageStream(packageName, rawLines) || isWeChatMainTabList(packageName, rawLines)) {
+            logHitSource(packageName, "统一管道");
             return true;
         }
         String text = com.example.budgetapp.util.autotrack.NodeTextCollector
@@ -1350,89 +1366,126 @@ public class SelectToSpeakService extends AccessibilityService {
                 this, packageName, text == null ? 0 : text.length(), rawLines.size());
 
         // 3. 解析：状态词判方向、金额、商户、时间（带 Context 以启用 TimeExp 全量正则兜底）
-        //    传 lines 以启用「标签 → 值」配对（附件4 各 action 类的核心提取方式）
-        if (text != null && !text.isEmpty()) {
-            com.example.budgetapp.util.autotrack.ParsedBill bill =
-                    com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
-                            this, channel, text, rawLines, valueLines);
-            // 安全阀：部分 WebView/自绘控件只在 contentDescription 提供文本，仅 text 行解析失败时
-            // 回退用含 desc 的完整行重解析一次，避免 valueLines 分离导致识别率回退。
-            boolean valueLinesDiffer = valueLines != null && !valueLines.isEmpty()
-                    && !valueLines.equals(rawLines);
-            if (valueLinesDiffer && !(bill.isValid() && bill.hasBillEvidence())) {
-                com.example.budgetapp.util.autotrack.ParsedBill fallback =
-                        com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
-                                this, channel, text, rawLines, null);
-                boolean fallbackOk = fallback.isValid() && fallback.hasBillEvidence();
-                com.example.budgetapp.metrics.AutoTrackDiagnostics
-                        .recordValueLinesFallback(this, packageName, fallbackOk);
-                if (fallbackOk) {
-                    bill = fallback;
-                    if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
-                        com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                                "统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功");
-                    }
-                }
-            }
-            if (bill.isValid() && bill.hasBillEvidence()) {
-                com.example.budgetapp.metrics.AutoTrackDiagnostics
-                        .recordParseResult(this, packageName, true);
-                String multilineText = String.join("\n", rawLines);
-                return deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText);
-            }
-            // 页面有可读文本却没有任何账单特征：不是账单页（如抖音视频流），
-            // 不进入截屏 OCR，避免把视频画面里的数字误当成账单。
-            if (channel != null) {
-                if (!channel.hasBillSignal(text)) {
-                    return false;
-                }
-            } else {
-                // 未注册渠道（如银行 App）的通用路径：节点文本里已有「收支详情 / 交易详情」
-                // 标题或交易字段线索，但金额/方向未解析完整时，允许进入 OCR 兜底补全。
-                java.util.List<String> hintLines =
-                        (valueLines != null && !valueLines.isEmpty()) ? valueLines : rawLines;
-                com.example.budgetapp.util.autotrack.BankDetailRules.Evidence hint =
-                        com.example.budgetapp.util.autotrack.BankDetailRules.detect(hintLines);
-                if (!com.example.budgetapp.util.autotrack.BankDetailRules.hasOcrFallbackHint(hint)) {
-                    return false;
-                }
-            }
-            com.example.budgetapp.metrics.AutoTrackDiagnostics
-                    .recordParseResult(this, packageName, false);
-        }
-
-        // 4. 节点文本缺失或解析失败：先做短时渐进重试（300/600/900ms），避免页面动画未完成就提前截屏 OCR。
-        //    微信 8.0.81+ 页面节点被保护时「有子节点但全树无 text/desc」：
-        //    保留一次 300ms 短重试防「页面加载中误判」，仍无可读文本再转截屏 OCR，避免白等 1.8s。
+        //    传 lines 以启用「标签 → 值」配对（附件4 各 action 类的核心提取方式）。
+        //    ⚠ 整页文本的正则解析耗时不可控（线上出现主线程 Matcher.find 卡死 5s+ 触发 ANR，进程被系统重启），
+        //    因此节点文本非空时把 parse 投递到后台单线程执行，完成后回主线程继续确认/OCR/后续兜底链路。
         final String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
-        final String pageKey = packageName + "|" + capturedClassName;
-        boolean wechatUnreadable = false;
-        if ((text == null || text.isEmpty()) && "com.tencent.mm".equals(packageName)) {
-            int childCount = 0;
-            try {
-                childCount = rootNode.getChildCount();
-            } catch (Throwable ignored) {
-            }
-            wechatUnreadable = childCount > 0
-                    && !com.example.budgetapp.util.autotrack.NodeTextCollector.hasReadableText(rootNode);
-        }
-        //    只在渠道命中后触发（未注册渠道仅当节点文本含银行详情线索时才允许进入），
-        //    避免普通第三方 App 空文本过渡帧反复触发重试与离线 OCR。
-        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
-        if (routedChannel == null && (text == null || text.trim().isEmpty())) {
-            return false;
-        }
-        if (wechatUnreadable) {
-            if (scheduleWeChatUnreadableRetryIfEligible(pageKey)) {
-                return true;
-            }
-            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
-                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                        "统一管道：微信页面有子节点但无可读文本（疑似节点保护，短重试后仍无文本），转 OCR 兜底");
-            }
-        } else if ((text == null || text.isEmpty()) && scheduleNodeRetryIfEligible(pageKey)) {
+        if (text != null && !text.isEmpty()) {
+            submitUnifiedParse(channel, packageName, text, rawLines, valueLines, capturedClassName);
             return true;
         }
+
+        // 4. 节点文本缺失：保留原有的短时渐进重试与 OCR 兜底（轻量，不涉及整页正则解析）。
+        return continueUnifiedPipelineWithoutText(channel, packageName, text, rawLines, valueLines,
+                rootNode, capturedClassName);
+    }
+
+    /**
+     * 后台执行统一管道的整页文本解析，完成后回主线程走确认 / OCR 兜底 / 后续规则。
+     * 同一时刻只允许一个解析任务在途；在途期间到达的扫描事件只记跳过标记，结果回来后补扫一次。
+     */
+    private void submitUnifiedParse(final com.example.budgetapp.util.autotrack.ChannelRule channel,
+                                    final String packageName,
+                                    final String text,
+                                    final java.util.List<String> rawLines,
+                                    final java.util.List<String> valueLines,
+                                    final String capturedClassName) {
+        if (!unifiedParseInFlight.compareAndSet(false, true)) {
+            unifiedParseSkippedWhileInFlight = true;
+            return;
+        }
+        try {
+            UNIFIED_PARSE_EXECUTOR.execute(() -> {
+                com.example.budgetapp.util.autotrack.ParsedBill bill = null;
+                try {
+                    bill = com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                            this, channel, text, rawLines, valueLines);
+                    // 安全阀：部分 WebView/自绘控件只在 contentDescription 提供文本，仅 text 行解析失败时
+                    // 回退用含 desc 的完整行重解析一次，避免 valueLines 分离导致识别率回退。
+                    boolean valueLinesDiffer = valueLines != null && !valueLines.isEmpty()
+                            && !valueLines.equals(rawLines);
+                    if (valueLinesDiffer && !(bill.isValid() && bill.hasBillEvidence())) {
+                        com.example.budgetapp.util.autotrack.ParsedBill fallback =
+                                com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                                        this, channel, text, rawLines, null);
+                        boolean fallbackOk = fallback.isValid() && fallback.hasBillEvidence();
+                        com.example.budgetapp.metrics.AutoTrackDiagnostics
+                                .recordValueLinesFallback(this, packageName, fallbackOk);
+                        if (fallbackOk) {
+                            bill = fallback;
+                            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                                        "统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功");
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "统一管道后台解析失败", t);
+                }
+                final com.example.budgetapp.util.autotrack.ParsedBill parsed = bill;
+                handler.post(() -> {
+                    unifiedParseInFlight.set(false);
+                    boolean skipped = unifiedParseSkippedWhileInFlight;
+                    unifiedParseSkippedWhileInFlight = false;
+                    if (config == null || !config.isEnabled()) return;
+                    finishUnifiedParse(parsed, channel, packageName, text, rawLines, valueLines,
+                            capturedClassName, skipped);
+                });
+            });
+        } catch (Throwable t) {
+            unifiedParseInFlight.set(false);
+            Log.w(TAG, "统一管道提交后台解析失败", t);
+            finishUnifiedParse(null, channel, packageName, text, rawLines, valueLines,
+                    capturedClassName, false);
+        }
+    }
+
+    /** 后台解析完成（主线程）：按结果走确认、OCR 兜底，或交回后续规则继续扫描。 */
+    private void finishUnifiedParse(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                    com.example.budgetapp.util.autotrack.ChannelRule channel,
+                                    String packageName,
+                                    String text,
+                                    java.util.List<String> rawLines,
+                                    java.util.List<String> valueLines,
+                                    String capturedClassName,
+                                    boolean skippedWhileInFlight) {
+        if (bill != null && bill.isValid() && bill.hasBillEvidence()) {
+            com.example.budgetapp.metrics.AutoTrackDiagnostics
+                    .recordParseResult(this, packageName, true);
+            String multilineText = String.join("\n", rawLines);
+            if (deliverUnifiedBill(channel, packageName, bill, "a11y_confirm", "统一管道", multilineText)) {
+                logHitSource(packageName, "统一管道");
+                return;
+            }
+            resumeTrailingScanAfterUnifiedPipeline(packageName, skippedWhileInFlight);
+            return;
+        }
+
+        // 页面有可读文本却没有任何账单特征：不是账单页（如抖音视频流），
+        // 不进入截屏 OCR，避免把视频画面里的数字误当成账单。
+        if (channel != null) {
+            if (!channel.hasBillSignal(text)) {
+                resumeTrailingScanAfterUnifiedPipeline(packageName, skippedWhileInFlight);
+                return;
+            }
+        } else {
+            // 未注册渠道（如银行 App）的通用路径：节点文本里已有「收支详情 / 交易详情」
+            // 标题或交易字段线索，但金额/方向未解析完整时，允许进入 OCR 兜底补全。
+            java.util.List<String> hintLines =
+                    (valueLines != null && !valueLines.isEmpty()) ? valueLines : rawLines;
+            com.example.budgetapp.util.autotrack.BankDetailRules.Evidence hint =
+                    com.example.budgetapp.util.autotrack.BankDetailRules.detect(hintLines);
+            if (!com.example.budgetapp.util.autotrack.BankDetailRules.hasOcrFallbackHint(hint)) {
+                resumeTrailingScanAfterUnifiedPipeline(packageName, skippedWhileInFlight);
+                return;
+            }
+        }
+        com.example.budgetapp.metrics.AutoTrackDiagnostics
+                .recordParseResult(this, packageName, false);
+
+        // 节点文本非空但解析失败：转截屏 OCR 兜底补全。
+        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
+        final String pageKey = packageName + "|" + capturedClassName;
         boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
                 this, routedChannel, packageName, pageKey,
                 new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
@@ -1483,6 +1536,108 @@ public class SelectToSpeakService extends AccessibilityService {
                     }
                 });
         if (ocrTakenOver) {
+            logHitSource(packageName, "统一管道");
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                        "统一管道：节点文本不足或解析失败，转 OCR 兜底（nodeChars="
+                                + (text == null ? 0 : text.length()) + "）");
+            }
+        } else {
+            resumeTrailingScanAfterUnifiedPipeline(packageName, skippedWhileInFlight);
+        }
+    }
+
+    /** 文本为空的统一管道分支：原逻辑（微信不可读短重试 / 节点渐进重试 / OCR 兜底），不涉及整页解析。 */
+    private boolean continueUnifiedPipelineWithoutText(
+            com.example.budgetapp.util.autotrack.ChannelRule channel,
+            String packageName,
+            String text,
+            java.util.List<String> rawLines,
+            java.util.List<String> valueLines,
+            AccessibilityNodeInfo rootNode,
+            String capturedClassName) {
+        // 4. 节点文本缺失或解析失败：先做短时渐进重试（300/600/900ms），避免页面动画未完成就提前截屏 OCR。
+        //    微信 8.0.81+ 页面节点被保护时「有子节点但全树无 text/desc」：
+        //    保留一次 300ms 短重试防「页面加载中误判」，仍无可读文本再转截屏 OCR，避免白等 1.8s。
+        final String pageKey = packageName + "|" + capturedClassName;
+        boolean wechatUnreadable = false;
+        if ((text == null || text.isEmpty()) && "com.tencent.mm".equals(packageName)) {
+            int childCount = 0;
+            try {
+                childCount = rootNode.getChildCount();
+            } catch (Throwable ignored) {
+            }
+            wechatUnreadable = childCount > 0
+                    && !com.example.budgetapp.util.autotrack.NodeTextCollector.hasReadableText(rootNode);
+        }
+        //    只在渠道命中后触发（未注册渠道仅当节点文本含银行详情线索时才允许进入），
+        //    避免普通第三方 App 空文本过渡帧反复触发重试与离线 OCR。
+        final com.example.budgetapp.util.autotrack.ChannelRule routedChannel = channel;
+        if (routedChannel == null && (text == null || text.trim().isEmpty())) {
+            return false;
+        }
+        if (wechatUnreadable) {
+            if (scheduleWeChatUnreadableRetryIfEligible(pageKey)) {
+                logHitSource(packageName, "统一管道");
+                return true;
+            }
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                        "统一管道：微信页面有子节点但无可读文本（疑似节点保护，短重试后仍无文本），转 OCR 兜底");
+            }
+        } else if ((text == null || text.isEmpty()) && scheduleNodeRetryIfEligible(pageKey)) {
+            logHitSource(packageName, "统一管道");
+            return true;
+        }
+        boolean ocrTakenOver = com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
+                this, routedChannel, packageName, pageKey,
+                new com.example.budgetapp.util.autotrack.ScreenOcrFallback.Callback() {
+                    @Override
+                    public void onResult(com.example.budgetapp.util.autotrack.ParsedBill bill,
+                                         String engineLabel, long elapsedMs) {
+                        // 回调在 OCR 工作线程，切回主线程后再读当前窗口/状态并进入确认流程。
+                        handler.post(() -> {
+                            if (config == null || !config.isEnabled()) return;
+                            String currentPackage = "";
+                            try {
+                                AccessibilityNodeInfo currentRoot = getRootInActiveWindow();
+                                if (currentRoot != null) {
+                                    // A-08：OCR 异步结果到达时页面可能已切到密码/验证码页，必须重新做敏感页校验。
+                                    String sensitiveReason = com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                            .detectSensitiveNode(currentRoot);
+                                    if (sensitiveReason != null) {
+                                        logOcrFallback(packageName, "OCR 兜底结果到达时当前页已变敏感页（"
+                                                + sensitiveReason + "），丢弃结果");
+                                        return;
+                                    }
+                                    if (currentRoot.getPackageName() != null) {
+                                        currentPackage = currentRoot.getPackageName().toString();
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            boolean confirmOverlayOnTop = isBookaConfirmOverlayOnTop(currentPackage);
+                            if (!packageName.equals(currentPackage) && !confirmOverlayOnTop) {
+                                logOcrFallback(packageName, "OCR 兜底结果到达时页面已切换（当前="
+                                        + currentPackage + "），丢弃结果");
+                                return;
+                            }
+                            String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
+                            if (!confirmOverlayOnTop && !isCompatibleOcrResultClass(packageName, capturedClassName, currentClassName)) {
+                                logOcrFallback(packageName, "OCR 兜底结果到达时 Activity 已切换（当前="
+                                        + currentClassName + "），丢弃结果");
+                                return;
+                            }
+                            logOcrFallback(packageName, "OCR 兜底记账（" + engineLabel + "，"
+                                    + elapsedMs + "ms）：" + bill.amount + " 元 / "
+                                    + (bill.type == 1 ? "收入" : "支出") + " / " + bill.merchant);
+                            deliverUnifiedBill(routedChannel, packageName, bill,
+                                    "a11y_ocr_confirm", "统一管道·OCR兜底", bill.rawText);
+                        });
+                    }
+                });
+        if (ocrTakenOver) {
+            logHitSource(packageName, "统一管道");
             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
                         "统一管道：节点文本不足或解析失败，转 OCR 兜底（nodeChars="
@@ -1491,6 +1646,37 @@ public class SelectToSpeakService extends AccessibilityService {
             return true;
         }
         return false;
+    }
+
+    /**
+     * 统一管道未接管时，按原顺序继续执行用户/内置无障碍规则与通用扫描（等价于原先同步 return false 后的链路）。
+     * 异步解析期间若又有扫描事件被跳过，则补投一次扫描，避免快速切页时漏识别。
+     */
+    private void resumeTrailingScanAfterUnifiedPipeline(String packageName, boolean skippedWhileInFlight) {
+        try {
+            if (config != null && config.isEnabled() && skippedWhileInFlight) {
+                handler.removeCallbacks(scanRunnable);
+                handler.postDelayed(scanRunnable, 120L);
+            }
+            if (config == null || !config.isEnabled()) return;
+            AccessibilityNodeInfo rootNode = com.example.budgetapp.util.autotrack.AccessibilityRootSelector
+                    .pickBestRoot(SelectToSpeakService.this, getPackageName());
+            if (rootNode == null) return;
+            String currentPackageName = rootNode.getPackageName() != null
+                    ? rootNode.getPackageName().toString() : "";
+            if (!packageName.equals(currentPackageName)) return;
+            if (tryCustomA11yRules(rootNode, packageName, true)) {
+                logHitSource(packageName, "自定义规则集(用户兜底)");
+                return;
+            }
+            if (tryCustomA11yRules(rootNode, packageName, false)) {
+                logHitSource(packageName, "内置规则集(兜底)");
+                return;
+            }
+            scanAndAnalyze(rootNode, packageName);
+        } catch (Throwable t) {
+            Log.w(TAG, "统一管道后续扫描失败", t);
+        }
     }
 
     private static final long[] NODE_RETRY_DELAYS_MS = {300L, 600L, 900L};

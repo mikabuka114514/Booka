@@ -181,29 +181,31 @@ private fun OnboardingRootScreen(
 
     fun persistCategories() {
         if (!categoriesModified && fromSettings) return
-        CategoryManager.setPresetCategoryEnabled(context, presetCatEnabled)
         val exp = selectedExpenseCats.toMutableList()
         if (exp.isEmpty()) exp.add("餐饮")
         if (!exp.contains(CategoryPresetDefinitions.CUSTOM_CATEGORY)) {
             exp.add(CategoryPresetDefinitions.CUSTOM_CATEGORY)
         }
-        CategoryManager.saveExpenseCategories(context, exp)
 
         val inc = selectedIncomeCats.toMutableList()
         if (inc.isEmpty()) inc.add("工资")
         if (!inc.contains(CategoryPresetDefinitions.CUSTOM_CATEGORY)) {
             inc.add(CategoryPresetDefinitions.CUSTOM_CATEGORY)
         }
-        CategoryManager.saveIncomeCategories(context, inc)
 
+        val subCategories = linkedMapOf<String, List<String>>()
         if (presetCatEnabled) {
             (exp + inc).distinct().forEach { cat ->
                 val presetSubs = CategoryPresetDefinitions.getPresetSubCategories(cat)
                 if (presetSubs.isNotEmpty() && CategoryManager.getSubCategories(context, cat).isEmpty()) {
-                    CategoryManager.saveSubCategories(context, cat, presetSubs)
+                    subCategories[cat] = presetSubs
                 }
             }
         }
+        // 一次性写入全部分类配置，只在最后统一触发一次锚点重建与云备份：
+        // 原实现逐个 saveSubCategories 会触发 N 次全量锚点重建（约 32 次 × 210 个锚点）。
+        CategoryManager.saveCategoriesBatchSilent(context, exp, inc, subCategories, presetCatEnabled)
+        CategoryManager.triggerPostBatchSync(context)
     }
 
     fun persistBudget() {

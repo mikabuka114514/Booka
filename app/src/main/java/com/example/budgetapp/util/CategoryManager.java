@@ -56,16 +56,42 @@ public class CategoryManager {
     /**
      * 【向量分类】分类体系变化后重建锚点（FR-3.7）。
      * 异步执行，失败静默——锚点只是加速项，缺了会自动退化为纯样本检索。
+     *
+     * <p>连续调用（如引导页/设置页批量保存分类）会在 800ms 内被合并为一次全量重建，
+     * 避免短时间内反复重建 210 个锚点。</p>
      */
+    private static final long ANCHOR_REBUILD_DEBOUNCE_MS = 800L;
+    private static final Object ANCHOR_REBUILD_LOCK = new Object();
+    private static final java.util.concurrent.ScheduledExecutorService ANCHOR_REBUILD_SCHEDULER =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "booka-anchor-rebuild");
+                t.setDaemon(true);
+                return t;
+            });
+    private static java.util.concurrent.ScheduledFuture<?> pendingAnchorRebuild;
+
     private static void scheduleAnchorRebuild(Context context) {
         try {
             final Context app = context.getApplicationContext();
-            com.example.budgetapp.vector.BgeEmbedder.get(app).executor().execute(() -> {
-                try {
-                    com.example.budgetapp.vector.CategoryVectorStore.get(app).rebuildAnchors(app);
-                } catch (Throwable ignored) {
+            synchronized (ANCHOR_REBUILD_LOCK) {
+                if (pendingAnchorRebuild != null) {
+                    pendingAnchorRebuild.cancel(false);
                 }
-            });
+                pendingAnchorRebuild = ANCHOR_REBUILD_SCHEDULER.schedule(() -> {
+                    synchronized (ANCHOR_REBUILD_LOCK) {
+                        pendingAnchorRebuild = null;
+                    }
+                    try {
+                        com.example.budgetapp.vector.BgeEmbedder.get(app).executor().execute(() -> {
+                            try {
+                                com.example.budgetapp.vector.CategoryVectorStore.get(app).rebuildAnchors(app);
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }, ANCHOR_REBUILD_DEBOUNCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            }
         } catch (Throwable ignored) {
         }
     }

@@ -80,6 +80,9 @@ public class BackupManager {
             .build();
     private static final Object AUTO_SYNC_LOCK = new Object();
     private static final Object UPLOAD_MUTEX = new Object();
+    /** 已确认服务端不支持 MOVE 的 WebDAV 目录（如返回 409/405）：后续直接 PUT 覆盖，避免每次都先传 .tmp 再回退。 */
+    private static final java.util.Set<String> WEBDAV_MOVE_UNSUPPORTED_DIRS =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static ScheduledFuture<?> pendingAutoSyncTask = null;
     private static final AtomicBoolean isAutoUploading = new AtomicBoolean(false);
     private static final AtomicBoolean hasPendingAfterUpload = new AtomicBoolean(false);
@@ -3302,12 +3305,18 @@ public class BackupManager {
         synchronized (UPLOAD_MUTEX) {
             String fileUrlStr = dirUrlStr + WEBDAV_DATA_FILE;
             String tmpUrlStr = dirUrlStr + WEBDAV_DATA_TMP_FILE;
-            putZipBytesToWebDav(tmpUrlStr, encodedAuth, zipBytes);
-            int moveCode = sendWebDavMove(tmpUrlStr, fileUrlStr, encodedAuth);
-            if (moveCode < 200 || moveCode >= 300) {
-                Log.w("BackupManager", "WebDAV MOVE 返回 " + moveCode + "，回退直接覆盖 PUT");
+            if (WEBDAV_MOVE_UNSUPPORTED_DIRS.contains(dirUrlStr)) {
+                // 该服务端此前已对 MOVE 返回非 2xx：直接 PUT 覆盖正式文件，避免双倍上传。
                 putZipBytesToWebDav(fileUrlStr, encodedAuth, zipBytes);
-                deleteWebDavFileBestEffort(tmpUrlStr, encodedAuth);
+            } else {
+                putZipBytesToWebDav(tmpUrlStr, encodedAuth, zipBytes);
+                int moveCode = sendWebDavMove(tmpUrlStr, fileUrlStr, encodedAuth);
+                if (moveCode < 200 || moveCode >= 300) {
+                    Log.w("BackupManager", "WebDAV MOVE 返回 " + moveCode + "，回退直接覆盖 PUT（后续本目录直接 PUT）");
+                    WEBDAV_MOVE_UNSUPPORTED_DIRS.add(dirUrlStr);
+                    putZipBytesToWebDav(fileUrlStr, encodedAuth, zipBytes);
+                    deleteWebDavFileBestEffort(tmpUrlStr, encodedAuth);
+                }
             }
         }
     }
