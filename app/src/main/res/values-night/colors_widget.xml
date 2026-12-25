@@ -1,0 +1,19 @@
+<resources>
+    <color name="widget_glass_top">#FF1C1E24</color>
+    <color name="widget_glass_bottom">#FF1C1E24</color>
+    <color name="widget_glass_stroke">#18FFFFFF</color>
+    <color name="widget_pill_bg">#FF272A33</color>
+    <color name="widget_pill_stroke">#14FFFFFF</color>
+    <color name="widget_text_primary">#FFF6F8FC</color>
+    <color name="widget_text_secondary">#FFB8C2D8</color>
+    <color name="widget_text_tertiary">#FF8590A8</color>
+    <color name="widget_text_shadow">#00000000</color>
+    <color name="widget_accent">#FF5499FF</color>
+    <color name="widget_accent_soft">#335499FF</color>
+    <color name="widget_expense">#FF38D99F</color>
+    <color name="widget_income">#FFFF7875</color>
+    <color name="widget_warn">#FFFFAE42</color>
+    <color name="widget_warn_soft">#30FF9500</color>
+    <color name="widget_danger">#FFFF6B6B</color>
+    <color name="widget_divider">#1CFFFFFF</color>
+</resources>

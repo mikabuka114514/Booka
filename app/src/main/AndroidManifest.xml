@@ -822,6 +822,176 @@
                 android:value="true" />
         </receiver>
 
+        <!-- Miuix 新版桌面小组件（12 种尺寸与主题），保留上方经典小组件兼容已有桌面布局 -->
+        <receiver
+            android:name=".widget.MiuixQuickSpendWidget"
+            android:exported="true"
+            android:label="@string/widget_name_quick_spend">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_quick_spend_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixBudgetRingWidget"
+            android:exported="true"
+            android:label="@string/widget_name_budget_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_budget_ring_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixRepaymentRenewalWidget"
+            android:exported="true"
+            android:label="@string/widget_name_repayment_renewal">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_repayment_renewal_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixPanoramaWidget"
+            android:exported="true"
+            android:label="@string/widget_name_panorama">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_panorama_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixAssetsReimburseWidget"
+            android:exported="true"
+            android:label="@string/widget_name_assets_reimburse">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_assets_reimburse_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixQuickBarWidget"
+            android:exported="true"
+            android:label="@string/widget_name_quick_bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_quick_bar_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixTodayCompactWidget"
+            android:exported="true"
+            android:label="@string/widget_name_today_compact">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_today_compact_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixTodaySquareWidget"
+            android:exported="true"
+            android:label="@string/widget_name_today_square">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_today_square_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixTodayBarWidget"
+            android:exported="true"
+            android:label="@string/widget_name_today_bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_today_bar_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixTodayWideWidget"
+            android:exported="true"
+            android:label="@string/widget_name_today_wide">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_today_wide_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixMonthSquareWidget"
+            android:exported="true"
+            android:label="@string/widget_name_month_square">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_month_square_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiuixMonthBarWidget"
+            android:exported="true"
+            android:label="@string/widget_name_month_bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/miuix_month_bar_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
 
         <receiver
             android:name=".service.DailyInterestService"
