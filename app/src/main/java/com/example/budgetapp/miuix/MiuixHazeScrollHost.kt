@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.viewinterop.AndroidView
 import top.yukonga.miuix.kmp.blur.blur
@@ -47,6 +49,12 @@ class MiuixHazeScrollHost(
             val backdrop = rememberLayerBackdrop(backgroundColor = bg)
 
             Box(modifier = Modifier.fillMaxSize()) {
+                val layerBackdropHostView = LocalView.current
+                DisposableEffect(layerBackdropHostView) {
+                    CardSourceBounds.markBlurHost(layerBackdropHostView)
+                    onDispose { }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

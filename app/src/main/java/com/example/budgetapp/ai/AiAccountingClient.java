@@ -116,6 +116,10 @@ public class AiAccountingClient {
      */
     public String answerLedgerQuestion(Context context, String question, String ledgerContext, List<String[]> recentQaHistory) throws Exception {
         ensureTextReady();
+        android.content.SharedPreferences unitPrefs =
+                context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
+        boolean currencyEnabled = unitPrefs.getBoolean("enable_currency", false);
+        String currencySymbol = unitPrefs.getString("default_currency_symbol", "¥");
         String safeQuestion = AiPrivacySanitizer.sanitizeForCloudAi(question);
         String safeLedgerContext = AiPrivacySanitizer.sanitizeForCloudAi(ledgerContext);
         String systemPrompt = "你是 布卡记账 个人记账与查账助手。请严格依据下面提供的【本机账本真实数据】回答用户的查账、统计、预算与资产问题。\n"
@@ -129,11 +133,8 @@ public class AiAccountingClient {
                 + "4. 用户要求制定预算时，只有上下文包含【下月预算草案参考】才可给出下月方案；只按其中最近三个完整月份数据说明历史月均基线，并参考已存在的下月预算设置。没有明确节流目标时不要自拟削减比例，只展示上下文中有数据的分类，不补造金额。若用户指定的月份没有对应规划依据，先说明当前只支持按近三个月数据拟下月草案，并询问是否继续。\n"
                 + "5. 预算建议只是草案，不代表已经修改或保存用户设置；明确提示用户需到预算设置中自行确认。预算问题默认依据汇总数据，不要要求或复述无关的商户、备注等逐笔信息。\n"
                 + "6. 图形化可视化（自动判断）：当问题涉及占比、趋势、月度/分类对比、大额排行、预算或目标进度且真实数据 >= 2 项时，请在回答最末尾附加 **1 个** ```chart 代码块（严格合法 JSON，所有数字必须 100% 来自下方真实数据，禁止编造；若数据不足或纯文字问答则不输出）。支持以下 5 种 type：\n"
-                + "   - 环形占比：{\"type\":\"donut\",\"title\":\"标题\",\"subtitle\":\"副标题\",\"unit\":\"¥\",\"items\":[{\"label\":\"餐饮\",\"value\":520}]}\n"
-                + "   - 趋势折线：{\"type\":\"line\",\"title\":\"标题\",\"unit\":\"¥\",\"labels\":[\"1日\",\"2日\"],\"values\":[35,80],\"referenceValue\":100,\"referenceLabel\":\"日均预算\"}\n"
-                + "   - 对比柱状：{\"type\":\"bar\",\"title\":\"标题\",\"unit\":\"¥\",\"labels\":[\"餐饮\",\"交通\"],\"series\":[{\"name\":\"本月\",\"values\":[520,180]},{\"name\":\"上月\",\"values\":[460,210]}]}\n"
-                + "   - 横向排行：{\"type\":\"rank\",\"title\":\"标题\",\"unit\":\"¥\",\"items\":[{\"label\":\"名称\",\"subLabel\":\"日期/分类\",\"value\":320}]}\n"
-                + "   - 进度指标：{\"type\":\"progress\",\"title\":\"标题\",\"unit\":\"¥\",\"items\":[{\"label\":\"本月预算\",\"current\":1200,\"target\":2000,\"hint\":\"日均可用 53 元\",\"status\":\"normal\"}]}\n\n"
+                + buildChartPromptExamples(currencyEnabled, currencySymbol)
+                + "\n"
                 + safeLedgerContext;
 
         JSONArray messages = new JSONArray();
@@ -156,6 +157,27 @@ public class AiAccountingClient {
                 config.getEffectiveTextApiKey(),
                 messages
         );
+    }
+
+    /**
+     * 图表提示词示例块（package-private 纯函数，便于 JVM 单测直接解析 JSON 校验单位口径）。
+     * 货币符号开启时金额类 unit 示例填用户默认货币符号，关闭时填 ""；% / 天 / 笔 等非货币单位由规则另行允许。
+     */
+    static String buildChartPromptExamples(boolean currencyEnabled, String currencySymbol) {
+        String unitLiteral = JSONObject.quote(
+                ChartUnitResolver.resolve(currencyEnabled, currencySymbol, "¥"));
+        StringBuilder b = new StringBuilder();
+        b.append("   - 单位规则：金额类图表 unit 填 ")
+                .append(unitLiteral)
+                .append(currencyEnabled
+                        ? "（用户默认货币符号，不得写死成其他货币符号）；若指标非金额（占比/天数/笔数/次数等），unit 填 \"%\" / \"天\" / \"笔\" / \"次\"。\n"
+                        : "（用户已关闭货币符号显示，金额类 unit 必须为空字符串，禁止填 ¥ 或 \"元\"）；若指标非金额（占比/天数/笔数等），unit 可填 \"%\" / \"天\" / \"笔\"。\n");
+        b.append("   - 环形占比：{\"type\":\"donut\",\"title\":\"标题\",\"subtitle\":\"副标题\",\"unit\":" + unitLiteral + ",\"items\":[{\"label\":\"餐饮\",\"value\":520}]}\n");
+        b.append("   - 趋势折线：{\"type\":\"line\",\"title\":\"标题\",\"unit\":" + unitLiteral + ",\"labels\":[\"1日\",\"2日\"],\"values\":[35,80],\"referenceValue\":100,\"referenceLabel\":\"日均预算\"}\n");
+        b.append("   - 对比柱状：{\"type\":\"bar\",\"title\":\"标题\",\"unit\":" + unitLiteral + ",\"labels\":[\"餐饮\",\"交通\"],\"series\":[{\"name\":\"本月\",\"values\":[520,180]},{\"name\":\"上月\",\"values\":[460,210]}]}\n");
+        b.append("   - 横向排行：{\"type\":\"rank\",\"title\":\"标题\",\"unit\":" + unitLiteral + ",\"items\":[{\"label\":\"名称\",\"subLabel\":\"日期/分类\",\"value\":320}]}\n");
+        b.append("   - 进度指标：{\"type\":\"progress\",\"title\":\"标题\",\"unit\":" + unitLiteral + ",\"items\":[{\"label\":\"本月预算\",\"current\":1200,\"target\":2000,\"hint\":\"日均可用 53\",\"status\":\"normal\"}]}\n");
+        return b.toString();
     }
 
     public List<TransactionDraft> parseVisionImage(Context context, String prompt, byte[] imageBytes, String mimeType) throws Exception {

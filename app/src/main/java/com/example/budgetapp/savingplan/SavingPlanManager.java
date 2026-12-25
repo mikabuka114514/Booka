@@ -514,6 +514,9 @@ public final class SavingPlanManager {
         transaction.category = "资产互转";
         transaction.amount = BigDecimal.valueOf(amountCents, 2).doubleValue();
         transaction.assetId = from.id;
+        transaction.targetAssetId = to.id;
+        transaction.targetAmount = transaction.amount;
+        transaction.transferBalanceApplied = true;
         transaction.currencySymbol = normalizeCurrencySymbol(from.currencySymbol);
         transaction.ledgerId = ledgerId > 0L ? ledgerId : DEFAULT_LEDGER_ID;
         transaction.excludeFromBudget = true;

@@ -3322,6 +3322,9 @@ public class SelectToSpeakService extends AccessibilityService {
                     if (from == null || to == null || from.id == to.id) {
                         throw new IllegalStateException("转账账户不存在或不能相同，请重新选择账户");
                     }
+                    if (!com.example.budgetapp.transfer.TransferBalanceRules.isValidTransferLink(from.id, to.id, amount)) {
+                        throw new IllegalStateException("转账金额必须大于0");
+                    }
 
                     Transaction t = new Transaction();
                     t.date = transactionTime > 0L ? transactionTime : System.currentTimeMillis();
@@ -3333,6 +3336,9 @@ public class SelectToSpeakService extends AccessibilityService {
                             + (to.name != null ? to.name : "");
                     t.remark = remark != null ? remark : "";
                     t.assetId = from.id;
+                    t.targetAssetId = to.id;
+                    t.targetAmount = amount;
+                    t.transferBalanceApplied = true;
                     t.currencySymbol = currencySymbol != null ? currencySymbol : "¥";
                     t.excludeFromBudget = excludeFromBudget;
                     t.excludeFromStats = excludeFromStats;

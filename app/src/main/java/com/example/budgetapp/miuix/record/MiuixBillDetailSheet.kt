@@ -137,7 +137,7 @@ internal fun MiuixBillDetailSheet(
                 onEdit = { onEdit(tx) },
                 onCopy = {
                     HapticUtils.confirm(hostView)
-                    viewModel.addTransactionWithAssetSync(cloneTransaction(tx).apply {
+                    val cloned = cloneTransaction(tx).apply {
                         id = 0
                         isSettled = true
                         recurringRuleId = 0
@@ -146,9 +146,14 @@ internal fun MiuixBillDetailSheet(
                         reimbursedAmount = 0.0
                         reimburseTime = 0L
                         reimburseAssetId = 0
-                    })
-                    MiuixToastHelper.showShort(context, "已复制账单")
-                    onDismiss()
+                        transferBalanceApplied = false
+                    }
+                    viewModel.addTransactionWithAssetSync(cloned) { ok ->
+                        if (ok == true) {
+                            MiuixToastHelper.showShort(context, "已复制账单")
+                            onDismiss()
+                        }
+                    }
                 },
                 onToggleReimburse = {
                     HapticUtils.tap(hostView)
@@ -208,10 +213,13 @@ internal fun MiuixBillDetailSheet(
                         textColor = MiuixTheme.colorScheme.onErrorContainer
                     ),
                     onClick = {
-                        viewModel.deleteTransaction(tx)
-                        MiuixToastHelper.showShort(context, "账单已删除")
-                        showDeleteConfirm = false
-                        onDismiss()
+                        viewModel.deleteTransaction(tx) { ok ->
+                            showDeleteConfirm = false
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "账单已删除")
+                                onDismiss()
+                            }
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -631,5 +639,8 @@ private fun cloneTransaction(src: Transaction): Transaction {
     copy.reimburseAssetId = src.reimburseAssetId
     copy.amortizeMonths = src.amortizeMonths
     copy.tags = src.tags
+    copy.targetAssetId = src.targetAssetId
+    copy.targetAmount = src.targetAmount
+    copy.transferBalanceApplied = src.transferBalanceApplied
     return copy
 }

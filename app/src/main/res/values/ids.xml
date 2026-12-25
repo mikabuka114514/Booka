@@ -42,6 +42,7 @@
     <item name="sp_app" type="id" />
     <item name="sp_asset" type="id" />
     <item name="stats_controls_header" type="id" />
+    <item name="tag_miuix_blur_host" type="id" />
     <item name="tv_asset_name" type="id" />
     <item name="tv_category" type="id" />
     <item name="tv_category_hint" type="id" />

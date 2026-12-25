@@ -1,5 +1,6 @@
 package com.example.budgetapp.miuix.budget
 
+import androidx.compose.runtime.DisposableEffect
 import com.example.budgetapp.ai.AiBudgetAdvisor
 import com.example.budgetapp.ai.AiConfig
 import android.app.Activity
@@ -347,6 +348,12 @@ fun MiuixBudgetPage(
                 )
             }
         ) { innerPadding ->
+            val layerBackdropHostView = LocalView.current
+            DisposableEffect(layerBackdropHostView) {
+                CardSourceBounds.markBlurHost(layerBackdropHostView)
+                onDispose { }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()

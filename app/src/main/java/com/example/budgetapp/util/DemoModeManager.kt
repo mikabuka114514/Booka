@@ -35,8 +35,10 @@ object DemoModeManager {
 
     private const val APP_PREFS = "app_prefs"
     private const val CATEGORY_PREFS = "category_prefs"
+    private const val TAG_PREFS = "tag_prefs"
     private const val BACKUP_APP_PREFS = "demo_backup_app_prefs"
     private const val BACKUP_CATEGORY_PREFS = "demo_backup_category_prefs"
+    private const val BACKUP_TAG_PREFS = "demo_backup_tag_prefs"
     private const val KEY_DEMO_MODE = "demo_mode_enabled"
     private const val DEMO_DB_NAME = "budget_demo_database"
     private const val ABSENT_MARKER = "__DEMO_KEY_ABSENT__"
@@ -160,6 +162,15 @@ object DemoModeManager {
             putPrefValue(catEditor, key, value)
         }
         catEditor.commit()
+
+        // 完整备份常用标签（tag_prefs 仅存放常用标签），避免演示标签污染用户真实标签库
+        val tagPrefs = context.getSharedPreferences(TAG_PREFS, Context.MODE_PRIVATE)
+        val backupTag = context.getSharedPreferences(BACKUP_TAG_PREFS, Context.MODE_PRIVATE)
+        val tagEditor = backupTag.edit().clear()
+        for ((key, value) in tagPrefs.all) {
+            putPrefValue(tagEditor, key, value)
+        }
+        tagEditor.commit()
     }
 
     private fun restoreUserPrefs(context: Context) {
@@ -196,6 +207,16 @@ object DemoModeManager {
         }
         catEditor.commit()
         backupCat.edit().clear().commit()
+
+        // 恢复常用标签，移除演示期间新增的演示标签
+        val tagPrefs = context.getSharedPreferences(TAG_PREFS, Context.MODE_PRIVATE)
+        val backupTag = context.getSharedPreferences(BACKUP_TAG_PREFS, Context.MODE_PRIVATE)
+        val tagEditor = tagPrefs.edit().clear()
+        for ((key, value) in backupTag.all) {
+            putPrefValue(tagEditor, key, value)
+        }
+        tagEditor.commit()
+        backupTag.edit().clear().commit()
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -656,30 +677,36 @@ object DemoModeManager {
         }
 
         // 5) 【大额按月摊销】演示账单（月/年统计切换「摊销视角」即可直观对比）
-        txs += makeTx(dateTs(today.minusDays(3), 16, 20), 0, "运动", "健身", 1800.0, "年度健身卡（12期摊销）", "乐刻健身年卡", idCmb).apply {
+        txs += makeTx(dateTs(today.minusDays(3), 16, 20), 0, "娱乐", "运动健身", 1800.0, "年度健身卡（12期摊销）", "乐刻健身年卡", idCmb).apply {
             amortizeMonths = 12
             tags = "健身计划"
         }
-        txs += makeTx(dateTs(lastMonth.atDay(15), 11, 0), 0, "数码", "设备", 2400.0, "降噪耳机（12期摊销）", "索尼 WH-1000XM5", idCredit).apply {
+        txs += makeTx(dateTs(lastMonth.atDay(15), 11, 0), 0, "购物", "数码配件", 2400.0, "降噪耳机（12期摊销）", "索尼 WH-1000XM5", idCredit).apply {
             amortizeMonths = 12
             tags = "数码升级"
         }
+        // 用户原标签已在 backupUserPrefs 备份至 demo_backup_tag_prefs：演示期先清空再写演示标签，退出时完整还原
+        context.getSharedPreferences(TAG_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         TagManager.recordUsedTags(context, listOf("出差", "团队聚餐", "数码升级", "健身计划", "双十二"))
 
         db.transactionDao().insertAll(txs)
 
         // 6) 【我的大件】演示数据（3 件服役中 + 1 件已转卖回血）
         val bigItems = listOf(
-            com.example.budgetapp.database.BigItem("MacBook Pro 14寸", "数码", 14388.0, dateTs(today.minusDays(265), 10, 0), 48).apply {
+            com.example.budgetapp.database.BigItem("MacBook Pro 14寸", "购物", 14388.0, dateTs(today.minusDays(265), 10, 0), 48).apply {
+                subCategory = "数码配件"
                 note = "Apple 官网 12 期免息 · 日常主力生产力"
             },
-            com.example.budgetapp.database.BigItem("索尼 WH-1000XM5 降噪耳机", "数码", 2400.0, dateTs(lastMonth.atDay(15), 11, 0), 24).apply {
+            com.example.budgetapp.database.BigItem("索尼 WH-1000XM5 降噪耳机", "购物", 2400.0, dateTs(lastMonth.atDay(15), 11, 0), 24).apply {
+                subCategory = "数码配件"
                 note = "通勤与办公降噪神器"
             },
-            com.example.budgetapp.database.BigItem("乐刻健身年卡", "运动", 1800.0, dateTs(today.minusDays(3), 16, 20), 12).apply {
+            com.example.budgetapp.database.BigItem("乐刻健身年卡", "娱乐", 1800.0, dateTs(today.minusDays(3), 16, 20), 12).apply {
+                subCategory = "运动健身"
                 note = "每周 3 次力量训练"
             },
-            com.example.budgetapp.database.BigItem("iPhone 14 Pro 256G", "数码", 8899.0, dateTs(today.minusDays(730), 14, 0), 24).apply {
+            com.example.budgetapp.database.BigItem("iPhone 14 Pro 256G", "购物", 8899.0, dateTs(today.minusDays(730), 14, 0), 24).apply {
+                subCategory = "数码配件"
                 status = com.example.budgetapp.database.BigItem.STATUS_RESOLD
                 retireDate = dateTs(today.minusDays(30), 18, 0)
                 resalePrice = 4200.0

@@ -93,8 +93,9 @@ public class TransactionDraftMapper {
                 ? prefs.getString("default_currency_symbol", "¥")
                 : "¥";
 
-        // 处理转账相关字段
-        if (draft.isTransfer) {
+        // 处理转账相关字段（AI 有时只给 type=2 漏给 isTransfer=true，统一归一避免落入普通收支导致 assetId=0）
+        if (draft.isTransfer || draft.type == 2) {
+            draft.isTransfer = true;
             draft.fromAsset = firstNonEmpty(
                     object.optString("fromAsset", ""),
                     object.optString("sourceAsset", ""),

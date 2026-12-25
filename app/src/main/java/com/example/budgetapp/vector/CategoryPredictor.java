@@ -306,4 +306,49 @@ public final class CategoryPredictor {
         for (int i = 0; i < n; i++) sum += a[i] * b[i];
         return sum;
     }
+
+    // ==================== 预训练兜底安全门（纯函数，供预训练兜底与测试使用） ====================
+
+    private static final java.util.Set<String> BROAD_NOISE_WORDS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "微信支付", "支付宝", "个人转账", "微信转账", "二维码收款", "群收款",
+            "淘宝订单", "美团订单", "消费支出", "在线支付", "扫码支付", "收款码"
+    ));
+
+    private static final java.util.Set<String> GENERIC_AI_CATEGORIES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "其他", "待分类", "杂项"
+    ));
+
+    /**
+     * 纯支付/平台宽泛短语（不带具体商户）不触发预训练种子；一旦附带具体商户（如「微信支付 肯德基」）则不算纯噪声。
+     */
+    public static boolean isBroadNoiseForSeed(String note) {
+        if (note == null) return false;
+        return BROAD_NOISE_WORDS.contains(note.trim());
+    }
+
+    /**
+     * 预训练兜底分类必须是当前启用的一级分类，且不能是占位分类或支付渠道词。
+     */
+    public static boolean isAcceptablePresetCategory(String category, java.util.List<String> enabledCategories) {
+        if (category == null) return false;
+        String c = category.trim();
+        if (c.isEmpty() || PLACEHOLDER.equals(c)) return false;
+        if (SampleFilter.isExcludedChannelCategory(c)) return false;
+        return enabledCategories != null && enabledCategories.contains(c);
+    }
+
+    /**
+     * 预训练兜底与 AI 具体分类冲突时的让位判定：
+     * - 本机向量学习命中（fromPreset=false）绝不让位；
+     * - 预训练兜底 + AI 给出启用列表内的具体非泛化分类 + 预训练置信度低于 0.78 时，让位给 AI。
+     */
+    public static boolean shouldPresetYieldToAi(boolean fromPreset, String aiCategory,
+                                                java.util.List<String> enabledCategories, float presetConfidence) {
+        if (!fromPreset) return false;
+        if (aiCategory == null) return false;
+        String c = aiCategory.trim();
+        if (c.isEmpty() || GENERIC_AI_CATEGORIES.contains(c)) return false;
+        if (enabledCategories == null || !enabledCategories.contains(c)) return false;
+        return presetConfidence < 0.78f;
+    }
 }

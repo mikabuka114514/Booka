@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.R
 import com.example.budgetapp.util.AmortizationHelper
 import com.example.budgetapp.ai.AiConfig
@@ -79,7 +81,6 @@ import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
-import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -330,6 +331,12 @@ fun MiuixStatsPage(
                 )
             }
         ) { innerPadding ->
+            val layerBackdropHostView = LocalView.current
+            DisposableEffect(layerBackdropHostView) {
+                CardSourceBounds.markBlurHost(layerBackdropHostView)
+                onDispose { }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()

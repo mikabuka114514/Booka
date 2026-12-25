@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -383,6 +384,12 @@ fun MiuixDetailsPage(
                 )
             }
         ) { innerPadding ->
+            val layerBackdropHostView = LocalView.current
+            DisposableEffect(layerBackdropHostView) {
+                CardSourceBounds.markBlurHost(layerBackdropHostView)
+                onDispose { }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -570,9 +577,12 @@ fun MiuixDetailsPage(
                                 textColor = MiuixTheme.colorScheme.onErrorContainer
                             ),
                             onClick = {
-                                viewModel.deleteTransaction(tx)
-                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
-                                deletingTransfer = null
+                                viewModel.deleteTransaction(tx) { ok ->
+                                    if (ok == true) {
+                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
+                                    }
+                                    deletingTransfer = null
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         )

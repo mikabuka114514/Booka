@@ -224,13 +224,8 @@ public class BackupManager {
 
         // 【修复】携带原始数据类型保存 SharedPreferences；密码/密钥/Token 等敏感键不随备份导出
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-        Map<String, BackupData.PrefItem> prefsMap = new HashMap<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            if (entry.getValue() == null || isSensitivePrefKey(entry.getKey())) continue;
-            String type = entry.getValue().getClass().getSimpleName();
-            prefsMap.put(entry.getKey(), new BackupData.PrefItem(type, String.valueOf(entry.getValue())));
-        }
-        data.appPreferences = prefsMap;
+        data.appPreferences = com.example.budgetapp.util.PrefItemCodec.collectFromMap(
+                prefs.getAll(), BackupManager::isSensitivePrefKey);
 
         String jsonString = gson.toJson(data);
         try (OutputStream outputStream = context.getContentResolver().openOutputStream(uri);
@@ -2590,24 +2585,38 @@ public class BackupManager {
                 || k.startsWith("app_lock") || k.startsWith("biometric");
     }
 
+    private static final class SharedPrefsEditorWriter implements com.example.budgetapp.util.PrefItemCodec.Writer {
+        private final SharedPreferences.Editor editor;
+
+        SharedPrefsEditorWriter(SharedPreferences.Editor editor) {
+            this.editor = editor;
+        }
+
+        @Override public void putBoolean(String key, boolean value) { editor.putBoolean(key, value); }
+        @Override public void putInt(String key, int value) { editor.putInt(key, value); }
+        @Override public void putFloat(String key, float value) { editor.putFloat(key, value); }
+        @Override public void putLong(String key, long value) { editor.putLong(key, value); }
+        @Override public void putString(String key, String value) { editor.putString(key, value); }
+        @Override public void putStringSet(String key, java.util.Set<String> value) {
+            editor.putStringSet(key, new java.util.HashSet<>(value));
+        }
+    }
+
     /** 仅在导入事务内调用：恢复备份中的普通（非敏感）app_prefs，并刷新账本内存状态。 */
     private static void restoreImportedPreferences(Context context, Map<String, BackupData.PrefItem> appPreferences) {
         if (appPreferences == null || appPreferences.isEmpty()) return;
         SharedPreferences.Editor editor = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit();
+        com.example.budgetapp.util.PrefItemCodec.Writer writer = new SharedPrefsEditorWriter(editor);
         int restored = 0;
         for (Map.Entry<String, BackupData.PrefItem> entryMap : appPreferences.entrySet()) {
             String key = entryMap.getKey();
             BackupData.PrefItem item = entryMap.getValue();
-            if (item == null || item.value == null || isSensitivePrefKey(key)) continue;
+            if (item == null || isSensitivePrefKey(key)) continue;
             try {
-                switch (item.type) {
-                    case "Boolean": editor.putBoolean(key, Boolean.parseBoolean(item.value)); break;
-                    case "Integer": editor.putInt(key, Integer.parseInt(item.value)); break;
-                    case "Float": editor.putFloat(key, Float.parseFloat(item.value)); break;
-                    case "Long": editor.putLong(key, Long.parseLong(item.value)); break;
-                    default: editor.putString(key, item.value); break;
+                if (com.example.budgetapp.util.PrefItemCodec.writeTo(
+                        writer, key, com.example.budgetapp.util.PrefItemCodec.decode(item))) {
+                    restored++;
                 }
-                restored++;
             } catch (Exception e) {
                 Log.e("BackupManager", "恢复配置异常 key=" + key, e);
             }
@@ -2729,12 +2738,12 @@ public class BackupManager {
         csvBuilder.append("键,类型,值\n"); // 【修复】增加"类型"列
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            Object val = entry.getValue();
-            if (val == null || isSensitivePrefKey(entry.getKey())) continue;
-            String type = val.getClass().getSimpleName();
+            if (isSensitivePrefKey(entry.getKey())) continue;
+            BackupData.PrefItem item = com.example.budgetapp.util.PrefItemCodec.fromValue(entry.getValue());
+            if (item == null) continue;
             csvBuilder.append(escapeCsv(entry.getKey())).append(",")
-                    .append(escapeCsv(type)).append(",")
-                    .append(escapeCsv(String.valueOf(val))).append("\n");
+                    .append(escapeCsv(item.type)).append(",")
+                    .append(escapeCsv(com.example.budgetapp.util.PrefItemCodec.csvValueOf(item))).append("\n");
         }
         csvBuilder.append("\n\n");
 
@@ -2960,11 +2969,12 @@ public class BackupManager {
             String type = row.get(1);
             String val = row.get(2);
             try {
-                if ("Boolean".equals(type)) editor.putBoolean(key, Boolean.parseBoolean(val));
-                else if ("Integer".equals(type)) editor.putInt(key, Integer.parseInt(val));
-                else if ("Float".equals(type)) editor.putFloat(key, Float.parseFloat(val));
-                else if ("Long".equals(type)) editor.putLong(key, Long.parseLong(val));
-                else editor.putString(key, val);
+                com.example.budgetapp.util.PrefItemCodec.Decoded decoded =
+                        com.example.budgetapp.util.PrefItemCodec.decode(type, val, null);
+                if (!com.example.budgetapp.util.PrefItemCodec.writeTo(
+                        new SharedPrefsEditorWriter(editor), key, decoded)) {
+                    Log.w("BackupManager", "跳过不支持的配置类型 key=" + key + ", type=" + type);
+                }
             } catch (Exception e) {
                 Log.e("BackupManager", "Excel解析配置行失败", e);
             }
@@ -3256,14 +3266,8 @@ public class BackupManager {
         populateV9Data(db, data);
 
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-        Map<String, BackupData.PrefItem> prefsMap = new HashMap<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            if (entry.getValue() != null && !isSensitivePrefKey(entry.getKey())) {
-                String type = entry.getValue().getClass().getSimpleName();
-                prefsMap.put(entry.getKey(), new BackupData.PrefItem(type, String.valueOf(entry.getValue())));
-            }
-        }
-        data.appPreferences = prefsMap;
+        data.appPreferences = com.example.budgetapp.util.PrefItemCodec.collectFromMap(
+                prefs.getAll(), BackupManager::isSensitivePrefKey);
 
         String jsonString = gson.toJson(data);
 
@@ -3999,6 +4003,12 @@ public class BackupManager {
                     if (t.reimburseAssetId > 0 && assetIdMap.containsKey(t.reimburseAssetId)) {
                         t.reimburseAssetId = assetIdMap.get(t.reimburseAssetId);
                     }
+                    if (t.targetAssetId > 0 && assetIdMap.containsKey(t.targetAssetId)) {
+                        t.targetAssetId = assetIdMap.get(t.targetAssetId);
+                    }
+                    // 导入路径只写账单不改当前账户余额（AGENTS 约定）：导入副本不得标记「已应用余额」，
+                    // 否则后续用户删除/撤回这笔账单时会去减一笔从未加进当前账户的款。
+                    t.transferBalanceApplied = false;
                     if (!deduplicate || !dedupIndex.isDuplicate(t)) {
                         int oldTxId = t.id;
                         t.id = 0;
@@ -4372,6 +4382,9 @@ public class BackupManager {
         if (t.subCategory == null) t.subCategory = "";
         if (t.note == null) t.note = "";
         if (t.remark == null) t.remark = "";
+        if (t.type != 2) {
+            t.transferBalanceApplied = false;
+        }
     }
 
     private static boolean hasEquivalentTemplate(List<EntryTemplate> existing, EntryTemplate incoming) {

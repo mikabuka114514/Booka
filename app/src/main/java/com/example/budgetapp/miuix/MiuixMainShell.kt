@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -354,6 +355,12 @@ private fun MiuixMainShell(
         ) {
             Scaffold(containerColor = bgColor) { _ ->
                 Box(modifier = Modifier.fillMaxSize()) {
+                val layerBackdropHostView = LocalView.current
+                DisposableEffect(layerBackdropHostView) {
+                    CardSourceBounds.markBlurHost(layerBackdropHostView)
+                    onDispose { }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

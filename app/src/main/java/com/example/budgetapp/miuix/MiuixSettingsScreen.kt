@@ -57,6 +57,7 @@ object MiuixSettingsEntry {
     const val ROUTE_RECORD_MANAGEMENT = "record_management"
     const val ROUTE_BUDGET_MANAGEMENT = "budget_management"
     const val ROUTE_AUTO_ASSET = "auto_asset"
+    const val ROUTE_AUTO_RENEWAL = "auto_renewal"
 
     @JvmStatic
     fun attach(activity: ComponentActivity, callbacks: MiuixSettingsCallbacks) {
@@ -94,6 +95,7 @@ object MiuixSettingsEntry {
         ROUTE_RECORD_MANAGEMENT -> MiuixSettingsRoute.RecordManagement
         ROUTE_BUDGET_MANAGEMENT -> MiuixSettingsRoute.BudgetManagement
         ROUTE_AUTO_ASSET -> MiuixSettingsRoute.AutoAsset
+        ROUTE_AUTO_RENEWAL -> MiuixSettingsRoute.AutoRenewal
         else -> MiuixSettingsRoute.Root
     }
 }

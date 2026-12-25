@@ -87,14 +87,20 @@ public class BackupData {
         public float monthlyBaseSalary;
     }
 
-    // 【新增】用来包裹配置类型和值的静态类
+    // 【新增】用来包裹配置类型和值的静态类；StringSet 用 stringSet 列表保存，避免退化为普通字符串
     public static class PrefItem {
         public String type;
         public String value;
+        public List<String> stringSet;
         public PrefItem() {}
         public PrefItem(String type, String value) {
             this.type = type;
             this.value = value;
+        }
+        public PrefItem(List<String> stringSet) {
+            this.type = "StringSet";
+            this.stringSet = stringSet == null
+                    ? new java.util.ArrayList<>() : new java.util.ArrayList<>(stringSet);
         }
     }
 }

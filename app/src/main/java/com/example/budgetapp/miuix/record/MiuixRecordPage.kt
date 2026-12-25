@@ -924,6 +924,12 @@ fun MiuixRecordTabScreen(
 
     val displayMenuBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
     Box(Modifier.fillMaxSize()) {
+    val layerBackdropHostView = LocalView.current
+    DisposableEffect(layerBackdropHostView) {
+        CardSourceBounds.markBlurHost(layerBackdropHostView)
+        onDispose { }
+    }
+
     Box(Modifier.fillMaxSize().layerBackdrop(displayMenuBackdrop)) {
     Column(modifier = Modifier.fillMaxSize().background(drawerBackground)) {
         val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"

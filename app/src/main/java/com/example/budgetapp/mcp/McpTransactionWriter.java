@@ -352,6 +352,9 @@ final class McpTransactionWriter {
         copy.reimburseAssetId = src.reimburseAssetId;
         copy.amortizeMonths = src.amortizeMonths;
         copy.tags = src.tags;
+        copy.targetAssetId = src.targetAssetId;
+        copy.targetAmount = src.targetAmount;
+        copy.transferBalanceApplied = src.transferBalanceApplied;
         return copy;
     }
 

@@ -227,6 +227,28 @@ public final class AccountFundLogCalculator {
         return account.type == 2 && tx.type == 1;
     }
 
+    /** 有 targetAssetId 时优先用账户名拼「转出 → 转入」，否则回退备注解析结果。 */
+    private static String structuredTransferDetail(Transaction tx, List<AssetAccount> allAccounts, TransferInfo fallback) {
+        String fromName = findAccountName(allAccounts, tx.assetId);
+        String toName = tx.targetAssetId > 0 ? findAccountName(allAccounts, tx.targetAssetId) : null;
+        if (fromName == null && fallback != null) fromName = fallback.fromName;
+        if (toName == null && fallback != null) toName = fallback.toName;
+        if (fromName != null && !fromName.isEmpty() && toName != null && !toName.isEmpty()) {
+            return fromName + " → " + toName;
+        }
+        return null;
+    }
+
+    private static String findAccountName(List<AssetAccount> accounts, int id) {
+        if (accounts == null || id <= 0) return null;
+        for (AssetAccount a : accounts) {
+            if (a != null && a.id == id && a.name != null && !a.name.trim().isEmpty()) {
+                return a.name.trim();
+            }
+        }
+        return null;
+    }
+
     /** 账户作为转出方时，一笔普通交易/资产变动对余额的带符号影响。 */
     static double ownDelta(AssetAccount account, Transaction tx) {
         int t = account.type;
@@ -271,22 +293,34 @@ public final class AccountFundLogCalculator {
         for (Transaction tx : safe) {
             if (tx == null || !tx.isSettled) continue;
             if (tx.type == 2) {
+                TransferInfo info = parseTransferNote(tx.note, tx.amount);
+                String structuredDetail = structuredTransferDetail(tx, allAccounts, info);
                 if (tx.assetId == account.id) {
-                    TransferInfo info = parseTransferNote(tx.note, tx.amount);
                     double delta = ownDelta(account, tx);
                     if (Math.abs(delta) <= EPSILON) continue;
-                    String detail = info != null
-                            ? info.fromName + " → " + info.toName
+                    String detail = structuredDetail != null
+                            ? structuredDetail
                             : (tx.note == null ? "" : tx.note.trim());
                     raws.add(new RawEntry(tx, delta, "转账转出", detail, false, true));
                 } else {
-                    TransferInfo info = parseTransferNote(tx.note, tx.amount);
-                    if (info == null) continue;
-                    int targetId = resolveTransferTargetId(tx, info, allAccounts);
-                    if (targetId != account.id) continue;
-                    double delta = account.type == 1 ? -info.toAmount : info.toAmount;
+                    double delta;
+                    String detail;
+                    if (tx.targetAssetId > 0) {
+                        // 有结构化转入账户 ID 时优先按 ID 匹配（兼容存钱计划「A → B（取出）」及跨币种备注）
+                        if (tx.targetAssetId != account.id) continue;
+                        double inAmount = com.example.budgetapp.transfer.TransferBalanceRules
+                                .resolveTargetInAmount(tx.targetAmount, tx.amount);
+                        delta = account.type == 1 ? -inAmount : inAmount;
+                        detail = structuredDetail != null
+                                ? structuredDetail : (tx.note == null ? "" : tx.note.trim());
+                    } else {
+                        if (info == null) continue;
+                        int targetId = resolveTransferTargetId(tx, info, allAccounts);
+                        if (targetId != account.id) continue;
+                        delta = account.type == 1 ? -info.toAmount : info.toAmount;
+                        detail = info.fromName + " → " + info.toName;
+                    }
                     if (Math.abs(delta) <= EPSILON) continue;
-                    String detail = info.fromName + " → " + info.toName;
                     raws.add(new RawEntry(tx, delta, "转账转入", detail, true, false));
                 }
             } else if (tx.assetId == account.id) {

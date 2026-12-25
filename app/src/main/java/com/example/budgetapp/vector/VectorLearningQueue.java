@@ -6,6 +6,7 @@ import android.util.Log;
 
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.CategoryVector;
+import com.example.budgetapp.database.CategoryVectorDao;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -126,58 +127,80 @@ public final class VectorLearningQueue {
     /** 应用内修改分类后调用（FR-6） */
     public void enqueueRelabel(int transactionId, String note, int type,
                                String category, String subCategory, boolean textChanged) {
+        // 强纠正：先安置目标分类幸存样本，再清理冲突旧样本并加权，避免上游先删后改导致样本丢失
         if (!VectorConfig.isEnabled(ctx)) return;
         if (type != 0 && type != 1) return;
         worker.execute(() -> {
             try {
                 AppDatabase db = AppDatabase.getDatabase(ctx);
-                List<CategoryVector> olds = db.categoryVectorDao().findAllByTransactionId(transactionId);
+                CategoryVectorDao dao = db.categoryVectorDao();
+                String cat = StrongCorrectionPlan.normalizeCategory(category);
                 String core = TextNormalizer.clean(note);
-                if (!TextNormalizer.isUsable(core)) {
-                    if (olds != null) {
-                        for (CategoryVector v : olds) db.categoryVectorDao().deleteById(v.id);
-                    }
+                String safeNote = note == null ? "" : note;
+
+                // 支付渠道词、固定场景（转账/借还等）或空分类不参与消费向量学习，只清理该账单旧样本
+                if (cat.isEmpty() || SampleFilter.isExcludedChannelCategory(cat)
+                        || SampleFilter.isFixedScene(cat) || !TextNormalizer.isUsable(core)) {
+                    db.runInTransaction(() -> dao.deleteByTransactionId(transactionId));
                     CategoryVectorStore.get(ctx).invalidate(type);
                     return;
                 }
-                String sub = subCategory == null ? "" : subCategory;
-                String hash = CategoryVectorStore.sha1(core);
 
-                if (olds != null && !olds.isEmpty()) {
-                    CategoryVector v = olds.get(0);
-                    boolean labelChanged = !eq(v.category, category) || !eq(v.subCategory, sub);
-                    if (textChanged) {
-                        float[] vec = BgeEmbedder.get(ctx).embedSync(core);
-                        if (vec == null) return;
-                        db.categoryVectorDao().relabel(v.id, category, sub,
-                                VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
-                                CategoryVector.SOURCE_MANUAL_FIX, VectorCodec.encode(vec),
-                                System.currentTimeMillis());
-                    } else if (labelChanged) {
-                        // 只改标签：不重算 embedding（FR-6.2b）；一级变更走 relabel，否则只更新二级
-                        if (!eq(v.category, category)) {
-                            db.categoryVectorDao().relabel(v.id, category, sub,
-                                    VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
-                                    CategoryVector.SOURCE_MANUAL_FIX, v.vector, System.currentTimeMillis());
-                        } else {
-                            db.categoryVectorDao().relabelSubOnly(v.id, sub,
-                                    VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
-                                    CategoryVector.SOURCE_MANUAL_FIX, System.currentTimeMillis());
-                        }
-                    }
-                    // 其余情况（标签没变）不处理
+                String sub = SampleFilter.normalizeSub(ctx, cat, subCategory);
+                String hash = CategoryVectorStore.sha1(core);
+                long now = System.currentTimeMillis();
+                double strongWeight = VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX);
+
+                // 向量推理放在 Room 写事务之外执行，避免 ONNX 推理长时间占用数据库写锁
+                float[] vec = BgeEmbedder.get(ctx).embedSync(core);
+                byte[] freshVecBytes = vec != null ? VectorCodec.encode(vec) : null;
+
+                final boolean[] applied = {false};
+                db.runInTransaction(() -> {
+                    applied[0] = StrongCorrectionPlan.apply(
+                            new StrongCorrectionPlan.Store() {
+                                @Override
+                                public CategoryVector findTarget(String h, int t, String c, String s) {
+                                    return dao.find(h, t, c, s);
+                                }
+
+                                @Override
+                                public List<CategoryVector> findByTransaction(int txId) {
+                                    return dao.findAllByTransactionId(txId);
+                                }
+
+                                @Override
+                                public void update(CategoryVector row) {
+                                    dao.update(row);
+                                }
+
+                                @Override
+                                public long insert(CategoryVector row) {
+                                    return dao.insert(row);
+                                }
+
+                                @Override
+                                public void deleteByIds(List<Integer> ids) {
+                                    dao.deleteByIds(ids);
+                                }
+
+                                @Override
+                                public void deleteConflictingByHash(String h, int t, String keepC, String keepS) {
+                                    dao.deleteConflictingByHash(h, t, keepC, keepS);
+                                }
+
+                                @Override
+                                public void boostStrongCorrection(int id, double weight, int source, int minHits, long time) {
+                                    dao.boostStrongCorrection(id, weight, source, minHits, time);
+                                }
+                            },
+                            transactionId, safeNote, type, cat, sub, hash, core,
+                            freshVecBytes, strongWeight, CategoryVector.SOURCE_MANUAL_FIX,
+                            VectorConfig.modelVersion(ctx), now);
+                });
+
+                if (applied[0]) {
                     CategoryVectorStore.get(ctx).invalidate(type);
-                } else {
-                    // 原本没有样本 → 新增一条
-                    float[] vec = BgeEmbedder.get(ctx).embedSync(core);
-                    if (vec == null) return;
-                    CategoryVector nv = new CategoryVector(hash, note, core, type, category, sub,
-                            VectorCodec.encode(vec),
-                            VectorConfig.weightForSource(CategoryVector.SOURCE_MANUAL_FIX),
-                            CategoryVector.SOURCE_MANUAL_FIX, VectorConfig.modelVersion(ctx),
-                            System.currentTimeMillis());
-                    nv.transactionId = transactionId;
-                    CategoryVectorStore.get(ctx).addOrMerge(ctx, nv);
                 }
             } catch (Throwable e) {
                 Log.w(TAG, "relabel failed", e);

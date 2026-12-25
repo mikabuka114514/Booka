@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -331,6 +332,12 @@ fun MiuixAdaptiveScaffold(
                 },
                 floatingActionButton = floatingActionButton
             ) { innerPadding ->
+                val layerBackdropHostView = LocalView.current
+                DisposableEffect(layerBackdropHostView) {
+                    CardSourceBounds.markBlurHost(layerBackdropHostView)
+                    onDispose { }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

@@ -462,9 +462,12 @@ private fun MiuixDateDetailScreen(
                         ),
                         onClick = {
                             val targetTransfer = deletingTransfer ?: return@TextButton
-                            viewModel.deleteTransaction(targetTransfer)
-                            deletingTransfer = null
-                            MiuixToastHelper.showShort(context, "已删除")
+                            viewModel.deleteTransaction(targetTransfer) { ok ->
+                                deletingTransfer = null
+                                if (ok == true) {
+                                    MiuixToastHelper.showShort(context, "已删除")
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     )

@@ -100,6 +100,19 @@ public class Transaction {
     @androidx.room.ColumnInfo(defaultValue = "")
     public String tags = "";
 
+    // 【全链路转账】转入账户 ID（仅 type == 2 使用；assetId 表示转出账户，0 表示未关联转入账户）
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public int targetAssetId = 0;
+
+    // 【全链路转账】转入账户实际入账金额（按转入账户币种计，兼容跨币种汇率折算与优惠；<=0 时回退用 amount）
+    @androidx.room.ColumnInfo(defaultValue = "0.0")
+    public double targetAmount = 0.0;
+
+    // 【全链路转账】本笔 type=2 的双边余额是否已通过转账事务写入 AssetAccount.amount。
+    // 仅真实转账路径置 true；第三方导入或无法确认的历史互转保持 false，删除/编辑时不得反向动余额。
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public boolean transferBalanceApplied = false;
+
     public boolean hasTags() {
         return tags != null && !tags.trim().isEmpty();
     }

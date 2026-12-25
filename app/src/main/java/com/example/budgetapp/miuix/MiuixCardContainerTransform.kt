@@ -41,12 +41,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.budgetapp.R
 import com.example.budgetapp.util.MotionPolicy
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -120,6 +122,25 @@ data class CardSourceBounds(
     }
 
     companion object {
+        /**
+         * 标记包含 Miuix OS4 layerBackdrop 模糊层的宿主 ComposeView：
+         * 禁止对其执行软件 Canvas 的 view.draw(canvas) 离屏截图，避免污染硬件 RenderEffect 导致顶栏/模糊层失效。
+         */
+        @JvmStatic
+        fun markBlurHost(view: View?) {
+            view?.setTag(R.id.tag_miuix_blur_host, java.lang.Boolean.TRUE)
+        }
+
+        /** 沿 Android View 父链向上查找是否处于已标记的模糊宿主内。 */
+        fun isBlurHost(view: View?): Boolean {
+            var cur: Any? = view
+            while (cur is View) {
+                if (cur.getTag(R.id.tag_miuix_blur_host) == java.lang.Boolean.TRUE) return true
+                cur = cur.parent
+            }
+            return false
+        }
+
         private const val EXTRA_HAS_BOUNDS = "miuix_card_transform_has_bounds"
         private const val EXTRA_LEFT = "miuix_card_transform_left"
         private const val EXTRA_TOP = "miuix_card_transform_top"
@@ -132,6 +153,7 @@ data class CardSourceBounds(
         private const val EXTRA_START_SURFACE_COLOR_ARGB = "miuix_card_transform_start_surface_color_argb"
 
         private fun captureViewSnapshot(view: View): String? = runCatching {
+            if (isBlurHost(view)) return null
             val w = view.width
             val h = view.height
             if (w <= 0 || h <= 0 || w > 2400 || h > 2400) return null
@@ -143,6 +165,7 @@ data class CardSourceBounds(
 
         private fun captureComposeRegionSnapshot(hostView: View?, coords: LayoutCoordinates): String? = runCatching {
             if (hostView == null || !coords.isAttached) return null
+            if (isBlurHost(hostView)) return null
             val rootRect = coords.boundsInRoot()
             val w = rootRect.width.roundToInt()
             val h = rootRect.height.roundToInt()

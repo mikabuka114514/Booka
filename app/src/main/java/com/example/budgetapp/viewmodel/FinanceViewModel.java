@@ -27,6 +27,8 @@ import com.example.budgetapp.database.RenewalItem;
 import com.example.budgetapp.database.SplitExpenseEntity;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
+import com.example.budgetapp.transfer.TransferBalanceRules;
+import com.example.budgetapp.transfer.TransferBalanceSync;
 import com.example.budgetapp.util.LedgerManager;
 import com.example.budgetapp.util.TransferDiscountRules;
 
@@ -113,10 +115,22 @@ public class FinanceViewModel extends AndroidViewModel {
      * 【新增】同步增加账单及对应的双边资产余额（用于 AI 记账和正常入账）
      */
     public void addTransactionWithAssetSync(Transaction transaction) {
-        if (transaction == null) return;
+        addTransactionWithAssetSync(transaction, null);
+    }
+
+    /**
+     * 在后台事务内入账并同步关联资产余额；onResult（可为 null）在主线程回调真实是否入账成功。
+     * type == 2 仅在双边账户有效且不同、金额有效时执行双边扣账并落库 transferBalanceApplied=true；
+     * 否则抛出 SyncTxnAbortException 整事务回滚，绝不静默插入不带动余额的 type=2 记录。
+     */
+    public void addTransactionWithAssetSync(Transaction transaction, Consumer<Boolean> onResult) {
+        if (transaction == null) {
+            postBooleanResult(onResult, false);
+            return;
+        }
         AppDatabase.databaseWriteExecutor.execute(() -> {
             // 兜底保护：若目标账本为 AA 账本且为支出，自动分流写入 split_expenses 并触发云端同步，绝不误入个人 transactions
-            if (transaction != null && transaction.ledgerId > 0L && transaction.type == 0) {
+            if (transaction.ledgerId > 0L && transaction.type == 0) {
                 LedgerEntity targetLedger = ledgerDao.getLedgerByIdSync(transaction.ledgerId);
                 if (targetLedger != null && targetLedger.isAaMode()) {
                     com.example.budgetapp.aa.AaQuickRecordHelper.insertQuickAaExpenseSync(
@@ -131,78 +145,150 @@ public class FinanceViewModel extends AndroidViewModel {
                     );
                     notifyWidgetUpdate();
                     com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
+                    postBooleanResult(onResult, true);
                     return;
                 }
             }
-            database.runInTransaction(() -> {
-                // 1. 处理己方支付账户（如微信、支付宝）的资产变更
-                if (transaction.assetId != 0) {
-                    AssetAccount asset = assetDao.getAssetByIdSync(transaction.assetId);
-                    if (asset != null) {
-                        applyAssetBalance(asset, transaction); // 调用已有的加减逻辑
-                        assetDao.update(asset);
-                    }
-                }
+            final boolean[] ok = {false};
+            final String[] failMsg = {null};
+            try {
+                database.runInTransaction(() -> {
+                    if (transaction.type == 2) {
+                        if (!TransferBalanceRules.isValidTransferLink(
+                                transaction.assetId, transaction.targetAssetId, transaction.amount)) {
+                            throw new SyncTxnAbortException("转账需要不同的转出和转入账户，且金额大于 0");
+                        }
+                        AssetAccount from = assetDao.getAssetByIdSync(transaction.assetId);
+                        AssetAccount to = assetDao.getAssetByIdSync(transaction.targetAssetId);
+                        if (from == null || to == null) {
+                            throw new SyncTxnAbortException("转账关联的资产账户不存在，请重新选择");
+                        }
+                        transaction.targetAmount = TransferBalanceRules.resolveTargetInAmount(
+                                transaction.targetAmount, transaction.amount);
+                        transaction.transferBalanceApplied = true;
+                        if (transaction.category == null || transaction.category.isEmpty()) {
+                            transaction.category = "资产互转";
+                        }
+                        TransferBalanceSync.applyBilateral(assetDao, transaction);
+                    } else {
+                        transaction.transferBalanceApplied = false;
+                        // 1. 处理己方支付账户（如微信、支付宝）的资产变更
+                        if (transaction.assetId != 0) {
+                            AssetAccount asset = assetDao.getAssetByIdSync(transaction.assetId);
+                            if (asset != null) {
+                                applyAssetBalance(asset, transaction); // 调用已有的加减逻辑
+                                assetDao.update(asset);
+                            }
+                        }
 
-                // 2. 处理对方资产（负债/借出对象）的变更
-                if (transaction.type == 3 || transaction.type == 4) {
-                    // 类型3（负债借入）或类型4（借出）：增加对应的负债/借出账户金额
-                    if (transaction.targetObject != null && !transaction.targetObject.isEmpty()) {
-                        int targetType = (transaction.type == 3) ? 1 : 2;
-                        AssetAccount targetAccount = assetDao.getAssetByNameAndType(transaction.targetObject, targetType);
-                        if (targetAccount == null) {
-                            // 如果是新对象，直接创建这个资产
-                            targetAccount = new AssetAccount(transaction.targetObject, transaction.amount, targetType);
-                            assetDao.insert(targetAccount);
-                        } else {
-                            // 如果已有对象，累加欠款/借出额
-                            targetAccount.amount += transaction.amount;
-                            assetDao.update(targetAccount);
+                        // 2. 处理对方资产（负债/借出对象）的变更
+                        if (transaction.type == 3 || transaction.type == 4) {
+                            // 类型3（负债借入）或类型4（借出）：增加对应的负债/借出账户金额
+                            if (transaction.targetObject != null && !transaction.targetObject.isEmpty()) {
+                                int targetType = (transaction.type == 3) ? 1 : 2;
+                                AssetAccount targetAccount = assetDao.getAssetByNameAndType(transaction.targetObject, targetType);
+                                if (targetAccount == null) {
+                                    // 如果是新对象，直接创建这个资产
+                                    targetAccount = new AssetAccount(transaction.targetObject, transaction.amount, targetType);
+                                    assetDao.insert(targetAccount);
+                                } else {
+                                    // 如果已有对象，累加欠款/借出额
+                                    targetAccount.amount += transaction.amount;
+                                    assetDao.update(targetAccount);
+                                }
+                            }
+                        } else if (transaction.type == 0 && transaction.note != null && !transaction.note.isEmpty()) {
+                            // 类型0（支出）：检查备注是否匹配负债账户名称，如果匹配则减少负债
+                            AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(transaction.note, 1);
+                            if (liabilityAccount != null) {
+                                liabilityAccount.amount -= transaction.amount;
+                                // 如果负债已还清，可以选择删除账户或保留为0
+                                if (liabilityAccount.amount <= 0) {
+                                    liabilityAccount.amount = 0;
+                                }
+                                assetDao.update(liabilityAccount);
+                            }
+                        } else if (transaction.type == 1 && transaction.note != null && !transaction.note.isEmpty()) {
+                            // 类型1（收入）：检查备注是否匹配借出账户名称，如果匹配则减少借出
+                            AssetAccount lentAccount = assetDao.getAssetByNameAndType(transaction.note, 2);
+                            if (lentAccount != null) {
+                                lentAccount.amount -= transaction.amount;
+                                // 如果借出已收回，可以选择删除账户或保留为0
+                                if (lentAccount.amount <= 0) {
+                                    lentAccount.amount = 0;
+                                }
+                                assetDao.update(lentAccount);
+                            }
                         }
                     }
-                } else if (transaction.type == 0 && transaction.note != null && !transaction.note.isEmpty()) {
-                    // 类型0（支出）：检查备注是否匹配负债账户名称，如果匹配则减少负债
-                    AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(transaction.note, 1);
-                    if (liabilityAccount != null) {
-                        liabilityAccount.amount -= transaction.amount;
-                        // 如果负债已还清，可以选择删除账户或保留为0
-                        if (liabilityAccount.amount <= 0) {
-                            liabilityAccount.amount = 0;
-                        }
-                        assetDao.update(liabilityAccount);
-                    }
-                } else if (transaction.type == 1 && transaction.note != null && !transaction.note.isEmpty()) {
-                    // 类型1（收入）：检查备注是否匹配借出账户名称，如果匹配则减少借出
-                    AssetAccount lentAccount = assetDao.getAssetByNameAndType(transaction.note, 2);
-                    if (lentAccount != null) {
-                        lentAccount.amount -= transaction.amount;
-                        // 如果借出已收回，可以选择删除账户或保留为0
-                        if (lentAccount.amount <= 0) {
-                            lentAccount.amount = 0;
-                        }
-                        assetDao.update(lentAccount);
-                    }
-                }
 
-                // 3. 最终把账单记录插进数据库（确保 ledgerId 有效）
-                if (transaction.ledgerId <= 0L) {
-                    transaction.ledgerId = LedgerManager.getDefaultLedgerIdSync(getApplication());
-                }
-                com.example.budgetapp.util.TagManager.autoPopulateTagsIfNeeded(getApplication(), transaction);
-                transactionDao.insert(transaction);
-                try {
-                    if (transaction != null && (transaction.type == 0 || transaction.type == 1)) {
-                        com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
-                                getApplication(), transaction.type, transaction.note,
-                                transaction.category, transaction.subCategory);
+                    // 3. 最终把账单记录插进数据库（确保 ledgerId 有效）
+                    if (transaction.ledgerId <= 0L) {
+                        transaction.ledgerId = LedgerManager.getDefaultLedgerIdSync(getApplication());
                     }
-                } catch (Throwable ignored) {
-                }
-            });
-            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
-            notifyWidgetUpdate(); // 事务完成后通知桌面小部件刷新
-            com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
+                    com.example.budgetapp.util.TagManager.autoPopulateTagsIfNeeded(getApplication(), transaction);
+                    long insertedId = transactionDao.insertAndReturnId(transaction);
+                    if (insertedId > 0L && insertedId <= Integer.MAX_VALUE) {
+                        transaction.id = (int) insertedId;
+                    }
+                    try {
+                        if (transaction.type == 0 || transaction.type == 1) {
+                            com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
+                                    getApplication(), transaction.type, transaction.note,
+                                    transaction.category, transaction.subCategory);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    ok[0] = true;
+                });
+            } catch (Exception e) {
+                ok[0] = false;
+                failMsg[0] = (e instanceof SyncTxnAbortException && e.getMessage() != null)
+                        ? e.getMessage() : "操作失败，数据未发生变更";
+            }
+            if (ok[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate(); // 事务完成后通知桌面小部件刷新
+                com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
+            } else {
+                showMainToastMessage(failMsg[0] != null ? failMsg[0] : "记账失败，请检查资产账户");
+            }
+            postBooleanResult(onResult, ok[0]);
         });
+    }
+
+    private static final class SyncTxnAbortException extends RuntimeException {
+        SyncTxnAbortException(String message) {
+            super(message);
+        }
+    }
+
+    private static void postMainRunnable(Runnable action) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(action);
+    }
+
+    private static void postBooleanResult(Consumer<Boolean> callback, boolean ok) {
+        if (callback != null) {
+            postMainRunnable(() -> callback.accept(ok));
+        }
+    }
+
+    private void showMainToastMessage(String message) {
+        if (message == null || message.isEmpty()) return;
+        Context app = getApplication();
+        postMainRunnable(() -> com.example.budgetapp.util.BookkeepingToastHelper.showMessage(app, message));
+    }
+
+    /** 事务内查询账单是否被存钱计划存取明细引用（与 MCP 的 fail-closed 口径一致）。 */
+    private static boolean isLinkedToSavingPlanInTx(AppDatabase db, int transactionId) {
+        if (transactionId <= 0) return false;
+        try (android.database.Cursor cursor = db.query(
+                "SELECT COUNT(*) FROM saving_plan_entries WHERE transactionId = ?",
+                new Object[]{transactionId})) {
+            return cursor.moveToFirst() && cursor.getInt(0) > 0;
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     // ================= 账单记录 (Transaction) 相关 =================
@@ -250,82 +336,110 @@ public class FinanceViewModel extends AndroidViewModel {
      * 报销入账资产回滚，负债借入(3)/借出(4)的 targetObject 账户扣回。
      */
     public void deleteTransaction(Transaction transaction) {
-        if (transaction == null) return;
+        deleteTransaction(transaction, null);
+    }
+
+    /**
+     * 删除账单并按原入账路径回退余额；onResult（可为 null）在主线程回调真实是否删除成功。
+     * 关联存钱计划的账单拒绝绕过 SavingPlanManager 直接删除；type=2 仅在 transferBalanceApplied=true 时
+     * 精确回退双边余额（转出/转入账户各自独立重查），导入或历史未确认转账不动余额。
+     */
+    public void deleteTransaction(Transaction transaction, Consumer<Boolean> onResult) {
+        if (transaction == null || transaction.id <= 0) {
+            postBooleanResult(onResult, false);
+            return;
+        }
         final int txId = transaction.id;
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            final Transaction[] deletedHolder = new Transaction[1];
+            final boolean[] deleted = {false};
+            final String[] failMsg = {null};
             database.runInTransaction(() -> {
                 Transaction tx = transactionDao.getByIdSync(txId);
                 if (tx == null) return;
-                deletedHolder[0] = tx;
-
-                // 1. 己方直连资产账户回退（仅普通资产/负债/借出三种支持类型，与 applyAssetBalance 一致）
-                if (tx.assetId != 0) {
-                    AssetAccount asset = assetDao.getAssetByIdSync(tx.assetId);
-                    if (asset != null && com.example.budgetapp.batch.BulkBalanceRules.isSupportedAssetType(asset.type)) {
-                        double delta = com.example.budgetapp.batch.BulkBalanceRules.revertDelta(asset.type, tx.type, tx.amount);
-                        if (delta != 0.0) {
-                            asset.amount += delta;
-                            assetDao.update(asset);
-                        }
-                    }
+                if (isLinkedToSavingPlanInTx(database, tx.id)) {
+                    failMsg[0] = "该账单已关联存钱计划，请到存钱计划页面处理";
+                    return;
                 }
 
-                // 2. 报销/退款已入账到资产的金额同步回滚
-                if (tx.type == 0 && tx.reimbursedAmount > 0.004 && tx.reimburseAssetId > 0) {
-                    AssetAccount reimburseAsset = assetDao.getAssetByIdSync(tx.reimburseAssetId);
-                    if (reimburseAsset != null) {
-                        if (reimburseAsset.type == 0) {
-                            reimburseAsset.amount -= tx.reimbursedAmount;
-                        } else if (reimburseAsset.type == 1 || reimburseAsset.type == 2) {
-                            reimburseAsset.amount += tx.reimbursedAmount;
-                        }
-                        assetDao.update(reimburseAsset);
+                if (tx.type == 2) {
+                    if (tx.transferBalanceApplied) {
+                        TransferBalanceSync.revertBilateral(assetDao, tx);
                     }
-                }
-
-                // 3. 对方资产：负债借入(3)/借出(4) 扣回对应对象；收支备注精确匹配负债/借出账户名时加回
-                if (tx.type == 3 || tx.type == 4) {
-                    if (tx.targetObject != null && !tx.targetObject.isEmpty()) {
-                        int targetAssetType = (tx.type == 3) ? 1 : 2;
-                        AssetAccount targetAccount = assetDao.getAssetByNameAndType(tx.targetObject, targetAssetType);
-                        if (targetAccount != null) {
-                            targetAccount.amount -= tx.amount;
-                            if (targetAccount.amount <= 0.01) {
-                                assetDao.delete(targetAccount);
-                            } else {
-                                assetDao.update(targetAccount);
+                } else {
+                    // 1. 己方直连资产账户回退（仅普通资产/负债/借出三种支持类型，与 applyAssetBalance 一致）
+                    if (tx.assetId != 0) {
+                        AssetAccount asset = assetDao.getAssetByIdSync(tx.assetId);
+                        if (asset != null && com.example.budgetapp.batch.BulkBalanceRules.isSupportedAssetType(asset.type)) {
+                            double delta = com.example.budgetapp.batch.BulkBalanceRules.revertDelta(asset.type, tx.type, tx.amount);
+                            if (delta != 0.0) {
+                                asset.amount += delta;
+                                assetDao.update(asset);
                             }
                         }
                     }
-                } else if (tx.type == 0 && tx.note != null && !tx.note.isEmpty()) {
-                    AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(tx.note, 1);
-                    if (liabilityAccount != null) {
-                        liabilityAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
-                                .revertNoteLinkedBalance(liabilityAccount.amount, tx.amount);
-                        assetDao.update(liabilityAccount);
+
+                    // 2. 报销/退款已入账到资产的金额同步回滚
+                    if (tx.type == 0 && tx.reimbursedAmount > 0.004 && tx.reimburseAssetId > 0) {
+                        AssetAccount reimburseAsset = assetDao.getAssetByIdSync(tx.reimburseAssetId);
+                        if (reimburseAsset != null) {
+                            if (reimburseAsset.type == 0) {
+                                reimburseAsset.amount -= tx.reimbursedAmount;
+                            } else if (reimburseAsset.type == 1 || reimburseAsset.type == 2) {
+                                reimburseAsset.amount += tx.reimbursedAmount;
+                            }
+                            assetDao.update(reimburseAsset);
+                        }
                     }
-                } else if (tx.type == 1 && tx.note != null && !tx.note.isEmpty()) {
-                    AssetAccount lentAccount = assetDao.getAssetByNameAndType(tx.note, 2);
-                    if (lentAccount != null) {
-                        lentAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
-                                .revertNoteLinkedBalance(lentAccount.amount, tx.amount);
-                        assetDao.update(lentAccount);
+
+                    // 3. 对方资产：负债借入(3)/借出(4) 扣回对应对象；收支备注精确匹配负债/借出账户名时加回
+                    if (tx.type == 3 || tx.type == 4) {
+                        if (tx.targetObject != null && !tx.targetObject.isEmpty()) {
+                            int targetAssetType = (tx.type == 3) ? 1 : 2;
+                            AssetAccount targetAccount = assetDao.getAssetByNameAndType(tx.targetObject, targetAssetType);
+                            if (targetAccount != null) {
+                                targetAccount.amount -= tx.amount;
+                                if (targetAccount.amount <= 0.01) {
+                                    assetDao.delete(targetAccount);
+                                } else {
+                                    assetDao.update(targetAccount);
+                                }
+                            }
+                        }
+                    } else if (tx.type == 0 && tx.note != null && !tx.note.isEmpty()) {
+                        AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(tx.note, 1);
+                        if (liabilityAccount != null) {
+                            liabilityAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
+                                    .revertNoteLinkedBalance(liabilityAccount.amount, tx.amount);
+                            assetDao.update(liabilityAccount);
+                        }
+                    } else if (tx.type == 1 && tx.note != null && !tx.note.isEmpty()) {
+                        AssetAccount lentAccount = assetDao.getAssetByNameAndType(tx.note, 2);
+                        if (lentAccount != null) {
+                            lentAccount.amount = com.example.budgetapp.batch.BulkBalanceRules
+                                    .revertNoteLinkedBalance(lentAccount.amount, tx.amount);
+                            assetDao.update(lentAccount);
+                        }
                     }
                 }
 
                 transactionDao.delete(tx);
+                deleted[0] = true;
             });
-            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
-            notifyWidgetUpdate(); // 【新增】
-            // 【向量分类】账单删除后同步删除对应样本（FR-6.5）
-            try {
-                if (txId > 0) {
-                    com.example.budgetapp.vector.VectorLearningQueue.get(getApplication())
-                            .enqueueDelete(txId);
+            if (deleted[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate(); // 【新增】
+                // 【向量分类】账单删除后同步删除对应样本（FR-6.5）
+                try {
+                    if (txId > 0) {
+                        com.example.budgetapp.vector.VectorLearningQueue.get(getApplication())
+                                .enqueueDelete(txId);
+                    }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
+            } else {
+                showMainToastMessage(failMsg[0] != null ? failMsg[0] : "账单不存在或已被删除");
             }
+            postBooleanResult(onResult, deleted[0]);
         });
     }
 
@@ -348,107 +462,192 @@ public class FinanceViewModel extends AndroidViewModel {
      * 【增强】同步修改历史账单及对应的双边资产余额
      */
     public void updateTransactionWithAssetSync(Transaction oldTx, Transaction newTx) {
+        updateTransactionWithAssetSync(oldTx, newTx, null);
+    }
+
+    /**
+     * 通用修改账单并同步资产；onResult（可为 null）在主线程回调真实是否更新成功。
+     * 以事务内重读的持久化旧行回退旧效果，再应用新效果后更新整行；任一步校验失败抛异常整事务回滚。
+     * 旧/新任一为 type=2 时走精确双边回退/应用；两侧均非转账时保留原有收支/借还回退算法不变。
+     */
+    public void updateTransactionWithAssetSync(Transaction oldTx, Transaction newTx, Consumer<Boolean> onResult) {
+        if (newTx == null || newTx.id <= 0) {
+            postBooleanResult(onResult, false);
+            return;
+        }
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            database.runInTransaction(() -> {
-                // 1. 处理己方支付账户（如微信、支付宝）的资产变更
-                if (oldTx.assetId == newTx.assetId && oldTx.assetId != 0) {
-                    AssetAccount asset = assetDao.getAssetByIdSync(oldTx.assetId);
-                    if (asset != null) {
-                        revertAssetBalance(asset, oldTx); // 先撤回旧金额
-                        applyAssetBalance(asset, newTx);  // 再应用新金额
-                        assetDao.update(asset);
+            final boolean[] ok = {false};
+            final String[] failMsg = {null};
+            final Transaction[] oldPersistedHolder = new Transaction[1];
+            try {
+                database.runInTransaction(() -> {
+                    Transaction persistedOld = transactionDao.getByIdSync(newTx.id);
+                    if (persistedOld == null) {
+                        throw new SyncTxnAbortException("账单不存在或已被删除");
                     }
-                } else {
-                    if (oldTx.assetId != 0) {
-                        AssetAccount oldAsset = assetDao.getAssetByIdSync(oldTx.assetId);
-                        if (oldAsset != null) {
-                            revertAssetBalance(oldAsset, oldTx);
-                            assetDao.update(oldAsset);
-                        }
+                    if (isLinkedToSavingPlanInTx(database, persistedOld.id)) {
+                        throw new SyncTxnAbortException("该账单已关联存钱计划，请到存钱计划页面处理");
                     }
-                    if (newTx.assetId != 0) {
-                        AssetAccount newAsset = assetDao.getAssetByIdSync(newTx.assetId);
-                        if (newAsset != null) {
-                            applyAssetBalance(newAsset, newTx);
-                            assetDao.update(newAsset);
-                        }
-                    }
-                }
+                    oldPersistedHolder[0] = persistedOld;
 
-                // 2. 处理对方资产（负债/借出对象）的变更
-                // a) 撤回旧交易对负债/借出账户的影响
-                if (oldTx.type == 3 || oldTx.type == 4) {
-                    // 旧交易是负债借入或借出：减少对应账户金额
-                    if (oldTx.targetObject != null && !oldTx.targetObject.isEmpty()) {
-                        int oldTargetType = (oldTx.type == 3) ? 1 : 2;
-                        AssetAccount oldTargetAccount = assetDao.getAssetByNameAndType(oldTx.targetObject, oldTargetType);
-                        if (oldTargetAccount != null) {
-                            oldTargetAccount.amount -= oldTx.amount;
-                            if (oldTargetAccount.amount <= 0) {
-                                oldTargetAccount.amount = 0;
+                    if (persistedOld.type == 2 || newTx.type == 2) {
+                        // 含转账任一侧：先回退旧的持久化效果，再应用新的效果
+                        if (persistedOld.type == 2) {
+                            if (persistedOld.transferBalanceApplied) {
+                                TransferBalanceSync.revertBilateral(assetDao, persistedOld);
                             }
-                            assetDao.update(oldTargetAccount);
-                        }
-                    }
-                } else if (oldTx.type == 0 && oldTx.note != null && !oldTx.note.isEmpty()) {
-                    // 旧交易是支出还款：撤回时增加负债
-                    AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(oldTx.note, 1);
-                    if (liabilityAccount != null) {
-                        liabilityAccount.amount += oldTx.amount;
-                        assetDao.update(liabilityAccount);
-                    }
-                } else if (oldTx.type == 1 && oldTx.note != null && !oldTx.note.isEmpty()) {
-                    // 旧交易是收入收款：撤回时增加借出
-                    AssetAccount lentAccount = assetDao.getAssetByNameAndType(oldTx.note, 2);
-                    if (lentAccount != null) {
-                        lentAccount.amount += oldTx.amount;
-                        assetDao.update(lentAccount);
-                    }
-                }
-                
-                // b) 应用新交易对负债/借出账户的影响
-                if (newTx.type == 3 || newTx.type == 4) {
-                    // 新交易是负债借入或借出：增加对应账户金额
-                    if (newTx.targetObject != null && !newTx.targetObject.isEmpty()) {
-                        int newTargetType = (newTx.type == 3) ? 1 : 2;
-                        AssetAccount newTargetAccount = assetDao.getAssetByNameAndType(newTx.targetObject, newTargetType);
-                        if (newTargetAccount == null) {
-                            newTargetAccount = new AssetAccount(newTx.targetObject, newTx.amount, newTargetType);
-                            assetDao.insert(newTargetAccount);
                         } else {
-                            newTargetAccount.amount += newTx.amount;
-                            assetDao.update(newTargetAccount);
+                            revertNonTransferSourceInTx(persistedOld);
+                            revertNonTransferCounterpartyInTx(persistedOld);
                         }
-                    }
-                } else if (newTx.type == 0 && newTx.note != null && !newTx.note.isEmpty()) {
-                    // 新交易是支出还款：减少负债
-                    AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(newTx.note, 1);
-                    if (liabilityAccount != null) {
-                        liabilityAccount.amount -= newTx.amount;
-                        if (liabilityAccount.amount <= 0) {
-                            liabilityAccount.amount = 0;
-                        }
-                        assetDao.update(liabilityAccount);
-                    }
-                } else if (newTx.type == 1 && newTx.note != null && !newTx.note.isEmpty()) {
-                    // 新交易是收入收款：减少借出
-                    AssetAccount lentAccount = assetDao.getAssetByNameAndType(newTx.note, 2);
-                    if (lentAccount != null) {
-                        lentAccount.amount -= newTx.amount;
-                        if (lentAccount.amount <= 0) {
-                            lentAccount.amount = 0;
-                        }
-                        assetDao.update(lentAccount);
-                    }
-                }
 
-                // 3. 最终更新数据库中的账单记录
-                transactionDao.update(newTx);
-            });
-            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
-            notifyWidgetUpdate(); // 【新增】事务完成后通知刷新
-            syncVectorSample(oldTx, newTx);
+                        if (newTx.type == 2) {
+                            if (!TransferBalanceRules.isValidTransferLink(
+                                    newTx.assetId, newTx.targetAssetId, newTx.amount)) {
+                                throw new SyncTxnAbortException("转账需要不同的转出和转入账户，且金额大于 0");
+                            }
+                            AssetAccount from = assetDao.getAssetByIdSync(newTx.assetId);
+                            AssetAccount to = assetDao.getAssetByIdSync(newTx.targetAssetId);
+                            if (from == null || to == null) {
+                                throw new SyncTxnAbortException("转账关联的资产账户不存在，请重新选择");
+                            }
+                            newTx.targetAmount = TransferBalanceRules.resolveTargetInAmount(
+                                    newTx.targetAmount, newTx.amount);
+                            newTx.transferBalanceApplied = true;
+                            if (newTx.category == null || newTx.category.isEmpty()) {
+                                newTx.category = "资产互转";
+                            }
+                            TransferBalanceSync.applyBilateral(assetDao, newTx);
+                        } else {
+                            newTx.transferBalanceApplied = false;
+                            applyNonTransferSourceInTx(newTx);
+                            applyNonTransferCounterpartyInTx(newTx);
+                        }
+                    } else {
+                        newTx.transferBalanceApplied = false;
+                        // 1. 处理己方支付账户（如微信、支付宝）的资产变更（与原实现完全一致）
+                        if (persistedOld.assetId == newTx.assetId && persistedOld.assetId != 0) {
+                            AssetAccount asset = assetDao.getAssetByIdSync(persistedOld.assetId);
+                            if (asset != null) {
+                                revertAssetBalance(asset, persistedOld); // 先撤回旧金额（按持久化值）
+                                applyAssetBalance(asset, newTx);  // 再应用新金额
+                                assetDao.update(asset);
+                            }
+                        } else {
+                            revertNonTransferSourceInTx(persistedOld);
+                            applyNonTransferSourceInTx(newTx);
+                        }
+                        revertNonTransferCounterpartyInTx(persistedOld);
+                        applyNonTransferCounterpartyInTx(newTx);
+                    }
+
+                    // 最终更新数据库中的账单记录
+                    transactionDao.update(newTx);
+                    ok[0] = true;
+                });
+            } catch (Exception e) {
+                ok[0] = false;
+                failMsg[0] = (e instanceof SyncTxnAbortException && e.getMessage() != null)
+                        ? e.getMessage() : "操作失败，数据未发生变更";
+            }
+            if (ok[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate(); // 【新增】事务完成后通知刷新
+                Transaction oldForVector = oldPersistedHolder[0] != null ? oldPersistedHolder[0] : oldTx;
+                syncVectorSample(oldForVector, newTx);
+            } else {
+                showMainToastMessage(failMsg[0] != null ? failMsg[0] : "账单更新失败");
+            }
+            postBooleanResult(onResult, ok[0]);
         });
+    }
+
+    private void revertNonTransferSourceInTx(Transaction oldTx) {
+        if (oldTx.assetId != 0) {
+            AssetAccount oldAsset = assetDao.getAssetByIdSync(oldTx.assetId);
+            if (oldAsset != null) {
+                revertAssetBalance(oldAsset, oldTx);
+                assetDao.update(oldAsset);
+            }
+        }
+    }
+
+    private void applyNonTransferSourceInTx(Transaction newTx) {
+        if (newTx.assetId != 0) {
+            AssetAccount newAsset = assetDao.getAssetByIdSync(newTx.assetId);
+            if (newAsset != null) {
+                applyAssetBalance(newAsset, newTx);
+                assetDao.update(newAsset);
+            }
+        }
+    }
+
+    private void revertNonTransferCounterpartyInTx(Transaction oldTx) {
+        if (oldTx.type == 3 || oldTx.type == 4) {
+            // 旧交易是负债借入或借出：减少对应账户金额
+            if (oldTx.targetObject != null && !oldTx.targetObject.isEmpty()) {
+                int oldTargetType = (oldTx.type == 3) ? 1 : 2;
+                AssetAccount oldTargetAccount = assetDao.getAssetByNameAndType(oldTx.targetObject, oldTargetType);
+                if (oldTargetAccount != null) {
+                    oldTargetAccount.amount -= oldTx.amount;
+                    if (oldTargetAccount.amount <= 0) {
+                        oldTargetAccount.amount = 0;
+                    }
+                    assetDao.update(oldTargetAccount);
+                }
+            }
+        } else if (oldTx.type == 0 && oldTx.note != null && !oldTx.note.isEmpty()) {
+            // 旧交易是支出还款：撤回时增加负债
+            AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(oldTx.note, 1);
+            if (liabilityAccount != null) {
+                liabilityAccount.amount += oldTx.amount;
+                assetDao.update(liabilityAccount);
+            }
+        } else if (oldTx.type == 1 && oldTx.note != null && !oldTx.note.isEmpty()) {
+            // 旧交易是收入收款：撤回时增加借出
+            AssetAccount lentAccount = assetDao.getAssetByNameAndType(oldTx.note, 2);
+            if (lentAccount != null) {
+                lentAccount.amount += oldTx.amount;
+                assetDao.update(lentAccount);
+            }
+        }
+    }
+
+    private void applyNonTransferCounterpartyInTx(Transaction newTx) {
+        if (newTx.type == 3 || newTx.type == 4) {
+            // 新交易是负债借入或借出：增加对应账户金额
+            if (newTx.targetObject != null && !newTx.targetObject.isEmpty()) {
+                int newTargetType = (newTx.type == 3) ? 1 : 2;
+                AssetAccount newTargetAccount = assetDao.getAssetByNameAndType(newTx.targetObject, newTargetType);
+                if (newTargetAccount == null) {
+                    newTargetAccount = new AssetAccount(newTx.targetObject, newTx.amount, newTargetType);
+                    assetDao.insert(newTargetAccount);
+                } else {
+                    newTargetAccount.amount += newTx.amount;
+                    assetDao.update(newTargetAccount);
+                }
+            }
+        } else if (newTx.type == 0 && newTx.note != null && !newTx.note.isEmpty()) {
+            // 新交易是支出还款：减少负债
+            AssetAccount liabilityAccount = assetDao.getAssetByNameAndType(newTx.note, 1);
+            if (liabilityAccount != null) {
+                liabilityAccount.amount -= newTx.amount;
+                if (liabilityAccount.amount <= 0) {
+                    liabilityAccount.amount = 0;
+                }
+                assetDao.update(liabilityAccount);
+            }
+        } else if (newTx.type == 1 && newTx.note != null && !newTx.note.isEmpty()) {
+            // 新交易是收入收款：减少借出
+            AssetAccount lentAccount = assetDao.getAssetByNameAndType(newTx.note, 2);
+            if (lentAccount != null) {
+                lentAccount.amount -= newTx.amount;
+                if (lentAccount.amount <= 0) {
+                    lentAccount.amount = 0;
+                }
+                assetDao.update(lentAccount);
+            }
+        }
     }
 
     /**
@@ -701,35 +900,57 @@ public class FinanceViewModel extends AndroidViewModel {
      * @param targetAssetId 关联要恢复余额的己方资产ID
      */
     public void revokeTransaction(Transaction transaction, int targetAssetId) {
-        if (transaction == null || transaction.id <= 0) return;
+        revokeTransaction(transaction, targetAssetId, null);
+    }
+
+    /**
+     * 撤回账单并还原资产；onResult（可为 null）在主线程回调真实是否撤回成功。
+     * 关联存钱计划的账单拒绝直接撤回；type=2 仅在 transferBalanceApplied=true 时精确回退双边余额。
+     */
+    public void revokeTransaction(Transaction transaction, int targetAssetId, Consumer<Boolean> onResult) {
+        if (transaction == null || transaction.id <= 0) {
+            postBooleanResult(onResult, false);
+            return;
+        }
         AppDatabase.databaseWriteExecutor.execute(() -> {
             final boolean[] revoked = new boolean[]{false};
+            final String[] failMsg = {null};
             database.runInTransaction(() -> {
                 // 1. 事务内重查持久化行并按删除行数防并发双退
                 Transaction persisted = transactionDao.getByIdSync(transaction.id);
                 if (persisted == null) return;
+                if (isLinkedToSavingPlanInTx(database, persisted.id)) {
+                    failMsg[0] = "该账单已关联存钱计划，请到存钱计划页面处理";
+                    return;
+                }
                 if (transactionDao.deleteByIdAndCount(persisted.id) <= 0) return;
                 revoked[0] = true;
 
                 // 2. 撤回己方支付账户余额 (如微信、支付宝)
-                int effectiveAssetId = targetAssetId != 0 ? targetAssetId : persisted.assetId;
-                if (effectiveAssetId != 0) {
-                    AssetAccount asset = assetDao.getAssetByIdSync(effectiveAssetId);
-                    if (asset != null) {
-                        if (asset.type == 0) {
-                            // 普通资产账户：撤回支出(0)或借出(4)余额增加，撤回收入(1)或负债借入(3)余额减少
-                            if (persisted.type == 0 || persisted.type == 4) asset.amount += persisted.amount;
-                            else if (persisted.type == 1 || persisted.type == 3) asset.amount -= persisted.amount;
-                        } else if (asset.type == 1) {
-                            // 负债账户(信用卡)：撤回支出(0)/借出(4)负债减少，撤回收入(1)/借入(3)负债增加
-                            if (persisted.type == 0 || persisted.type == 4) asset.amount -= persisted.amount;
-                            else if (persisted.type == 1 || persisted.type == 3) asset.amount += persisted.amount;
-                        } else if (asset.type == 2) {
-                            // 借出账户：撤回支出(0)/借出(4)借出减少，撤回收入(1)/借入(3)借出增加（撤回还款）
-                            if (persisted.type == 0 || persisted.type == 4) asset.amount -= persisted.amount;
-                            else if (persisted.type == 1 || persisted.type == 3) asset.amount += persisted.amount;
+                if (persisted.type == 2) {
+                    if (persisted.transferBalanceApplied) {
+                        TransferBalanceSync.revertBilateral(assetDao, persisted);
+                    }
+                } else {
+                    int effectiveAssetId = targetAssetId != 0 ? targetAssetId : persisted.assetId;
+                    if (effectiveAssetId != 0) {
+                        AssetAccount asset = assetDao.getAssetByIdSync(effectiveAssetId);
+                        if (asset != null) {
+                            if (asset.type == 0) {
+                                // 普通资产账户：撤回支出(0)或借出(4)余额增加，撤回收入(1)或负债借入(3)余额减少
+                                if (persisted.type == 0 || persisted.type == 4) asset.amount += persisted.amount;
+                                else if (persisted.type == 1 || persisted.type == 3) asset.amount -= persisted.amount;
+                            } else if (asset.type == 1) {
+                                // 负债账户(信用卡)：撤回支出(0)/借出(4)负债减少，撤回收入(1)/借入(3)负债增加
+                                if (persisted.type == 0 || persisted.type == 4) asset.amount -= persisted.amount;
+                                else if (persisted.type == 1 || persisted.type == 3) asset.amount += persisted.amount;
+                            } else if (asset.type == 2) {
+                                // 借出账户：撤回支出(0)/借出(4)借出减少，撤回收入(1)/借入(3)借出增加（撤回还款）
+                                if (persisted.type == 0 || persisted.type == 4) asset.amount -= persisted.amount;
+                                else if (persisted.type == 1 || persisted.type == 3) asset.amount += persisted.amount;
+                            }
+                            assetDao.update(asset);
                         }
-                        assetDao.update(asset);
                     }
                 }
 
@@ -783,7 +1004,10 @@ public class FinanceViewModel extends AndroidViewModel {
             if (revoked[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
                 notifyWidgetUpdate(); // 【新增】撤回完成后通知刷新
+            } else if (failMsg[0] != null) {
+                showMainToastMessage(failMsg[0]);
             }
+            postBooleanResult(onResult, revoked[0]);
         });
     }
 
@@ -1028,6 +1252,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 if (dbFrom == null || dbTo == null || dbFrom.id == dbTo.id) return;
 
                 double actualDeduct = amount - discount;
+                if (!TransferBalanceRules.isValidTransferLink(dbFrom.id, dbTo.id, actualDeduct)) return;
                 String fromCurrencySymbol = (dbFrom.currencySymbol != null && !dbFrom.currencySymbol.isEmpty())
                         ? dbFrom.currencySymbol : "¥";
                 String toCurrencySymbol = (dbTo.currencySymbol != null && !dbTo.currencySymbol.isEmpty())
@@ -1078,6 +1303,9 @@ public class FinanceViewModel extends AndroidViewModel {
                         transaction.note = noteContent + (safeNote.isEmpty() ? "" : " | 备注: " + safeNote);
                         transaction.date = System.currentTimeMillis();
                         transaction.assetId = dbFrom.id;
+                        transaction.targetAssetId = dbTo.id;
+                        transaction.targetAmount = convertedAmount;
+                        transaction.transferBalanceApplied = true;
 
                         com.example.budgetapp.util.TagManager.autoPopulateTagsIfNeeded(getApplication(), transaction);
                         transactionDao.insert(transaction);
@@ -1115,6 +1343,9 @@ public class FinanceViewModel extends AndroidViewModel {
                 transaction.note = noteContent + (safeNote.isEmpty() ? "" : " | 备注: " + safeNote);
                 transaction.date = System.currentTimeMillis();
                 transaction.assetId = dbFrom.id;
+                transaction.targetAssetId = dbTo.id;
+                transaction.targetAmount = amount;
+                transaction.transferBalanceApplied = true;
 
                 transactionDao.insert(transaction);
                 transferred[0] = true;

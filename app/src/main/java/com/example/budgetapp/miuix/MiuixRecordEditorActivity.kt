@@ -355,6 +355,10 @@ private fun MiuixRecordEditorScreen(
     }
 
     fun performSave() {
+        if (existingTx != null && existingTx.type == 2) {
+            MiuixToastHelper.showShort(context, "转账记录不支持在此改为收支，请先删除原转账（将自动退回双边余额）后再记一笔")
+            return
+        }
         val amount = amountText.toDoubleOrNull()
         if (amount == null || amount <= 0.0) {
             MiuixToastHelper.showShort(context, "请输入有效金额")
@@ -501,8 +505,11 @@ private fun MiuixRecordEditorScreen(
 
         com.example.budgetapp.util.HapticUtils.tap(hostView)
         if (existingTx != null) {
-            viewModel.updateTransactionWithAssetSync(existingTx, newTx)
-            MiuixToastHelper.showShort(context, "已更新账单")
+            viewModel.updateTransactionWithAssetSync(existingTx, newTx) { ok ->
+                if (ok == true) {
+                    MiuixToastHelper.showShort(context, "已更新账单")
+                }
+            }
         } else {
             val doInsert: () -> Unit = {
                 val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
@@ -1781,10 +1788,13 @@ private fun MiuixRecordEditorScreen(
                     ),
                     onClick = {
                         val tx = existingTx ?: return@TextButton
-                        viewModel.deleteTransaction(tx)
-                        showDeleteConfirm = false
-                        MiuixToastHelper.showShort(context, "已删除")
-                        onFinish()
+                        viewModel.deleteTransaction(tx) { ok ->
+                            showDeleteConfirm = false
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "已删除")
+                                onFinish()
+                            }
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -1812,10 +1822,13 @@ private fun MiuixRecordEditorScreen(
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
                         val tx = existingTx ?: return@TextButton
-                        viewModel.revokeTransaction(tx, tx.assetId)
-                        showRevokeConfirm = false
-                        MiuixToastHelper.showShort(context, "已撤回并还原资产")
-                        onFinish()
+                        viewModel.revokeTransaction(tx, tx.assetId) { ok ->
+                            showRevokeConfirm = false
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "已撤回并还原资产")
+                                onFinish()
+                            }
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )

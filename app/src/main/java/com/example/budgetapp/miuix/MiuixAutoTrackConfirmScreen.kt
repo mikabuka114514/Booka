@@ -775,6 +775,12 @@ private fun MiuixAutoTrackConfirmScreen(
             )
 
             // OS4 style BottomSheet surface: strict sibling of Scrim; alpha NEVER fades during drag
+            val layerBackdropHostView = LocalView.current
+            DisposableEffect(layerBackdropHostView) {
+                CardSourceBounds.markBlurHost(layerBackdropHostView)
+                onDispose { }
+            }
+
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

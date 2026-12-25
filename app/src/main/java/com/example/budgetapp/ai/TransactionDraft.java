@@ -85,7 +85,20 @@ public class TransactionDraft {
         // 3. remark 记录层 2 特殊标记（如有），否则留空
         transaction.remark = specialTag == null ? "" : specialTag.trim();
 
-        transaction.assetId = assetId;
+        if (type == 2 || isTransfer) {
+            // 转账草稿：assetId 为转出账户、targetAssetId 为转入账户；amount 存优惠后实扣、targetAmount 存目标入账额
+            int fromId = fromAssetId > 0 ? fromAssetId : assetId;
+            double discountAmount = Double.isFinite(discount) && discount > 0.0 ? discount : 0.0;
+            transaction.type = 2;
+            transaction.category = (category == null || category.isEmpty()) ? "资产互转" : category;
+            transaction.subCategory = "";
+            transaction.assetId = fromId;
+            transaction.targetAssetId = toAssetId;
+            transaction.amount = Math.max(0.0, amount - discountAmount);
+            transaction.targetAmount = amount;
+        } else {
+            transaction.assetId = assetId;
+        }
         transaction.currencySymbol = currencySymbol;
         transaction.excludeFromBudget = excludeFromBudget;
         transaction.excludeFromStats = excludeFromStats;

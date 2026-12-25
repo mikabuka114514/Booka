@@ -14,7 +14,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import androidx.cardview.widget.CardView
-import androidx.compose.ui.platform.AndroidComposeView
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -124,17 +124,18 @@ object MiuixSeamlessClickTracker {
         val density = activity.resources.displayMetrics.density
         val screenWidthDp = screenW / density.coerceAtLeast(0.5f)
 
-        val composeViews = ArrayList<AndroidComposeView>(2)
+        val composeViews = ArrayList<View>(2)
         collectComposeViews(decorView, composeViews)
 
         // 优先从后往前（顶层覆盖层优先）查找 Compose 可点击节点
         var bestNode: SemanticsNode? = null
-        var bestHost: AndroidComposeView? = null
+        var bestHost: View? = null
         for (i in composeViews.lastIndex downTo 0) {
             val cv = composeViews[i]
             if (!cv.isShown || cv.width <= 0 || cv.height <= 0) continue
             val found = arrayOfNulls<SemanticsNode>(1)
-            findBestComposeClickNode(cv.semanticsOwner.unmergedRootSemanticsNode, x, y, screenW, screenH, found)
+            val owner = (cv as? ViewRootForTest)?.semanticsOwner ?: continue
+            findBestComposeClickNode(owner.unmergedRootSemanticsNode, x, y, screenW, screenH, found)
             val candidate = found[0] ?: continue
             if (bestNode == null ||
                 candidate.boundsInWindow.width * candidate.boundsInWindow.height <
@@ -298,8 +299,8 @@ object MiuixSeamlessClickTracker {
         }
     }
 
-    private fun collectComposeViews(view: View, out: MutableList<AndroidComposeView>) {
-        if (view is AndroidComposeView) {
+    private fun collectComposeViews(view: View, out: MutableList<View>) {
+        if (view is ViewRootForTest) {
             out.add(view)
         }
         if (view is ViewGroup) {
@@ -330,7 +331,7 @@ object MiuixSeamlessClickTracker {
         best: Array<View?>
     ) {
         if (view.visibility != View.VISIBLE || !view.isShown) return
-        if (view is AndroidComposeView) return
+        if (view is ViewRootForTest) return
         if (view.isClickable && view.isEnabled) {
             val loc = IntArray(2)
             view.getLocationInWindow(loc)
@@ -368,6 +369,7 @@ object MiuixSeamlessClickTracker {
     }
 
     private fun captureViewSnapshot(view: View): String? = runCatching {
+        if (CardSourceBounds.isBlurHost(view)) return null
         val w = view.width
         val h = view.height
         if (w <= 0 || h <= 0 || w > 2400 || h > 2400) return null
@@ -376,7 +378,8 @@ object MiuixSeamlessClickTracker {
         CardSnapshotStore.put(bmp)
     }.getOrNull()
 
-    private fun captureComposeSnapshot(host: AndroidComposeView, rectInWindow: android.graphics.RectF): String? = runCatching {
+    private fun captureComposeSnapshot(host: View, rectInWindow: android.graphics.RectF): String? = runCatching {
+        if (CardSourceBounds.isBlurHost(host)) return null
         val w = rectInWindow.width().roundToInt()
         val h = rectInWindow.height().roundToInt()
         if (w <= 0 || h <= 0 || w > 2400 || h > 2400) return null

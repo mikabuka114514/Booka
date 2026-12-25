@@ -2112,15 +2112,15 @@ public class AiChatActivity extends AppCompatActivity {
             model.editing = false;
 
             // 判断是否为转账
-            if (updatedDraft.isTransfer) {
+            if (updatedDraft.isTransfer || updatedDraft.type == 2) {
                 // 转账逻辑：调用 transferAsset
                 if (updatedDraft.discount > 0 && !TransferDiscountRules.canApplyDiscount(updatedDraft.amount, updatedDraft.discount)) {
                     Toast.makeText(AiChatActivity.this, "优惠金额不能大于或等于转账金额", Toast.LENGTH_SHORT).show();
                     model.saved = false;
                     return;
                 }
-                if (updatedDraft.fromAssetId <= 0 || updatedDraft.toAssetId <= 0) {
-                    Toast.makeText(AiChatActivity.this, "转账需要指定转出和转入资产。", Toast.LENGTH_SHORT).show();
+                if (updatedDraft.fromAssetId <= 0 || updatedDraft.toAssetId <= 0 || updatedDraft.fromAssetId == updatedDraft.toAssetId) {
+                    Toast.makeText(AiChatActivity.this, "请指定两个不同的转出和转入资产账户。", Toast.LENGTH_SHORT).show();
                     model.saved = false;
                     return;
                 }
