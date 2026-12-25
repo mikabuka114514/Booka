@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -26,7 +27,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,6 +70,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -118,6 +121,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 enum class AiChatMessageKind {
     TEXT,
@@ -477,9 +481,11 @@ private fun MiuixAiChatScreen(
 private val AiDialogHyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
 /**
- * 弹窗形态的 AI 记账外壳：半透明遮罩 + 底部圆角弹窗卡片 + 下滑关闭手势。
- * 仅调整视觉容器，不改变聊天/记账交互逻辑。
- * 关闭时先播放遮罩淡出 + 卡片下滑动画，动画结束后再回调 [onDismiss] 真正关闭页面。
+ * 弹窗形态的 AI 记账外壳：半透明遮罩 + 底部圆角弹窗卡片。
+ * 顶部小横条与标题栏空白处支持上下拖动连续调整面板高度（上拉放大、下拉缩小），
+ * 松手按落点/速度吸附到紧凑、默认、全屏放大三档；轻点小横条在默认与全屏放大间切换。
+ * 在最小高度继续下拉（或最小档快速下甩）可下滑关闭；关闭时先播动画再回调 [onDismiss]。
+ * 仅调整容器尺寸与手势，不改变聊天/记账交互逻辑。
  */
 @Composable
 private fun AiChatDialogFrame(
@@ -487,22 +493,55 @@ private fun AiChatDialogFrame(
     content: @Composable (dragModifier: Modifier, onCloseRequest: () -> Unit) -> Unit
 ) {
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
     val scrimAlpha = remember { Animatable(0f) }
-    val sheetOffsetY = remember { Animatable(with(density) { 56.dp.toPx() }) }
-    var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 480.dp.toPx() }) }
+    val slideInOffsetY = remember { Animatable(with(density) { 48.dp.toPx() }) }
+    var sheetFraction by remember { mutableFloatStateOf(0.55f) }
+    var dragOffsetYPx by remember { mutableFloatStateOf(0f) }
+    var containerHeightPx by remember {
+        mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() })
+    }
     var isClosing by remember { mutableStateOf(false) }
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val dragThresholdPx = with(density) { 72.dp.toPx() }
+    val dragThresholdPx = with(density) { 64.dp.toPx() }
+    val minBodyPx = with(density) { 210.dp.toPx() }
+    val closeSnapPx = with(density) { 20.dp.toPx() }
+    val topGapPx = with(density) { 8.dp.toPx() }
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val minFraction = 0.32f
+    val defaultFraction = 0.55f
     val scrimMax = 0.42f
 
-    // 统一关闭入口：先播放收起动画（遮罩淡出 + 卡片下滑），结束后再关闭
+    // 最大高度避开顶部状态栏；键盘弹出时外层可用高度变小，自动约束在键盘上方
+    val maxHeightPx = if (containerHeightPx > 0f) {
+        (containerHeightPx - statusBarTopPx - topGapPx).coerceAtLeast(containerHeightPx * 0.5f)
+    } else {
+        with(density) { 520.dp.toPx() }
+    }
+    val minHeightPx = if (containerHeightPx > 0f) {
+        maxOf(containerHeightPx * minFraction, minBodyPx).coerceAtMost(maxHeightPx)
+    } else {
+        minBodyPx
+    }
+    val defaultHeightPx = (containerHeightPx * defaultFraction).coerceIn(minHeightPx, maxHeightPx)
+    val currentHeightPx = (sheetFraction * containerHeightPx).coerceIn(minHeightPx, maxHeightPx)
+
+    // 统一关闭入口：先播放收起动画（遮罩淡出 + 卡片下滑出屏幕），结束后再关闭
     val requestDismiss: () -> Unit = {
         if (!isClosing) {
             isClosing = true
+            val startOffset = dragOffsetYPx
+            val targetOffset = containerHeightPx.coerceAtLeast(currentHeightPx)
             scope.launch {
                 launch { scrimAlpha.animateTo(0f, tween(220, easing = AiDialogHyperOsEase)) }
-                sheetOffsetY.animateTo(sheetHeightPx, tween(260, easing = AiDialogHyperOsEase))
+                animate(
+                    initialValue = startOffset,
+                    targetValue = targetOffset,
+                    animationSpec = tween(260, easing = AiDialogHyperOsEase)
+                ) { value, _ ->
+                    dragOffsetYPx = value
+                }
                 onDismiss()
             }
         }
@@ -511,34 +550,92 @@ private fun AiChatDialogFrame(
     // 系统返回键 / 手势返回同样走收起动画
     BackHandler(enabled = !isClosing) { requestDismiss() }
 
+    // 平滑吸附到指定高度（同步收回下拉偏移与遮罩透明度）
+    val animateSheetTo: (Float) -> Unit = { targetHeight ->
+        if (containerHeightPx > 0f) {
+            val minFracLimit = minHeightPx / containerHeightPx
+            val maxFracLimit = maxHeightPx / containerHeightPx
+            val targetFraction = (targetHeight / containerHeightPx).coerceIn(minFracLimit, maxFracLimit)
+            val startFraction = sheetFraction
+            val startOffset = dragOffsetYPx
+            scope.launch {
+                launch { scrimAlpha.animateTo(scrimMax, tween(240, easing = AiDialogHyperOsEase)) }
+                launch {
+                    animate(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = tween(260, easing = AiDialogHyperOsEase)
+                    ) { progress, _ ->
+                        sheetFraction = startFraction + (targetFraction - startFraction) * progress
+                    }
+                }
+                launch {
+                    animate(
+                        initialValue = startOffset,
+                        targetValue = 0f,
+                        animationSpec = tween(240, easing = AiDialogHyperOsEase)
+                    ) { value, _ ->
+                        dragOffsetYPx = value
+                    }
+                }
+            }
+        }
+    }
+
     val dragModifier = Modifier.draggable(
         orientation = Orientation.Vertical,
         enabled = !isClosing,
         state = rememberDraggableState { delta ->
-            scope.launch {
-                sheetOffsetY.snapTo((sheetOffsetY.value + delta).coerceAtLeast(0f))
-                val progress = (sheetOffsetY.value / sheetHeightPx).coerceIn(0f, 1f)
-                scrimAlpha.snapTo(scrimMax * (1f - progress))
+            if (containerHeightPx > 0f) {
+                val h = (sheetFraction * containerHeightPx).coerceIn(minHeightPx, maxHeightPx)
+                val minFracLimit = minHeightPx / containerHeightPx
+                val maxFracLimit = maxHeightPx / containerHeightPx
+                if (delta < 0f && dragOffsetYPx > 0f) {
+                    // 先收回下拉位移，剩余行程再用于拉高面板
+                    val pullUp = -delta
+                    val consumed = minOf(pullUp, dragOffsetYPx)
+                    dragOffsetYPx -= consumed
+                    val remain = pullUp - consumed
+                    if (remain > 0f) {
+                        sheetFraction = ((h + remain) / containerHeightPx).coerceIn(minFracLimit, maxFracLimit)
+                    }
+                } else {
+                    // delta 向下为正：下拉减小高度、上拉增大高度；高度触底后多余行程转为下拉关闭位移
+                    val nextH = (h - delta).coerceIn(minHeightPx, maxHeightPx)
+                    sheetFraction = (nextH / containerHeightPx).coerceIn(minFracLimit, maxFracLimit)
+                    val overflowDown = delta - (h - nextH)
+                    if (overflowDown > 0f) {
+                        dragOffsetYPx = (dragOffsetYPx + overflowDown).coerceAtMost(containerHeightPx)
+                    }
+                }
+                val dismissProgress = (dragOffsetYPx / (containerHeightPx * 0.6f)).coerceIn(0f, 1f)
+                scope.launch { scrimAlpha.snapTo(scrimMax * (1f - dismissProgress)) }
             }
         },
         onDragStopped = { velocity ->
-            if (sheetOffsetY.value > dragThresholdPx || velocity > 900f) {
+            if (dragOffsetYPx > dragThresholdPx || (velocity > 1200f && currentHeightPx <= minHeightPx + closeSnapPx)) {
                 requestDismiss()
             } else {
-                scope.launch {
-                    launch { scrimAlpha.animateTo(scrimMax, tween(240, easing = AiDialogHyperOsEase)) }
-                    sheetOffsetY.animateTo(0f, tween(240, easing = AiDialogHyperOsEase))
-                }
+                // 叠加甩动速度预测落点，上甩放大、下甩缩小并吸附到最近档位
+                val projectedH = (currentHeightPx - velocity * 0.14f).coerceIn(minHeightPx, maxHeightPx)
+                val anchors = floatArrayOf(minHeightPx, defaultHeightPx, maxHeightPx)
+                val targetH = anchors.minByOrNull { abs(it - projectedH) } ?: defaultHeightPx
+                animateSheetTo(targetH)
             }
         }
     )
 
     LaunchedEffect(Unit) {
         launch { scrimAlpha.animateTo(scrimMax, tween(220)) }
-        launch { sheetOffsetY.animateTo(0f, tween(280)) }
+        launch { slideInOffsetY.animateTo(0f, tween(280, easing = AiDialogHyperOsEase)) }
     }
 
-    Box(modifier = Modifier.fillMaxSize().imePadding()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .onSizeChanged { containerHeightPx = it.height.toFloat() }
+    ) {
         // 遮罩：与弹窗卡片为兄弟节点，点击遮罩关闭弹窗
         Box(
             modifier = Modifier
@@ -556,9 +653,8 @@ private fun AiChatDialogFrame(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.55f)
-                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-                .graphicsLayer { translationY = sheetOffsetY.value }
+                .height(with(density) { currentHeightPx.toDp() })
+                .graphicsLayer { translationY = dragOffsetYPx + slideInOffsetY.value }
                 .clip(sheetShape)
                 .background(MiuixTheme.colorScheme.background)
                 .border(
@@ -569,19 +665,30 @@ private fun AiChatDialogFrame(
                 .navigationBarsPadding()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 拖拽手柄：按住下滑可关闭弹窗
+                // 拖拽手柄：上拉放大、下拉缩小，最小档继续下拉可关闭；轻点在默认与全屏放大间切换
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(32.dp)
                         .then(dragModifier)
-                        .padding(top = 12.dp, bottom = 4.dp),
+                        .clickable(
+                            enabled = !isClosing,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (currentHeightPx >= maxHeightPx - closeSnapPx) {
+                                animateSheetTo(defaultHeightPx)
+                            } else {
+                                animateSheetTo(maxHeightPx)
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
                             .size(width = 36.dp, height = 4.dp)
                             .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f))
                     )
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -1174,9 +1281,9 @@ internal fun AiDraftCard(
                                 MiuixToastHelper.showShort(context, "请输入有效金额。")
                                 return@TextButton
                             }
-                            if (draft.isTransfer) {
-                                if (draft.fromAssetId <= 0 || draft.toAssetId <= 0) {
-                                    MiuixToastHelper.showShort(context, "转账需要指定转出和转入资产。")
+                            if (draft.isTransfer || draft.type == 2) {
+                                if (draft.fromAssetId <= 0 || draft.toAssetId <= 0 || draft.fromAssetId == draft.toAssetId) {
+                                    MiuixToastHelper.showShort(context, "请指定两个不同的转出和转入资产账户。")
                                     return@TextButton
                                 }
                                 val fromAcc = assets.firstOrNull { it.id == draft.fromAssetId }
