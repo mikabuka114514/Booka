@@ -1217,7 +1217,8 @@ private fun AssetCardWithFaceBackground(
                     .align(Alignment.TopEnd)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.34f))
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1225,7 +1226,7 @@ private fun AssetCardWithFaceBackground(
                     )
                     .padding(horizontal = 11.dp, vertical = 5.dp)
             ) {
-                Text(text = "管理", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                Text(text = "管理", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
             Column(
                 modifier = Modifier
@@ -1262,6 +1263,23 @@ private fun AssetCardWithFaceBackground(
                         CardFacePillAction(text = "资金明细 ›", onClick = onFundLogClick)
                     }
                 } else {
+                    Text(
+                        text = amountStr,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!subtitle.isNullOrEmpty()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.86f),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1273,9 +1291,9 @@ private fun AssetCardWithFaceBackground(
                         )
                         Text(
                             text = account.name,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = Color.White.copy(alpha = 0.94f),
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (isDefault) {
@@ -1288,21 +1306,7 @@ private fun AssetCardWithFaceBackground(
                                 Text(text = "默认", fontSize = 10.sp, color = Color.White)
                             }
                         }
-                    }
-                    if (!subtitle.isNullOrEmpty()) {
-                        Text(
-                            text = subtitle,
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.86f),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = amountStr, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Spacer(modifier = Modifier.weight(1f))
                         if (account.type != 4) {
                             CardFacePillAction(text = "资金明细 ›", onClick = onFundLogClick)
                         }
@@ -1318,11 +1322,12 @@ private fun CardFacePillAction(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.30f))
+            .background(Color.Black.copy(alpha = 0.58f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }
 
