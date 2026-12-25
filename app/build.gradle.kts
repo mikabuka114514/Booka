@@ -254,6 +254,7 @@ dependencies {
 
     // 11. Jetpack Compose & Miuix OS4 UI
     implementation(libs.activity.compose)
+    implementation(libs.androidx.core.splashscreen)
     implementation("androidx.compose.runtime:runtime-livedata:1.10.5")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation(libs.miuix.ui)

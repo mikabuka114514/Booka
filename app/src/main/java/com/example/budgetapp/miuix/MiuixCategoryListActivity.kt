@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -566,7 +567,7 @@ private fun CategoryBillRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (hasSvg) {
                         AndroidView(
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(14.dp).clip(CircleShape),
                             factory = { ctx -> android.widget.ImageView(ctx) },
                             update = { iv -> AssetIconHelper.bindSvgIcon(iv, asset.svgIcon) }
                         )

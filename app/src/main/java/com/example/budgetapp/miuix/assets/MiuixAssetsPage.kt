@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -1166,10 +1168,18 @@ private fun AssetCardWithFaceBackground(
         cornerRadius = 18.dp,
         insideMargin = PaddingValues(0.dp)
     ) {
-        Box(
-            modifier = Modifier
+        val cardSizeModifier = if (bgBitmap != null && bgBitmap.height > 0 && bgBitmap.width > 0) {
+            val ratio = (bgBitmap.width.toFloat() / bgBitmap.height.toFloat()).coerceIn(0.62f, 2.2f)
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .heightIn(min = 172.dp)
+        }
+        Box(
+            modifier = cardSizeModifier
                 .clip(RoundedCornerShape(18.dp))
                 .background(MiuixTheme.colorScheme.surfaceContainer)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -1180,7 +1190,7 @@ private fun AssetCardWithFaceBackground(
                     contentDescription = null,
                     modifier = Modifier.matchParentSize(),
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter
+                    alignment = Alignment.Center
                 )
             } else {
                 Box(

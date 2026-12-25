@@ -1004,7 +1004,7 @@ private fun DetailsTransactionRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (AssetIconHelper.hasSvgIcon(asset.svgIcon)) {
                         AndroidView(
-                            modifier = Modifier.size(12.dp),
+                            modifier = Modifier.size(12.dp).clip(CircleShape),
                             factory = { ctx -> ImageView(ctx) },
                             update = { iv -> AssetIconHelper.bindSvgIcon(iv, asset.svgIcon) }
                         )

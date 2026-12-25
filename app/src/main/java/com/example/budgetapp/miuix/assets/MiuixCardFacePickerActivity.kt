@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -903,12 +904,38 @@ private fun CatalogFaceGridTile(
                     .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.18f) else Color(0xFF1C1C1E))
             ) {
                 if (thumb != null) {
+                    val bmp = thumb.asImageBitmap()
+                    val isPortrait = thumb.height > thumb.width
                     Image(
-                        bitmap = thumb.asImageBitmap(),
-                        contentDescription = item.name,
+                        bitmap = bmp,
+                        contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.40f
                     )
+                    if (isPortrait) {
+                        val ratio = (thumb.width.toFloat() / thumb.height.toFloat()).coerceAtLeast(0.1f)
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = item.name,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxHeight()
+                                .padding(vertical = 4.dp)
+                                .aspectRatio(ratio)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.Center
+                        )
+                    } else {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = item.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.Center
+                        )
+                    }
                 } else {
                     Text(
                         text = item.bank,
@@ -961,12 +988,38 @@ private fun CustomFaceGridTile(
                     .background(Color(0xFF1C1C1E))
             ) {
                 if (thumb != null) {
+                    val bmp = thumb.asImageBitmap()
+                    val isPortrait = thumb.height > thumb.width
                     Image(
-                        bitmap = thumb.asImageBitmap(),
-                        contentDescription = item.name,
+                        bitmap = bmp,
+                        contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.40f
                     )
+                    if (isPortrait) {
+                        val ratio = (thumb.width.toFloat() / thumb.height.toFloat()).coerceAtLeast(0.1f)
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = item.name,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxHeight()
+                                .padding(vertical = 4.dp)
+                                .aspectRatio(ratio)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.Center
+                        )
+                    } else {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = item.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.Center
+                        )
+                    }
                 }
                 if (selected) {
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -1102,12 +1155,38 @@ private fun PreviewArtworkWithOverlay(
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
     ) {
         if (bmp != null) {
+            val img = bmp.asImageBitmap()
+            val isPortrait = bmp.height > bmp.width
             Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = item.name,
+                bitmap = img,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                alpha = 0.40f
             )
+            if (isPortrait) {
+                val ratio = (bmp.width.toFloat() / bmp.height.toFloat()).coerceAtLeast(0.1f)
+                Image(
+                    bitmap = img,
+                    contentDescription = item.name,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxHeight()
+                        .padding(vertical = 8.dp)
+                        .aspectRatio(ratio)
+                        .clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.Center
+                )
+            } else {
+                Image(
+                    bitmap = img,
+                    contentDescription = item.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.Center
+                )
+            }
         }
         Box(
             modifier = Modifier

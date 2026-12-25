@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -303,8 +306,47 @@ private fun MiuixMainShell(
     }
 
     BudgetMiuixTheme {
+        BackHandler(enabled = controller.currentTabId == R.id.nav_budget) {
+            controller.selectTab(R.id.nav_record)
+        }
         val bgColor = MiuixTheme.colorScheme.background
         val rootBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+        val launchContext = LocalContext.current
+        val launchDurationMs = MotionPolicy.durationOrZero(launchContext, 340)
+        val launchNavDurationMs = MotionPolicy.durationOrZero(launchContext, 280)
+        val launchOffsetPx = with(LocalDensity.current) { 18.dp.toPx() }
+        val launchNavOffsetPx = with(LocalDensity.current) { 14.dp.toPx() }
+        var hasEntered by remember { mutableStateOf(launchDurationMs == 0) }
+        LaunchedEffect(Unit) {
+            if (!hasEntered) hasEntered = true
+        }
+        val contentAlpha by animateFloatAsState(
+            targetValue = if (hasEntered) 1f else 0f,
+            animationSpec = tween(durationMillis = MotionPolicy.durationOrZero(launchContext, 280)),
+            label = "launch_content_alpha"
+        )
+        val contentProgress by animateFloatAsState(
+            targetValue = if (hasEntered) 1f else 0f,
+            animationSpec = tween(durationMillis = launchDurationMs, easing = TabSlideEasing),
+            label = "launch_content_offset"
+        )
+        val navAlpha by animateFloatAsState(
+            targetValue = if (hasEntered) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = launchNavDurationMs,
+                delayMillis = if (launchNavDurationMs == 0) 0 else 60
+            ),
+            label = "launch_nav_alpha"
+        )
+        val navProgress by animateFloatAsState(
+            targetValue = if (hasEntered) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = launchNavDurationMs,
+                delayMillis = if (launchNavDurationMs == 0) 0 else 60,
+                easing = TabSlideEasing
+            ),
+            label = "launch_nav_offset"
+        )
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides rootBackdrop,
@@ -315,6 +357,10 @@ private fun MiuixMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = contentAlpha
+                            translationY = (1f - contentProgress) * launchOffsetPx
+                        }
                         .layerBackdrop(rootBackdrop)
                         .background(bgColor)
                 ) {
@@ -419,6 +465,10 @@ private fun MiuixMainShell(
                     backdrop = rootBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            alpha = navAlpha
+                            translationY = (1f - navProgress) * launchNavOffsetPx
+                        }
                         .onSizeChanged { navHeightPx = it.height },
                     onRecordLongPress = if (multiLedgerEnabled == true) {
                         {

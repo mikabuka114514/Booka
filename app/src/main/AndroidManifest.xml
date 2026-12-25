@@ -54,6 +54,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.BudgetApp">
 
         <!-- ONNX Runtime 1.22 的遥测初始化 Provider 在原生库加载前调用 JNI，启动时必然报
@@ -64,6 +65,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.BudgetApp.Starting"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

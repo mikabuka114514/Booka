@@ -11,4 +11,10 @@
     </style>
 
     <style name="Theme.BudgetApp" parent="Base.Theme.BudgetApp" />
+
+    <style name="Theme.BudgetApp.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/app_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.BudgetApp</item>
+    </style>
 </resources>

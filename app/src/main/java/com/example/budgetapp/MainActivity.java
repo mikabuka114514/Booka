@@ -7,13 +7,18 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Toast;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import androidx.lifecycle.ViewModelProvider;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.view.View;
+import android.view.animation.AccelerateInterpolator;
 
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
@@ -88,10 +93,44 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
         SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         ThemeConfig.applyNightMode(this);
 
         super.onCreate(savedInstanceState);
+
+        if (savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()) {
+            splashScreen.setOnExitAnimationListener(provider -> {
+                View splashView = provider.getView();
+                View iconView = provider.getIconView();
+                AccelerateInterpolator interpolator = new AccelerateInterpolator();
+
+                iconView.animate()
+                        .scaleX(1.12f)
+                        .scaleY(1.12f)
+                        .alpha(0f)
+                        .setDuration(260L)
+                        .setInterpolator(interpolator)
+                        .start();
+
+                splashView.animate()
+                        .alpha(0f)
+                        .setDuration(300L)
+                        .setInterpolator(interpolator)
+                        .setListener(new AnimatorListenerAdapter() {
+                            @Override
+                            public void onAnimationEnd(Animator animation) {
+                                provider.remove();
+                            }
+
+                            @Override
+                            public void onAnimationCancel(Animator animation) {
+                                provider.remove();
+                            }
+                        })
+                        .start();
+            });
+        }
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
@@ -132,17 +171,6 @@ public class MainActivity extends AppCompatActivity {
         }
 
         shellController = MiuixMainShellController.attach(this, financeViewModel, targetNavId);
-
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (shellController != null && shellController.getCurrentTabId() == R.id.nav_budget) {
-                    shellController.selectTab(R.id.nav_record);
-                } else {
-                    finish();
-                }
-            }
-        });
 
         checkPermissions();
         maybeLaunchOnboarding();
