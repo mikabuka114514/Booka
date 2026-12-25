@@ -105,10 +105,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Community
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Months
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -348,7 +350,7 @@ class MiuixRecordPage(
                     }
                 }
                 MiuixTopBarCircleButton(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_miuix_jump_previous),
+                    symbol = MiuixIcons.Symbol.Months,
                     contentDescription = "跳转到日期",
                     onClick = { openDatePicker(hostView) }
                 )
@@ -369,7 +371,7 @@ class MiuixRecordPage(
                 var templateBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Box(modifier = Modifier.onGloballyPositioned { templateBtnCoords = it }) {
                     MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.Edit,
+                        symbol = MiuixIcons.Symbol.Copy,
                         contentDescription = "记账模板",
                         onClick = {
                             HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
@@ -388,7 +390,7 @@ class MiuixRecordPage(
                 var settingsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Box(modifier = Modifier.onGloballyPositioned { settingsBtnCoords = it }) {
                     MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.More,
+                        symbol = MiuixIcons.Symbol.Settings,
                         contentDescription = "设置",
                         onClick = {
                             val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, hostView, pinSnapshotInPlace = true)

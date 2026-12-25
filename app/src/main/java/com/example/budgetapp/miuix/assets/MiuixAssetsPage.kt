@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -100,7 +101,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Financial
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
@@ -521,7 +522,7 @@ fun MiuixAssetsPage(
                             var depositBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                             Box(modifier = Modifier.onGloballyPositioned { depositBtnCoords = it }) {
                                 MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Edit,
+                                    symbol = MiuixIcons.Symbol.Financial,
                                     contentDescription = "定期存款",
                                     onClick = {
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)

@@ -2,7 +2,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/nav_record"
-        android:title="记账"
+        android:title="首页"
         android:icon="@drawable/ic_nav_record"/>
 
     <item

@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.BankCards
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
-import top.yukonga.miuix.kmp.icon.symbol.Months
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -66,7 +66,7 @@ class MiuixFloatingNavController(
     private var showBudgetState: Boolean = showBudget
     private var showAssetsState: Boolean = showAssets
     private var showDetailsState: Boolean = showDetails
-    private var recordLabelState: String = "记账"
+    private var recordLabelState: String = "首页"
     private val visibleTabsState: MutableState<List<MiuixNavTab>> = mutableStateOf(
         buildTabs(showBudget, showAssets, showDetails, recordLabelState)
     )
@@ -107,7 +107,7 @@ class MiuixFloatingNavController(
     }
 
     fun setRecordTabLabel(label: String) {
-        val clean = label.ifBlank { "记账" }
+        val clean = label.ifBlank { "首页" }
         if (recordLabelState != clean) {
             recordLabelState = clean
             visibleTabsState.value = buildTabs(showBudgetState, showAssetsState, showDetailsState, recordLabelState)
@@ -142,9 +142,9 @@ class MiuixFloatingNavController(
             showBudget: Boolean,
             showAssets: Boolean,
             showDetails: Boolean,
-            recordLabel: String = "记账"
+            recordLabel: String = "首页"
         ): List<MiuixNavTab> = buildList {
-            add(MiuixNavTab(R.id.nav_record, recordLabel.ifBlank { "记账" }, MiuixIcons.Symbol.Months))
+            add(MiuixNavTab(R.id.nav_record, recordLabel.ifBlank { "首页" }, MiuixIcons.Symbol.HomeScreen))
             if (showBudget) {
                 add(MiuixNavTab(R.id.nav_budget, "预算", MiuixIcons.Symbol.Wallet))
             }

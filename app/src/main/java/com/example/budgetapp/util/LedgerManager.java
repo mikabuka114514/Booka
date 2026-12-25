@@ -150,7 +150,7 @@ public final class LedgerManager {
     }
 
     /**
-     * 根据当前多账本开关、激活账本与账本列表计算底部导航栏「记账」Tab 动态文案
+     * 根据当前多账本开关、激活账本与账本列表计算底部导航栏「首页」Tab 动态文案
      */
     @NonNull
     public static String resolveRecordTabLabel(
@@ -159,7 +159,7 @@ public final class LedgerManager {
             @Nullable List<LedgerEntity> ledgers
     ) {
         if (!multiLedgerEnabled) {
-            return "记账";
+            return "首页";
         }
         if (activeLedgerId == TOTAL_LEDGER_ID) {
             return "总账本";
@@ -168,14 +168,14 @@ public final class LedgerManager {
             for (LedgerEntity ledger : ledgers) {
                 if (ledger != null && ledger.id == activeLedgerId) {
                     if (ledger.isDefault) {
-                        return "记账";
+                        return "首页";
                     }
                     String name = ledger.name != null ? ledger.name.trim() : "";
-                    return name.isEmpty() ? "记账" : name;
+                    return name.isEmpty() ? "首页" : name;
                 }
             }
         }
-        return "记账";
+        return "首页";
     }
 
     /**
