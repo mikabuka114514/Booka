@@ -1,37 +1,20 @@
 package com.example.budgetapp.util;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
-import android.graphics.PixelFormat;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Locale;
 
 /**
- * 统一的记账 Toast 通知工具：
- * Android 11+ / HyperOS 会拦截后台进程发起的系统 Toast，
- * 因此在拥有悬浮窗权限（SYSTEM_ALERT_WINDOW）时优先通过 WindowManager 弹出全局悬浮 Toast 胶囊，
- * 确保在任意 App、桌面或后台静默记账时都能稳定弹出；无悬浮窗权限时自动回退系统 Toast。
+ * 统一的记账 Toast 通知工具，统一使用系统 Toast。
  */
 public final class BookkeepingToastHelper {
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final long DISPLAY_DURATION_MS = 2500L;
 
     private static Toast sLastToast;
-    private static View sOverlayView;
-    private static WindowManager sOverlayWm;
-    private static Runnable sDismissRunnable;
 
     private BookkeepingToastHelper() {}
 
@@ -93,114 +76,7 @@ public final class BookkeepingToastHelper {
     public static void showMessage(Context context, String message) {
         if (context == null || TextUtils.isEmpty(message)) return;
         final Context appCtx = context.getApplicationContext();
-        MAIN_HANDLER.post(() -> {
-            if (canUseOverlay(appCtx) && showOverlayToast(appCtx, message)) {
-                return;
-            }
-            showSystemToast(appCtx, message);
-        });
-    }
-
-    private static boolean canUseOverlay(Context appCtx) {
-        try {
-            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(appCtx);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean showOverlayToast(Context appCtx, String message) {
-        try {
-            WindowManager wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
-            if (wm == null) return false;
-
-            removeOverlayImmediate();
-
-            float density = appCtx.getResources().getDisplayMetrics().density;
-            int padH = Math.round(18f * density);
-            int padV = Math.round(10f * density);
-            int maxWidth = Math.round(appCtx.getResources().getDisplayMetrics().widthPixels * 0.86f);
-
-            com.example.budgetapp.miuix.MiuixViewStyler.Palette palette =
-                    com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(appCtx);
-
-            TextView tv = new TextView(appCtx);
-            tv.setText(message);
-            tv.setTextColor(palette.getOnSurface());
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            tv.setMaxLines(2);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setMaxWidth(maxWidth);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(padH, padV, padH, padV);
-
-            // 与 OS4 全局柔光玻璃统一：半透明玻璃胶囊 + 渐变高光描边 + 柔光高光。
-            tv.setBackground(com.example.budgetapp.miuix.MiuixOs4GlassDrawable.create(
-                    appCtx, palette, 22f * density));
-            tv.setElevation(10f * density);
-            tv.setAlpha(0f);
-
-            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    : WindowManager.LayoutParams.TYPE_PHONE;
-            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT
-            );
-            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            params.y = Math.round(92f * density);
-            // 不要给悬浮窗加 FLAG_BLUR_BEHIND：HyperOS 等 ROM 会把窗口级背景模糊铺满整块屏幕，
-            // 悬浮 Toast 弹出时整页背景都会被模糊掉。玻璃质感完全由半透明 MiuixOs4GlassDrawable 本体提供。
-
-            wm.addView(tv, params);
-            sOverlayView = tv;
-            sOverlayWm = wm;
-
-            tv.animate().alpha(1f).setDuration(180L).start();
-
-            final View targetView = tv;
-            sDismissRunnable = () -> {
-                if (sOverlayView != targetView) return;
-                targetView.animate()
-                        .alpha(0f)
-                        .setDuration(200L)
-                        .setListener(new AnimatorListenerAdapter() {
-                            @Override
-                            public void onAnimationEnd(Animator animation) {
-                                if (sOverlayView == targetView) {
-                                    removeOverlayImmediate();
-                                }
-                            }
-                        })
-                        .start();
-            };
-            MAIN_HANDLER.postDelayed(sDismissRunnable, DISPLAY_DURATION_MS);
-            return true;
-        } catch (Throwable ignored) {
-            removeOverlayImmediate();
-            return false;
-        }
-    }
-
-    private static void removeOverlayImmediate() {
-        if (sDismissRunnable != null) {
-            MAIN_HANDLER.removeCallbacks(sDismissRunnable);
-            sDismissRunnable = null;
-        }
-        if (sOverlayView != null && sOverlayWm != null) {
-            try {
-                sOverlayView.animate().cancel();
-                sOverlayWm.removeViewImmediate(sOverlayView);
-            } catch (Throwable ignored) {}
-        }
-        sOverlayView = null;
-        sOverlayWm = null;
+        MAIN_HANDLER.post(() -> showSystemToast(appCtx, message));
     }
 
     private static void showSystemToast(Context appCtx, String message) {

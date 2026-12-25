@@ -252,7 +252,7 @@ fun MiuixSettingsScreen(
                                                     searchQuery = ""
                                                 }
                                             },
-                                            label = "搜索设置项（如：WebDAV、分类、指纹、日志）"
+                                            label = ""
                                         )
                                     },
                                     onExpandedChange = { expanded ->
@@ -266,33 +266,40 @@ fun MiuixSettingsScreen(
                                 ) {
                                     val results = MiuixSettingsSearchIndex.search(searchQuery)
                                     if (searchQuery.isNotBlank()) {
-                                        SmallTitle(text = "搜索结果（${results.size}）")
-                                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                                            if (results.isEmpty()) {
-                                                ArrowPreference(
-                                                    title = "未找到匹配的设置项",
-                                                    summary = "试试搜索：分类、预算、AI、WebDAV、日志",
-                                                    onClick = { searchQuery = "" }
-                                                )
-                                            } else {
-                                                results.forEach { entry ->
+                                        androidx.compose.foundation.layout.Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SmallTitle(text = "搜索结果（${results.size}）")
+                                            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                                if (results.isEmpty()) {
                                                     ArrowPreference(
-                                                        title = entry.title,
-                                                        summary = entry.path,
-                                                        onClick = {
-                                                            when (val action = entry.action) {
-                                                                is SettingsSearchAction.Route -> {
-                                                                    // 先收起搜索面板（源节点随之卸载，不挂 navTransitionSource 避免残留绑定），再执行页内跳转
-                                                                    searchExpanded = false
-                                                                    navState.push(action.route)
-                                                                }
-                                                                SettingsSearchAction.ClearSearch -> {
-                                                                    searchQuery = ""
-                                                                    searchExpanded = false
+                                                        title = "未找到匹配的设置项",
+                                                        summary = "试试搜索：分类、预算、AI、WebDAV、日志",
+                                                        onClick = { searchQuery = "" }
+                                                    )
+                                                } else {
+                                                    results.forEach { entry ->
+                                                        ArrowPreference(
+                                                            title = entry.title,
+                                                            summary = entry.path,
+                                                            onClick = {
+                                                                when (val action = entry.action) {
+                                                                    is SettingsSearchAction.Route -> {
+                                                                        // 先收起搜索面板（源节点随之卸载，不挂 navTransitionSource 避免残留绑定），再执行页内跳转
+                                                                        searchExpanded = false
+                                                                        navState.push(action.route)
+                                                                    }
+                                                                    SettingsSearchAction.ClearSearch -> {
+                                                                        searchQuery = ""
+                                                                        searchExpanded = false
+                                                                    }
                                                                 }
                                                             }
-                                                        }
-                                                    )
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
