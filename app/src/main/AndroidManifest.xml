@@ -258,7 +258,7 @@
 
         <activity android:name=".ui.PhotoBackupSettingsActivity"
             android:label="照片备注设置"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize"/>
 
 
@@ -266,7 +266,7 @@
             android:name=".miuix.MiuixReimburseActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -274,13 +274,13 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixAiFeatureCenterActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -288,13 +288,13 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixDuplicateCleanupActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
 
@@ -302,14 +302,14 @@
             android:name=".miuix.MiuixTagDetailActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixEntryTemplateManagerActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -317,48 +317,48 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixFeatureCenterActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixWidgetPickerActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixImportBatchActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixBudgetOverviewActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixInterestFreeActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixAssetTrendActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -366,7 +366,7 @@
             android:label="定期存款"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -374,7 +374,7 @@
             android:label="资金明细"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -382,41 +382,41 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixBatchEditActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixFinancialReportActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.AiSettingActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.AiCategoryRuleActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.AiPromptEditorActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -424,7 +424,7 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <!-- AI 记账弹窗：以半透明浮层弹窗展示，不进入全屏页面，减少打扰 -->
         <activity
@@ -475,7 +475,7 @@
         <activity
             android:name=".ui.ImageViewerActivity"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.AppCompat.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".ui.PhotoActionActivity"
@@ -487,42 +487,42 @@
         <activity
             android:name=".ui.SettingsActivity"
             android:label="设置"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.WebdavSettingsActivity"
             android:label="WebDAV备份设置"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.OpenSourceLicenseActivity"
             android:label="开源许可"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.AiGuideActivity"
             android:label="AI 记账配置指南"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.AiModelManagerActivity"
             android:label="模型配置管理"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
 
         <activity
             android:name=".ui.VectorLearningActivity"
             android:label="向量模型学习"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
@@ -535,36 +535,36 @@
 
 
 
-        <activity android:name=".ui.AssistantManagerActivity" android:theme="@style/Theme.BudgetApp.CardTransform"  android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.AssistantManagerActivity" android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".KeywordSettingActivity" android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:name=".KeywordSettingActivity"
             android:label="关键字设置"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize"/>
+            android:windowSoftInputMode="adjustResize" />
 
 
         <activity
             android:name=".ui.AssetCategorySettingsActivity"
             android:label="资产分类设置"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".ui.DefaultPageActivity"
             android:label="应用默认页面设置"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
 
-        <activity android:name=".ui.UserNoticeActivity" android:theme="@style/Theme.BudgetApp.CardTransform"  android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.UserNoticeActivity" android:windowSoftInputMode="adjustResize" />
 
-        <activity android:name=".ui.PrivacyPolicyActivity" android:theme="@style/Theme.BudgetApp.CardTransform"  android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ui.PrivacyPolicyActivity" android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.BudgetHistoryActivity"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
@@ -575,21 +575,21 @@
             android:name=".ui.InstallmentDetailActivity"
             android:label="分期详情"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixDateDetailActivity"
             android:label="当日账单"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".miuix.MiuixLedgerManagerActivity"
             android:label="多账本"
             android:exported="true"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -606,27 +606,27 @@
             android:label="AA 账本"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixAaExpenseEditorActivity"
             android:label="记一笔 AA"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixRecordEditorActivity"
             android:label="记一笔"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixCategoryListActivity"
             android:label="分类明细"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -634,14 +634,14 @@
             android:label="编辑资产"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixAssetTransferActivity"
             android:label="资产转移"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.assets.MiuixCardFacePickerActivity"
@@ -649,21 +649,21 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixDebtLentActivity"
             android:label="负债与借出"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <activity
             android:name=".miuix.MiuixOnboardingActivity"
             android:label="欢迎使用布卡记账"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.BudgetApp.CardTransform" />
+            android:theme="@style/Theme.BudgetApp" />
 
         <service
             android:name=".service.AiScanTileService"
@@ -697,14 +697,14 @@
             android:name=".ui.AutoTagSettingsActivity"
             android:label="分类规则"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".pack.FeaturePackActivity"
             android:label="离线识别组件"
             android:exported="false"
-            android:theme="@style/Theme.BudgetApp.CardTransform"
+            android:theme="@style/Theme.BudgetApp"
             android:windowSoftInputMode="adjustResize" />
 
 

@@ -105,15 +105,11 @@ class MiuixRecordEditorActivity : ComponentActivity() {
         val epochDay = intent.getLongExtra(EXTRA_EPOCH_DAY, LocalDate.now().toEpochDay())
         val initialDate = LocalDate.ofEpochDay(epochDay)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixRecordEditorActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixRecordEditorScreen(
                     editTxId = editTxId,

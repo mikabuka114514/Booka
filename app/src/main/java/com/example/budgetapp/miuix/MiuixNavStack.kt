@@ -97,6 +97,27 @@ internal fun <T : NavKey> MiuixNavStackHost(
                 entry<MiuixSettingsRoute.TagManager> { content(it as T) }
         entry<MiuixSettingsRoute.RecordManagement> { content(it as T) }
         entry<MiuixSettingsRoute.AutoTrack> { content(it as T) }
+        entry<MiuixSettingsRoute.WidgetPicker> { content(it as T) }
+        entry<MiuixSettingsRoute.FeatureCenter> { content(it as T) }
+        entry<MiuixSettingsRoute.AiFeatureCenter> { content(it as T) }
+        entry<MiuixSettingsRoute.AssistantManager> { content(it as T) }
+        entry<MiuixSettingsRoute.DuplicateCleanup> { content(it as T) }
+        entry<MiuixSettingsRoute.A11yRuleManager> { content(it as T) }
+        entry<MiuixSettingsRoute.EntryTemplateManager> { content(it as T) }
+        entry<MiuixSettingsRoute.BatchEdit> { content(it as T) }
+        entry<MiuixSettingsRoute.ReimbursementClaims> { content(it as T) }
+        entry<MiuixSettingsRoute.FinancialReport> { content(it as T) }
+        entry<MiuixSettingsRoute.AssetTrend> { content(it as T) }
+        entry<MiuixSettingsRoute.SavingPlan> { content(it as T) }
+        entry<MiuixSettingsRoute.BudgetOverview> { content(it as T) }
+        entry<MiuixSettingsRoute.InterestFree> { content(it as T) }
+        entry<MiuixSettingsRoute.VectorLearning> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTagSettings> { content(it as T) }
+        entry<MiuixSettingsRoute.AiPromptEditor> { content(it as T) }
+        entry<MiuixSettingsRoute.LedgerManager> { content(it as T) }
+        entry<MiuixSettingsRoute.TagDetail> { content(it as T) }
+        entry<MiuixSettingsRoute.FeaturePack> { content(it as T) }
+        entry<MiuixSettingsRoute.AaLedger> { content(it as T) }
     }
 }
 
@@ -142,6 +163,27 @@ sealed interface MiuixSettingsRoute : NavKey {
         data object TagManager : MiuixSettingsRoute
     data object RecordManagement : MiuixSettingsRoute
     data object AutoTrack : MiuixSettingsRoute
+    data object WidgetPicker : MiuixSettingsRoute
+    data object FeatureCenter : MiuixSettingsRoute
+    data object AiFeatureCenter : MiuixSettingsRoute
+    data object AssistantManager : MiuixSettingsRoute
+    data object DuplicateCleanup : MiuixSettingsRoute
+    data object A11yRuleManager : MiuixSettingsRoute
+    data object EntryTemplateManager : MiuixSettingsRoute
+    data object BatchEdit : MiuixSettingsRoute
+    data object ReimbursementClaims : MiuixSettingsRoute
+    data object FinancialReport : MiuixSettingsRoute
+    data object AssetTrend : MiuixSettingsRoute
+    data object SavingPlan : MiuixSettingsRoute
+    data object BudgetOverview : MiuixSettingsRoute
+    data object InterestFree : MiuixSettingsRoute
+    data object VectorLearning : MiuixSettingsRoute
+    data object AutoTagSettings : MiuixSettingsRoute
+    data object AiPromptEditor : MiuixSettingsRoute
+    data object LedgerManager : MiuixSettingsRoute
+    data class TagDetail(val tag: String) : MiuixSettingsRoute
+    data class FeaturePack(val packId: String?, val autoStart: Boolean) : MiuixSettingsRoute
+    data class AaLedger(val ledgerId: Long) : MiuixSettingsRoute
 }
 
 internal val LocalMiuixSettingsNavigator = compositionLocalOf<((MiuixSettingsRoute) -> Unit)?> { null }

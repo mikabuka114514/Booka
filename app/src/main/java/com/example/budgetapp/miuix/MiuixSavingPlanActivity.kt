@@ -103,14 +103,10 @@ class MiuixSavingPlanActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val focusPlanId = intent.getIntExtra(EXTRA_PLAN_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixSavingPlanActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixSavingPlanScreen(
                     focusPlanId = focusPlanId,
@@ -138,7 +134,7 @@ private val MONEY_INPUT_REGEX = Regex("^\\d{1,15}(\\.\\d{1,2})?$")
 private data class MoneyPreview(val targetCents: Long?, val error: String?)
 
 @Composable
-private fun MiuixSavingPlanScreen(
+internal fun MiuixSavingPlanScreen(
     focusPlanId: Int,
     onBack: () -> Unit
 ) {

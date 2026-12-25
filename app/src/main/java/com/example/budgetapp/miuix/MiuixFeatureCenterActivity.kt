@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -37,14 +38,10 @@ class MiuixFeatureCenterActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixFeatureCenterActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 FeatureCenterScreen(onBack = { controller.dismiss() })
             }
@@ -53,8 +50,9 @@ class MiuixFeatureCenterActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FeatureCenterScreen(onBack: () -> Unit) {
+internal fun FeatureCenterScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     MiuixAdaptiveScaffold(title = "效率工具箱", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -99,24 +97,40 @@ private fun FeatureCenterScreen(onBack: () -> Unit) {
                     )
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.EntryTemplateManager),
                             title = "记账模板",
                             summary = "预设分类、账户与标签，快速带出确认页",
-                            onClick = { MiuixEntryTemplateManagerActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.EntryTemplateManager)
+                                    ?: MiuixEntryTemplateManagerActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.BatchEdit),
                             title = "批量编辑账单",
                             summary = "多选改分类、标签、备注或预算；简单账单可删除",
-                            onClick = { MiuixBatchEditActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.BatchEdit)
+                                    ?: MiuixBatchEditActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReimbursementClaims),
                             title = "报销单",
                             summary = "多张垫付归集报销，一次到账自动分摊并支持撤销",
-                            onClick = { MiuixReimbursementClaimsActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.ReimbursementClaims)
+                                    ?: MiuixReimbursementClaimsActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.FinancialReport),
                             title = "财务体检报告",
                             summary = "按月/年汇总收支结构、储蓄率与消费习惯",
-                            onClick = { MiuixFinancialReportActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.FinancialReport)
+                                    ?: MiuixFinancialReportActivity.start(context)
+                            }
                         )
                     }
                 }
@@ -133,24 +147,40 @@ private fun FeatureCenterScreen(onBack: () -> Unit) {
                     )
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetTrend),
                             title = "净资产趋势",
                             summary = "按日记录真实快照，查看资产、负债与净资产走势",
-                            onClick = { MiuixAssetTrendActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.AssetTrend)
+                                    ?: MiuixAssetTrendActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.SavingPlan),
                             title = "存钱计划",
                             summary = "支持 365 天、52 周、存单法与灵活目标",
-                            onClick = { MiuixSavingPlanActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.SavingPlan)
+                                    ?: MiuixSavingPlanActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.BudgetOverview),
                             title = "预算对比与年度视图",
                             summary = "对比本月预算、实际与上月，支持年度汇总与沿用",
-                            onClick = { MiuixBudgetOverviewActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.BudgetOverview)
+                                    ?: MiuixBudgetOverviewActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.InterestFree),
                             title = "信用卡免息期速查",
                             summary = "按账单日与还款日计算今日消费免息天数",
-                            onClick = { MiuixInterestFreeActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.InterestFree)
+                                    ?: MiuixInterestFreeActivity.start(context)
+                            }
                         )
                     }
                 }

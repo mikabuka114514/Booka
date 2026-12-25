@@ -105,15 +105,11 @@ class MiuixAaLedgerActivity : ComponentActivity() {
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAaLedgerActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixAaLedgerScreen(
                     ledgerId = ledgerId,
@@ -146,7 +142,7 @@ private val GREEN_RECEIVABLE: Color @Composable get() = FinanceColors.success
 private val ORANGE_PAYABLE: Color @Composable get() = FinanceColors.warning
 
 @Composable
-private fun MiuixAaLedgerScreen(
+internal fun MiuixAaLedgerScreen(
     ledgerId: Long,
     viewModel: FinanceViewModel,
     onBack: () -> Unit

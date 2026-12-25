@@ -42,14 +42,10 @@ class MiuixWidgetPickerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixWidgetPickerActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 WidgetPickerScreen(onBack = { controller.dismiss() })
             }
@@ -98,7 +94,7 @@ private val AVAILABLE_WIDGETS = listOf(
 )
 
 @Composable
-private fun WidgetPickerScreen(onBack: () -> Unit) {
+internal fun WidgetPickerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     MiuixAdaptiveScaffold(title = "桌面小部件", onBack = onBack) { paddingValues, _ ->
         LazyColumn(

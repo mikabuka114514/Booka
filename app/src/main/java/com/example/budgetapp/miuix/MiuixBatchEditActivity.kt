@@ -95,14 +95,10 @@ class MiuixBatchEditActivity : ComponentActivity() {
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val initialSelectionId = intent.getIntExtra(EXTRA_INITIAL_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixBatchEditActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixBatchEditScreen(
                     viewModel = viewModel,
@@ -115,7 +111,7 @@ class MiuixBatchEditActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixBatchEditScreen(
+internal fun MiuixBatchEditScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit,
     initialSelectionId: Int = 0

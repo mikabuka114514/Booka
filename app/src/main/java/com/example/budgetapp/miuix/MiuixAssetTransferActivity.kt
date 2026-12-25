@@ -61,15 +61,11 @@ class MiuixAssetTransferActivity : ComponentActivity() {
         val prefillAmount = intent.getDoubleExtra(EXTRA_PREFILL_AMOUNT, 0.0)
         val prefillNote = intent.getStringExtra(EXTRA_PREFILL_NOTE) ?: ""
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAssetTransferActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixAssetTransferScreen(
                     viewModel = viewModel,

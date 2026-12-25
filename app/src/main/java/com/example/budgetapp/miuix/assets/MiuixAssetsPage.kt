@@ -72,7 +72,6 @@ import com.example.budgetapp.miuix.MiuixAssetEditorActivity
 import com.example.budgetapp.miuix.MiuixAssetTransferActivity
 import com.example.budgetapp.miuix.MiuixDebtLentActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
-import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
@@ -97,7 +96,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -554,8 +552,7 @@ fun MiuixAssetsPage(
                                     HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showAddMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp),
-                                iconModifier = Modifier.glassPopupAnchorContent(addAnchor)
+                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
                             )
                         }
                     }
@@ -702,15 +699,8 @@ fun MiuixAssetsPage(
             show = showAddMenu,
             onDismissRequest = { showAddMenu = false },
             anchor = addAnchor,
-            backdrop = tabBackdrop,
-            anchorContent = {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MiuixTheme.colorScheme.onSurface
-                )
-            }
+            backdrop = null,
+            anchorContent = {}
         ) {
             GlassPopupItem(
                 text = "新增资产",

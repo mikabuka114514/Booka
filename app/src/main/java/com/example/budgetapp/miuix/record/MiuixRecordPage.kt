@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -86,18 +85,12 @@ import com.example.budgetapp.miuix.MiuixModuleTopBarContentOffset
 import com.example.budgetapp.miuix.MiuixModuleTopBarHeight
 import com.example.budgetapp.miuix.MiuixModuleTitleStartPadding
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
-import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
-import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
-import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.AiChatDialogActivity
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.ui.CalendarMonthPagerAdapter
@@ -922,15 +915,8 @@ fun MiuixRecordTabScreen(
     }
     val density = LocalDensity.current
 
-    val displayMenuBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    // 直接由外层 MiuixMainShell 的 rootBackdrop 负责模糊捕获，不再叠加内层 layerBackdrop 造成嵌套离屏录制污染
     Box(Modifier.fillMaxSize()) {
-    val layerBackdropHostView = LocalView.current
-    DisposableEffect(layerBackdropHostView) {
-        CardSourceBounds.markBlurHost(layerBackdropHostView)
-        onDispose { }
-    }
-
-    Box(Modifier.fillMaxSize().layerBackdrop(displayMenuBackdrop)) {
     Column(modifier = Modifier.fillMaxSize().background(drawerBackground)) {
         val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"
         val relativeDate = relativeCalendarDateLabel(state.today, selectedDate)
@@ -1049,8 +1035,7 @@ fun MiuixRecordTabScreen(
                     symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多",
                     onClick = { showDisplayMenu = true },
-                    modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp),
-                    iconModifier = Modifier.glassPopupAnchorContent(displayMenuAnchor)
+                    modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp, floating = true)
                 )
             }
         }
@@ -1209,21 +1194,11 @@ fun MiuixRecordTabScreen(
             }
         }
     }
-    }
 
     RecordDisplayMenu(
         show = showDisplayMenu,
         onDismissRequest = { showDisplayMenu = false },
         anchor = displayMenuAnchor,
-        backdrop = displayMenuBackdrop,
-        anchorContent = {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.More,
-                contentDescription = null,
-                modifier = Modifier.size(MiuixTopBarActionIconSize),
-                tint = MiuixTheme.colorScheme.onSurface
-            )
-        },
         heatmapEnabled = state.heatmapEnabled,
         heatmapMetric = state.heatmapMetric,
         onToggleHeatmap = {
@@ -1247,15 +1222,13 @@ fun MiuixRecordTabScreen(
         }
     )
 
-    CompositionLocalProvider(LocalMiuixBackdrop provides displayMenuBackdrop) {
-        QuickRecordSheet(
-            show = showQuickRecord,
-            viewModel = viewModel,
-            sessionKey = quickRecordSession,
-            initialDate = quickRecordInitialDate,
-            onDismiss = { showQuickRecord = false }
-        )
-    }
+    QuickRecordSheet(
+        show = showQuickRecord,
+        viewModel = viewModel,
+        sessionKey = quickRecordSession,
+        initialDate = quickRecordInitialDate,
+        onDismiss = { showQuickRecord = false }
+    )
     }
 
     // 点击账单后的「账单详情」弹窗（编辑、复制、待报销、不计收支、当日明细、删除均在此完成）

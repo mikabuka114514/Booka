@@ -104,15 +104,11 @@ class MiuixAssetEditorActivity : ComponentActivity() {
         val editAssetId = intent.getIntExtra(EXTRA_ASSET_ID, -1)
         val initType = intent.getIntExtra(EXTRA_INIT_TYPE, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAssetEditorActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixAssetEditorScreen(
                     editAssetId = editAssetId,

@@ -54,14 +54,10 @@ class MiuixBudgetOverviewActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixBudgetOverviewActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 BudgetOverviewScreen(activity = this, viewModel = viewModel, onBack = { controller.dismiss() })
             }
@@ -76,8 +72,8 @@ private fun signedMoney(value: Double): String =
     String.format(Locale.US, "%s¥%.2f", if (value >= 0) "+" else "-", kotlin.math.abs(value))
 
 @Composable
-private fun BudgetOverviewScreen(
-    activity: MiuixBudgetOverviewActivity,
+internal fun BudgetOverviewScreen(
+    activity: android.app.Activity,
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {

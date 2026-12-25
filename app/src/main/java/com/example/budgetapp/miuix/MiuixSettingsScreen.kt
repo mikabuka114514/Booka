@@ -20,8 +20,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,8 +32,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.budgetapp.pack.FeaturePackScreen
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MotionPolicy
+import com.example.budgetapp.util.ShizukuManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.InputField
@@ -43,9 +45,10 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 interface MiuixSettingsCallbacks {
@@ -63,14 +66,10 @@ object MiuixSettingsEntry {
     fun attach(activity: ComponentActivity, callbacks: MiuixSettingsCallbacks) {
         val routeKey = activity.intent?.getStringExtra(EXTRA_ROUTE)
         val sourceBounds = CardSourceBounds.readFromIntent(activity.intent)
-        CardSourceBounds.disableActivityTransition(activity, isOpen = true)
         activity.setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    activity.finish()
-                    CardSourceBounds.disableActivityTransition(activity, isOpen = false)
-                }
+                onDismissed = { activity.finish() }
             ) { controller ->
                 MiuixSettingsScreen(
                     activity = activity,
@@ -144,7 +143,6 @@ fun MiuixSettingsScreen(
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
-    val searchClearScope = rememberCoroutineScope()
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
@@ -281,32 +279,15 @@ fun MiuixSettingsScreen(
                                                 )
                                             } else {
                                                 results.forEach { entry ->
-                                                    val targetRoute = (entry.action as? SettingsSearchAction.Route)?.route
                                                     ArrowPreference(
-                                                        modifier = if (targetRoute != null) {
-                                                            Modifier.navTransitionSource(
-                                                                targetRoute,
-                                                                corners = middleRowCorners,
-                                                                containerColor = cardSurfaceColor
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                        },
                                                         title = entry.title,
                                                         summary = entry.path,
                                                         onClick = {
                                                             when (val action = entry.action) {
                                                                 is SettingsSearchAction.Route -> {
-                                                                    navState.push(action.route)
-                                                                    // 延迟收起搜索面板，保证展开转场首帧能捕获到该行锚点与图层
-                                                                    searchClearScope.launch {
-                                                                        delay(220)
-                                                                        searchExpanded = false
-                                                                    }
-                                                                }
-                                                                is SettingsSearchAction.Launch -> {
+                                                                    // 先收起搜索面板（源节点随之卸载，不挂 navTransitionSource 避免残留绑定），再执行页内跳转
                                                                     searchExpanded = false
-                                                                    action.launch(context)
+                                                                    navState.push(action.route)
                                                                 }
                                                                 SettingsSearchAction.ClearSearch -> {
                                                                     searchQuery = ""
@@ -338,14 +319,16 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.DefaultPage) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WidgetPicker, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "桌面小部件",
                                         summary = "一键将今日收支、预算等小部件添加到桌面",
-                                        onClick = { MiuixWidgetPickerActivity.start(context) }
+                                        onClick = { navState.push(MiuixSettingsRoute.WidgetPicker) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.FeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "效率工具箱",
                                         summary = "记账模板、批量编辑、报销单、财务体检报告等",
-                                        onClick = { MiuixFeatureCenterActivity.start(context) }
+                                        onClick = { navState.push(MiuixSettingsRoute.FeatureCenter) }
                                     )
                                     GlassDropdownPreference(
                                         backdrop = LocalMiuixBackdrop.current,
@@ -416,21 +399,16 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.AiCategoryRule) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiFeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 能力中心",
                                         summary = "管理 12 项 AI 功能与独立开关",
-                                        onClick = { MiuixAiFeatureCenterActivity.start(context) }
+                                        onClick = { navState.push(MiuixSettingsRoute.AiFeatureCenter) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssistantManager, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "记账助手设置",
                                         summary = "无障碍读屏、银行短信、截图与小爱通道",
-                                        onClick = {
-                                            context.startActivity(
-                                                Intent(
-                                                    context,
-                                                    com.example.budgetapp.ui.AssistantManagerActivity::class.java
-                                                )
-                                            )
-                                        }
+                                        onClick = { navState.push(MiuixSettingsRoute.AssistantManager) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecognitionSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -558,11 +536,10 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DuplicateCleanup, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "疑似重复账单处理",
                                         summary = "防重复记账开关与历史疑似重复账单扫描处理",
-                                        onClick = {
-                                            MiuixDuplicateCleanupActivity.start(context)
-                                        }
+                                        onClick = { navState.push(MiuixSettingsRoute.DuplicateCleanup) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PhotoBackup, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -617,16 +594,10 @@ fun MiuixSettingsScreen(
                                         onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
                                     )
                                     ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.A11yRuleManager, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "无障碍规则集",
                                         summary = "管理自定义无障碍识别规则与导入/导出",
-                                        onClick = {
-                                            context.startActivity(
-                                                android.content.Intent(
-                                                    context,
-                                                    MiuixA11yRuleManagerActivity::class.java
-                                                )
-                                            )
-                                        }
+                                        onClick = { navState.push(MiuixSettingsRoute.A11yRuleManager) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackLog, corners = bottomRowCorners, containerColor = cardSurfaceColor),
@@ -729,6 +700,72 @@ fun MiuixSettingsScreen(
                 )
                 MiuixSettingsRoute.RecordManagement -> MiuixRecordManagementScreen(onBack = popPage)
                 MiuixSettingsRoute.AutoTrack -> MiuixAutoTrackScreen(onBack = popPage)
+                MiuixSettingsRoute.WidgetPicker -> WidgetPickerScreen(onBack = popPage)
+                MiuixSettingsRoute.FeatureCenter -> FeatureCenterScreen(onBack = popPage)
+                MiuixSettingsRoute.AiFeatureCenter -> AiFeatureCenterScreen(onBack = popPage)
+                MiuixSettingsRoute.AssistantManager -> MiuixAssistantManagerHost(onBack = popPage)
+                MiuixSettingsRoute.DuplicateCleanup -> DuplicateCleanupScreen(onBack = popPage)
+                MiuixSettingsRoute.A11yRuleManager -> MiuixA11yRuleManagerRoot(
+                    initialSnapshotId = null,
+                    onFinish = popPage
+                )
+                MiuixSettingsRoute.EntryTemplateManager -> MiuixEntryTemplateManagerScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.BatchEdit -> MiuixBatchEditScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.ReimbursementClaims -> MiuixReimbursementClaimsScreen(onBack = popPage)
+                MiuixSettingsRoute.FinancialReport -> {
+                    val today = remember { java.time.LocalDate.now() }
+                    MiuixFinancialReportScreen(
+                        initialYearly = false,
+                        initialYear = today.year,
+                        initialMonth = today.monthValue,
+                        onBack = popPage
+                    )
+                }
+                MiuixSettingsRoute.AssetTrend -> MiuixAssetTrendScreen(onBack = popPage)
+                MiuixSettingsRoute.SavingPlan -> MiuixSavingPlanScreen(
+                    focusPlanId = 0,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.BudgetOverview -> BudgetOverviewScreen(
+                    activity = activity,
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.InterestFree -> MiuixInterestFreeScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.VectorLearning -> MiuixVectorLearningHost(onBack = popPage)
+                MiuixSettingsRoute.AutoTagSettings -> MiuixAutoTagSettingsScreen(onBack = popPage)
+                MiuixSettingsRoute.AiPromptEditor -> MiuixAiPromptEditorHost(
+                    activity = activity,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.LedgerManager -> MiuixLedgerManagerScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                is MiuixSettingsRoute.TagDetail -> MiuixTagDetailScreen(
+                    initialTag = route.tag,
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                is MiuixSettingsRoute.FeaturePack -> FeaturePackScreen(
+                    initialPackId = route.packId,
+                    autoStart = route.autoStart,
+                    onBack = popPage
+                )
+                is MiuixSettingsRoute.AaLedger -> MiuixAaLedgerScreen(
+                    ledgerId = route.ledgerId,
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
             }
         }
     }
@@ -915,4 +952,40 @@ private fun MiuixHapticSettingsPage(onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun MiuixAssistantManagerHost(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    MiuixAssistantManagerScreen(
+        onToggleShizuku = { checked ->
+            if (checked) {
+                if (ShizukuManager.hasShizukuPermission()) {
+                    scope.launch {
+                        val success = withContext(Dispatchers.IO) {
+                            ShizukuManager.grantBackgroundKeepAlive(context.applicationContext)
+                            ShizukuManager.enableAccessibilityService(context.applicationContext)
+                        }
+                        if (success) {
+                            context.getSharedPreferences("assistant_settings", Context.MODE_PRIVATE)
+                                .edit()
+                                .putBoolean("shizuku_keep_alive_enabled", true)
+                                .apply()
+                            com.example.budgetapp.util.AssistantConfig(context).isEnabled = true
+                            MiuixToastHelper.showShort(context.applicationContext, "后台保护与无障碍权限已静默激活！")
+                        } else {
+                            MiuixToastHelper.showShort(context.applicationContext, "激活失败，请检查 Shizuku 权限及 ADB 权限")
+                        }
+                    }
+                } else if (ShizukuManager.isShizukuAvailable()) {
+                    ShizukuManager.requestPermission(1001)
+                    MiuixToastHelper.showShort(context.applicationContext, "请在 Shizuku 弹窗中允许授权")
+                } else {
+                    MiuixToastHelper.showShort(context.applicationContext, "请先启动 Shizuku 服务")
+                }
+            }
+        },
+        onBack = onBack
+    )
 }

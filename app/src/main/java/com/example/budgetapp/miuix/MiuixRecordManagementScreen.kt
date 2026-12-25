@@ -71,9 +71,13 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
                         }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.LedgerManager),
                         title = "账本管理",
                         summary = "切换、新建、归档账本，管理 AA 多人记账",
-                        onClick = { MiuixLedgerManagerActivity.start(context) }
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.LedgerManager)
+                                ?: MiuixLedgerManagerActivity.start(context)
+                        }
                     )
                     ArrowPreference(
                         title = "AA 同步服务器",
@@ -140,7 +144,8 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
                     text = "去管理账本",
                     onClick = {
                         showMultiLedgerHintDialog = false
-                        MiuixLedgerManagerActivity.start(context)
+                        navigator?.invoke(MiuixSettingsRoute.LedgerManager)
+                            ?: MiuixLedgerManagerActivity.start(context)
                     },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f)

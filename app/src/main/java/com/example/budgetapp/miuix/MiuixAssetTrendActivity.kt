@@ -76,14 +76,10 @@ class MiuixAssetTrendActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAssetTrendActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixAssetTrendScreen(onBack = { controller.dismiss() })
             }
@@ -98,7 +94,7 @@ class MiuixAssetTrendActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixAssetTrendScreen(onBack: () -> Unit) {
+internal fun MiuixAssetTrendScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val prefs = remember(appContext) {

@@ -106,11 +106,8 @@ public class MyApplication extends Application {
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
             public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
-                try {
-                    com.example.budgetapp.miuix.MiuixSeamlessClickTracker.install(activity);
-                } catch (Throwable ignored) {
-                }
             }
+
             @Override
             public void onActivityStarted(Activity activity) {
                 try {

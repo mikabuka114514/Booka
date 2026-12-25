@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.budgetapp.miuix.rememberSymbolImageVector
-import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -28,8 +27,6 @@ internal fun BoxScope.RecordDisplayMenu(
     show: Boolean,
     onDismissRequest: () -> Unit,
     anchor: GlassPopupAnchor,
-    backdrop: Backdrop?,
-    anchorContent: @Composable () -> Unit,
     heatmapEnabled: Boolean,
     heatmapMetric: Int,
     onToggleHeatmap: () -> Unit,
@@ -49,8 +46,9 @@ internal fun BoxScope.RecordDisplayMenu(
         show = show,
         onDismissRequest = onDismissRequest,
         anchor = anchor,
-        backdrop = backdrop,
-        anchorContent = anchorContent,
+        // 实色面板 + 面板全程不透明（锚点 floating=true）：不再采样嵌套模糊层，不绘制放大模糊的图标副本
+        backdrop = null,
+        anchorContent = {},
     ) {
         if (!choosingMetric) {
             GlassPopupItem(

@@ -125,15 +125,11 @@ class MiuixFinancialReportActivity : ComponentActivity() {
         val initYear = intent.getIntExtra(EXTRA_YEAR, today.year)
         val initMonth = intent.getIntExtra(EXTRA_MONTH, today.monthValue).coerceIn(1, 12)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixFinancialReportActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixFinancialReportScreen(
                     initialYearly = initYearly,
@@ -148,7 +144,7 @@ class MiuixFinancialReportActivity : ComponentActivity() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MiuixFinancialReportScreen(
+internal fun MiuixFinancialReportScreen(
     initialYearly: Boolean,
     initialYear: Int,
     initialMonth: Int,

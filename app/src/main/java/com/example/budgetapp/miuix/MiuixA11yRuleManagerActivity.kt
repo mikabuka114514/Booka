@@ -81,15 +81,11 @@ class MiuixA11yRuleManagerActivity : ComponentActivity() {
 
         val initialSnapshotId = intent.getStringExtra(EXTRA_SNAPSHOT_ID)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixA11yRuleManagerActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixA11yRuleManagerRoot(
                     initialSnapshotId = initialSnapshotId,
@@ -118,7 +114,7 @@ class MiuixA11yRuleManagerActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixA11yRuleManagerRoot(
+internal fun MiuixA11yRuleManagerRoot(
     initialSnapshotId: String?,
     onFinish: () -> Unit
 ) {

@@ -79,15 +79,11 @@ class MiuixTagDetailActivity : ComponentActivity() {
         val initialTag = intent.getStringExtra(EXTRA_TAG_NAME).orEmpty()
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixTagDetailActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixTagDetailScreen(
                     initialTag = initialTag,
@@ -100,7 +96,7 @@ class MiuixTagDetailActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixTagDetailScreen(
+internal fun MiuixTagDetailScreen(
     initialTag: String,
     viewModel: FinanceViewModel,
     onBack: () -> Unit

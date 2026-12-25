@@ -114,6 +114,7 @@ fun MiuixVectorLearningScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     var sourceIndex by remember { mutableIntStateOf(0) } // 0 = local, 1 = csv
     var predictSub by remember { mutableStateOf(VectorConfig.predictSubEnabled(context)) }
     var modelStatus by remember { mutableStateOf("正在检查模型...") }
@@ -218,7 +219,9 @@ fun MiuixVectorLearningScreen(
                                 text = "下载 / 导入向量组件",
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 onClick = {
-                                    FeaturePackActivity.start(
+                                    navigator?.invoke(
+                                        MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, true)
+                                    ) ?: FeaturePackActivity.start(
                                         context,
                                         FeaturePackManager.Pack.VECTOR,
                                         true
@@ -443,14 +446,10 @@ object MiuixBudgetHistoryEntry {
     @JvmStatic
     fun attach(activity: ComponentActivity, viewModel: FinanceViewModel) {
         val sourceBounds = CardSourceBounds.readFromIntent(activity.intent)
-        CardSourceBounds.disableActivityTransition(activity, isOpen = true)
         activity.setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    activity.finish()
-                    CardSourceBounds.disableActivityTransition(activity, isOpen = false)
-                }
+                onDismissed = { activity.finish() }
             ) { controller ->
                 MiuixBudgetHistoryScreen(viewModel = viewModel, onBack = { controller.dismiss() })
             }
@@ -584,6 +583,7 @@ private fun buildBudgetTimeline(
 @Composable
 fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     val transactions by viewModel.allTransactions.observeAsState(emptyList())
     val goals by viewModel.allGoals.observeAsState(emptyList())
     val timeline = remember(transactions, goals) {
@@ -623,7 +623,10 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         )
                         MiuixGlassTextButton(
                             text = "打开预算对比与年度",
-                            onClick = { MiuixBudgetOverviewActivity.start(context) },
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.BudgetOverview)
+                                    ?: MiuixBudgetOverviewActivity.start(context)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             primary = true
                         )

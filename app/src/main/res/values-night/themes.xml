@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Base.Theme.BudgetApp" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/WindowAnim.BudgetApp.Page</item>
         <item name="colorPrimary">@color/app_blue</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -10,9 +11,12 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
 
-    <style name="Theme.BudgetApp" parent="Base.Theme.BudgetApp" />
+    <style name="Theme.BudgetApp" parent="Base.Theme.BudgetApp">
+        <item name="android:windowAnimationStyle">@style/WindowAnim.BudgetApp.Page</item>
+    </style>
 
     <style name="Theme.BudgetApp.Starting" parent="Theme.SplashScreen">
+        <item name="android:windowAnimationStyle">@style/WindowAnim.BudgetApp.Page</item>
         <item name="windowSplashScreenBackground">@color/app_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/Theme.BudgetApp</item>

@@ -80,7 +80,7 @@ class FeaturePackActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FeaturePackScreen(
+internal fun FeaturePackScreen(
     initialPackId: String?,
     autoStart: Boolean,
     onBack: () -> Unit

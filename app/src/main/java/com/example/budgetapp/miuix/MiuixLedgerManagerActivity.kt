@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.DecimalFormat
 
@@ -78,15 +79,11 @@ class MiuixLedgerManagerActivity : ComponentActivity() {
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         handleIncomingIntent(intent)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixLedgerManagerActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixLedgerManagerScreen(
                     viewModel = viewModel,
@@ -141,7 +138,7 @@ private fun formatSummaryLine(currency: String, expense: Double, income: Double,
 }
 
 @Composable
-private fun MiuixLedgerManagerScreen(
+internal fun MiuixLedgerManagerScreen(
     viewModel: FinanceViewModel,
     initialJoinLink: String = "",
     onConsumeJoinLink: () -> Unit = {},
@@ -149,6 +146,7 @@ private fun MiuixLedgerManagerScreen(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
+    val navigator = LocalMiuixSettingsNavigator.current
     val colorMode = remember { ThemeConfig.getMiuixColorMode(context) }
     val currency = remember {
         val prefs = context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
@@ -290,6 +288,11 @@ private fun MiuixLedgerManagerScreen(
                         )
                     }
                     LedgerCardItem(
+                        modifier = if (ledger.isAaMode) {
+                            Modifier.navTransitionSource(MiuixSettingsRoute.AaLedger(ledger.id))
+                        } else {
+                            Modifier
+                        },
                         title = ledger.name.ifBlank { "日常账本" },
                         description = ledger.description.trim(),
                         summaryText = cardSummary,
@@ -299,7 +302,8 @@ private fun MiuixLedgerManagerScreen(
                         onClick = {
                             HapticUtils.tap(hostView)
                             if (ledger.isAaMode) {
-                                MiuixAaLedgerActivity.start(context, ledger.id)
+                                navigator?.invoke(MiuixSettingsRoute.AaLedger(ledger.id))
+                                    ?: MiuixAaLedgerActivity.start(context, ledger.id)
                             } else {
                                 viewModel.selectLedger(ledger.id)
                                 onBack()
@@ -368,6 +372,11 @@ private fun MiuixLedgerManagerScreen(
                                 )
                             }
                             LedgerCardItem(
+                                modifier = if (ledger.isAaMode) {
+                                    Modifier.navTransitionSource(MiuixSettingsRoute.AaLedger(ledger.id))
+                                } else {
+                                    Modifier
+                                },
                                 title = ledger.name.ifBlank { "日常账本" },
                                 description = ledger.description.trim(),
                                 summaryText = cardSummary,
@@ -380,7 +389,8 @@ private fun MiuixLedgerManagerScreen(
                                 onClick = {
                                     HapticUtils.tap(hostView)
                                     if (ledger.isAaMode) {
-                                        MiuixAaLedgerActivity.start(context, ledger.id)
+                                        navigator?.invoke(MiuixSettingsRoute.AaLedger(ledger.id))
+                                            ?: MiuixAaLedgerActivity.start(context, ledger.id)
                                     } else {
                                         viewModel.selectLedger(ledger.id)
                                         onBack()
@@ -491,7 +501,8 @@ private fun MiuixLedgerManagerScreen(
                             (context as? ComponentActivity)?.runOnUiThread {
                                 MiuixToastHelper.showShort(context, "已新建 AA 账本「$name」")
                                 if (newId > 0L) {
-                                    MiuixAaLedgerActivity.start(context, newId)
+                                    navigator?.invoke(MiuixSettingsRoute.AaLedger(newId))
+                                        ?: MiuixAaLedgerActivity.start(context, newId)
                                 }
                             }
                         }
@@ -587,7 +598,8 @@ private fun MiuixLedgerManagerScreen(
                 onJoined = { newLedgerId ->
                     showJoinAaDialog = false
                     onConsumeJoinLink()
-                    MiuixAaLedgerActivity.start(context, newLedgerId)
+                    navigator?.invoke(MiuixSettingsRoute.AaLedger(newLedgerId))
+                        ?: MiuixAaLedgerActivity.start(context, newLedgerId)
                 }
             )
 
@@ -606,6 +618,7 @@ private data class LedgerBadge(val text: String, val style: BadgeStyle)
 
 @Composable
 private fun LedgerCardItem(
+    modifier: Modifier = Modifier,
     title: String,
     description: String,
     summaryText: String,
@@ -627,6 +640,7 @@ private fun LedgerCardItem(
     }
     val containerModifier = Modifier
         .fillMaxWidth()
+        .then(modifier)
         .clip(shape)
         .background(cardBg)
         .then(

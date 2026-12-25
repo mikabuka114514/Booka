@@ -50,14 +50,10 @@ class MiuixAiFeatureCenterActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAiFeatureCenterActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 AiFeatureCenterScreen(onBack = { controller.dismiss() })
             }
@@ -66,7 +62,7 @@ class MiuixAiFeatureCenterActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AiFeatureCenterScreen(onBack: () -> Unit) {
+internal fun AiFeatureCenterScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val features = remember { AiFeatureFlags.Feature.values().toList() }
     val states = remember {

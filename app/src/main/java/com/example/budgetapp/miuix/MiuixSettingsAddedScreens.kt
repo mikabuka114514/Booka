@@ -577,6 +577,7 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
 @Composable
 internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
     var recentVersion by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
@@ -645,7 +646,11 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { MiuixTagDetailActivity.start(context, tag) }
+                                        .navTransitionSource(MiuixSettingsRoute.TagDetail(tag))
+                                        .clickable {
+                                            navigator?.invoke(MiuixSettingsRoute.TagDetail(tag))
+                                                ?: MiuixTagDetailActivity.start(context, tag)
+                                        }
                                         .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

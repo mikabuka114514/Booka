@@ -70,14 +70,10 @@ class MiuixDuplicateCleanupActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MiuixViewStyler.applySystemBars(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixDuplicateCleanupActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 DuplicateCleanupScreen(onBack = { controller.dismiss() })
             }
@@ -97,7 +93,7 @@ private enum class CustomWindowUnit(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DuplicateCleanupScreen(onBack: () -> Unit) {
+internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }

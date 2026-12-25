@@ -119,17 +119,7 @@ public class AiChatActivity extends AppCompatActivity {
 
     public static void startFromBounds(Context context, com.example.budgetapp.miuix.CardSourceBounds bounds) {
         Intent intent = new Intent(context, AiChatActivity.class);
-        if (bounds != null) {
-            bounds.writeToIntent(intent);
-        }
         context.startActivity(intent);
-        Context cur = context;
-        while (cur instanceof android.content.ContextWrapper && !(cur instanceof android.app.Activity)) {
-            cur = ((android.content.ContextWrapper) cur).getBaseContext();
-        }
-        if (cur instanceof android.app.Activity) {
-            com.example.budgetapp.miuix.CardSourceBounds.disableActivityTransition((android.app.Activity) cur, true);
-        }
     }
 
     @Override
@@ -260,7 +250,6 @@ public class AiChatActivity extends AppCompatActivity {
                     () -> {
                         isCardDismissing = true;
                         AiChatActivity.super.finish();
-                        com.example.budgetapp.miuix.CardSourceBounds.disableActivityTransition(AiChatActivity.this, false);
                     }
             );
         }

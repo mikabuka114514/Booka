@@ -83,15 +83,11 @@ class MiuixCategoryListActivity : ComponentActivity() {
         val filterByPayer = intent.getBooleanExtra(EXTRA_FILTER_BY_PAYER, false)
         val payerFilter = intent.getStringExtra(EXTRA_PAYER_FILTER) ?: ""
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
 
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixCategoryListActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixCategoryListScreen(
                     category = category,

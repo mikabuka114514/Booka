@@ -1,10 +1,7 @@
 package com.example.budgetapp.miuix
 
-import android.content.Context
-
 sealed class SettingsSearchAction {
     data class Route(val route: MiuixSettingsRoute) : SettingsSearchAction()
-    data class Launch(val launch: (Context) -> Unit) : SettingsSearchAction()
     data object ClearSearch : SettingsSearchAction()
 }
 
@@ -46,13 +43,13 @@ object MiuixSettingsSearchIndex {
             title = "桌面小部件",
             path = "外观与交互",
             keywords = "widget 桌面 今日收支 预算 小组件",
-            action = SettingsSearchAction.Launch { MiuixWidgetPickerActivity.start(it) }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.WidgetPicker)
         ),
         SettingsSearchItem(
             title = "效率工具箱",
             path = "外观与交互",
             keywords = "模板 批量编辑 报销单 财务体检 报告 工具",
-            action = SettingsSearchAction.Launch { MiuixFeatureCenterActivity.start(it) }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.FeatureCenter)
         ),
         SettingsSearchItem(
             title = "快捷按钮设置",
@@ -164,7 +161,7 @@ object MiuixSettingsSearchIndex {
             title = "AI 能力中心",
             path = "记账与 AI",
             keywords = "ai 功能 开关 智能 助手",
-            action = SettingsSearchAction.Launch { MiuixAiFeatureCenterActivity.start(it) }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AiFeatureCenter)
         ),
         SettingsSearchItem(
             title = "AI 分类规则",
@@ -182,14 +179,7 @@ object MiuixSettingsSearchIndex {
             title = "记账助手设置",
             path = "记账与 AI",
             keywords = "无障碍 识别 截图 通道 支付宝 微信 美团 京东 短信 小爱 自动记账",
-            action = SettingsSearchAction.Launch {
-                it.startActivity(
-                    android.content.Intent(
-                        it,
-                        com.example.budgetapp.ui.AssistantManagerActivity::class.java
-                    )
-                )
-            }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AssistantManager)
         ),
         SettingsSearchItem(
             title = "识别设置",
@@ -257,7 +247,7 @@ object MiuixSettingsSearchIndex {
             title = "疑似重复账单处理",
             path = "数据与安全",
             keywords = "防重复 疑似重复 重复记账 重复账单 去重 清理 处理 合并",
-            action = SettingsSearchAction.Launch { MiuixDuplicateCleanupActivity.start(it) }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.DuplicateCleanup)
         ),
         SettingsSearchItem(
             title = "照片备注设置",
@@ -301,9 +291,7 @@ object MiuixSettingsSearchIndex {
             title = "无障碍规则集",
             path = "高级与诊断",
             keywords = "自定义规则 规则集 无障碍 导入 导出 a11y 抓包 快照",
-            action = SettingsSearchAction.Launch { ctx ->
-                ctx.startActivity(android.content.Intent(ctx, MiuixA11yRuleManagerActivity::class.java))
-            }
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.A11yRuleManager)
         ),
         SettingsSearchItem(
             title = "日志",

@@ -265,6 +265,7 @@ internal fun MiuixPresetCategoryDialogs(
     context: Context,
     controller: MiuixPresetCategoryController
 ) {
+    val navigator = LocalMiuixSettingsNavigator.current
     // 1. 加载中弹窗
     val loadingText = controller.loadingMessage
     WindowDialog(
@@ -744,7 +745,8 @@ internal fun MiuixPresetCategoryDialogs(
                         text = "去重新学习",
                         onClick = {
                             controller.dismissApplyResult()
-                            context.startActivity(Intent(context, VectorLearningActivity::class.java))
+                            navigator?.invoke(MiuixSettingsRoute.VectorLearning)
+                                ?: context.startActivity(Intent(context, VectorLearningActivity::class.java))
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary()

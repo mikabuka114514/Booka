@@ -86,14 +86,10 @@ class MiuixReimbursementClaimsActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         MiuixViewStyler.applySystemBars(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixReimbursementClaimsActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixReimbursementClaimsScreen(onBack = { controller.dismiss() })
             }
@@ -113,7 +109,7 @@ private data class ClaimRevokeRequest(
 )
 
 @Composable
-private fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
+internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val db = remember { AppDatabase.getDatabase(context) }

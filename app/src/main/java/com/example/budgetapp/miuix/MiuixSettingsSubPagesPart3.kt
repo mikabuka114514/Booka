@@ -708,8 +708,12 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiPromptEditor),
                             title = "AI 识别提示词编辑",
-                            onClick = { context.startActivity(Intent(context, AiPromptEditorActivity::class.java)) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.AiPromptEditor)
+                                    ?: context.startActivity(Intent(context, AiPromptEditorActivity::class.java))
+                            }
                         )
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
@@ -930,11 +934,12 @@ object MiuixAssistantManagerEntry {
 }
 
 @Composable
-private fun MiuixAssistantManagerScreen(
+internal fun MiuixAssistantManagerScreen(
     onToggleShizuku: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val navigator = LocalMiuixSettingsNavigator.current
     val config = remember { AssistantConfig(context) }
     val assistantSp = remember { context.getSharedPreferences("assistant_settings", Context.MODE_PRIVATE) }
 
@@ -988,7 +993,7 @@ private fun MiuixAssistantManagerScreen(
         }
     }
     var shizukuEnabled by remember { mutableStateOf(assistantSp.getBoolean("shizuku_keep_alive_enabled", false)) }
-    val shizukuStatus = remember(shizukuEnabled) {
+    val shizukuStatus = remember(shizukuEnabled, packTick) {
         when {
             ShizukuManager.hasShizukuPermission() -> "Shizuku 已授权"
             else -> "未授权或未运行"
@@ -1112,7 +1117,8 @@ private fun MiuixAssistantManagerScreen(
                                     pendingVectorEnable = true
                                     vectorEnabled = false
                                     MiuixToastHelper.showShort(context, "向量模型组件未下载，正在打开下载页面…")
-                                    FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, true)
+                                    navigator?.invoke(MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, true))
+                                        ?: FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, true)
                                 } else {
                                     pendingVectorEnable = false
                                     vectorEnabled = it
@@ -1124,11 +1130,18 @@ private fun MiuixAssistantManagerScreen(
                             }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.VectorLearning),
                             title = "向量学习与样本管理",
                             summary = if (vectorPackReady) null else "向量模型组件未下载，进入后可查看下载状态",
-                            onClick = { context.startActivity(Intent(context, VectorLearningActivity::class.java)) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.VectorLearning)
+                                    ?: context.startActivity(Intent(context, VectorLearningActivity::class.java))
+                            }
                         )
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(
+                                MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, false)
+                            ),
                             title = "离线识别组件",
                             summary = if (ocrPackUpdateAvailable) {
                                 "OCR 组件有新版本 v${FeaturePackManager.Pack.OCR.version} 可更新" +
@@ -1137,7 +1150,9 @@ private fun MiuixAssistantManagerScreen(
                                 "向量模型 / OCR 组件按需下载与离线包导入"
                             },
                             onClick = {
-                                FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
+                                navigator?.invoke(
+                                    MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, false)
+                                ) ?: FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
                             }
                         )
                         SwitchPreference(
@@ -1219,12 +1234,12 @@ private fun MiuixAssistantManagerScreen(
                     SmallTitle(text = "自动记账规则")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTagSettings),
                             title = "分类规则",
                             summary = "按关键词与金额区间自动归类",
                             onClick = {
-                                context.startActivity(
-                                    Intent(context, AutoTagSettingsActivity::class.java)
-                                )
+                                navigator?.invoke(MiuixSettingsRoute.AutoTagSettings)
+                                    ?: context.startActivity(Intent(context, AutoTagSettingsActivity::class.java))
                             }
                         )
                     }
@@ -1234,8 +1249,12 @@ private fun MiuixAssistantManagerScreen(
                     SmallTitle(text = "关键字与系统权限")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.KeywordSetting),
                             title = "收支关键字管理",
-                            onClick = { context.startActivity(Intent(context, KeywordSettingActivity::class.java)) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.KeywordSetting)
+                                    ?: context.startActivity(Intent(context, KeywordSettingActivity::class.java))
+                            }
                         )
                         ArrowPreference(
                             title = "系统无障碍服务设置",

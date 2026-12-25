@@ -94,9 +94,13 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 SmallTitle(text = "自动记账通道")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssistantManager),
                         title = "记账助手设置",
                         summary = "无障碍读屏、银行短信、截图与小爱等自动记账通道",
-                        onClick = { context.startActivity(Intent(context, AssistantManagerActivity::class.java)) }
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.AssistantManager)
+                                ?: context.startActivity(Intent(context, AssistantManagerActivity::class.java))
+                        }
                     )
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackAllowlist),

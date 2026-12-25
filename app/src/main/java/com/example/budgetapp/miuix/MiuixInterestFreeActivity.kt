@@ -50,14 +50,10 @@ class MiuixInterestFreeActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixInterestFreeActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixInterestFreeScreen(viewModel = viewModel, onBack = { controller.dismiss() })
             }
@@ -66,7 +62,7 @@ class MiuixInterestFreeActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixInterestFreeScreen(
+internal fun MiuixInterestFreeScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {

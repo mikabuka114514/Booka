@@ -107,14 +107,10 @@ class MiuixAccountFundLogActivity : ComponentActivity() {
         MiuixViewStyler.applySystemBars(this)
         val accountId = intent.getIntExtra(EXTRA_ACCOUNT_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
-        CardSourceBounds.disableActivityTransition(this, isOpen = true)
         setContent {
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
-                onDismissed = {
-                    finish()
-                    CardSourceBounds.disableActivityTransition(this@MiuixAccountFundLogActivity, isOpen = false)
-                }
+                onDismissed = { finish() }
             ) { controller ->
                 MiuixAccountFundLogScreen(accountId = accountId, onBack = { controller.dismiss() })
             }
