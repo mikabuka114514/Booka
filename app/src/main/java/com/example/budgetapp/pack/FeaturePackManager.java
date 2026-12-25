@@ -840,10 +840,13 @@ public final class FeaturePackManager {
 
     private static void ensureExecutable(File file) {
         if (file != null && file.isFile()) {
+            // 仅属主可读可执行并置只读，满足 Android 14+ 动态原生库安全加载要求
             //noinspection ResultOfMethodCallIgnored
-            file.setReadable(true, false);
+            file.setWritable(false, false);
             //noinspection ResultOfMethodCallIgnored
-            file.setExecutable(true, false);
+            file.setReadable(true, true);
+            //noinspection ResultOfMethodCallIgnored
+            file.setExecutable(true, true);
         }
     }
 

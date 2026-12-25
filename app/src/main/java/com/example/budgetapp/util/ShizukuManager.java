@@ -25,7 +25,7 @@ public class ShizukuManager {
     }
 
     // 记录 Binder 是否已连接
-    private static boolean isBinderReady = false;
+    private static volatile boolean isBinderReady = false;
 
     public static void setBinderReady(boolean ready) {
         isBinderReady = ready;
@@ -92,7 +92,10 @@ public class ShizukuManager {
                     output.append(line).append("\n");
                 }
             }
-            process.waitFor();
+            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
             return output.toString().trim();
         } catch (Exception e) {
             e.printStackTrace();
@@ -114,7 +117,11 @@ public class ShizukuManager {
                     output.append(line).append("\n");
                 }
             }
-            return process.waitFor() == 0;
+            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return false;
+            }
+            return process.exitValue() == 0;
         } catch (Throwable t) {
             t.printStackTrace();
             return false;
@@ -134,7 +141,10 @@ public class ShizukuManager {
             try (InputStream inputStream = process.getInputStream()) {
                 bitmap = BitmapFactory.decodeStream(inputStream);
             }
-            process.waitFor();
+            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
             return bitmap;
         } catch (Throwable t) {
             t.printStackTrace();
@@ -172,7 +182,7 @@ public class ShizukuManager {
     public static boolean enableAccessibilityService(Context context) {
         if (!hasShizukuPermission()) return false;
 
-        String currentServices = execCommand("settings get secure enabled_accessibility_services");
+        String currentServices = execCommand(new String[]{"settings", "get", "secure", "enabled_accessibility_services"});
         Set<String> serviceSet = new LinkedHashSet<>();
         if (currentServices != null && !currentServices.isEmpty() && !"null".equalsIgnoreCase(currentServices)) {
             String[] split = currentServices.split(":");
@@ -182,8 +192,8 @@ public class ShizukuManager {
         serviceSet.add(getAccessibilityServiceComponent(context));
         String updatedServices = String.join(":", serviceSet);
 
-        execCommand("settings put secure enabled_accessibility_services " + updatedServices);
-        execCommand("settings put secure accessibility_enabled 1");
+        execCommandOk(new String[]{"settings", "put", "secure", "enabled_accessibility_services", updatedServices});
+        execCommandOk(new String[]{"settings", "put", "secure", "accessibility_enabled", "1"});
 
         return true;
     }

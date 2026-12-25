@@ -111,15 +111,15 @@ public final class McpConfig {
         }
     }
 
-    /** 是否允许写工具（修改/新增/删除账单）。默认 true，仅在服务开启时才可能被调用。 */
+    /** 是否允许写工具（修改/新增/删除账单）。默认 false（最小权限，需用户显式开启）。 */
     public static boolean isWriteEnabled(Context ctx) {
         if (ctx == null) {
             return false;
         }
         try {
-            return prefs(ctx).getBoolean(KEY_ALLOW_WRITE, true);
+            return prefs(ctx).getBoolean(KEY_ALLOW_WRITE, false);
         } catch (Throwable t) {
-            return true;
+            return false;
         }
     }
 

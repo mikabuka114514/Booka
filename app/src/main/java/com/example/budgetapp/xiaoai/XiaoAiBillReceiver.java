@@ -87,7 +87,18 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             if (!XiaoAiHookConfig.isFallbackAiEnabled(context)) return;
             String path = intent.getStringExtra(XiaoAiHookConfig.EXTRA_SCREENSHOT_PATH);
             if (TextUtils.isEmpty(path)) return;
+            java.io.File allowedDir = new java.io.File(context.getCacheDir(), "xiaoai_fallback");
             java.io.File file = new java.io.File(path);
+            try {
+                String allowedPrefix = allowedDir.getCanonicalPath() + java.io.File.separator;
+                if (!file.getCanonicalPath().startsWith(allowedPrefix)) {
+                    Log.w(TAG, "Rejected XiaoAi fallback screenshot outside allowed dir");
+                    return;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to validate XiaoAi fallback screenshot path", t);
+                return;
+            }
             if (!file.exists()) return;
             try {
                 req.imageBytes = readFileBytes(file);

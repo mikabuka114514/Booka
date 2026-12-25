@@ -225,7 +225,7 @@ public class AutoTrackLogManager {
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             try {
                 String stack = Log.getStackTraceString(throwable);
-                String msg = "线程 [" + thread.getName() + "] 发生未捕获异常:\n" + stack;
+                String msg = com.example.budgetapp.util.autotrack.LogRedactor.redact("线程 [" + thread.getName() + "] 发生未捕获异常:\n" + stack);
                 String now = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
                 LogEntry crashEntry = new LogEntry(
                         now,

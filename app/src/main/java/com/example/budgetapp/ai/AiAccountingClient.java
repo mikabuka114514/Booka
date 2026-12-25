@@ -226,16 +226,18 @@ public class AiAccountingClient {
             String text = object.optString("text", "").trim();
             
             if (text.isEmpty()) {
-                // 如果 text 字段为空，打印完整的 JSON 对象用于调试
-                android.util.Log.e("AiAccountingClient", "Empty text field. Full response: " + response);
-                throw new IOException("音频转写成功，但没有返回文字结果。响应内容：" + response);
+                String safeResp = com.example.budgetapp.util.autotrack.LogRedactor.redact(
+                        response.length() > 200 ? response.substring(0, 200) : response);
+                android.util.Log.e("AiAccountingClient", "Empty text field. Response preview: " + safeResp);
+                throw new IOException("音频转写成功，但没有返回文字结果。");
             }
             
             return text;
         } catch (org.json.JSONException e) {
-            // JSON 解析失败，可能响应格式不是预期的 JSON
-            android.util.Log.e("AiAccountingClient", "Failed to parse JSON response: " + response, e);
-            throw new IOException("无法解析音频转写响应。响应内容：" + response);
+            String safeResp = com.example.budgetapp.util.autotrack.LogRedactor.redact(
+                    response.length() > 200 ? response.substring(0, 200) : response);
+            android.util.Log.e("AiAccountingClient", "Failed to parse JSON response: " + safeResp, e);
+            throw new IOException("无法解析音频转写响应。");
         }
     }
 
@@ -752,7 +754,8 @@ public class AiAccountingClient {
                     continue;
                 }
                 appended = true;
-                builder.append("\n- ").append(asset.name.trim())
+                String safeAssetName = AiPrivacySanitizer.sanitizeForCloudAi(asset.name.trim());
+                builder.append("\n- ").append(safeAssetName)
                         .append(" (").append(getAssetTypeLabel(asset.type)).append(")");
                 if (asset.id == defaultAssetId) {
                     builder.append(" [默认资产]");

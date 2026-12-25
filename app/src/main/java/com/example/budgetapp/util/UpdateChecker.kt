@@ -259,6 +259,13 @@ object UpdateChecker {
         return releases
     }
 
+    /** 仅放行官方仓库 Releases 下载地址，防止第三方镜像伪造跨包名木马直链。 */
+    internal fun isAllowedApkDownloadUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        return trimmed.startsWith("https://github.com/$REPO/releases/download/") ||
+            trimmed.startsWith("https://objects.githubusercontent.com/")
+    }
+
     /** 从 GitHub Release assets 中挑出最合适的 APK 下载直链。 */
     private fun pickApkAssetUrl(assets: JSONArray?): String? {
         if (assets == null || assets.length() == 0) return null
@@ -268,7 +275,7 @@ object UpdateChecker {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name", "").trim().lowercase()
             val dlUrl = asset.optString("browser_download_url", "").trim()
-            if (!name.endsWith(".apk") || dlUrl.isEmpty()) continue
+            if (!name.endsWith(".apk") || dlUrl.isEmpty() || !isAllowedApkDownloadUrl(dlUrl)) continue
             if (firstApk == null) firstApk = dlUrl
             if (name.contains("release") && !name.contains("debug")) {
                 releaseApk = dlUrl

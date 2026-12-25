@@ -146,14 +146,22 @@ public final class McpLocalServer {
             ss.setSoTimeout(ACCEPT_TIMEOUT_MS);
 
             final ServerSocket listenSocket = ss;
-            pool = Executors.newCachedThreadPool(new ThreadFactory() {
-                @Override
-                public Thread newThread(Runnable r) {
-                    Thread t = new Thread(r, "McpLocalServer-worker");
-                    t.setDaemon(true);
-                    return t;
-                }
-            });
+            pool = new java.util.concurrent.ThreadPoolExecutor(
+                    2,
+                    12,
+                    30L,
+                    java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<>(32),
+                    new ThreadFactory() {
+                        @Override
+                        public Thread newThread(Runnable r) {
+                            Thread t = new Thread(r, "McpLocalServer-worker");
+                            t.setDaemon(true);
+                            return t;
+                        }
+                    },
+                    new java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
+            );
             final ExecutorService workers = pool;
             Thread acceptThread = new Thread(new Runnable() {
                 @Override
@@ -323,6 +331,28 @@ public final class McpLocalServer {
         }
     }
 
+    /** 仅放行本机回环 Host 与空/回环 Origin，防范 DNS Rebinding 与网页跨站探测。 */
+    private static boolean isAllowedLoopbackHostAndOrigin(HttpRequest req) {
+        String host = req.headers.get("host");
+        if (host != null && !host.trim().isEmpty()) {
+            String h = host.trim().toLowerCase(Locale.ROOT);
+            int colon = h.lastIndexOf(':');
+            String hostname = (colon > 0 && h.indexOf(']') < colon) ? h.substring(0, colon) : h;
+            if (!"127.0.0.1".equals(hostname) && !"localhost".equals(hostname)) {
+                return false;
+            }
+        }
+        String origin = req.headers.get("origin");
+        if (origin != null && !origin.trim().isEmpty()) {
+            String o = origin.trim().toLowerCase(Locale.ROOT);
+            if (!o.startsWith("http://127.0.0.1") && !o.startsWith("http://localhost")
+                    && !o.startsWith("https://127.0.0.1") && !o.startsWith("https://localhost")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void handleClient(Socket socket) {
         try {
             try {
@@ -339,6 +369,11 @@ public final class McpLocalServer {
                 req = readRequest(socket.getInputStream(), socket.getOutputStream());
             } catch (HttpParseException e) {
                 writeResponse(socket, e.status, errorJson(null, e.rpcCode, e.getMessage()));
+                return;
+            }
+
+            if (!isAllowedLoopbackHostAndOrigin(req)) {
+                writeResponse(socket, 403, errorJson(null, -32001, "Forbidden: invalid Host or Origin"));
                 return;
             }
 

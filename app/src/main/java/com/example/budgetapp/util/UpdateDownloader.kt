@@ -2,6 +2,8 @@ package com.example.budgetapp.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -14,6 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -124,22 +127,68 @@ object UpdateDownloader {
 
     private fun buildCandidateUrls(apkUrl: String): List<String> {
         val trimmed = apkUrl.trim()
-        if (trimmed.isEmpty()) return emptyList()
-        val isGitHub = trimmed.startsWith("https://github.com/") ||
-            trimmed.startsWith("https://objects.githubusercontent.com/")
-        return if (isGitHub) {
-            UpdateChecker.GITHUB_MIRROR_PREFIXES.map { it + trimmed } + trimmed
-        } else {
-            listOf(trimmed)
+        if (trimmed.isEmpty() || !UpdateChecker.isAllowedApkDownloadUrl(trimmed)) return emptyList()
+        return UpdateChecker.GITHUB_MIRROR_PREFIXES.map { it + trimmed } + trimmed
+    }
+
+    /** 校验下载 APK 的包名与签名证书 SHA-256 与当前已安装应用一致，防镜像篡改下发木马包。 */
+    @Suppress("DEPRECATION")
+    private fun verifyApkMatchesCurrentApp(context: Context, apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: run {
+                Log.e(TAG, "APK verification failed: unreadable archive")
+                return false
+            }
+            if (archiveInfo.packageName != context.packageName) {
+                Log.e(TAG, "APK verification failed: package mismatch (${archiveInfo.packageName})")
+                return false
+            }
+            val installedInfo = pm.getPackageInfo(context.packageName, flags)
+            val archiveDigests = signingCertSha256Set(archiveInfo)
+            val installedDigests = signingCertSha256Set(installedInfo)
+            val matched = archiveDigests.isNotEmpty() && installedDigests.isNotEmpty() &&
+                archiveDigests.any { it in installedDigests }
+            if (!matched) {
+                Log.e(TAG, "APK verification failed: signing certificate mismatch")
+            }
+            matched
+        } catch (t: Throwable) {
+            Log.e(TAG, "APK verification error: ${t.message}", t)
+            false
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingCertSha256Set(info: PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo ?: return emptySet()
+            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.reset()
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     /**
      * 调起系统安装器。若 Android 8.0+ 未授予「安装未知应用」权限，会跳转到对应设置页。
-     * @return true 表示已成功发起安装或权限设置页；false 表示发起失败。
+     * @return true 表示已成功发起安装或权限设置页；false 表示发起失败或安装包校验未通过。
      */
     fun installApk(context: Context, apkFile: File): Boolean {
         return try {
+            if (!apkFile.isFile || !verifyApkMatchesCurrentApp(context, apkFile)) {
+                runCatching { apkFile.delete() }
+                return false
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()
             ) {

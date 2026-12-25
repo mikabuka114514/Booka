@@ -7,7 +7,10 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
+import com.example.budgetapp.MyApplication
 import com.example.budgetapp.service.ScreenCaptureService
+import com.example.budgetapp.ui.AuthActivity
+import com.example.budgetapp.util.AppLock
 
 /**
  * 轻量透明入口：根据「截图方式」直接启动 Shizuku / Root 截图。
@@ -18,6 +21,15 @@ class CaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppLock.isPasswordSet(this) && !MyApplication.isUnlocked) {
+            Toast.makeText(this, "请先解锁布卡记账后再截图识别", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, AuthActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
         if (isAiScanDeepLink(intent) && isInDeepLinkCooldown()) {
             finish()
             overridePendingTransition(0, 0)

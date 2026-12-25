@@ -142,8 +142,9 @@ public final class StatementArchive {
         if (eocd < 0) return out;
         int count = readShort(data, eocd + 10);
         int cdOffset = readInt(data, eocd + 16);
+        if (cdOffset < 0 || cdOffset >= data.length) return out;
         int p = cdOffset;
-        for (int i = 0; i < count && p + 46 <= data.length; i++) {
+        for (int i = 0; i < count && p >= 0 && p + 46 <= data.length; i++) {
             if (readInt(data, p) != CEN_SIG) break;
             Entry e = new Entry();
             e.flags = readShort(data, p + 8);
@@ -165,7 +166,13 @@ public final class StatementArchive {
         return out;
     }
 
+    private static final int MAX_ENTRY_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_INITIAL_BUFFER_BYTES = 1024 * 1024;
+
     private static byte[] readEntryData(byte[] data, Entry entry, String password) throws IOException {
+        if (entry.localOffset < 0 || entry.localOffset >= data.length) {
+            throw new IOException("压缩包局部文件头偏移无效");
+        }
         int p = (int) entry.localOffset;
         if (p + 30 > data.length || readInt(data, p) != LOC_SIG) {
             throw new IOException("压缩包局部文件头损坏");
@@ -175,7 +182,11 @@ public final class StatementArchive {
         int modTime = readShort(data, p + 10);
         int nameLen = readShort(data, p + 26);
         int extraLen = readShort(data, p + 28);
-        int dataStart = p + 30 + nameLen + extraLen;
+        long dataStartLong = (long) p + 30L + nameLen + extraLen;
+        if (dataStartLong < 0 || dataStartLong > data.length) {
+            throw new IOException("压缩包数据区偏移无效");
+        }
+        int dataStart = (int) dataStartLong;
         long compSize = entry.compressedSize;
         if (compSize <= 0) compSize = readInt(data, p + 18) & 0xFFFFFFFFL;
         if (compSize <= 0 || dataStart + compSize > data.length) {
@@ -183,6 +194,9 @@ public final class StatementArchive {
             compSize = data.length - dataStart;
         }
         int len = (int) Math.min(compSize, data.length - dataStart);
+        if (len < 0) {
+            throw new IOException("压缩包数据长度无效");
+        }
         byte[] raw = new byte[len];
         System.arraycopy(data, dataStart, raw, 0, len);
 
@@ -197,25 +211,35 @@ public final class StatementArchive {
         }
 
         if (method == 8) {
-            return inflate(payload, (int) entry.size);
+            return inflate(payload, entry.size);
         }
         if (method == 0) {
+            if (payload.length > MAX_ENTRY_UNCOMPRESSED_BYTES) {
+                throw new IOException("压缩包内容超出安全上限");
+            }
             return payload;
         }
         throw new IOException("不支持的压缩方式：" + method);
     }
 
-    private static byte[] inflate(byte[] deflated, int expectedSize) throws IOException {
+    private static byte[] inflate(byte[] deflated, long expectedSize) throws IOException {
         Inflater inflater = new Inflater(true);
         try {
             inflater.setInput(deflated);
-            ByteArrayOutputStream out = new ByteArrayOutputStream(
-                    expectedSize > 0 ? expectedSize : Math.max(64, deflated.length * 4));
+            int initCap = expectedSize > 0
+                    ? (int) Math.min(expectedSize, MAX_INITIAL_BUFFER_BYTES)
+                    : (int) Math.min(Math.max(64L, deflated.length * 4L), MAX_INITIAL_BUFFER_BYTES);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(initCap);
             byte[] buf = new byte[16 * 1024];
+            long total = 0L;
             while (!inflater.finished()) {
                 int n = inflater.inflate(buf);
                 if (n == 0) {
                     if (inflater.needsInput() || inflater.needsDictionary()) break;
+                }
+                total += n;
+                if (total > MAX_ENTRY_UNCOMPRESSED_BYTES) {
+                    throw new IOException("账单压缩包解压体积超出安全上限");
                 }
                 out.write(buf, 0, n);
             }

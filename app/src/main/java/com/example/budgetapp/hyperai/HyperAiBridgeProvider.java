@@ -31,7 +31,7 @@ public class HyperAiBridgeProvider extends ContentProvider {
             callingPackage = getCallingPackage();
         } catch (Throwable ignored) {
         }
-        if (!HyperAiConfig.isTrustedCaller(callingPackage)) {
+        if (!HyperAiConfig.isTrustedSystemCaller(getContext(), callingPackage)) {
             Log.w(TAG, "Rejected untrusted caller=" + callingPackage + " method=" + method);
             return null;
         }

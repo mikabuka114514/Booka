@@ -34,7 +34,7 @@ public class XiaoAiConfigProvider extends ContentProvider {
             callingPackage = getCallingPackage();
         } catch (Throwable ignored) {
         }
-        if (!XiaoAiHookConfig.isTrustedConfigCaller(callingPackage)) {
+        if (!isTrustedSystemConfigCaller(ctx, callingPackage)) {
             android.util.Log.w("XiaoAiConfigProvider", "Rejected untrusted caller=" + callingPackage + " method=" + method);
             return null;
         }
@@ -81,6 +81,33 @@ public class XiaoAiConfigProvider extends ContentProvider {
             }
         }
         return null;
+    }
+
+    private static boolean isTrustedSystemConfigCaller(@NonNull Context ctx, @Nullable String callingPackage) {
+        if (!XiaoAiHookConfig.isTrustedConfigCaller(callingPackage) || callingPackage == null) {
+            return false;
+        }
+        int uid = android.os.Binder.getCallingUid();
+        if (uid == android.os.Process.SYSTEM_UID) return true;
+        try {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            String[] pkgs = pm.getPackagesForUid(uid);
+            if (pkgs == null) return false;
+            boolean match = false;
+            for (String p : pkgs) {
+                if (callingPackage.equals(p)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) return false;
+            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(callingPackage, 0);
+            int sysFlags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                    | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
+            return (info.flags & sysFlags) != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     @Nullable

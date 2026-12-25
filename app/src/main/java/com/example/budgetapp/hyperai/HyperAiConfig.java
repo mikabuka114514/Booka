@@ -2,6 +2,11 @@ package com.example.budgetapp.hyperai;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Process;
 
 import com.example.budgetapp.BuildConfig;
 
@@ -41,11 +46,18 @@ public final class HyperAiConfig {
     private HyperAiConfig() {
     }
 
-    /** 默认开启：只要 LSPosed 作用域已勾选 com.xiaomi.aicr 且桥接注册成功，就优先走澎湃 AI OCR。 */
+    /** 仅在小米/HyperOS 设备上默认开启澎湃 AI OCR，其他品牌默认关闭以减少攻击面。 */
     public static boolean isEnabled(Context context) {
         if (context == null) return false;
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_ENABLED, true);
+        return prefs.getBoolean(KEY_ENABLED, isXiaomiDevice());
+    }
+
+    private static boolean isXiaomiDevice() {
+        String brand = Build.BRAND == null ? "" : Build.BRAND.toLowerCase(java.util.Locale.ROOT);
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+        return brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")
+                || manufacturer.contains("xiaomi");
     }
 
     public static void setEnabled(Context context, boolean enabled) {
@@ -104,5 +116,30 @@ public final class HyperAiConfig {
     /** 仅放行 com.xiaomi.aicr / com.xiaomi.aiservice 的 LSPosed Hook 访问桥接 Provider。 */
     public static boolean isTrustedCaller(String callingPackage) {
         return TARGET_AICR_PKG.equals(callingPackage) || TARGET_AISERVICE_PKG.equals(callingPackage);
+    }
+
+    /** 校验 callingPackage 命中白名单且调用 UID 为预装系统应用，防止非小米设备同名包名抢注。 */
+    public static boolean isTrustedSystemCaller(Context context, String callingPackage) {
+        if (context == null || !isTrustedCaller(callingPackage)) return false;
+        int uid = Binder.getCallingUid();
+        if (uid == Process.SYSTEM_UID) return true;
+        try {
+            PackageManager pm = context.getPackageManager();
+            String[] pkgs = pm.getPackagesForUid(uid);
+            if (pkgs == null) return false;
+            boolean match = false;
+            for (String p : pkgs) {
+                if (callingPackage.equals(p)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) return false;
+            ApplicationInfo info = pm.getApplicationInfo(callingPackage, 0);
+            int sysFlags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
+            return (info.flags & sysFlags) != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }
