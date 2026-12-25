@@ -458,6 +458,9 @@ public final class SavingPlanManager {
         if (!isTransferableAccountType(from.type) || !isTransferableAccountType(to.type)) {
             throw new PlanOpException("仅支持资产或理财账户之间进行真实转账");
         }
+        if (from.isFixedTerm || to.isFixedTerm || from.hasInvestmentPosition() || to.hasInvestmentPosition()) {
+            throw new PlanOpException("不支持定期存款或持仓型理财账户直接进行存钱计划转账");
+        }
         if (from.id <= 0 || to.id <= 0 || from.id == to.id) {
             throw new PlanOpException("转出账户和转入账户必须不同");
         }

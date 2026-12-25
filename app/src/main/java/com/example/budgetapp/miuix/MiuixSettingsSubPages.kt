@@ -1472,18 +1472,23 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                                 if (url.isBlank() || username.isBlank() || password.isBlank()) {
                                     MiuixToastHelper.showShort(activity, "请填写完整配置信息")
                                 } else {
-                                    prefs.edit()
-                                        .putString("webdav_url", url.trim())
-                                        .putString("webdav_username", username.trim())
-                                        .putString("webdav_password", com.example.budgetapp.util.SecretStore.encrypt(activity, password.trim()))
-                                        .putBoolean("webdav_auto_sync", autoSync)
-                                        .apply()
-                                    val tip = if (url.trim().lowercase(java.util.Locale.ROOT).startsWith("http://")) {
-                                        "WebDAV 配置已保存（建议改用 https:// 以保护隐私）"
+                                    val encPwd = com.example.budgetapp.util.SecretStore.encrypt(activity, password.trim())
+                                    if (encPwd.isEmpty()) {
+                                        MiuixToastHelper.showShort(activity, "密码加密失败，未能保存 WebDAV 配置")
                                     } else {
-                                        "WebDAV 配置已保存"
+                                        prefs.edit()
+                                            .putString("webdav_url", url.trim())
+                                            .putString("webdav_username", username.trim())
+                                            .putString("webdav_password", encPwd)
+                                            .putBoolean("webdav_auto_sync", autoSync)
+                                            .apply()
+                                        val tip = if (url.trim().lowercase(java.util.Locale.ROOT).startsWith("http://")) {
+                                            "WebDAV 配置已保存（建议改用 https:// 以保护隐私）"
+                                        } else {
+                                            "WebDAV 配置已保存"
+                                        }
+                                        MiuixToastHelper.showShort(activity, tip)
                                     }
-                                    MiuixToastHelper.showShort(activity, tip)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1598,28 +1603,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                         Thread {
                             try {
                                 val data = com.example.budgetapp.BackupManager.downloadFromWebDAV(activity, u, usr, pwd)
-                                val db = AppDatabase.getDatabase(activity.applicationContext)
-                                com.example.budgetapp.BackupManager.runWithAutoSyncSuppressed {
-                                    db.runInTransaction {
-                                        // 覆盖式同步会替换交易 ID，旧的导入批次不能再指向新账单。
-                                        db.importBatchDao().deleteAllItems()
-                                        db.importBatchDao().deleteAll()
-                                        db.transactionDao().deleteAll()
-                                        db.goalDao().deleteAll()
-                                        db.assetAccountDao().getAllAssetsSync()?.forEach {
-                                            db.assetAccountDao().delete(it)
-                                        }
-                                        if (!data.records.isNullOrEmpty()) {
-                                            db.transactionDao().insertAll(data.records)
-                                        }
-                                        data.assets?.forEach { db.assetAccountDao().insert(it) }
-                                        if (!data.goals.isNullOrEmpty()) {
-                                            db.goalDao().insertAll(data.goals)
-                                        }
-                                        // 与 WebdavSettingsActivity 的覆盖恢复保持一致：同一事务恢复模板、存钱计划、资产快照、报销单等 v9+ 新表
-                                        com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data)
-                                    }
-                                }
+                                com.example.budgetapp.BackupManager.restoreWebDavReplaceSync(activity, data)
                                 activity.runOnUiThread {
                                     isSyncing = false
                                     MiuixToastHelper.showLong(activity, "✅ 数据同步成功！请重新启动应用使设置生效。")

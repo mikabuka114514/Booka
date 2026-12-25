@@ -187,11 +187,17 @@ object UniversalBookkeepingImporter {
         val s = raw.trim()
         if (s.isEmpty()) return "¥"
         return when {
+            s.contains("HKD", true) || s.contains("港币") || s.contains("HK$", true) -> "HK$"
+            s.contains("TWD", true) || s.contains("新台币") || s.contains("台币") || s.contains("NT$", true) -> "NT$"
+            s.contains("AUD", true) || s.contains("澳元") || s.contains("A$", true) -> "A$"
+            s.contains("CAD", true) || s.contains("加元") || s.contains("C$", true) -> "C$"
+            s.contains("SGD", true) || s.contains("新加坡元") || s.contains("S$", true) -> "S$"
+            s.contains("NZD", true) || s.contains("新西兰元") || s.contains("NZ$", true) -> "NZ$"
+            s.contains("BRL", true) || s.contains("雷亚尔") || s.contains("R$", true) -> "R$"
             s.contains("USD", true) || s.contains("美元") || s.contains("$") -> "$"
             s.contains("EUR", true) || s.contains("欧元") || s.contains("€") -> "€"
             s.contains("GBP", true) || s.contains("英镑") || s.contains("£") -> "£"
-            s.contains("JPY", true) || s.contains("日元") || s.contains("円") -> "¥"
-            s.contains("HKD", true) || s.contains("港币") -> "HK$"
+            s.contains("JPY", true) || s.contains("日元") || s.contains("円") || s.contains("JP¥", true) -> "JP¥"
             s.contains("CNY", true) || s.contains("RMB", true) || s.contains("人民币") || s.contains("¥") || s.contains("￥") -> "¥"
             else -> s.take(4)
         }

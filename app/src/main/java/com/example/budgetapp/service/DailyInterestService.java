@@ -14,7 +14,12 @@ import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.AssetAccountDao;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
+import com.example.budgetapp.util.LedgerManager;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.List;
 
@@ -79,73 +84,107 @@ public class DailyInterestService extends BroadcastReceiver {
             return;
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        final Context appContext = context.getApplicationContext();
+        final SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_ENABLED, true)) {
             return;
         }
 
-        AppDatabase database = AppDatabase.getDatabase(context);
-        AssetAccountDao assetDao = database.assetAccountDao();
-        TransactionDao transactionDao = database.transactionDao();
+        final PendingResult pendingResult = goAsync();
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                boolean anyUpdated = calculateAndApplyDailyInterest(appContext, prefs);
+                if (anyUpdated) {
+                    BackupManager.triggerAutoUploadIfEnabled(appContext);
+                }
+            } catch (Throwable t) {
+                android.util.Log.e("DailyInterestService", "Daily interest calculation failed", t);
+            } finally {
+                pendingResult.finish();
+            }
+        });
+    }
 
-        List<AssetAccount> currentDeposits = assetDao.getCurrentDepositAssetsSync();
-        if (currentDeposits == null || currentDeposits.isEmpty()) {
-            return;
-        }
+    private boolean calculateAndApplyDailyInterest(Context appContext, SharedPreferences prefs) {
+        final AppDatabase database = AppDatabase.getDatabase(appContext);
+        final AssetAccountDao assetDao = database.assetAccountDao();
+        final TransactionDao transactionDao = database.transactionDao();
+        final long todayStart = getTodayStartMillis();
+        final boolean[] anyUpdated = new boolean[]{false};
 
-        long todayStart = getTodayStartMillis();
-        boolean anyUpdated = false;
+        database.runInTransaction(() -> {
+            List<AssetAccount> currentDeposits = assetDao.getCurrentDepositAssetsSync();
+            if (currentDeposits == null || currentDeposits.isEmpty()) {
+                return;
+            }
+            long defaultLedgerId = LedgerManager.getDefaultLedgerIdSync(appContext);
+            SharedPreferences.Editor editor = prefs.edit();
+            boolean prefsDirty = false;
 
-        for (AssetAccount asset : currentDeposits) {
-            if (asset.interestRate <= 0) continue;
+            for (AssetAccount asset : currentDeposits) {
+                if (asset.interestRate <= 0 || asset.amount <= 0) continue;
 
-            long lastDate = prefs.getLong(KEY_LAST_DATE_PREFIX + asset.id, 0L);
-            if (lastDate >= todayStart) {
-                continue;
+                long lastDate = prefs.getLong(KEY_LAST_DATE_PREFIX + asset.id, 0L);
+                if (lastDate >= todayStart) {
+                    continue;
+                }
+
+                long daysToCalculate;
+                if (lastDate == 0) {
+                    long depositStart = asset.depositDate > 0 ? asset.depositDate : asset.updateTime;
+                    daysToCalculate = daysBetween(depositStart, todayStart);
+                } else {
+                    daysToCalculate = daysBetween(lastDate, todayStart);
+                }
+                if (daysToCalculate <= 0) continue;
+
+                double dailyRate = asset.interestRate / 100.0 / 365.0;
+                double totalInterest = 0.0;
+                if (asset.isCompoundInterest) {
+                    double currentPrincipal = asset.amount;
+                    for (long day = 0; day < daysToCalculate; day++) {
+                        double dayInterest = currentPrincipal * dailyRate;
+                        totalInterest += dayInterest;
+                        currentPrincipal += dayInterest;
+                    }
+                } else {
+                    totalInterest = asset.amount * dailyRate * daysToCalculate;
+                }
+
+                double roundedInterest = Math.round(totalInterest * 100.0) / 100.0;
+                if (roundedInterest <= 0.004) {
+                    // 金额不足 0.01 元时不入账也不推进基准日，待后续自然日累计
+                    continue;
+                }
+
+                asset.amount = Math.round((asset.amount + roundedInterest) * 100.0) / 100.0;
+                asset.updateTime = System.currentTimeMillis();
+                assetDao.update(asset);
+
+                Transaction transaction = new Transaction(
+                        System.currentTimeMillis(),
+                        1,
+                        "理财收益",
+                        roundedInterest,
+                        asset.name + " 活期利息"
+                );
+                transaction.assetId = asset.id;
+                transaction.ledgerId = defaultLedgerId;
+                transaction.excludeFromBudget = true;
+                transaction.subCategory = "";
+                transactionDao.insert(transaction);
+
+                editor.putLong(KEY_LAST_DATE_PREFIX + asset.id, todayStart);
+                prefsDirty = true;
+                anyUpdated[0] = true;
             }
 
-            long daysToCalculate;
-            if (lastDate == 0) {
-                long depositStart = asset.depositDate > 0 ? asset.depositDate : asset.updateTime;
-                daysToCalculate = daysBetween(depositStart, todayStart);
-                if (daysToCalculate <= 0) daysToCalculate = 1;
-            } else {
-                daysToCalculate = daysBetween(lastDate, todayStart);
-                if (daysToCalculate <= 0) daysToCalculate = 1;
+            if (prefsDirty) {
+                editor.commit();
             }
+        });
 
-            double dailyRate = asset.interestRate / 100.0 / 365.0;
-            double totalInterest = 0;
-            double currentPrincipal = asset.amount;
-
-            for (long day = 0; day < daysToCalculate; day++) {
-                double dayInterest = currentPrincipal * dailyRate;
-                totalInterest += dayInterest;
-                currentPrincipal += dayInterest;
-            }
-
-            asset.amount = Math.round(currentPrincipal * 100.0) / 100.0;
-            assetDao.update(asset);
-
-            Transaction transaction = new Transaction(
-                    System.currentTimeMillis(),
-                    1,
-                    "理财收益",
-                    Math.round(totalInterest * 100.0) / 100.0,
-                    asset.name + " 活期利息"
-            );
-            transaction.assetId = asset.id;
-            transaction.excludeFromBudget = true;
-            transaction.subCategory = "";
-            transactionDao.insert(transaction);
-
-            prefs.edit().putLong(KEY_LAST_DATE_PREFIX + asset.id, todayStart).apply();
-            anyUpdated = true;
-        }
-
-        if (anyUpdated) {
-            BackupManager.triggerAutoUploadIfEnabled(context);
-        }
+        return anyUpdated[0];
     }
 
     private long getTodayStartMillis() {
@@ -162,9 +201,10 @@ public class DailyInterestService extends BroadcastReceiver {
     }
 
     private long daysBetween(long startMillis, long endMillis) {
-        long startDay = startMillis / (24 * 60 * 60 * 1000L);
-        long endDay = endMillis / (24 * 60 * 60 * 1000L);
-        return Math.max(1, endDay - startDay);
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate startDate = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate();
+        LocalDate endDate = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDate();
+        return Math.max(0, ChronoUnit.DAYS.between(startDate, endDate));
     }
 
     /**

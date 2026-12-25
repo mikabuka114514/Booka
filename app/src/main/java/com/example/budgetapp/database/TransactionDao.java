@@ -171,6 +171,24 @@ public interface TransactionDao {
     List<Transaction> getPendingActivationTransactionsSync(long currentTime);
 
     /**
+     * 查询指定周期规则生成的所有账单（含已生效，用于防重避免生效后重复生成）
+     */
+    @Query("SELECT * FROM transactions WHERE recurringRuleId = :ruleId")
+    List<Transaction> getAllTransactionsByRuleSync(int ruleId);
+
+    /**
+     * 原子激活待生效账单（仅当 isSettled = 0 时生效，返回更新行数用于并发防双扣）
+     */
+    @Query("UPDATE transactions SET isSettled = 1, note = :note WHERE id = :id AND isSettled = 0")
+    int markSettledIfPending(int id, String note);
+
+    /**
+     * 按 ID 删除交易并返回删除行数，用于撤回/删除并发防双退
+     */
+    @Query("DELETE FROM transactions WHERE id = :id")
+    int deleteByIdAndCount(int id);
+
+    /**
      * 查询指定周期规则生成的所有未生效账单
      */
     @Query("SELECT * FROM transactions WHERE recurringRuleId = :ruleId AND isSettled = 0")

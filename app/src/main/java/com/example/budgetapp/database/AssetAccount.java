@@ -122,6 +122,24 @@ public class AssetAccount {
         return investmentMarketValue();
     }
 
+    public AssetAccount() {
+        this.name = "";
+        this.amount = 0.0;
+        this.type = 0;
+        this.updateTime = System.currentTimeMillis();
+        this.currencySymbol = "¥";
+        this.isIncludedInTotal = true;
+        this.customColorHex = "";
+        this.svgIcon = "";
+        this.assetCategory = "";
+        this.paidInstallments = "[]";
+        this.noteText = "";
+        this.photoPaths = "[]";
+        this.repaymentHighlightColor = "";
+        this.investmentHoldingJson = "";
+    }
+
+    @androidx.room.Ignore
     public AssetAccount(String name, double amount, int type) {
         this.name = name;
         this.amount = amount;

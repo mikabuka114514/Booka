@@ -1504,7 +1504,8 @@ internal fun MiuixRecurringTransactionScreen(
 ) {
     val context = LocalContext.current
     val db = remember { AppDatabase.getDatabase(context) }
-    val rules by db.recurringRuleDao().allRules.observeAsState(emptyList())
+    val rulesLiveData = remember(db) { db.recurringRuleDao().allRules }
+    val rules by rulesLiveData.observeAsState(emptyList())
     val assets by viewModel.allAssets.observeAsState(emptyList())
     val assetMap = remember(assets) { assets.associateBy { it.id } }
 
@@ -1588,8 +1589,10 @@ internal fun MiuixRecurringTransactionScreen(
                                             if (checked) {
                                                 val cal = Calendar.getInstance()
                                                 RecurringTransactionManager.generateMonthlyRecurringTransactions(
-                                                    context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1
+                                                    context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)
                                                 )
+                                            } else {
+                                                db.transactionDao().deleteUnsettledTransactionsByRule(rule.id)
                                             }
                                         }
                                     }
@@ -1612,7 +1615,10 @@ internal fun MiuixRecurringTransactionScreen(
                                         text = "删除",
                                         onClick = {
                                             AppDatabase.databaseWriteExecutor.execute {
-                                                db.recurringRuleDao().delete(rule)
+                                                db.runInTransaction {
+                                                    db.transactionDao().deleteUnsettledTransactionsByRule(rule.id)
+                                                    db.recurringRuleDao().delete(rule)
+                                                }
                                             }
                                             MiuixToastHelper.showShort(context, "已删除规则")
                                         }
@@ -1792,7 +1798,7 @@ internal fun MiuixRecurringTransactionScreen(
                                         if (rule.isEnabled) {
                                             val cal = Calendar.getInstance()
                                             RecurringTransactionManager.generateMonthlyRecurringTransactions(
-                                                context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1
+                                                context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)
                                             )
                                         }
                                     }

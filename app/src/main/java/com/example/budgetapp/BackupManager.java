@@ -2583,7 +2583,8 @@ public class BackupManager {
         String k = key.toLowerCase(Locale.ROOT);
         return k.contains("password") || k.contains("passwd") || k.contains("passcode")
                 || k.contains("secret") || k.contains("token") || k.contains("api_key")
-                || k.contains("apikey") || k.contains("webdav_username");
+                || k.contains("apikey") || k.startsWith("ai_") || k.startsWith("webdav_")
+                || k.startsWith("app_lock") || k.startsWith("biometric");
     }
 
     /** 仅在导入事务内调用：恢复备份中的普通（非敏感）app_prefs，并刷新账本内存状态。 */
@@ -2919,6 +2920,7 @@ public class BackupManager {
             if (row.size() < 2) continue;
 
             String key = row.get(0);
+            if (isSensitivePrefKey(key)) continue;
 
             // 兼容旧版本：只有「键、值」两列的情况
             if (row.size() == 2) {
@@ -3415,74 +3417,146 @@ public class BackupManager {
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
 
-        // 2. 检查服务器响应码
-        int responseCode = conn.getResponseCode();
-        if (responseCode == 404) {
-            throw new Exception("服务器上找不到备份文件，请先在其他设备上执行“上传数据”。");
-        } else if (responseCode < 200 || responseCode >= 300) {
-            throw new Exception("服务器返回错误状态码: " + responseCode + " - " + conn.getResponseMessage());
-        }
+        // 2. 检查服务器响应码与解析流（确保异常路径也能断开连接，且不在抑制范围外提前写库/写偏好）
+        try {
+            int responseCode = conn.getResponseCode();
+            if (responseCode == 404) {
+                throw new Exception("服务器上找不到备份文件，请先在其他设备上执行“上传数据”。");
+            } else if (responseCode < 200 || responseCode >= 300) {
+                throw new Exception("服务器返回错误状态码: " + responseCode + " - " + conn.getResponseMessage());
+            }
 
-        // 3. 将网络流转为 ZIP 流并解析内部的 JSON 文件
-        try (InputStream inputStream = conn.getInputStream();
-             ZipInputStream zis = new ZipInputStream(inputStream)) {
+            // 3. 将网络流转为 ZIP 流并解析内部的 JSON 文件（纯解析，不做副作用写入）
+            try (InputStream inputStream = conn.getInputStream();
+                 ZipInputStream zis = new ZipInputStream(inputStream)) {
 
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                if (entry.getName().equals(JSON_FILE_NAME)) {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        sb.append(line);
-                    }
-                    Gson gson = new Gson();
-                    BackupData data = gson.fromJson(sb.toString(), BackupData.class);
-
-                    // --- 开始恢复应用配置 ---
-                    // 【新增】恢复一级支出分类
-                    if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
-                        CategoryManager.saveExpenseCategories(context, data.expenseCategories);
-                    }
-
-                    // 【新增】恢复一级收入分类
-                    if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
-                        CategoryManager.saveIncomeCategories(context, data.incomeCategories);
-                    }
-
-                    if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
-                        for (String ruleStr : data.autoAssetRules) {
-                            AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
-                            if (rule != null) {
-                                AutoAssetManager.addRule(context, rule);
-                            }
+                ZipEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    if (entry.getName().equals(JSON_FILE_NAME)) {
+                        BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line);
                         }
-                    }
-
-                    if (data.assistantConfig != null) {
-                        restoreAssistantConfig(context, data.assistantConfig);
-                    }
-
-                    if (data.subCategoryMap != null) {
-                        for (Map.Entry<String, List<String>> entryMap : data.subCategoryMap.entrySet()) {
-                            CategoryManager.saveSubCategories(context, entryMap.getKey(), entryMap.getValue());
+                        Gson gson = new Gson();
+                        BackupData data = gson.fromJson(sb.toString(), BackupData.class);
+                        if (data == null) {
+                            throw new Exception("备份文件内容为空或格式无效。");
                         }
+                        return data;
                     }
-
-                    if (data.renewalList != null) {
-                        new AssistantConfig(context).saveRenewalList(data.renewalList);
-                    }
-
-                    // 【多账本】恢复账本列表并兼容老版本备份（缺省 ledgerId 回落至默认账本 1）
-                    restoreLedgersAndNormalizeRecords(context, data, true);
-
-                    // 敏感键（密码/密钥/Token）不随云端备份回写，避免被备份内容反向修改应用锁或 AI 配置
-                    restoreImportedPreferences(context, data.appPreferences);
-                    return data; // 返回解析后的数据供数据库操作
                 }
             }
+        } finally {
+            conn.disconnect();
         }
         throw new Exception("备份文件中未找到有效的数据。");
+    }
+
+    /**
+     * WebDAV 覆盖式恢复单一入口：
+     * 全程在 auto-sync 抑制期与单个 Room 事务内完成多账本、分类、偏好与全部业务表替换，
+     * 避免下载阶段提前触发 3s 自动上传把半恢复/缺表状态反写覆盖云端。
+     */
+    public static void restoreWebDavReplaceSync(Context context, BackupData data) {
+        if (context == null || data == null) return;
+        Context appContext = context.getApplicationContext();
+        AppDatabase db = AppDatabase.getDatabase(appContext);
+
+        runWithAutoSyncSuppressed(() -> {
+            db.runInTransaction(() -> {
+                // 1. 恢复应用配置与分类（全程受 restoreDepth 抑制，不触发自动上传）
+                if (data.expenseCategories != null && !data.expenseCategories.isEmpty()) {
+                    CategoryManager.saveExpenseCategories(appContext, data.expenseCategories);
+                }
+                if (data.incomeCategories != null && !data.incomeCategories.isEmpty()) {
+                    CategoryManager.saveIncomeCategories(appContext, data.incomeCategories);
+                }
+                if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
+                    for (String ruleStr : data.autoAssetRules) {
+                        AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
+                        if (rule != null) {
+                            AutoAssetManager.addRule(appContext, rule);
+                        }
+                    }
+                }
+                if (data.assistantConfig != null) {
+                    restoreAssistantConfig(appContext, data.assistantConfig);
+                }
+                if (data.subCategoryMap != null) {
+                    for (Map.Entry<String, List<String>> entryMap : data.subCategoryMap.entrySet()) {
+                        CategoryManager.saveSubCategories(appContext, entryMap.getKey(), entryMap.getValue());
+                    }
+                }
+                if (data.renewalList != null) {
+                    new AssistantConfig(appContext).saveRenewalList(data.renewalList);
+                }
+                restoreLedgersAndNormalizeRecords(appContext, data, true);
+                restoreImportedPreferences(appContext, data.appPreferences);
+
+                // 2. 清理旧数据（覆盖式同步会替换交易 ID，旧的导入批次不能再指向新账单）
+                db.importBatchDao().deleteAllItems();
+                db.importBatchDao().deleteAll();
+                db.transactionDao().deleteAll();
+                db.goalDao().deleteAll();
+                db.recurringRuleDao().deleteAll();
+                db.bigItemDao().deleteAll();
+                List<AssetAccount> oldAssets = db.assetAccountDao().getAllAssetsSync();
+                if (oldAssets != null) {
+                    for (AssetAccount oldAsset : oldAssets) {
+                        db.assetAccountDao().delete(oldAsset);
+                    }
+                }
+
+                // 3. 插入新数据（对旧版备份实体做非空归一化，避免 NOT NULL 约束失败）
+                if (data.assets != null && !data.assets.isEmpty()) {
+                    for (AssetAccount asset : data.assets) {
+                        if (asset == null) continue;
+                        normalizeAssetAccount(asset);
+                        db.assetAccountDao().insert(asset);
+                    }
+                }
+                if (data.records != null && !data.records.isEmpty()) {
+                    for (Transaction t : data.records) {
+                        if (t != null) normalizeTransaction(t);
+                    }
+                    db.transactionDao().insertAll(data.records);
+                }
+                if (data.goals != null && !data.goals.isEmpty()) {
+                    db.goalDao().insertAll(data.goals);
+                }
+                if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
+                    for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
+                        if (rule == null) continue;
+                        normalizeRecurringRuleV44(rule);
+                        db.recurringRuleDao().insert(rule);
+                    }
+                }
+                if (data.bigItems != null && !data.bigItems.isEmpty()) {
+                    for (com.example.budgetapp.database.BigItem item : data.bigItems) {
+                        if (item == null) continue;
+                        db.bigItemDao().insert(item);
+                    }
+                }
+
+                // 4. 同一事务内恢复模板、存钱计划/明细、资产快照、报销单等 v9+ 新表
+                restoreV9DataReplaceInternal(db, data);
+            });
+        });
+
+        // 覆盖恢复成功后取消待发自动上传任务并清除 dirty 标记，避免反写覆盖云端
+        synchronized (AUTO_SYNC_LOCK) {
+            if (pendingAutoSyncTask != null && !pendingAutoSyncTask.isDone()) {
+                pendingAutoSyncTask.cancel(false);
+                pendingAutoSyncTask = null;
+            }
+        }
+        appContext.getSharedPreferences(WEBDAV_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_WEBDAV_SYNC_DIRTY, false)
+                .apply();
+        com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
     }
 
     /**
@@ -3830,21 +3904,6 @@ public class BackupManager {
             if (data.renewalList != null) {
                 new AssistantConfig(appContext).saveRenewalList(data.renewalList);
             }
-            if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
-                for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
-                    if (rule == null) continue;
-                    normalizeRecurringRuleV44(rule);
-                    rule.id = 0; // 重置ID让数据库自动分配
-                    db.recurringRuleDao().insert(rule);
-                }
-            }
-            if (data.bigItems != null && !data.bigItems.isEmpty()) {
-                for (com.example.budgetapp.database.BigItem item : data.bigItems) {
-                    if (item == null) continue;
-                    item.id = 0;
-                    db.bigItemDao().insert(item);
-                }
-            }
             restoreImportedPreferences(appContext, data.appPreferences);
 
             List<AssetAccount> existingAssets = db.assetAccountDao().getAllAssetsSync();
@@ -3853,6 +3912,8 @@ public class BackupManager {
 
             if (data.assets != null && !data.assets.isEmpty()) {
                 for (AssetAccount a : data.assets) {
+                    if (a == null) continue;
+                    normalizeAssetAccount(a);
                     int oldId = a.id;
                     AssetAccount matched = deduplicate ? findMatchingAsset(a, existingAssets) : null;
                     if (matched != null) {
@@ -3864,6 +3925,31 @@ public class BackupManager {
                         existingAssets.add(a);
                         if (oldId > 0) assetIdMap.put(oldId, newId);
                         counts[1]++;
+                    }
+                }
+            }
+
+            if (data.goals != null && !data.goals.isEmpty()) {
+                List<com.example.budgetapp.database.Goal> existingGoals =
+                        deduplicate ? db.goalDao().getAllGoalsSync() : new ArrayList<>();
+                if (existingGoals == null) existingGoals = new ArrayList<>();
+                for (com.example.budgetapp.database.Goal g : data.goals) {
+                    if (g == null) continue;
+                    boolean dup = false;
+                    if (deduplicate) {
+                        for (com.example.budgetapp.database.Goal eg : existingGoals) {
+                            if (eg != null && Objects.equals(eg.name, g.name)
+                                    && Math.abs(eg.targetAmount - g.targetAmount) < 0.0001
+                                    && eg.createdAt == g.createdAt) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!dup) {
+                        g.id = 0;
+                        db.goalDao().insert(g);
+                        if (deduplicate) existingGoals.add(g);
                     }
                 }
             }
@@ -3896,8 +3982,13 @@ public class BackupManager {
 
             if (data.records != null && !data.records.isEmpty()) {
                 for (Transaction t : data.records) {
+                    if (t == null) continue;
+                    normalizeTransaction(t);
                     if (t.assetId > 0 && assetIdMap.containsKey(t.assetId)) {
                         t.assetId = assetIdMap.get(t.assetId);
+                    }
+                    if (t.reimburseAssetId > 0 && assetIdMap.containsKey(t.reimburseAssetId)) {
+                        t.reimburseAssetId = assetIdMap.get(t.reimburseAssetId);
                     }
                     if (!deduplicate || !dedupIndex.isDuplicate(t)) {
                         int oldTxId = t.id;
@@ -3913,6 +4004,28 @@ public class BackupManager {
                         if (deduplicate) dedupIndex.add(t);
                         counts[0]++;
                     }
+                }
+            }
+
+            if (data.recurringRules != null && !data.recurringRules.isEmpty()) {
+                for (com.example.budgetapp.database.RecurringRule rule : data.recurringRules) {
+                    if (rule == null) continue;
+                    normalizeRecurringRuleV44(rule);
+                    if (rule.assetId > 0 && assetIdMap.containsKey(rule.assetId)) {
+                        rule.assetId = assetIdMap.get(rule.assetId);
+                    }
+                    rule.id = 0;
+                    db.recurringRuleDao().insert(rule);
+                }
+            }
+            if (data.bigItems != null && !data.bigItems.isEmpty()) {
+                for (com.example.budgetapp.database.BigItem item : data.bigItems) {
+                    if (item == null) continue;
+                    if (item.linkedTransactionId > 0 && restoredTxIds.containsKey(item.linkedTransactionId)) {
+                        item.linkedTransactionId = restoredTxIds.get(item.linkedTransactionId);
+                    }
+                    item.id = 0;
+                    db.bigItemDao().insert(item);
                 }
             }
 
@@ -4228,6 +4341,28 @@ public class BackupManager {
     private static void normalizeRecurringRuleV44(com.example.budgetapp.database.RecurringRule rule) {
         if (rule.location == null) rule.location = "";
         if (rule.payerLabel == null) rule.payerLabel = "";
+    }
+
+    /** 防止旧版备份（如 < v43）Gson 反序列化出 null 写入 Room NOT NULL 列。 */
+    private static void normalizeAssetAccount(AssetAccount asset) {
+        if (asset.investmentHoldingJson == null) asset.investmentHoldingJson = "";
+        if (asset.currencySymbol == null || asset.currencySymbol.isEmpty()) asset.currencySymbol = "¥";
+        if (asset.customColorHex == null) asset.customColorHex = "";
+        if (asset.svgIcon == null) asset.svgIcon = "";
+        if (asset.assetCategory == null) asset.assetCategory = "";
+        if (asset.paidInstallments == null) asset.paidInstallments = "[]";
+        if (asset.noteText == null) asset.noteText = "";
+        if (asset.photoPaths == null) asset.photoPaths = "[]";
+        if (asset.repaymentHighlightColor == null) asset.repaymentHighlightColor = "";
+    }
+
+    private static void normalizeTransaction(Transaction t) {
+        if (t.location == null) t.location = "";
+        if (t.payerLabel == null) t.payerLabel = "";
+        if (t.currencySymbol == null || t.currencySymbol.isEmpty()) t.currencySymbol = "¥";
+        if (t.subCategory == null) t.subCategory = "";
+        if (t.note == null) t.note = "";
+        if (t.remark == null) t.remark = "";
     }
 
     private static boolean hasEquivalentTemplate(List<EntryTemplate> existing, EntryTemplate incoming) {

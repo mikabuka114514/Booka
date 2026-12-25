@@ -20,6 +20,8 @@ import java.util.Locale;
  */
 public class RecurringTransactionManager {
 
+    private static final Object ACTIVATION_LOCK = new Object();
+
     /**
      * 为指定规则生成时间范围内的所有周期账单
      * @param context 上下文
@@ -35,8 +37,8 @@ public class RecurringTransactionManager {
             return;
         }
 
-        // 获取已存在的账单,避免重复生成
-        List<Transaction> existingTransactions = db.transactionDao().getUnsettledTransactionsByRuleSync(rule.id);
+        // 获取已存在的账单（含已生效），避免生效后覆盖同一周期被重复生成
+        List<Transaction> existingTransactions = db.transactionDao().getAllTransactionsByRuleSync(rule.id);
         
         // 生成所有需要的周期日期
         List<Long> scheduleDates = calculateScheduleDates(rule, viewStartDate, viewEndDate);
@@ -90,57 +92,68 @@ public class RecurringTransactionManager {
      */
     private static List<Long> calculateScheduleDates(RecurringRule rule, long viewStartDate, long viewEndDate) {
         List<Long> dates = new ArrayList<>();
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeInMillis(rule.startDate);
-        clearTime(calendar);
-        
+        if (rule == null || rule.periodInterval <= 0 || rule.periodUnit == null || rule.periodUnit.trim().isEmpty()) {
+            return dates;
+        }
+        String unit = rule.periodUnit.trim();
+        if (!"DAY".equals(unit) && !"WEEK".equals(unit) && !"MONTH".equals(unit) && !"YEAR".equals(unit)) {
+            return dates;
+        }
+        Calendar startCal = Calendar.getInstance();
+        startCal.setTimeInMillis(rule.startDate);
+        clearTime(startCal);
+        int anchorDay = startCal.get(Calendar.DAY_OF_MONTH);
+
+        Calendar calendar = (Calendar) startCal.clone();
         long ruleEndDate = rule.endDate > 0 ? rule.endDate : Long.MAX_VALUE;
-        
-        while (calendar.getTimeInMillis() <= Math.min(viewEndDate, ruleEndDate)) {
+        long upperBound = Math.min(viewEndDate, ruleEndDate);
+        int step = 0;
+
+        while (calendar.getTimeInMillis() <= upperBound) {
             long currentDate = calendar.getTimeInMillis();
-            
+
             // 只添加在视窗范围内的日期
             if (currentDate >= viewStartDate && currentDate <= viewEndDate) {
                 dates.add(currentDate);
             }
-            
-            // 前进到下一个周期
-            advanceToNextPeriod(calendar, rule.periodUnit, rule.periodInterval);
+
+            // 基于起始日推进并保证严格单调递增，避免月末漂移或非法间隔死循环
+            step++;
+            Calendar nextCal = (Calendar) startCal.clone();
+            advanceFromAnchor(nextCal, unit, rule.periodInterval * step, anchorDay);
+            if (nextCal.getTimeInMillis() <= currentDate) {
+                break;
+            }
+            calendar = nextCal;
         }
-        
+
         return dates;
     }
 
     /**
-     * 根据周期单位前进到下一个周期
+     * 基于起始锚点推进指定跨度，避免 31 日规则经过 2 月后永久漂移为 28 日
      */
-    private static void advanceToNextPeriod(Calendar calendar, String periodUnit, int interval) {
-        int originalDay = calendar.get(Calendar.DAY_OF_MONTH);
-        
+    private static void advanceFromAnchor(Calendar calendar, String periodUnit, int totalOffset, int anchorDay) {
         switch (periodUnit) {
             case "DAY":
-                calendar.add(Calendar.DAY_OF_MONTH, interval);
+                calendar.add(Calendar.DAY_OF_MONTH, totalOffset);
                 break;
             case "WEEK":
-                calendar.add(Calendar.WEEK_OF_YEAR, interval);
+                calendar.add(Calendar.WEEK_OF_YEAR, totalOffset);
                 break;
             case "MONTH":
-                calendar.add(Calendar.MONTH, interval);
-                // 处理跨月时不存在的日期（如31日在小月）
+                calendar.set(Calendar.DAY_OF_MONTH, 1);
+                calendar.add(Calendar.MONTH, totalOffset);
                 int maxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH);
-                if (originalDay > maxDay) {
-                    calendar.set(Calendar.DAY_OF_MONTH, maxDay);
-                }
+                calendar.set(Calendar.DAY_OF_MONTH, Math.min(anchorDay, maxDay));
                 break;
             case "YEAR":
-                calendar.add(Calendar.YEAR, interval);
-                // 处理闰年2月29日的情况
-                if (originalDay == 29 && calendar.get(Calendar.MONTH) == Calendar.FEBRUARY) {
-                    int yearMaxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH);
-                    if (yearMaxDay < 29) {
-                        calendar.set(Calendar.DAY_OF_MONTH, yearMaxDay);
-                    }
-                }
+                calendar.set(Calendar.DAY_OF_MONTH, 1);
+                calendar.add(Calendar.YEAR, totalOffset);
+                int yearMaxDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH);
+                calendar.set(Calendar.DAY_OF_MONTH, Math.min(anchorDay, yearMaxDay));
+                break;
+            default:
                 break;
         }
     }
@@ -151,58 +164,67 @@ public class RecurringTransactionManager {
     private static long calculateExecuteTime(long dateMillis, String triggerTime) {
         Calendar calendar = Calendar.getInstance();
         calendar.setTimeInMillis(dateMillis);
-        
+
         // 解析触发时间
-        String[] parts = triggerTime.split(":");
         int hour = 0;
         int minute = 0;
-        
-        if (parts.length >= 2) {
-            try {
-                hour = Integer.parseInt(parts[0]);
-                minute = Integer.parseInt(parts[1]);
-            } catch (NumberFormatException e) {
-                // 使用默认值 00:00
+        if (triggerTime != null && !triggerTime.isEmpty()) {
+            String[] parts = triggerTime.split(":");
+            if (parts.length >= 2) {
+                try {
+                    hour = Integer.parseInt(parts[0]);
+                    minute = Integer.parseInt(parts[1]);
+                } catch (NumberFormatException e) {
+                    // 使用默认值 00:00
+                }
             }
         }
-        
+
         calendar.set(Calendar.HOUR_OF_DAY, hour);
         calendar.set(Calendar.MINUTE, minute);
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MILLISECOND, 0);
-        
+
         return calendar.getTimeInMillis();
     }
 
     /**
-     * 激活所有已到期的待生效账单
+     * 激活所有已到期的待生效账单（进程锁 + 单事务 + 原子 CAS 更新，防并发双扣）
      */
     public static int activatePendingTransactions(Context context) {
-        AppDatabase db = AppDatabase.getDatabase(context);
-        long currentTime = System.currentTimeMillis();
-        
-        List<Transaction> pendingTransactions = db.transactionDao().getPendingActivationTransactionsSync(currentTime);
-        int activatedCount = 0;
-        
-        for (Transaction transaction : pendingTransactions) {
-            // 标记为已生效
-            transaction.isSettled = true;
-            
-            // 【修改】删除备注中的"生效时间"四个字,保留时间格式 "MM-dd HH:mm"
-            if (transaction.note != null && transaction.note.startsWith("生效时间 ")) {
-                // 删除前缀"生效时间 ",保留后面的时间
-                transaction.note = transaction.note.substring("生效时间 ".length());
-            }
-            
-            db.transactionDao().update(transaction);
-            
-            // 更新资产账户余额
-            updateAssetBalance(context, transaction);
-            
-            activatedCount++;
+        Context appContext = context.getApplicationContext();
+        AppDatabase db = AppDatabase.getDatabase(appContext);
+        final int[] activatedCount = new int[]{0};
+
+        synchronized (ACTIVATION_LOCK) {
+            db.runInTransaction(() -> {
+                long currentTime = System.currentTimeMillis();
+                List<Transaction> pendingTransactions =
+                        db.transactionDao().getPendingActivationTransactionsSync(currentTime);
+                if (pendingTransactions == null || pendingTransactions.isEmpty()) {
+                    return;
+                }
+                for (Transaction transaction : pendingTransactions) {
+                    String newNote = transaction.note;
+                    if (newNote != null && newNote.startsWith("生效时间 ")) {
+                        newNote = newNote.substring("生效时间 ".length());
+                    }
+                    int updated = db.transactionDao().markSettledIfPending(transaction.id, newNote);
+                    if (updated == 1) {
+                        transaction.isSettled = true;
+                        transaction.note = newNote;
+                        updateAssetBalance(appContext, transaction);
+                        activatedCount[0]++;
+                    }
+                }
+            });
         }
-        
-        return activatedCount;
+
+        if (activatedCount[0] > 0) {
+            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
+            com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
+        }
+        return activatedCount[0];
     }
 
     /**

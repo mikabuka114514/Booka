@@ -151,47 +151,11 @@ public class WebdavSettingsActivity extends AppCompatActivity {
 
                         new Thread(() -> {
                             try {
-                                // 1. 下载并解析 WebDAV 上的备份文件
+                                // 1. 下载并解析 WebDAV 上的备份文件（纯解析，不提前写库/写偏好）
                                 com.example.budgetapp.BackupData data = com.example.budgetapp.BackupManager.downloadFromWebDAV(this, url, user, pass);
 
-                                // 2. 执行数据库覆盖操作
-                                com.example.budgetapp.database.AppDatabase db = com.example.budgetapp.database.AppDatabase.getDatabase(getApplicationContext());
-
-                                BackupManager.runWithAutoSyncSuppressed(() -> db.runInTransaction(() -> {
-                                    // 1. 清理旧数据
-                                    // 覆盖式恢复会替换交易 ID，旧的导入批次不能再指向新账单。
-                                    db.importBatchDao().deleteAllItems();
-                                    db.importBatchDao().deleteAll();
-                                    db.transactionDao().deleteAll();
-                                    db.goalDao().deleteAll(); // 清理旧目标
-
-                                    // 清理旧资产
-                                    java.util.List<com.example.budgetapp.database.AssetAccount> oldAssets = db.assetAccountDao().getAllAssetsSync();
-                                    if (oldAssets != null) {
-                                        for (com.example.budgetapp.database.AssetAccount oldAsset : oldAssets) {
-                                            db.assetAccountDao().delete(oldAsset);
-                                        }
-                                    }
-
-                                    // 2. 插入新数据
-                                    if (data.records != null && !data.records.isEmpty()) {
-                                        db.transactionDao().insertAll(data.records);
-                                    }
-
-                                    if (data.assets != null && !data.assets.isEmpty()) {
-                                        for (com.example.budgetapp.database.AssetAccount asset : data.assets) {
-                                            db.assetAccountDao().insert(asset);
-                                        }
-                                    }
-
-                                    // 恢复新目标
-                                    if (data.goals != null && !data.goals.isEmpty()) {
-                                        db.goalDao().insertAll(data.goals);
-                                    }
-
-                                    // v9：同一覆盖事务内恢复模板、存钱计划/明细、资产快照。
-                                    com.example.budgetapp.BackupManager.restoreV9DataReplace(db, data);
-                                }));
+                                // 2. 全程在 auto-sync 抑制期与单个事务内完成全量覆盖恢复
+                                com.example.budgetapp.BackupManager.restoreWebDavReplaceSync(this, data);
 
                                 // 3. 成功后切回主线程更新 UI
                                 runOnUiThread(() -> {
@@ -239,12 +203,17 @@ public class WebdavSettingsActivity extends AppCompatActivity {
             return;
         }
 
+        String encPwd = com.example.budgetapp.util.SecretStore.encrypt(this, password);
+        if (encPwd.isEmpty()) {
+            Toast.makeText(this, "密码加密失败，未能保存 WebDAV 配置", Toast.LENGTH_SHORT).show();
+            return;
+        }
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
         prefs.edit()
                 .putString(KEY_URL, url)
                 .putString(KEY_USERNAME, username)
                 // 密码经 Keystore AES-GCM 加密后保存，不再明文落盘
-                .putString(KEY_PASSWORD, com.example.budgetapp.util.SecretStore.encrypt(this, password))
+                .putString(KEY_PASSWORD, encPwd)
                 .putBoolean(KEY_AUTO_SYNC, switchAutoSync.isChecked())
                 .apply();
 
