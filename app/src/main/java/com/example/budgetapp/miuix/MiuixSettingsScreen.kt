@@ -202,10 +202,7 @@ fun MiuixSettingsScreen(
     val navTransition = if (MotionPolicy.isReducedMotion(context)) {
         NavTransitions.None
     } else {
-        NavTransitions.expansion(
-            containerColor = cardSurfaceColor,
-            cornerRadius = MiuixSubPageCardCornerRadius
-        )
+        NavTransitions.MiuixDefault
     }
 
     CompositionLocalProvider(
