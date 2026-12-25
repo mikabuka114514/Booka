@@ -86,7 +86,7 @@
 | 模块 | 亮点 |
 |---|---|
 | **记账与账本** | 收入 / 支出 / 转账 / 分期 / 报销；周/标准月/拉伸月三态手势日历；多账本隔离（AA 账本强制不计入总账本）；模板、周期记账、自动续费；报销单按 FIFO 单事务核销；批量编辑与白名单安全删除（5 分钟整批撤销） |
-| **自动记账** | 无障碍统一管道 + 本地规则包、银行短信、截图识别（MediaProjection / Shizuku / Root）、HyperOS 4 小爱与小米钱包 LSPosed 模块四条通道，支持离线 OCR 与语义向量分类 |
+| **自动记账** | 无障碍统一管道 + 本地规则包、银行短信、截图识别（Shizuku / Root）、HyperOS 4 小爱与小米钱包 LSPosed 模块四条通道，支持离线 OCR 与语义向量分类 |
 | **AI 助手** | 兼容任意 OpenAI 风格接口，文本 / 视觉 / 音频可分别配置模型与 Key；支持自然语言记账查账、图片与语音转草稿、下月预算建议草案、周期支出/报销候选/语义去重等增强能力 |
 | **资产管理** | 现金、银行卡、信用、理财、负债、借出、分期；自动账户匹配与组合支付拆分（自动过滤红包/立减/券）；每日真实快照与净资产曲线；信用卡免息期估算与活期计息 |
 | **预算与存钱** | 月度总预算 / 分类预算、沿用上月、预算对比与年度视图；「不计入预算」与「不计入收支统计」独立生效且不影响资产；储蓄目标与 365 天 / 52 周 / 12&36 存单计划 |
@@ -98,7 +98,7 @@
 
 ## 自动记账与 AI 协作
 
-默认**全部关闭**，按需在设置中启用。无障碍通道不设应用包名白名单：除本应用、系统界面与桌面 Launcher 外，第三方应用均会进入统一识别管道。
+默认**全部关闭**，按需在设置中启用。无障碍通道默认启用智能白名单（覆盖常见支付/金融/银行/出行及用户自选应用），并排除本应用、系统界面与桌面 Launcher；如需更广范围可在设置中切换为监听全部第三方应用。
 
 ```mermaid
 flowchart LR
@@ -115,7 +115,7 @@ flowchart LR
 |---|---|---|
 | **无障碍 + 本地模型** | 支付宝、微信、拼多多、抖音、美团、京东、通义千问、云闪付、抖省省及未注册银行 App | 无障碍服务（节点不足时临时截屏 OCR，不落盘、不上传） |
 | **银行短信** | 解析入账/扣款短信中的金额、商户、尾号与时间 | 短信权限（默认关闭） |
-| **截图记账** | 系统截图后弹出「AI 识别」胶囊，离线 OCR + 本地解析 | MediaProjection / Shizuku / Root 任选其一 |
+| **截图记账** | 系统截图后弹出「AI 识别」胶囊，离线 OCR + 本地解析 | Shizuku / Root 任选其一 |
 | **小爱 / 小米钱包** | 接管三指上滑小爱记账与小米钱包自动记账入口 | 仅 HyperOS 4 + LSPosed，其他 ROM 不启用 |
 
 > **微信 8.0.81+ 说明**：部分支付或账单页启用了节点保护，无障碍读不到文本时不会猜测入账，建议改用系统分享识账、截图识别或手动确认。
@@ -167,7 +167,7 @@ flowchart LR
 | 麦克风 | AI 语音记账 | 使用时授权 |
 | 已安装应用列表 | 仅本地展示应用清单 | 仅本地 |
 | 网络 | WebDAV、AI、AA 同步、组件包下载 | 仅使用对应功能时 |
-| 屏幕截图 | MediaProjection / Shizuku / Root 截图记账 | 关闭 |
+| 屏幕截图 | Shizuku / Root 截图记账 | 关闭 |
 
 </details>
 
@@ -296,7 +296,7 @@ Booka/
 | UI | Jetpack Compose · Miuix `0.9.5-rc06` OS4 · ViewBinding |
 | 数据与架构 | Room `2.6.1`（schema v45）· ViewModel + LiveData · WorkManager `2.9.0` |
 | 离线推理 | ONNX Runtime `1.22.0`（PP-OCRv6 Small + `bge-small-zh-v1.5`）· ML Kit 中文 OCR `16.0.1` |
-| 网络与导入 | OkHttp `4.12.0` · WebDAV · Apache POI `5.2.3` · pdfbox-android `2.0.27.0` · ZXing `3.5.3` |
+| 网络与导入 | OkHttp `4.12.0` · WebDAV · `jxl` `2.6.12` + 自研 `.xlsx` 解析 · pdfbox-android `2.0.27.0` · ZXing `3.5.3` |
 | 图表与安全 | MPAndroidChart `v3.1.0` · lunar-java `1.3.15` · Biometric `1.1.0` · Android Keystore AES-256-GCM |
 | 系统扩展 | Shizuku API `13.1.5` · libxposed API `102.0.0`（仅编译期） |
 
@@ -327,7 +327,7 @@ Booka/
 
 - [cypressincloud/Tally](https://github.com/cypressincloud/Tally) — 上游基础项目
 - [Miuix](https://github.com/compose-miuix-ui/miuix) · [Jetpack Compose](https://developer.android.com/jetpack) · [ONNX Runtime](https://github.com/microsoft/onnxruntime) · [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5)
-- [OkHttp](https://square.github.io/okhttp/) · [ZXing](https://github.com/zxing/zxing) · [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) · [Apache POI](https://poi.apache.org/) · [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) · [Shizuku API](https://github.com/RikkaApps/Shizuku-API) · [lunar-java](https://github.com/6tail/lunar-java)
+- [OkHttp](https://square.github.io/okhttp/) · [ZXing](https://github.com/zxing/zxing) · [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) · [jxl](https://sourceforge.net/projects/jexcelapi/) · [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) · [Shizuku API](https://github.com/RikkaApps/Shizuku-API) · [lunar-java](https://github.com/6tail/lunar-java)
 - [Hyper-pick-up-code](https://github.com/badnng/Hyper-pick-up-code) — 截图与无障碍快捷触发实现参考（AGPL 3.0）
 
 完整第三方开源许可可在 App 内「设置 → 关于 → 开源许可」查看。

@@ -407,7 +407,8 @@ export const VIEWER_HTML = `<!DOCTYPE html>
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function calculateSettlement() {
@@ -771,12 +772,12 @@ export const VIEWER_HTML = `<!DOCTYPE html>
       return;
     }
     const params = new URLSearchParams(location.search);
-    state.roomId = (params.get("r") || "").trim();
-    state.roomToken = (params.get("t") || "").trim();
-    state.ledgerName = (params.get("n") || "AA 账本").trim() || "AA 账本";
-
     const hash = (location.hash || "").replace(/^#/, "");
     const hashParams = new URLSearchParams(hash);
+    state.roomId = (params.get("r") || "").trim();
+    // 优先从 # 片段读取令牌（不进 HTTP 访问日志），同时向后兼容旧链接 ?t=
+    state.roomToken = (hashParams.get("t") || params.get("t") || "").trim();
+    state.ledgerName = (params.get("n") || "AA 账本").trim() || "AA 账本";
     state.roomSecret = (hashParams.get("k") || "").trim();
 
     $("ledgerTitle").textContent = state.ledgerName;

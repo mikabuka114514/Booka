@@ -27,7 +27,8 @@ public class WidgetUtils {
                     MonthSummaryWidget.class,
                     CombinedSummaryWidget.class,
                     OvertimeSummaryWidget.class,
-                    TodayBudgetWidget.class
+                    TodayBudgetWidget.class,
+                    EntryTemplateWidget.class
             };
 
             for (Class<?> cls : widgetClasses) {

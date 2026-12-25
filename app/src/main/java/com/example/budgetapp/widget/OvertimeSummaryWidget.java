@@ -54,10 +54,10 @@ public class OvertimeSummaryWidget extends AppWidgetProvider {
                             // 假设 note 里存的就是单纯的数字字符串 "2.5" 或者 "时长: 2.5"
                             String noteStr = tx.note; 
                             if (noteStr != null && !noteStr.isEmpty()) {
-                                // 使用正则提取数字部分
-                                String numericPart = noteStr.replaceAll("[^0-9.]", ""); 
-                                if (!numericPart.isEmpty()) {
-                                    totalHours += Double.parseDouble(numericPart);
+                                // 使用正则提取首个合法小数/整数，避免备注含日期时拼接成 "12.252.5" 丢时长
+                                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)?").matcher(noteStr);
+                                if (m.find()) {
+                                    totalHours += Double.parseDouble(m.group());
                                 }
                             }
                         } catch (NumberFormatException e) {

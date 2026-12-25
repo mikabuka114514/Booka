@@ -120,14 +120,25 @@ export default {
       const requiredPasscode = (env.CREATE_ROOM_PASSCODE || "").trim();
       if (requiredPasscode.length > 0) {
         const provided = (request.headers.get("X-Create-Passcode") || "").trim();
-        if (!timingSafeEqual(provided, requiredPasscode)) {
+        // 先哈希到固定 64-hex 长度再恒定时间比对，避免提前返回泄露口令长度
+        const providedHash = await sha256Hex(provided);
+        const requiredHash = await sha256Hex(requiredPasscode);
+        if (!timingSafeEqual(providedHash, requiredHash)) {
           return jsonResponse({ error: "Invalid create room passcode" }, 403);
         }
       }
 
+      const contentLength = Number(request.headers.get("Content-Length") || "0");
+      if (Number.isFinite(contentLength) && contentLength > 8192) {
+        return jsonResponse({ error: "Request body too large" }, 413);
+      }
       let body: { challenge?: string; nonce?: string } = {};
       try {
-        body = (await request.json()) as { challenge?: string; nonce?: string };
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).byteLength > 8192) {
+          return jsonResponse({ error: "Request body too large" }, 413);
+        }
+        body = JSON.parse(rawText) as { challenge?: string; nonce?: string };
       } catch {
         return jsonResponse({ error: "Invalid JSON body" }, 400);
       }
@@ -371,6 +382,10 @@ export class AaRoomDurableObject extends DurableObject {
       return jsonResponse({ error: "Room write rate limit exceeded" }, 429);
     }
 
+    const contentLength = Number(request.headers.get("Content-Length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > 8192) {
+      return jsonResponse({ error: "Request body too large" }, 413);
+    }
     let body: {
       opId?: string;
       entityType?: string;
@@ -378,7 +393,11 @@ export class AaRoomDurableObject extends DurableObject {
       payload?: string;
     };
     try {
-      body = (await request.json()) as typeof body;
+      const rawText = await request.text();
+      if (new TextEncoder().encode(rawText).byteLength > 8192) {
+        return jsonResponse({ error: "Request body too large" }, 413);
+      }
+      body = JSON.parse(rawText) as typeof body;
     } catch {
       return jsonResponse({ error: "Invalid JSON body" }, 400);
     }
@@ -390,6 +409,12 @@ export class AaRoomDurableObject extends DurableObject {
 
     if (!opId || !entityType || !entityId || !payload) {
       return jsonResponse({ error: "Missing required fields" }, 400);
+    }
+    if (opId.length > 64 || entityId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(opId) || !/^[A-Za-z0-9_-]+$/.test(entityId)) {
+      return jsonResponse({ error: "Invalid opId or entityId" }, 400);
+    }
+    if (entityType !== "MEMBER" && entityType !== "EXPENSE") {
+      return jsonResponse({ error: "Invalid entityType" }, 400);
     }
     if (new TextEncoder().encode(payload).byteLength > MAX_PAYLOAD_BYTES) {
       return jsonResponse({ error: "Payload exceeds 4KB limit" }, 413);

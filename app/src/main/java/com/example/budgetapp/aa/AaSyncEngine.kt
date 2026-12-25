@@ -158,6 +158,7 @@ object AaSyncEngine {
 
                 val roomId: String
                 val roomToken: String
+                val readToken: String
                 httpClient.newCall(reqBuilder.build()).execute().use { resp ->
                     val respText = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
@@ -166,9 +167,18 @@ object AaSyncEngine {
                     val obj = JsonParser.parseString(respText).asJsonObject
                     roomId = obj.get("roomId")?.asString?.trim().orEmpty()
                     roomToken = obj.get("roomToken")?.asString?.trim().orEmpty()
+                    readToken = obj.get("readToken")?.asString?.trim().orEmpty()
                     if (roomId.isEmpty() || roomToken.isEmpty()) {
                         throw IllegalStateException("服务端返回的房间凭证无效")
                     }
+                }
+                if (readToken.isNotEmpty()) {
+                    com.example.budgetapp.util.SecretStore.putSecret(
+                        appCtx,
+                        "aa_sync_read_tokens",
+                        "ro_$roomId",
+                        readToken
+                    )
                 }
 
                 // 2. 生成本地端到端加密密钥并写入房间信息
@@ -205,6 +215,16 @@ object AaSyncEngine {
                 mainHandler.post { onResult(Result.failure(e)) }
             }
         }
+    }
+
+    /** 读取本地加密保存的只读 H5 令牌（存在时优先生成不含写权限的只读分享链接）。 */
+    fun getReadToken(context: Context, roomId: String): String {
+        if (roomId.isBlank()) return ""
+        return com.example.budgetapp.util.SecretStore.getSecret(
+            context.applicationContext,
+            "aa_sync_read_tokens",
+            "ro_${roomId.trim()}"
+        ).orEmpty()
     }
 
     /**
@@ -284,13 +304,23 @@ object AaSyncEngine {
                 // 若本机已加入过该房间，直接复用并触发同步（若用户显式选择了视角则同步切换）
                 val existing = db.ledgerDao().getLedgerByRoomIdSync(invite.roomId)
                 if (existing != null) {
+                    // 备份恢复会清空 roomToken/roomSecret 但保留 roomId；重新扫码加入时必须回填凭证恢复同步
+                    if (!isLedgerSynced(existing) && invite.roomToken.isNotBlank() && invite.roomSecret.isNotBlank()) {
+                        db.ledgerDao().updateSyncRoomInfo(
+                            existing.id,
+                            invite.roomId,
+                            invite.roomToken,
+                            invite.roomSecret,
+                            existing.lastSyncSeq
+                        )
+                    }
                     try {
                         pullOpsSync(appCtx, existing.id)
                     } catch (_: Throwable) {
                     }
                     if (claimId != null) {
                         val claimed = db.aaLedgerDao().getMemberByIdSync(claimId)
-                        if (claimed != null && !claimed.isDeleted) {
+                        if (claimed != null && claimed.ledgerId == existing.id && !claimed.isDeleted) {
                             db.ledgerDao().updateMyMemberId(existing.id, claimId)
                         }
                     }
@@ -566,7 +596,9 @@ object AaSyncEngine {
                 when (op.entityType) {
                     PendingOpEntity.ENTITY_MEMBER -> {
                         val p = gson.fromJson(plain, MemberPayload::class.java) ?: continue
+                        if (p.memberId.isBlank() || p.memberId != op.entityId) continue
                         val local = db.aaLedgerDao().getMemberByIdSync(p.memberId)
+                        if (local != null && local.ledgerId != ledgerId) continue
                         if (local == null || p.updatedAt >= local.updatedAt) {
                             val entity = LedgerMemberEntity().apply {
                                 memberId = p.memberId
@@ -580,7 +612,9 @@ object AaSyncEngine {
                     }
                     PendingOpEntity.ENTITY_EXPENSE -> {
                         val p = gson.fromJson(plain, ExpensePayload::class.java) ?: continue
+                        if (p.expenseId.isBlank() || p.expenseId != op.entityId) continue
                         val local = db.aaLedgerDao().getExpenseByIdSync(p.expenseId)
+                        if (local != null && local.ledgerId != ledgerId) continue
                         if (local == null || p.updatedAt >= local.updatedAt) {
                             val entity = SplitExpenseEntity().apply {
                                 expenseId = p.expenseId

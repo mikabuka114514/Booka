@@ -52,9 +52,11 @@ public class TodayBudgetWidget extends AppWidgetProvider {
 
                 cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
                 long startOfToday = cal.getTimeInMillis();
+                cal.set(Calendar.HOUR_OF_DAY, 23); cal.set(Calendar.MINUTE, 59); cal.set(Calendar.SECOND, 59); cal.set(Calendar.MILLISECOND, 999);
+                long endOfToday = cal.getTimeInMillis();
 
                 // 查询今日支出（数据库已自动排除“资产互转”）
-                Double todayExpRaw = db.transactionDao().getBudgetAmountByTypeSync(startOfToday, System.currentTimeMillis(), 0);
+                Double todayExpRaw = db.transactionDao().getBudgetAmountByTypeSync(startOfToday, endOfToday, 0);
                 double tExp = (todayExpRaw == null) ? 0.0 : todayExpRaw;
 
                 // 判断是否超支并计算进度
@@ -93,6 +95,8 @@ public class TodayBudgetWidget extends AppWidgetProvider {
                     views.setOnClickPendingIntent(R.id.widget_root, pi);
                     appWidgetManager.updateAppWidget(id, views);
                 }
+            } catch (Exception e) {
+                android.util.Log.e("TodayBudgetWidget", "Widget update failed", e);
             } finally {
                 pendingResult.finish();
             }

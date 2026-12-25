@@ -25,6 +25,7 @@
 -keepclassmembers class com.example.budgetapp.database.** { <fields>; }
 -keep class com.example.budgetapp.aa.AaSyncEngine$* { *; }
 -keep class com.example.budgetapp.util.ExternalImportHelper$ExternalRecord { *; }
+-keep class com.example.budgetapp.util.autotrack.AutoTrackConfirmItem { *; }
 
 # ---------------------------------------------------------------------------
 # LSPosed / libxposed API 102 入口由 META-INF/xposed/java_init.list 加载。
@@ -64,9 +65,10 @@
 # ---------------------------------------------------------------------------
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 
-# WorkManager 通过反射按类名创建 Worker，保留两个应用 Worker 的类名与构造器。
+# WorkManager 通过反射按类名创建 Worker，保留应用内全部 Worker 的类名与构造器。
 -keep class com.example.budgetapp.service.AccessibilityGuardWorker { <init>(android.content.Context, androidx.work.WorkerParameters); *; }
 -keep class com.example.budgetapp.service.RecurringTransactionWorker { <init>(android.content.Context, androidx.work.WorkerParameters); *; }
+-keep class com.example.budgetapp.service.AssetReminderWorker { <init>(android.content.Context, androidx.work.WorkerParameters); *; }
 
 # ---------------------------------------------------------------------------
 # jxl (.xls 解析)：抑制可选依赖警告

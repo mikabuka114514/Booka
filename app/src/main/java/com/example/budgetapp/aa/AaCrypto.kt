@@ -143,6 +143,34 @@ object AaCrypto {
         return "$prefix?r=$roomId&t=$roomToken&n=$encodedName#k=$roomSecret"
     }
 
+    /**
+     * 生成仅含 readToken 的只读 H5 查看链接，并将 readToken 与解密密钥全部置于 # 片段内，
+     * 避免令牌进入 HTTP / CDN 访问日志且防止接收方获得写权限。
+     */
+    fun buildReadOnlyViewerLink(
+        roomId: String,
+        readToken: String,
+        roomSecret: String,
+        ledgerName: String,
+        serverBaseUrl: String
+    ): String {
+        val encodedName = URLEncoder.encode(ledgerName.trim().ifEmpty { "AA行程" }, "UTF-8")
+        val normalizedBase = AaSyncConfig.normalizeBaseUrl(serverBaseUrl)
+        val prefix = if (normalizedBase.isNotEmpty()) "$normalizedBase/join" else "budgetapp://join"
+        return "$prefix?r=$roomId&n=$encodedName#k=$roomSecret&t=$readToken"
+    }
+
+    private fun extractFragmentParam(fragment: String, key: String): String {
+        if (fragment.isEmpty()) return ""
+        val prefix = "$key="
+        for (part in fragment.split("&")) {
+            if (part.startsWith(prefix)) {
+                return part.removePrefix(prefix).trim()
+            }
+        }
+        return ""
+    }
+
     /** 从口令文本、HTTPS 邀请链接或 DeepLink 中解析邀请信息（支持前后带中文文案的粘贴内容） */
     fun parseInviteLink(rawText: String?): InviteInfo? {
         if (rawText.isNullOrBlank()) return null
@@ -154,14 +182,12 @@ object AaCrypto {
             return null
         }
         val roomId = uri.getQueryParameter("r")?.trim().orEmpty()
-        val roomToken = uri.getQueryParameter("t")?.trim().orEmpty()
         val nameRaw = uri.getQueryParameter("n")?.trim().orEmpty()
         val fragment = uri.fragment?.trim().orEmpty()
-        val roomSecret = when {
-            fragment.startsWith("k=") -> fragment.removePrefix("k=").substringBefore("&").trim()
-            fragment.contains("k=") -> fragment.substringAfter("k=").substringBefore("&").trim()
-            else -> ""
+        val roomToken = uri.getQueryParameter("t")?.trim().orEmpty().ifEmpty {
+            extractFragmentParam(fragment, "t")
         }
+        val roomSecret = extractFragmentParam(fragment, "k")
         if (roomId.isEmpty() || roomToken.isEmpty() || roomSecret.isEmpty()) {
             return null
         }
