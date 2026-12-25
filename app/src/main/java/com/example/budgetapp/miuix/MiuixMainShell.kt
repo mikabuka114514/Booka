@@ -282,10 +282,13 @@ private fun MiuixMainShell(
         }
     }
 
+    var hasAutoCheckedInSession by remember { mutableStateOf(false) }
+
     LaunchedEffect(lifecycleOwner, context) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // 开启「自动检测更新」后，每次打开或回到应用前台都检查一次。
-            if (UpdateAutoCheck.isEnabled(context)) {
+            // 开启「自动检测更新」后，每次启动应用只检查一次，避免从子页面返回主界面时重复弹窗。
+            if (!hasAutoCheckedInSession && UpdateAutoCheck.isEnabled(context)) {
+                hasAutoCheckedInSession = true
                 val result = try {
                     if (currentVersionName.isBlank()) null else UpdateChecker.check(currentVersionName)
                 } catch (ce: CancellationException) {
