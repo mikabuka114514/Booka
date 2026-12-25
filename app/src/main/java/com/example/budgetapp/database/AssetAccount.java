@@ -65,6 +65,11 @@ public class AssetAccount {
     @androidx.room.ColumnInfo(defaultValue = "''")
     public String investmentHoldingJson = "";
 
+    // 卡面背景标识："" 表示默认纯色卡片；catalog:<key> 表示卡面库条目；file:card_faces/<name> 表示自定义本地卡面
+    @androidx.annotation.NonNull
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    public String cardFace = "";
+
     public boolean hasCreditBillingConfig() {
         return type == 1 && billingDay >= 1 && billingDay <= 31 && repaymentDayValue > 0;
     }

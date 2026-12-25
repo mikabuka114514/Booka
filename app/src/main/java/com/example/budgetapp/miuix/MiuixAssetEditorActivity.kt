@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -57,17 +56,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
+import com.example.budgetapp.assets.CardFaceCodec
 import com.example.budgetapp.database.AssetAccount
+import com.example.budgetapp.miuix.assets.CardFaceRepository
+import com.example.budgetapp.miuix.assets.MiuixCardFacePickerActivity
 import com.example.budgetapp.service.DailyInterestService
 import com.example.budgetapp.util.AssetCategoryManager
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.CreditCardBillingHelper
 import com.example.budgetapp.util.CurrencyUtils
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.PickerGuard
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -224,7 +228,6 @@ private fun MiuixAssetEditorScreen(
         }
     }
     val typeTabs = remember { listOf("资产", "理财", "负债", "借出", "分期") }
-    val colorOptions = remember { listOf("默认颜色", "红色背景", "绿色背景", "自定义") }
     val depositTypeOptions = remember { listOf("定期", "活期") }
     val interestTypeOptions = remember { listOf("单利", "复利") }
     val currencyDisplays = remember { CurrencyUtils.CURRENCY_DISPLAY.toList() }
@@ -237,9 +240,8 @@ private fun MiuixAssetEditorScreen(
     var currencyIndex by remember { mutableIntStateOf(0) }
     var isIncludedInTotal by remember { mutableStateOf(initType == 0) }
     var categoryIndex by remember { mutableIntStateOf(0) }
-    var colorIndex by remember { mutableIntStateOf(0) }
-    var customColorHex by remember { mutableStateOf("#3482FF") }
-    var selectedCustomColor by remember { mutableStateOf(Color(0xFF3482FF)) }
+    var cardFace by remember { mutableStateOf("") }
+    var cardFaceNames by remember { mutableStateOf(emptyMap<String, String>()) }
     var svgIcon by remember { mutableStateOf("") }
     var showIconPicker by remember { mutableStateOf(false) }
     var showSvgEditor by remember { mutableStateOf(false) }
@@ -296,6 +298,24 @@ private fun MiuixAssetEditorScreen(
 
     val showDeleteDialog = remember { mutableStateOf(false) }
 
+    val cardFaceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        PickerGuard.end()
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val picked = result.data?.getStringExtra(MiuixCardFacePickerActivity.EXTRA_SELECTED_CARD_FACE)
+            if (picked != null) {
+                cardFace = picked
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        cardFaceNames = withContext(Dispatchers.IO) {
+            CardFaceRepository.loadCatalog(context.applicationContext).associate { it.key to it.name }
+        }
+    }
+
     LaunchedEffect(existing) {
         if (existing != null && !loadedExisting) {
             loadedExisting = true
@@ -309,18 +329,7 @@ private fun MiuixAssetEditorScreen(
                 val idx = assetCategories.indexOf(existing.assetCategory)
                 if (idx >= 0) categoryIndex = idx
             }
-            colorIndex = existing.colorType.coerceIn(0, colorOptions.lastIndex)
-            val loadedHex = existing.customColorHex?.trim().orEmpty()
-            if (loadedHex.isNotEmpty()) {
-                val normalized = if (loadedHex.startsWith("#")) loadedHex else "#$loadedHex"
-                try {
-                    selectedCustomColor = Color(AndroidColor.parseColor(normalized))
-                    customColorHex = normalized
-                } catch (_: Exception) {
-                    selectedCustomColor = Color(0xFF3482FF)
-                    customColorHex = "#3482FF"
-                }
-            }
+            cardFace = existing.cardFace.orEmpty()
             svgIcon = AssetIconHelper.normalizeSvg(existing.svgIcon)
             if (existing.type == 1 && existing.hasCreditBillingConfig()) {
                 creditBillingEnabled = true
@@ -377,6 +386,15 @@ private fun MiuixAssetEditorScreen(
     val typeLabel = typeTabs[selectedTabIndex]
     val pageTitle = (if (isEdit) "修改" else "添加") + typeLabel
     val selectedCurrencySymbol = if (isCurrencyEnabled) currencySymbols.getOrElse(currencyIndex) { "¥" } else "¥"
+
+    val cardFaceSummary = when {
+        CardFaceCodec.isDefault(cardFace) -> "默认纯色"
+        CardFaceCodec.isCustom(cardFace) -> "自定义卡面"
+        else -> {
+            val key = CardFaceCodec.catalogKeyOf(cardFace)
+            if (key != null) cardFaceNames[key] ?: "已选卡面" else "已选卡面"
+        }
+    }
 
     val nameLabel = when (currentType) {
         0 -> "资产名称"
@@ -962,38 +980,35 @@ private fun MiuixAssetEditorScreen(
                             onSelectedIndexChange = { categoryIndex = it }
                         )
                     }
-                    GlassDropdownPreference(
-                            backdrop = LocalMiuixBackdrop.current,
-                            title = "卡片颜色",
-                        items = colorOptions,
-                        selectedIndex = colorIndex,
-                        onSelectedIndexChange = { colorIndex = it }
-                    )
-                    if (colorIndex == 3) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ColorPalette(
-                                color = selectedCustomColor,
-                                onColorChanged = { newColor ->
-                                    selectedCustomColor = newColor
-                                    customColorHex = String.format(
-                                        Locale.US,
-                                        "#%06X",
-                                        newColor.toArgb() and 0xFFFFFF
-                                    )
-                                },
-                                showPreview = true,
-                                modifier = Modifier.fillMaxWidth()
+                    ArrowPreference(
+                        title = "换卡面",
+                        summary = cardFaceSummary,
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            val amountVal = amountText.trim().toDoubleOrNull() ?: 0.0
+                            val previewAmt = selectedCurrencySymbol +
+                                String.format(Locale.US, "%.2f", amountVal)
+                            val intent = MiuixCardFacePickerActivity.createEditorIntent(
+                                context = context,
+                                initialCardFace = cardFace,
+                                previewName = name.trim().ifEmpty { "账户名称" },
+                                previewAmount = previewAmt
                             )
+                            PickerGuard.begin()
+                            cardFaceLauncher.launch(intent)
                         }
-                    }
+                    )
                     ArrowPreference(
                         title = "账户图标",
-                        summary = AssetIconHelper.describeIcon(svgIcon),
+                        summary = run {
+                            val explicit = AssetIconHelper.describeIcon(svgIcon)
+                            if (explicit != "未设置") {
+                                explicit
+                            } else {
+                                val suggested = AssetIconHelper.findPreset(AssetIconHelper.suggestIcon(name, currentType))
+                                if (suggested != null) "自动匹配：${suggested.label}" else "未设置"
+                            }
+                        },
                         onClick = {
                             HapticUtils.tap(hostView)
                             showIconPicker = true
@@ -1030,23 +1045,6 @@ private fun MiuixAssetEditorScreen(
                                 amount = parsed
                             }
 
-                            var finalCustomHex = ""
-                            if (colorIndex == 3) {
-                                val normalized = customColorHex.trim().let {
-                                    if (it.isEmpty()) "" else if (it.startsWith("#")) it else "#$it"
-                                }
-                                if (normalized.isNotEmpty()) {
-                                    try {
-                                        AndroidColor.parseColor(normalized)
-                                        finalCustomHex = normalized
-                                    } catch (_: Exception) {
-                                        HapticUtils.reject(hostView)
-                                        MiuixToastHelper.showShort(context, "自定义色值格式不正确（示例：#4A90E2）")
-                                        return@TextButton
-                                    }
-                                }
-                            }
-
                             val accountToSave = existing ?: AssetAccount(trimmedName, amount, currentType)
                             accountToSave.name = trimmedName
                             accountToSave.amount = amount
@@ -1060,8 +1058,7 @@ private fun MiuixAssetEditorScreen(
                             } else {
                                 ""
                             }
-                            accountToSave.colorType = colorIndex
-                            accountToSave.customColorHex = finalCustomHex
+                            accountToSave.cardFace = cardFace
                             if (currentType == 1 || currentType == 2 || currentType == 4) {
                                 accountToSave.noteText = noteText.trim()
                                 accountToSave.setPhotoPathsList(photoPaths)

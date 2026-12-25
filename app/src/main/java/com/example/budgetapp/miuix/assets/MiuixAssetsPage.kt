@@ -1,8 +1,10 @@
 package com.example.budgetapp.miuix.assets
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -14,13 +16,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,11 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,7 +56,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.ColorUtils
+import android.app.Activity
+import com.example.budgetapp.assets.AssetAccountManageRules
+import com.example.budgetapp.assets.CardFaceCodec
 import com.example.budgetapp.database.AssetAccount
+import com.example.budgetapp.miuix.MiuixDialogHelper
+import com.example.budgetapp.miuix.MiuixToastHelper
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.CardSourceBounds
@@ -367,6 +381,95 @@ fun MiuixAssetsPage(
         list
     }
 
+    fun openManageActions(account: AssetAccount) {
+        val act = context.findHostActivity()
+        if (act == null) {
+            MiuixToastHelper.showShort(context, "当前页面无法弹出管理菜单")
+            return
+        }
+        val labels = AssetAccountManageRules.buildActionLabels(account.type, account.id == defaultAssetId)
+        val codes = AssetAccountManageRules.buildActionCodes(account.type)
+        MiuixDialogHelper.showActionMenuDialog(
+            act,
+            account.name,
+            labels,
+            java.util.function.Consumer { idx ->
+                when (AssetAccountManageRules.resolveAction(codes, idx)) {
+                    AssetAccountManageRules.ACTION_RENAME -> {
+                        MiuixDialogHelper.showTextInputDialog(
+                            act,
+                            "重命名资产",
+                            "新名称（当前：${account.name}）",
+                            "保存",
+                            "取消",
+                            java.util.function.Consumer { raw ->
+                                val candidates = ArrayList<AssetAccountManageRules.RenameCandidate>()
+                                for (item in safeAccounts) {
+                                    candidates.add(AssetAccountManageRules.RenameCandidate(item.id, item.name, item.type))
+                                }
+                                val error = AssetAccountManageRules.validateRename(
+                                    raw, account.name, account.id, account.type, candidates
+                                )
+                                if (error != null) {
+                                    MiuixToastHelper.showShort(context, error)
+                                } else {
+                                    val newName = raw.trim()
+                                    account.name = newName
+                                    account.updateTime = System.currentTimeMillis()
+                                    viewModel.updateAsset(account)
+                                    MiuixToastHelper.showShort(context, "已重命名为「$newName」")
+                                }
+                            }
+                        )
+                    }
+                    AssetAccountManageRules.ACTION_CARD_FACE -> {
+                        MiuixCardFacePickerActivity.start(context, account.id)
+                    }
+                    AssetAccountManageRules.ACTION_EDIT -> {
+                        MiuixAssetEditorActivity.startForEdit(context, account.id)
+                    }
+                    AssetAccountManageRules.ACTION_TOGGLE_DEFAULT -> {
+                        if (AssetAccountManageRules.canSetDefaultPayment(account.type)) {
+                            if (config.defaultAssetId == account.id) {
+                                config.defaultAssetId = -1
+                                defaultAssetId = -1
+                                MiuixToastHelper.showShort(context, "已取消默认支付项")
+                            } else {
+                                config.defaultAssetId = account.id
+                                defaultAssetId = account.id
+                                MiuixToastHelper.showShort(context, "已设为默认支付项")
+                            }
+                        }
+                    }
+                    AssetAccountManageRules.ACTION_DELETE -> {
+                        MiuixDialogHelper.showConfirmDialog(
+                            activity = act,
+                            title = "删除账户",
+                            summary = AssetAccountManageRules.buildDeleteSummary(
+                                account.name,
+                                AssetAccountManageRules.canSetDefaultPayment(account.type) &&
+                                    account.id == config.defaultAssetId
+                            ),
+                            confirmText = "删除",
+                            cancelText = "取消",
+                            isDestructive = true,
+                            onConfirm = Runnable {
+                                if (config.defaultAssetId == account.id) {
+                                    config.defaultAssetId = -1
+                                    defaultAssetId = -1
+                                }
+                                val deletedName = account.name
+                                viewModel.deleteAsset(account)
+                                MiuixToastHelper.showShort(context, "已删除账户「$deletedName」")
+                            }
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        )
+    }
+
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
@@ -566,21 +669,13 @@ fun MiuixAssetsPage(
                                         HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         MiuixAccountFundLogActivity.start(context, account.id)
                                     },
+                                    onManageClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        openManageActions(account)
+                                    },
                                     onLongClick = {
-                                        if (account.type == 0 || account.type == 1) {
-                                            HapticUtils.longPress(hostView)
-                                            if (config.defaultAssetId == account.id) {
-                                                config.defaultAssetId = -1
-                                                defaultAssetId = -1
-                                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已取消默认支付项")
-                                            } else {
-                                                config.defaultAssetId = account.id
-                                                defaultAssetId = account.id
-                                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已设为默认支付项")
-                                            }
-                                        } else {
-                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "仅支持将资产或负债设为默认支付项")
-                                        }
+                                        HapticUtils.longPress(hostView)
+                                        openManageActions(account)
                                     }
                                 )
                             }
@@ -782,6 +877,59 @@ private fun AssetsSummaryHeroCard(
     }
 }
 
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext?.findHostActivity()
+    else -> null
+}
+
+@Composable
+private fun AssetAccountIcon(
+    account: AssetAccount,
+    iconSize: Dp,
+    onFaceCard: Boolean
+) {
+    val effectiveIcon = remember(account.svgIcon, account.name, account.type) {
+        AssetIconHelper.effectiveIcon(account.svgIcon, account.name, account.type)
+    }
+    val preset = remember(effectiveIcon) { AssetIconHelper.findPreset(effectiveIcon) }
+    when {
+        preset != null -> {
+            if (onFaceCard) {
+                Box(
+                    modifier = Modifier
+                        .size(iconSize)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.95f))
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = preset.iconRes),
+                        contentDescription = preset.label,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            } else {
+                Image(
+                    painter = painterResource(id = preset.iconRes),
+                    contentDescription = preset.label,
+                    modifier = Modifier.size(iconSize),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        }
+        AssetIconHelper.hasSvgIcon(effectiveIcon) -> {
+            AndroidView(
+                modifier = Modifier.size(iconSize),
+                factory = { ctx -> ImageView(ctx) },
+                update = { iv -> AssetIconHelper.bindSvgIcon(iv, effectiveIcon) }
+            )
+        }
+    }
+}
+
 @Composable
 private fun AssetAccountCard(
     account: AssetAccount,
@@ -789,8 +937,24 @@ private fun AssetAccountCard(
     isCurrencyEnabled: Boolean,
     onClick: () -> Unit,
     onFundLogClick: () -> Unit,
+    onManageClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val hasCardFace = !CardFaceCodec.isDefault(account.cardFace)
+    val bgBitmap = rememberCardFaceBackground(if (hasCardFace) account.cardFace else null)
+    if (hasCardFace) {
+        AssetCardWithFaceBackground(
+            account = account,
+            isDefault = isDefault,
+            isCurrencyEnabled = isCurrencyEnabled,
+            bgBitmap = bgBitmap,
+            onClick = onClick,
+            onFundLogClick = onFundLogClick,
+            onManageClick = onManageClick,
+            onLongClick = onLongClick
+        )
+        return
+    }
     val symbol = if (!account.currencySymbol.isNullOrEmpty()) account.currencySymbol else "¥"
     val customBg: Color? = when (account.colorType) {
         1 -> FinanceColors.incomeRed
@@ -811,7 +975,6 @@ private fun AssetAccountCard(
         else -> MiuixTheme.colorScheme.onSurface
     }
     val subColor = if (hasColoredBg) contentColor.copy(alpha = 0.8f) else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val hasSvg = remember(account.svgIcon) { AssetIconHelper.hasSvgIcon(account.svgIcon) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -860,14 +1023,8 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (hasSvg) {
-                    AndroidView(
-                        modifier = Modifier.size(28.dp),
-                        factory = { ctx -> ImageView(ctx) },
-                        update = { iv -> AssetIconHelper.bindSvgIcon(iv, account.svgIcon) }
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
+                AssetAccountIcon(account = account, iconSize = 36.dp, onFaceCard = false)
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = info,
                     fontSize = 13.5.sp,
@@ -880,6 +1037,7 @@ private fun AssetAccountCard(
                 show = true,
                 hasColoredBg = hasColoredBg,
                 contentColor = contentColor,
+                onManageClick = onManageClick,
                 onClick = onFundLogClick
             )
         } else {
@@ -915,23 +1073,15 @@ private fun AssetAccountCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (hasSvg) {
-                    AndroidView(
-                        modifier = Modifier.size(24.dp),
-                        factory = { ctx -> ImageView(ctx) },
-                        update = { iv -> AssetIconHelper.bindSvgIcon(iv, account.svgIcon) }
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
+                AssetAccountIcon(account = account, iconSize = 32.dp, onFaceCard = false)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = account.name,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = contentColor
                         )
                         if (isDefault) {
                             Text(
@@ -945,9 +1095,7 @@ private fun AssetAccountCard(
                         Text(
                             text = subtitle,
                             fontSize = 12.sp,
-                            color = subColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = subColor
                         )
                     }
                 }
@@ -963,6 +1111,7 @@ private fun AssetAccountCard(
                 show = account.type != 4,
                 hasColoredBg = hasColoredBg,
                 contentColor = contentColor,
+                onManageClick = onManageClick,
                 onClick = onFundLogClick
             )
         }
@@ -971,28 +1120,259 @@ private fun AssetAccountCard(
 }
 
 @Composable
+private fun AssetCardWithFaceBackground(
+    account: AssetAccount,
+    isDefault: Boolean,
+    isCurrencyEnabled: Boolean,
+    bgBitmap: android.graphics.Bitmap?,
+    onClick: () -> Unit,
+    onFundLogClick: () -> Unit,
+    onManageClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val symbol = if (!account.currencySymbol.isNullOrEmpty()) account.currencySymbol else "¥"
+    val infoText = if (account.type == 3) {
+        val typeStr = if (account.isFixedTerm) "定期" else "活期"
+        val interestStr = if (account.isCompoundInterest) "复利" else "单利"
+        val displayAmount = if (account.hasInvestmentPosition()) account.investmentMarketValue() else account.amount
+        val investmentValue = if (account.hasInvestmentPosition()) {
+            val pnl = displayAmount - account.investmentCost()
+            String.format(Locale.CHINA, "\n市值: %s%.2f | 盈亏: %s%+.2f", symbol, displayAmount, symbol, pnl)
+        } else ""
+        val (depositStr, settlementStr) = if (account.depositDate > 0L) {
+            val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.CHINA)
+            val dDate = Instant.ofEpochMilli(account.depositDate).atZone(ZoneId.systemDefault()).toLocalDate()
+            val sDate = dDate.plusMonths(account.durationMonths.toLong())
+            dDate.format(fmt) to sDate.format(fmt)
+        } else {
+            "--" to "--"
+        }
+        String.format(
+            Locale.CHINA,
+            "%s (%s | %s)\n本金/市值: %s%.2f%s\n存入: %s | 结算: %s\n周期: %d个月 | 年化: %.2f%%\n预计结算: %s%.2f",
+            account.name,
+            typeStr,
+            interestStr,
+            symbol,
+            displayAmount,
+            investmentValue,
+            depositStr,
+            settlementStr,
+            account.durationMonths,
+            account.interestRate,
+            symbol,
+            account.expectedReturn
+        )
+    } else ""
+
+    val displaySymbol = if (isCurrencyEnabled) symbol else ""
+    val amountStr = if (account.type == 4) {
+        displaySymbol + String.format(Locale.CHINA, "%.2f", account.remainingAmount)
+    } else {
+        displaySymbol + String.format(Locale.CHINA, "%.2f", account.amount)
+    }
+    val subtitle = when {
+        account.type == 4 -> String.format(
+            Locale.CHINA,
+            "还剩 %d/%d 期 | %s%.2f/期",
+            account.remainingInstallments,
+            account.totalInstallments,
+            displaySymbol,
+            account.installmentAmount
+        )
+        !account.assetCategory.isNullOrEmpty() -> account.assetCategory
+        else -> null
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(0.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 172.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        ) {
+            if (bgBitmap != null) {
+                Image(
+                    bitmap = bgBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.85f))
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.34f to Color.Black.copy(alpha = 0.22f),
+                            1f to Color.Black.copy(alpha = 0.80f)
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.34f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onManageClick
+                    )
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+            ) {
+                Text(text = "管理", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(top = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (account.type == 3) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AssetAccountIcon(account = account, iconSize = 28.dp, onFaceCard = true)
+                        Text(
+                            text = account.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                    Text(
+                        text = infoText,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = Color.White,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        CardFacePillAction(text = "资金明细 ›", onClick = onFundLogClick)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AssetAccountIcon(account = account, iconSize = 30.dp, onFaceCard = true)
+                        Text(
+                            text = account.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isDefault) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.24f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(text = "默认", fontSize = 10.sp, color = Color.White)
+                            }
+                        }
+                    }
+                    if (!subtitle.isNullOrEmpty()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.86f),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = amountStr, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        if (account.type != 4) {
+                            CardFacePillAction(text = "资金明细 ›", onClick = onFundLogClick)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardFacePillAction(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.30f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White)
+    }
+}
+
+@Composable
 private fun AccountFundLogEntry(
     show: Boolean,
     hasColoredBg: Boolean,
     contentColor: Color,
+    onManageClick: () -> Unit,
     onClick: () -> Unit
 ) {
-    if (!show) return
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 10.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.End
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "资金明细 ›",
+            text = "管理",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = if (hasColoredBg) contentColor.copy(alpha = 0.9f) else MiuixTheme.colorScheme.primary,
+            color = if (hasColoredBg) contentColor else MiuixTheme.colorScheme.primary,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .clickable(onClick = onClick)
+                .then(
+                    if (hasColoredBg) Modifier.background(contentColor.copy(alpha = 0.14f)) else Modifier
+                )
+                .clickable(onClick = onManageClick)
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         )
+        if (show) {
+            Text(
+                text = "资金明细 ›",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (hasColoredBg) contentColor else MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(
+                        if (hasColoredBg) Modifier.background(contentColor.copy(alpha = 0.14f)) else Modifier
+                    )
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
     }
 }
