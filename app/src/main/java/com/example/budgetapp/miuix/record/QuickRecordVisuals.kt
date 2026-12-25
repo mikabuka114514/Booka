@@ -90,6 +90,7 @@ internal object QuickRecordVisuals {
     // 快捷胶囊 / 键盘
     @DrawableRes val CalendarDays: Int = R.drawable.ic_quick_calendar_days
     @DrawableRes val Tags: Int = R.drawable.ic_quick_tags
+    @DrawableRes val MapPin: Int = R.drawable.ic_quick_map_pin
     @DrawableRes val BookOpen: Int = R.drawable.ic_quick_book_open
     @DrawableRes val Wallet: Int = R.drawable.ic_quick_wallet
     @DrawableRes val Hourglass: Int = R.drawable.ic_quick_hourglass

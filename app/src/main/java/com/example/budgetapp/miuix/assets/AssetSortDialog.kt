@@ -247,7 +247,8 @@ private fun QuickSortChip(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .border(0.75.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.14f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
@@ -283,10 +284,15 @@ private fun SortRow(
             .height(SortRowHeight)
             .clip(shape)
             .background(
-                if (dragging) primary.copy(alpha = 0.14f)
-                else MiuixTheme.colorScheme.surfaceContainerHigh
+                if (dragging) primary.copy(alpha = 0.16f)
+                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             )
-            .then(if (dragging) Modifier.border(1.dp, primary.copy(alpha = 0.5f), shape) else Modifier)
+            .border(
+                width = if (dragging) 1.dp else 0.75.dp,
+                color = if (dragging) primary.copy(alpha = 0.55f)
+                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                shape = shape
+            )
             .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

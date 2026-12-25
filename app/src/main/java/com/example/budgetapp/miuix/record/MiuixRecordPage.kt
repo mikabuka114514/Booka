@@ -1246,12 +1246,16 @@ fun MiuixRecordTabScreen(
         onDismiss = { detailBillId = 0 },
         onEdit = { tx ->
             detailBillId = 0
-            MiuixRecordEditorActivity.startForEdit(context, tx.id)
+            hostView.postDelayed({
+                MiuixRecordEditorActivity.startForEdit(context, tx.id)
+            }, 220L)
         },
         onOpenDay = { tx ->
             detailBillId = 0
             val d = Instant.ofEpochMilli(tx.date).atZone(ZoneId.systemDefault()).toLocalDate()
-            MiuixDateDetailActivity.start(context, d)
+            hostView.postDelayed({
+                MiuixDateDetailActivity.start(context, d)
+            }, 220L)
         }
     )
 }

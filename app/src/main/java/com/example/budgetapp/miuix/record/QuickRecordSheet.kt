@@ -310,6 +310,7 @@ private fun QuickRecordSheetBody(
     var customCategoryText by remember { mutableStateOf("") }
     var targetObjectText by remember { mutableStateOf("") }
     var remarkText by remember { mutableStateOf("") }
+    var locationText by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
     var excludeFromBudget by remember { mutableStateOf(false) }
     var excludeFromStats by remember { mutableStateOf(false) }
@@ -336,6 +337,7 @@ private fun QuickRecordSheetBody(
 
     // Dialog states
     var showRemarkDialog by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
     var showTargetDialog by remember { mutableStateOf(false) }
     var showCustomCategoryDialog by remember { mutableStateOf(false) }
@@ -406,6 +408,7 @@ private fun QuickRecordSheetBody(
     fun resetForNext() {
         amountText = ""
         remarkText = ""
+        locationText = ""
         selectedTags = emptyList()
         photoPath = ""
         excludeFromBudget = false
@@ -539,6 +542,7 @@ private fun QuickRecordSheetBody(
             val mergedTags = TagManager.mergeTagsWithRemark(selectedTags, remarkText)
             this.tags = TagManager.encodeTags(mergedTags)
             TagManager.recordUsedTags(context, mergedTags)
+            this.location = locationText.trim()
             this.photoPath = photoPath
             this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
                 selectedLedgerId
@@ -784,7 +788,7 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
         }
         FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             QuickChip(text = dateLabel, iconRes = QuickRecordVisuals.CalendarDays, active = false) {
@@ -834,6 +838,14 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                     HapticUtils.tap(hostView)
                     showAssetDialog = true
                 }
+            }
+            QuickChip(
+                text = if (locationText.isBlank()) "位置" else locationText.trim().take(4),
+                iconRes = QuickRecordVisuals.MapPin,
+                active = locationText.isNotBlank()
+            ) {
+                HapticUtils.tap(hostView)
+                showLocationDialog = true
             }
             if (typeTabIndex == 0 && !isAaLedgerSelected) {
                 QuickChip(text = "待报销", iconRes = QuickRecordVisuals.Receipt, active = markPendingReimburse) {
@@ -943,6 +955,48 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                         text = "确定",
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         onClick = { showRemarkDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLocationDialog) {
+        var draftLocation by remember(locationText) { mutableStateOf(locationText) }
+        WindowDialog(
+            show = true,
+            title = "位置",
+            summary = "填写地址或门店位置（可选）",
+            onDismissRequest = { showLocationDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextField(
+                    value = draftLocation,
+                    onValueChange = { draftLocation = it },
+                    label = "地址 / 门店位置",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = if (locationText.isNotBlank()) "清除" else "取消",
+                        onClick = {
+                            if (locationText.isNotBlank()) locationText = ""
+                            showLocationDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            locationText = draftLocation.trim()
+                            showLocationDialog = false
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1487,7 +1541,7 @@ private fun QuickChip(
                 shape = shape
             )
             .clickable { onClick() }
-            .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
