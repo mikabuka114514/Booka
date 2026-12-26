@@ -18,7 +18,8 @@ class TransactionDedupEngineTest {
         remark: String = "",
         note: String = "",
         tags: String = "",
-        assetId: Int = 0
+        assetId: Int = 0,
+        ledgerId: Long = 1L
     ): Transaction {
         return Transaction().apply {
             this.id = id
@@ -31,6 +32,7 @@ class TransactionDedupEngineTest {
             this.note = note
             this.tags = tags
             this.assetId = assetId
+            this.ledgerId = ledgerId
         }
     }
 
@@ -93,6 +95,38 @@ class TransactionDedupEngineTest {
         assertEquals("2 小时", TransactionDedupEngine.formatScanWindowLabel(2L * 60L * 60_000L))
         assertEquals("1 小时 30 分钟", TransactionDedupEngine.formatScanWindowLabel(90L * 60_000L))
         assertEquals("3 天", TransactionDedupEngine.formatScanWindowLabel(3L * 24L * 60L * 60_000L))
+    }
+
+    @Test
+    fun isExactDuplicateGroup_distinguishesSameBusinessContentFromOrdinarySimilar() {
+        val base = 1_700_000_000_000L
+        val exact = tx(
+            id = 1, amount = 30.0, date = base, category = "餐饮", subCategory = "午餐",
+            remark = "黄焖鸡米饭", note = "美团", assetId = 2
+        )
+        val exactCopy = tx(
+            id = 2, amount = 30.0, date = base + 20_000L, category = "餐饮", subCategory = "午餐",
+            remark = "黄焖鸡米饭", note = "美团", assetId = 2
+        )
+        val normalSimilar = tx(
+            id = 3, amount = 30.0, date = base + 40_000L, category = "其他", assetId = 2
+        )
+        val otherAccount = tx(id = 4, amount = 30.0, date = base + 10_000L, category = "餐饮",
+            subCategory = "午餐", remark = "黄焖鸡米饭", note = "美团", assetId = 5)
+
+        val exactGroup = TransactionDedupEngine.DuplicateGroup(
+            "exact", 0, 30.0, listOf(exact, exactCopy), 1
+        )
+        val normalGroup = TransactionDedupEngine.DuplicateGroup(
+            "normal", 0, 30.0, listOf(exact, normalSimilar), 1
+        )
+        val accountGroup = TransactionDedupEngine.DuplicateGroup(
+            "account", 0, 30.0, listOf(exact, otherAccount), 1
+        )
+
+        assertTrue(TransactionDedupEngine.isExactDuplicateGroup(exactGroup))
+        assertFalse(TransactionDedupEngine.isExactDuplicateGroup(normalGroup))
+        assertFalse(TransactionDedupEngine.isExactDuplicateGroup(accountGroup))
     }
 
     @Test

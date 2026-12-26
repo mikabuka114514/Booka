@@ -280,6 +280,33 @@ object TransactionDedupEngine {
     }
 
     /**
+     * 是否属于「完全相同的业务内容」组：组内所有账单同账本、同账户、同方向、同金额、同一分钟，
+     * 且分类/二级分类/备注/摘要完全一致。其余仅满足扫描窗口命中条件的归为「普通疑似重复」。
+     */
+    @JvmStatic
+    fun isExactDuplicateGroup(group: DuplicateGroup): Boolean {
+        val txs = group.transactions
+        if (txs.size < 2) return false
+        val first = txs[0]
+        val minute = first.date / 60_000L
+        return txs.all { tx ->
+            tx.ledgerId == first.ledgerId
+                && tx.assetId == first.assetId
+                && tx.type == first.type
+                && abs(tx.amount - first.amount) < 0.01
+                && tx.date / 60_000L == minute
+                && normalizedBusinessText(tx.category) == normalizedBusinessText(first.category)
+                && normalizedBusinessText(tx.subCategory) == normalizedBusinessText(first.subCategory)
+                && normalizedBusinessText(tx.note) == normalizedBusinessText(first.note)
+                && normalizedBusinessText(tx.remark) == normalizedBusinessText(first.remark)
+        }
+    }
+
+    private fun normalizedBusinessText(raw: String?): String {
+        return raw.orEmpty().replace("(后台)", "").trim().lowercase()
+    }
+
+    /**
      * 安全批量删除重复账单：统一委托给 BulkTransactionManager.deleteEligible，
      * 走白名单校验与单事务资产回滚，禁止绕过。
      */

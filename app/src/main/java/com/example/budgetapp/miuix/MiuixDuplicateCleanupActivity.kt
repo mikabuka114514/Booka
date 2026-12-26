@@ -172,6 +172,10 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
             group.transactions.filter { it.id != group.recommendedKeepId }
         }
     }
+    val exactGroupCount = remember(groups) {
+        groups.count { TransactionDedupEngine.isExactDuplicateGroup(it) }
+    }
+    val normalGroupCount = groups.size - exactGroupCount
 
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
@@ -326,6 +330,11 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
                                     Text(
                                         text = "推荐保留 ${groups.size} 笔，可清理 ${removableList.size} 笔",
                                         style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Text(
+                                        text = "完全相同的业务内容 $exactGroupCount 组，同账本、同账户、同方向、同金额、同一分钟的普通疑似重复 $normalGroupCount 组。",
+                                        style = MiuixTheme.textStyles.footnote2,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
