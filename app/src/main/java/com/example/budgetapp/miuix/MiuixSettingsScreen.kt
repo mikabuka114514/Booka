@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +93,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
@@ -185,6 +192,21 @@ fun MiuixSettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
+    // 设置页顶部「新版本新功能」卡片：关闭后按公告 id 记住，下一期新功能公告再出现
+    val whatsNewAnnouncement = remember { SettingsWhatsNewStore.latest() }
+    val whatsNewInitialVisible = remember(whatsNewAnnouncement?.id) {
+        whatsNewAnnouncement != null &&
+            !SettingsWhatsNewStore.isDismissed(context, whatsNewAnnouncement.id)
+    }
+    var whatsNewVisible by remember(whatsNewAnnouncement?.id) { mutableStateOf(whatsNewInitialVisible) }
+    var whatsNewItemPresent by remember(whatsNewAnnouncement?.id) { mutableStateOf(whatsNewInitialVisible) }
+    val whatsNewExitMs = MotionPolicy.durationOrZero(context, 260)
+    LaunchedEffect(whatsNewVisible) {
+        if (!whatsNewVisible) {
+            if (whatsNewExitMs > 0) delay(whatsNewExitMs.toLong())
+            whatsNewItemPresent = false
+        }
+    }
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
@@ -351,6 +373,30 @@ fun MiuixSettingsScreen(
                             }
 
                             if (!searchExpanded) {
+                            val announce = whatsNewAnnouncement
+                            if (announce != null && whatsNewItemPresent) {
+                                item(key = "settings_whats_new") {
+                                    AnimatedVisibility(
+                                        visible = whatsNewVisible,
+                                        exit = shrinkVertically(
+                                            animationSpec = tween(whatsNewExitMs),
+                                            shrinkTowards = Alignment.Top
+                                        ) + fadeOut(tween(if (whatsNewExitMs > 0) whatsNewExitMs / 2 else 0))
+                                    ) {
+                                        SettingsWhatsNewCard(
+                                            announcement = announce,
+                                            onOpenRoute = { target -> navState.push(target) },
+                                            onOpenAllHighlights = {
+                                                navState.push(MiuixSettingsRoute.ReleaseHighlights)
+                                            },
+                                            onDismiss = {
+                                                SettingsWhatsNewStore.dismiss(context, announce.id)
+                                                whatsNewVisible = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             item {
                                 SmallTitle(text = "外观与交互")
                                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
