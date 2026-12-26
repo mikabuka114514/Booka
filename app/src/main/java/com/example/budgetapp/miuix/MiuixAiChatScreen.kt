@@ -12,15 +12,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -499,10 +491,9 @@ private fun MiuixAiChatScreen(
 private val AiDialogHyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
 /**
- * 弹窗形态的 AI 记账外壳：半透明遮罩 + 可自由拖动、自由缩放的悬浮圆角窗口。
- * - 按住顶部小横条或标题栏拖动：窗口随手停在屏幕任意位置（自动夹在状态栏/导航栏之间的安全区）。
- * - 按住右下角缩放柄拖动：连续调整窗口宽高，不再吸附到固定档位。
- * - 窗口的位置与尺寸会被记住，下次打开回到上次停放的位置（悬停）。
+ * 弹窗形态的 AI 记账外壳：半透明遮罩 + 贴底全宽面板（非悬浮窗）。
+ * - 拖动面板顶部的小白条：自由放大/缩小面板高度，上方原页面与下方面板所占比例随心调整。
+ * - 面板高度会被记住，下次打开回到上次调整的高度。
  * - 返回键 / 点击遮罩 / 关闭按钮：播完收起动画后回调 [onDismiss]。
  * 仅调整容器尺寸与手势，不改变聊天/记账交互逻辑。
  */
@@ -522,82 +513,46 @@ private fun AiChatDialogFrame(
 
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    var windowWidthPx by remember { mutableFloatStateOf(0f) }
-    var windowHeightPx by remember { mutableFloatStateOf(0f) }
-    var windowXPx by remember { mutableFloatStateOf(0f) }
-    var windowYPx by remember { mutableFloatStateOf(0f) }
+    var panelHeightRatio by remember { mutableFloatStateOf(0f) }
     var boundsReady by remember { mutableStateOf(false) }
 
-    val windowShape = RoundedCornerShape(24.dp)
-    val marginPx = with(density) { 8.dp.toPx() }
+    val panelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val topGapPx = with(density) { 8.dp.toPx() }
-    val minWidthPx = with(density) { 300.dp.toPx() }
-    val minHeightPx = with(density) { 200.dp.toPx() }
-    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
-    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-    val imeBottomPx = WindowInsets.ime.getBottom(density).toFloat()
-    val bottomSafePx = if (imeBottomPx > 0f) 0f else navBarBottomPx
-    val topBoundPx = statusBarTopPx + topGapPx
+    val minHeightPx = with(density) { 280.dp.toPx() }
+    val topBoundPx = WindowInsets.statusBars.getTop(density).toFloat() + topGapPx
     val scrimMax = 0.42f
-    val resizeGripColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f)
 
-    fun clampBounds() {
-        if (containerWidthPx <= 0f || containerHeightPx <= 0f) return
-        val minW = minWidthPx.coerceAtMost(containerWidthPx)
-        val minH = minHeightPx.coerceAtMost(containerHeightPx)
-        windowWidthPx = windowWidthPx.coerceIn(minW, containerWidthPx)
-        windowHeightPx = windowHeightPx.coerceIn(minH, containerHeightPx)
-        val maxX = (containerWidthPx - windowWidthPx).coerceAtLeast(0f)
-        val bottomLimit = (containerHeightPx - bottomSafePx).coerceAtLeast(topBoundPx + minH)
-        val maxY = (bottomLimit - windowHeightPx).coerceAtLeast(topBoundPx)
-        windowXPx = windowXPx.coerceIn(0f, maxX)
-        windowYPx = windowYPx.coerceIn(topBoundPx, maxY)
-    }
+    fun maxPanelHeightPx(): Float = (containerHeightPx - topBoundPx).coerceAtLeast(0f)
+    fun minPanelHeightPx(): Float = minHeightPx.coerceAtMost(maxPanelHeightPx())
 
-    fun persistBounds() {
-        if (containerWidthPx <= 0f || containerHeightPx <= 0f) return
+    fun persistPanelHeight() {
+        if (containerHeightPx <= 0f) return
         prefs.edit()
-            .putFloat("ai_dialog_w_ratio", windowWidthPx / containerWidthPx)
-            .putFloat("ai_dialog_h_ratio", windowHeightPx / containerHeightPx)
-            .putFloat("ai_dialog_x_ratio", windowXPx / containerWidthPx)
-            .putFloat("ai_dialog_y_ratio", windowYPx / containerHeightPx)
+            .putFloat("ai_dialog_h_ratio", panelHeightRatio)
             .apply()
     }
 
-    // 首次拿到容器尺寸：恢复上次停放的窗口布局；没有记录时取居中偏下的默认大小
+    // 首次拿到容器尺寸：恢复上次调整的面板高度；没有记录时取默认占比
     LaunchedEffect(containerWidthPx, containerHeightPx) {
         if (containerWidthPx <= 0f || containerHeightPx <= 0f) return@LaunchedEffect
         if (!boundsReady) {
-            val savedW = prefs.getFloat("ai_dialog_w_ratio", -1f)
-            val savedH = prefs.getFloat("ai_dialog_h_ratio", -1f)
-            val savedX = prefs.getFloat("ai_dialog_x_ratio", -1f)
-            val savedY = prefs.getFloat("ai_dialog_y_ratio", -1f)
-            windowWidthPx = if (savedW > 0f) savedW * containerWidthPx else containerWidthPx - marginPx * 2f
-            windowHeightPx = if (savedH > 0f) savedH * containerHeightPx else containerHeightPx * 0.55f
-            windowXPx = if (savedX >= 0f) savedX * containerWidthPx else (containerWidthPx - windowWidthPx) / 2f
-            windowYPx = if (savedY >= 0f) {
-                savedY * containerHeightPx
-            } else {
-                containerHeightPx - windowHeightPx - bottomSafePx - marginPx
-            }
-            clampBounds()
+            val savedRatio = prefs.getFloat("ai_dialog_h_ratio", -1f)
+            val rawHeight = (if (savedRatio > 0f) savedRatio else 0.55f) * containerHeightPx
+            panelHeightRatio = rawHeight.coerceIn(minPanelHeightPx(), maxPanelHeightPx()) / containerHeightPx
             boundsReady = true
-        } else {
-            // 键盘弹出 / 可视区变化后重新夹紧，避免窗口跑到屏幕外
-            clampBounds()
         }
     }
 
-    // 统一关闭入口：先播放收起动画（遮罩淡出 + 悬浮窗下滑出屏），结束后再关闭
+    // 统一关闭入口：先播放收起动画（遮罩淡出 + 面板下滑出屏），结束后再关闭
     val requestDismiss: () -> Unit = {
         if (!isClosing) {
             isClosing = true
-            persistBounds()
+            persistPanelHeight()
             scope.launch {
                 launch { scrimAlpha.animateTo(0f, tween(220, easing = AiDialogHyperOsEase)) }
                 animate(
                     initialValue = 0f,
-                    targetValue = containerHeightPx.coerceAtLeast(windowHeightPx) + with(density) { 48.dp.toPx() },
+                    targetValue = containerHeightPx + with(density) { 48.dp.toPx() },
                     animationSpec = tween(260, easing = AiDialogHyperOsEase)
                 ) { value, _ ->
                     exitOffsetYPx = value
@@ -610,33 +565,18 @@ private fun AiChatDialogFrame(
     // 系统返回键 / 手势返回同样走收起动画
     BackHandler(enabled = !isClosing) { requestDismiss() }
 
-    // 拖动顶部小横条 / 标题栏：自由移动悬浮窗（松手即停，不再吸附档位或下拉关闭）
-    val moveModifier = Modifier.pointerInput(Unit) {
+    // 拖动顶部小白条：上下自由调整底部面板高度（上方原页面与下方 AI 面板所占空间随心变化）
+    val heightDragModifier = Modifier.pointerInput(Unit) {
         detectDragGestures(
-            onDragEnd = { persistBounds() }
+            onDragEnd = { persistPanelHeight() }
         ) { change, dragAmount ->
-            if (isClosing) return@detectDragGestures
+            if (isClosing || containerHeightPx <= 0f) return@detectDragGestures
             change.consume()
-            windowXPx += dragAmount.x
-            windowYPx += dragAmount.y
-            clampBounds()
-        }
-    }
-
-    // 拖动右下角缩放柄：连续调整窗口宽高，不吸附固定档位
-    val resizeModifier = Modifier.pointerInput(Unit) {
-        detectDragGestures(
-            onDragEnd = { persistBounds() }
-        ) { change, dragAmount ->
-            if (isClosing) return@detectDragGestures
-            change.consume()
-            val maxW = (containerWidthPx - windowXPx).coerceAtLeast(minWidthPx)
-            val maxH = (containerHeightPx - bottomSafePx - windowYPx).coerceAtLeast(minHeightPx)
-            windowWidthPx = (windowWidthPx + dragAmount.x)
-                .coerceIn(minWidthPx.coerceAtMost(maxW), maxW)
-            windowHeightPx = (windowHeightPx + dragAmount.y)
-                .coerceIn(minHeightPx.coerceAtMost(maxH), maxH)
-            clampBounds()
+            val maxH = maxPanelHeightPx()
+            val minH = minHeightPx.coerceAtMost(maxH)
+            val currentH = containerHeightPx * panelHeightRatio
+            val nextH = (currentH - dragAmount.y).coerceIn(minH, maxH)
+            panelHeightRatio = nextH / containerHeightPx
         }
     }
 
@@ -644,6 +584,10 @@ private fun AiChatDialogFrame(
         launch { scrimAlpha.animateTo(scrimMax, tween(220)) }
         launch { slideInOffsetY.animateTo(0f, tween(280, easing = AiDialogHyperOsEase)) }
     }
+
+    val panelHeightPx = if (containerHeightPx > 0f) {
+        (containerHeightPx * panelHeightRatio).coerceIn(minPanelHeightPx(), maxPanelHeightPx())
+    } else 0f
 
     Box(
         modifier = Modifier
@@ -654,7 +598,7 @@ private fun AiChatDialogFrame(
                 containerHeightPx = it.height.toFloat()
             }
     ) {
-        // 遮罩：与悬浮窗为兄弟节点，点击遮罩关闭弹窗
+        // 遮罩：与面板为兄弟节点，点击遮罩关闭弹窗
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -666,32 +610,29 @@ private fun AiChatDialogFrame(
                 )
         )
 
-        if (boundsReady) {
-            // 自由悬浮窗：位置与大小都由用户拖动决定
+        if (boundsReady && containerHeightPx > 0f) {
+            // 贴底全宽面板：只由小白条上下拖动调整高度
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { IntOffset(windowXPx.roundToInt(), windowYPx.roundToInt()) }
-                    .size(
-                        width = with(density) { windowWidthPx.toDp() },
-                        height = with(density) { windowHeightPx.toDp() }
-                    )
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(with(density) { panelHeightPx.toDp() })
                     .graphicsLayer { translationY = slideInOffsetY.value + exitOffsetYPx }
-                    .clip(windowShape)
+                    .clip(panelShape)
                     .background(MiuixTheme.colorScheme.background)
                     .border(
                         width = 0.5.dp,
                         color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
-                        shape = windowShape
+                        shape = panelShape
                     )
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // 顶部拖动小横条：按住可自由移动整个悬浮窗
+                    // 顶部小白条：按住上下拖动自由调整面板高度
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(26.dp)
-                            .then(moveModifier),
+                            .height(28.dp)
+                            .then(heightDragModifier),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -702,37 +643,7 @@ private fun AiChatDialogFrame(
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        content(moveModifier, requestDismiss)
-                    }
-                }
-                // 右下角缩放柄：拖动连续调整窗口宽高
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(34.dp)
-                        .then(resizeModifier),
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    Canvas(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .size(16.dp)
-                    ) {
-                        val stroke = 1.6.dp.toPx()
-                        drawLine(
-                            color = resizeGripColor,
-                            start = Offset(size.width * 0.15f, size.height),
-                            end = Offset(size.width, size.height * 0.15f),
-                            strokeWidth = stroke,
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = resizeGripColor,
-                            start = Offset(size.width * 0.5f, size.height),
-                            end = Offset(size.width, size.height * 0.5f),
-                            strokeWidth = stroke,
-                            cap = StrokeCap.Round
-                        )
+                        content(Modifier, requestDismiss)
                     }
                 }
             }
