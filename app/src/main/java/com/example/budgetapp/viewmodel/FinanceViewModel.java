@@ -67,6 +67,10 @@ public class FinanceViewModel extends AndroidViewModel {
 
     // 动态观察该时间段内的账单
     private final LiveData<List<Transaction>> rangeTransactions;
+
+    /** 账本删除防重入标记：同一时刻只允许一个删除事务在跑。 */
+    private final java.util.concurrent.atomic.AtomicBoolean ledgerDeleting =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     public FinanceViewModel(@NonNull Application application) {
         super(application);
         LedgerManager.ensureInitialized(application);
@@ -1559,80 +1563,95 @@ public class FinanceViewModel extends AndroidViewModel {
      * - 若删除的是当前正在浏览的账本，自动切回默认账本
      */
     public void deleteLedger(long ledgerId, boolean migrateToDefault, Consumer<String> onResult) {
+        // 防重入：连续点击删除会并发跑两遍迁移/级联，第二遍会把已迁移数据再删一次
+        if (!ledgerDeleting.compareAndSet(false, true)) {
+            if (onResult != null) {
+                onResult.accept("正在删除账本，请稍候");
+            }
+            return;
+        }
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            final String[] errorMsg = {null};
-            final long[] fallbackDefaultId = {LedgerManager.DEFAULT_LEDGER_ID};
-            database.runInTransaction(() -> {
-                LedgerEntity target = ledgerDao.getLedgerByIdSync(ledgerId);
-                if (target == null) {
-                    errorMsg[0] = "账本不存在";
-                    return;
+            try {
+                deleteLedgerInternal(ledgerId, migrateToDefault, onResult);
+            } finally {
+                ledgerDeleting.set(false);
+            }
+        });
+    }
+
+    private void deleteLedgerInternal(long ledgerId, boolean migrateToDefault, Consumer<String> onResult) {
+        final String[] errorMsg = {null};
+        final long[] fallbackDefaultId = {LedgerManager.DEFAULT_LEDGER_ID};
+        database.runInTransaction(() -> {
+            LedgerEntity target = ledgerDao.getLedgerByIdSync(ledgerId);
+            if (target == null) {
+                errorMsg[0] = "账本不存在";
+                return;
+            }
+            if (target.isNormalMode() && ledgerDao.countNormalLedgersSync() <= 1) {
+                errorMsg[0] = "至少保留一个普通账本";
+                return;
+            }
+
+            // 确定删除后的默认账本
+            long targetDefaultId = LedgerManager.DEFAULT_LEDGER_ID;
+            List<LedgerEntity> all = ledgerDao.getAllLedgersSync();
+            if (target.isDefault) {
+                LedgerEntity nextDefault = null;
+                for (LedgerEntity l : all) {
+                    if (l.id != ledgerId && l.isNormalMode()) {
+                        nextDefault = l;
+                        break;
+                    }
                 }
-                if (target.isNormalMode() && ledgerDao.countNormalLedgersSync() <= 1) {
+                if (nextDefault == null) {
                     errorMsg[0] = "至少保留一个普通账本";
                     return;
                 }
-
-                // 确定删除后的默认账本
-                long targetDefaultId = LedgerManager.DEFAULT_LEDGER_ID;
-                List<LedgerEntity> all = ledgerDao.getAllLedgersSync();
-                if (target.isDefault) {
-                    LedgerEntity nextDefault = null;
+                ledgerDao.clearDefaultFlag();
+                ledgerDao.setDefaultById(nextDefault.id);
+                targetDefaultId = nextDefault.id;
+            } else {
+                LedgerEntity curDef = ledgerDao.getDefaultLedgerSync();
+                if (curDef != null && curDef.id != ledgerId) {
+                    targetDefaultId = curDef.id;
+                } else {
                     for (LedgerEntity l : all) {
                         if (l.id != ledgerId && l.isNormalMode()) {
-                            nextDefault = l;
+                            ledgerDao.clearDefaultFlag();
+                            ledgerDao.setDefaultById(l.id);
+                            targetDefaultId = l.id;
                             break;
                         }
                     }
-                    if (nextDefault == null) {
-                        errorMsg[0] = "至少保留一个普通账本";
-                        return;
-                    }
-                    ledgerDao.clearDefaultFlag();
-                    ledgerDao.setDefaultById(nextDefault.id);
-                    targetDefaultId = nextDefault.id;
-                } else {
-                    LedgerEntity curDef = ledgerDao.getDefaultLedgerSync();
-                    if (curDef != null && curDef.id != ledgerId) {
-                        targetDefaultId = curDef.id;
-                    } else {
-                        for (LedgerEntity l : all) {
-                            if (l.id != ledgerId && l.isNormalMode()) {
-                                ledgerDao.clearDefaultFlag();
-                                ledgerDao.setDefaultById(l.id);
-                                targetDefaultId = l.id;
-                                break;
-                            }
-                        }
-                    }
                 }
-                fallbackDefaultId[0] = targetDefaultId;
-
-                if (migrateToDefault) {
-                    ledgerDao.migrateTransactions(ledgerId, targetDefaultId);
-                } else {
-                    ledgerDao.deleteTransactionsByLedger(ledgerId);
-                }
-                if (target.isAaMode()) {
-                    aaLedgerDao.deleteMembersByLedger(ledgerId);
-                    aaLedgerDao.deleteExpensesByLedger(ledgerId);
-                    aaLedgerDao.deletePendingOpsByLedger(ledgerId);
-                }
-                ledgerDao.deleteById(ledgerId);
-            });
-
-            if (errorMsg[0] == null) {
-                long activeId = LedgerManager.getActiveLedgerId(getApplication());
-                if (activeId == ledgerId) {
-                    LedgerManager.setActiveLedgerId(getApplication(), fallbackDefaultId[0]);
-                }
-                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
-                notifyWidgetUpdate();
             }
-            if (onResult != null) {
-                onResult.accept(errorMsg[0]);
+            fallbackDefaultId[0] = targetDefaultId;
+
+            if (migrateToDefault) {
+                ledgerDao.migrateTransactions(ledgerId, targetDefaultId);
+            } else {
+                ledgerDao.deleteTransactionsByLedger(ledgerId);
             }
+            if (target.isAaMode()) {
+                aaLedgerDao.deleteMembersByLedger(ledgerId);
+                aaLedgerDao.deleteExpensesByLedger(ledgerId);
+                aaLedgerDao.deletePendingOpsByLedger(ledgerId);
+            }
+            ledgerDao.deleteById(ledgerId);
         });
+
+        if (errorMsg[0] == null) {
+            long activeId = LedgerManager.getActiveLedgerId(getApplication());
+            if (activeId == ledgerId) {
+                LedgerManager.setActiveLedgerId(getApplication(), fallbackDefaultId[0]);
+            }
+            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyWidgetUpdate();
+        }
+        if (onResult != null) {
+            onResult.accept(errorMsg[0]);
+        }
     }
 
     // ================= AA 账本专属操作 API =================
