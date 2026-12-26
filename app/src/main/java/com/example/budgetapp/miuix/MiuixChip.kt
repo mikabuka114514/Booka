@@ -1,0 +1,120 @@
+package com.example.budgetapp.miuix
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 全项目统一的可选中胶囊 / Chip：
+ * 使用 MiuixTheme 主色与容器色，替代各页面各自的 RoundedCornerShape + background + clickable 手写实现。
+ * 支持可选前置图标与可选描边，覆盖快捷芯片、分类芯片、标签芯片等形态。
+ */
+@Composable
+fun MiuixSelectableChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedContainerColor: Color = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f),
+    unselectedContainerColor: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+    selectedContentColor: Color = MiuixTheme.colorScheme.primary,
+    unselectedContentColor: Color = MiuixTheme.colorScheme.onSurface,
+    selectedFontWeight: FontWeight = FontWeight.SemiBold,
+    unselectedFontWeight: FontWeight = FontWeight.Normal,
+    textStyle: TextStyle = MiuixTheme.textStyles.body2,
+    cornerRadius: Dp = 10.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+    borderColor: Color? = null,
+    borderWidth: Dp = 0.dp,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    iconSpacing: Dp = 5.dp,
+    role: Role? = null
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val interactionModifier = if (role != null) {
+        Modifier.selectable(selected = selected, role = role, onClick = onClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+    val chipModifier = modifier
+        .clip(shape)
+        .background(if (selected) selectedContainerColor else unselectedContainerColor)
+        .then(
+            if (borderColor != null && borderWidth > 0.dp) {
+                Modifier.border(width = borderWidth, color = borderColor, shape = shape)
+            } else {
+                Modifier
+            }
+        )
+        .then(interactionModifier)
+        .padding(contentPadding)
+    Row(
+        modifier = chipModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (leadingIcon != null) iconSpacing else 0.dp)
+    ) {
+        leadingIcon?.invoke()
+        Text(
+            text = text,
+            style = textStyle,
+            fontWeight = if (selected) selectedFontWeight else unselectedFontWeight,
+            color = if (selected) selectedContentColor else unselectedContentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * 统一的小号状态标签（不可点击），替代各页面手写的圆角底 + 小字实现。
+ */
+@Composable
+fun MiuixTagBadge(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = color.copy(alpha = 0.12f),
+    cornerRadius: Dp = 6.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+    fontWeight: FontWeight = FontWeight.Normal,
+    fontSize: TextUnit = 11.sp
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(backgroundColor)
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
