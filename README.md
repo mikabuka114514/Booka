@@ -36,45 +36,47 @@
 
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="docs/images/01-calendar-home.png" width="250" alt="账单日历首页" /><br />
-      <sub><b>账单日历</b> · 热力背景、农历节气、悬浮玻璃底栏</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/01-calendar-home.png" width="175" alt="账单日历首页" /><br />
+      <sub><b>账单日历</b><br />热力背景、农历节气、悬浮玻璃底栏</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/images/02-quick-record.png" width="250" alt="记一笔面板" /><br />
-      <sub><b>记一笔</b> · 多类型切换、报销/摊销/大件、内置计算键盘</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/02-quick-record.png" width="175" alt="记一笔面板" /><br />
+      <sub><b>记一笔</b><br />多类型切换、报销/摊销/大件</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/images/03-autotrack-confirm.png" width="250" alt="自动记账确认弹窗" /><br />
-      <sub><b>自动记账确认</b> · 历史账单防重提醒与 AI 精确识别</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/03-autotrack-confirm.png" width="175" alt="自动记账确认弹窗" /><br />
+      <sub><b>自动记账确认</b><br />防重提醒与 AI 精确识别</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/images/04-ai-assistant.png" width="250" alt="AI 记账助手" /><br />
-      <sub><b>AI 记账助手</b> · 自然语言记账查账、语音与图片输入</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/04-ai-assistant.png" width="175" alt="AI 记账助手" /><br />
+      <sub><b>AI 记账助手</b><br />自然语言记账、语音与图片</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/images/05-stats-overview.png" width="250" alt="统计概览与 AI 账单解读" /><br />
-      <sub><b>统计概览</b> · 环比对比、收支趋势与 AI 账单解读</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/images/06-stats-breakdown.png" width="250" alt="收支构成分析" /><br />
-      <sub><b>收支构成</b> · 年/月/周切换与一二级分类下钻</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/05-stats-overview.png" width="175" alt="统计概览与 AI 账单解读" /><br />
+      <sub><b>统计概览</b><br />环比趋势与 AI 账单解读</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="33%">
-      <img src="docs/images/07-details.png" width="250" alt="账单明细" /><br />
-      <sub><b>账单明细</b> · 按日分组、筛选汇总与批量安全操作</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/06-stats-breakdown.png" width="175" alt="收支构成分析" /><br />
+      <sub><b>收支构成</b><br />年/月/周切换与分类下钻</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/images/08-assets.png" width="250" alt="资产总览" /><br />
-      <sub><b>资产总览</b> · 资产/负债/借出隔离、每日真实快照</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/07-details.png" width="175" alt="账单明细" /><br />
+      <sub><b>账单明细</b><br />按日分组、筛选汇总与批量</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="docs/images/09-widgets.png" width="250" alt="桌面小组件" /><br />
-      <sub><b>桌面组件</b> · 今日/本月/合并收支与加班统计</sub>
+    <td align="center" width="20%">
+      <img src="docs/images/08-assets.png" width="175" alt="资产总览" /><br />
+      <sub><b>资产总览</b><br />资产/负债/借出隔离快照</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/images/09-widgets.png" width="175" alt="桌面小组件" /><br />
+      <sub><b>桌面组件</b><br />今日/本月/合并收支与加班</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/images/10-settings.png" width="175" alt="设置页" /><br />
+      <sub><b>设置中心</b><br />外观、小部件与效率工具箱</sub>
     </td>
   </tr>
 </table>

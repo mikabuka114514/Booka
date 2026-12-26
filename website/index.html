@@ -544,7 +544,7 @@
 
     .gallery {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 20px;
     }
     .shot-card {
@@ -1074,6 +1074,12 @@
             </button>
             <figcaption><strong>桌面组件</strong><span>今日 / 本月 / 合并收支与加班统计</span></figcaption>
           </figure>
+          <figure class="shot-card" data-cat="daily">
+            <button class="shot-trigger" type="button" data-open-shot="9" aria-label="放大查看设置中心">
+              <img src="assets/screenshots/10-settings.png" alt="设置中心页面截图" width="934" height="2000" loading="lazy" />
+            </button>
+            <figcaption><strong>设置中心</strong><span>外观与交互、桌面小部件与效率工具箱</span></figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -1332,7 +1338,8 @@
         { src: 'assets/screenshots/06-stats-breakdown.png', title: '收支构成', desc: '年 / 月 / 周切换与一二级分类下钻' },
         { src: 'assets/screenshots/07-details.png', title: '账单明细', desc: '按日分组、筛选汇总与批量安全操作' },
         { src: 'assets/screenshots/08-assets.png', title: '资产总览', desc: '资产 / 负债 / 借出隔离与每日真实快照' },
-        { src: 'assets/screenshots/09-widgets.png', title: '桌面组件', desc: '今日 / 本月 / 合并收支与加班统计' }
+        { src: 'assets/screenshots/09-widgets.png', title: '桌面组件', desc: '今日 / 本月 / 合并收支与加班统计' },
+        { src: 'assets/screenshots/10-settings.png', title: '设置中心', desc: '外观与交互、桌面小部件与效率工具箱' }
       ];
 
       const dialog = document.getElementById('lightbox');
