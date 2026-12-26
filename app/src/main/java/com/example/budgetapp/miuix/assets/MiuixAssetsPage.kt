@@ -473,7 +473,6 @@ fun MiuixAssetsPage(
     var showAddMenu by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
     val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
-    val transferIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
 
     CompositionLocalProvider(
@@ -709,18 +708,6 @@ fun MiuixAssetsPage(
                 onClick = {
                     showAddMenu = false
                     MiuixAssetEditorActivity.startForNew(context, state.currentType)
-                }
-            )
-            GlassPopupItem(
-                text = "资产转移",
-                icon = transferIcon,
-                onClick = {
-                    showAddMenu = false
-                    if (safeAccounts.size < 2) {
-                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
-                    } else {
-                        MiuixAssetTransferActivity.start(context)
-                    }
                 }
             )
             GlassPopupItem(
