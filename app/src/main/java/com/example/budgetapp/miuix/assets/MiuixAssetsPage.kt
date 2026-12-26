@@ -710,17 +710,6 @@ fun MiuixAssetsPage(
                     MiuixAssetEditorActivity.startForNew(context, state.currentType)
                 }
             )
-            GlassPopupItem(
-                text = "资产设置",
-                icon = settingsIcon,
-                onClick = {
-                    showAddMenu = false
-                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
-                        context,
-                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
-                    )
-                }
-            )
         }
         AssetSortDialog(
             show = showSortDialog,
