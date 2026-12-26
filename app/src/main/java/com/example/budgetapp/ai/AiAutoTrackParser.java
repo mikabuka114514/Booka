@@ -160,7 +160,7 @@ public final class AiAutoTrackParser {
 
         return "你是手机自动记账解析器。判断屏幕文本是否为【已完成真实收支交易】，只输出单个合法 JSON（勿用 Markdown 代码块）：\n"
                 + "{\"is_valid_bill\":bool,\"confidence\":0~1,\"type\":0支出/1收入/2转账/3不计,\"amount\":>0,\"category\":\"支出/收入分类\",\"subCategory\":\"\",\"assetAccount\":\"匹配账户或空\",\"note\":\"真实商户名/收款方/商品摘要\",\"reason\":\"简短依据\"}\n"
-                + "规则：聊天/广告/新闻/商品页/未支付确认页设 is_valid_bill=false。\n"
+                + "规则：聊天/广告/新闻/商品页/未支付确认页设 is_valid_bill=false。amount 必须取真实成交/实付金额，绝不能把商品原价/商品总价、账户余额、可用额度、累计收益、积分/返金币数值当作 amount；待付款/已取消/收银台待输入金额页或多笔流水列表也设 is_valid_bill=false。\n"
                 + "备注规则：note 必须填页面里的真实商户名、收款方、店铺名或商品摘要（例如“Valve”“盒马鲜生”）；禁止把页面标题或界面文字（如“账单详情”“交易详情”“全部账单”“支付成功”“当前状态”“微信支付”“支付宝”）当作 note；页面只有这些文字而没有商户信息时，note 填空字符串。\n"
                 + "支出分类：" + TextUtils.join("、", expenseCats) + "\n"
                 + "收入分类：" + TextUtils.join("、", incomeCats) + "\n"

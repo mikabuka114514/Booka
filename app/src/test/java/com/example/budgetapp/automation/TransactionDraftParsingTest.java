@@ -38,6 +38,11 @@ public class TransactionDraftParsingTest {
         assertTrue(prompt.contains("dateExplicit"));
         assertTrue(prompt.contains("status"));
         assertTrue(prompt.contains("禁止编造"));
+        assertTrue("金额规则需明确排除商品原价/总价", prompt.contains("商品原价/商品总价"));
+        assertTrue("金额规则需排除账户余额/可用额度", prompt.contains("账户余额") && prompt.contains("可用额度"));
+        String vision = PromptTemplate.buildVisionRules();
+        assertTrue("识图规则需排除商品总价与余额类数值",
+                vision.contains("商品总价") && vision.contains("账户余额") && vision.contains("可用额度"));
     }
 
     @Test public void categoryTreeValidationRejectsCustomAndUnknown() {

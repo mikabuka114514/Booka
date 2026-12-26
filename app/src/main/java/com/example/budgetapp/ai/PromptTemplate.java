@@ -20,7 +20,8 @@ public class PromptTemplate {
         b.append("\n1. 必须始终返回 JSON 数组，每一项代表一笔独立账单。");
         b.append("\n2. 每项必须包含：type、amount、merchant、summary、note、category、subCategory、asset、time、dateExplicit、status、confidence、reason、candidates。");
         b.append("\n3. type：0 支出，1 收入，2 转账；无法判断方向时填 -1 并在 reason 说明，不要猜测。");
-        b.append("\n4. amount 为正数纯数字（无符号/单位/逗号）；不要返回 null，未知字符串填空串 \"\"，禁止编造不存在的金额、商户或时间。");
+        b.append("\n4. amount 为正数纯数字（无符号/单位/逗号），必须取真实成交/实付金额；绝不能把商品原价/商品总价、账户余额、可用额度、累计收益、积分/返金币数值当作 amount。不要返回 null，未知字符串填空串 \"\"，禁止编造不存在的金额、商户或时间。");
+        b.append("\n4.1 未支付/待付款/已取消/收银台待输入金额页，以及聊天、桌面、新闻、空白页、多笔流水列表都不算单笔账单：非账单返回 []，未完成交易 status 填 cancelled/failed/non_bill 且不得给出正数 amount。");
         b.append("\n5. 转账须额外包含：isTransfer、fromAsset、toAsset、discount。");
 
         b.append("\n\n【转账与收支规则】");
@@ -54,7 +55,7 @@ public class PromptTemplate {
         StringBuilder b = new StringBuilder();
         b.append("\n\n【截图/OCR 专项规则】");
         b.append("\n1. 多账单列表：每行/每个卡片输出一条独立 JSON，禁止合并或输出合计金额。");
-        b.append("\n2. 金额优先级：实付款/合计/应付/支付成功大号金额 > 单品价；忽略划线价、原价、共减/红包/立减、卡尾号、订单号。");
+        b.append("\n2. 金额优先级：实付款/合计/应付/支付成功大号金额 > 单品价；忽略划线价、原价、商品总价、共减/红包/立减、卡尾号、订单号，也绝不把账户余额、可用额度、累计收益、积分/返金币数值当作 amount。");
         b.append("\n3. 电商/外卖标题提纯：note 优先总结 2~8 字核心商品名，剔除“旗舰店”、方括号标签、促销词；纯支付页取真实商户名，过滤“天天领红包/支付有礼”等广告。");
         b.append("\n4. 非账单画面：桌面、控制中心、设置页、普通聊天或无明确交易金额的界面，直接返回 []。");
         return b.toString();
