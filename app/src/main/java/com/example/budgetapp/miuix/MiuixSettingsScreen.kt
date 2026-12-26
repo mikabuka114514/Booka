@@ -377,6 +377,14 @@ fun MiuixSettingsScreen(
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.FeatureCenter) }
                                     )
+                                    ArrowPreference(
+                                        title = "管理统计板块",
+                                        summary = "自定义统计页展示的模块与顺序",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFF5B6DF6)) },
+                                        onClick = {
+                                            MiuixStatsSectionDialogHelper.show(context) { }
+                                        }
+                                    )
                                     GlassDropdownPreference(
                                         backdrop = LocalMiuixBackdrop.current,
                                         title = "快捷按钮设置",
@@ -389,6 +397,25 @@ fun MiuixSettingsScreen(
                                             quickMode = idx
                                             appPrefs.edit().putInt("quick_record_mode", idx).apply()
                                             MiuixToastHelper.showShort(context, "已设置为: ${quickItems[idx]}")
+                                        }
+                                    )
+                                    val fabItems = listOf("顶栏右上角", "右下角悬浮按钮")
+                                    var quickAddFabEnabled by remember {
+                                        mutableStateOf(appPrefs.getBoolean("quick_add_fab_enabled", false))
+                                    }
+                                    GlassDropdownPreference(
+                                        backdrop = LocalMiuixBackdrop.current,
+                                        title = "记账加号按钮位置",
+                                        summary = if (quickAddFabEnabled) fabItems[1] else fabItems[0],
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreSettings, Color(0xFF24B54B)) },
+                                        items = fabItems,
+                                        selectedIndex = if (quickAddFabEnabled) 1 else 0,
+                                        onSelectedIndexChange = { idx ->
+                                            HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                                            val enabled = idx == 1
+                                            quickAddFabEnabled = enabled
+                                            appPrefs.edit().putBoolean("quick_add_fab_enabled", enabled).apply()
+                                            MiuixToastHelper.showShort(context, "已设置为: ${fabItems[idx]}（重启应用生效）")
                                         }
                                     )
                                     ArrowPreference(
