@@ -54,7 +54,24 @@ public final class OemLiveNoticeRouter {
             String amountText,
             boolean ongoing
     ) {
-        OemLiveNoticeAdapter.Platform platform = detectPlatform();
+        return attachExtrasForPlatform(detectPlatform(), builder, title, content, amountText, ongoing);
+    }
+
+    /**
+     * 为指定厂商附加实况通知/胶囊扩展参数。
+     * @return true 表示已附加对应厂商参数
+     */
+    public static boolean attachExtrasForPlatform(
+            OemLiveNoticeAdapter.Platform platform,
+            Notification.Builder builder,
+            String title,
+            String content,
+            String amountText,
+            boolean ongoing
+    ) {
+        if (platform == null) {
+            return false;
+        }
         switch (platform) {
             case OPPO_COLOROS:
                 return OPPO_ADAPTER.attachLiveExtras(builder, title, content, amountText, ongoing);

@@ -37,6 +37,9 @@ public final class SuperIslandNotifier {
 
     public static final String MODE_FLOATING = "floating";
     public static final String MODE_SUPER_ISLAND = "super_island";
+    public static final String MODE_OPPO_FLUID = "oppo_fluid";
+    public static final String MODE_VIVO_ATOMIC = "vivo_atomic";
+    public static final String MODE_HONOR_CAPSULE = "honor_capsule";
     public static final String MODE_LIVE = "live";
 
     private static final String PREFS_NAME = "app_prefs";
@@ -75,7 +78,12 @@ public final class SuperIslandNotifier {
 
     public static void setMode(Context context, String mode) {
         if (context == null || mode == null) return;
-        if (!MODE_FLOATING.equals(mode) && !MODE_SUPER_ISLAND.equals(mode) && !MODE_LIVE.equals(mode)) {
+        if (!MODE_FLOATING.equals(mode)
+                && !MODE_SUPER_ISLAND.equals(mode)
+                && !MODE_OPPO_FLUID.equals(mode)
+                && !MODE_VIVO_ATOMIC.equals(mode)
+                && !MODE_HONOR_CAPSULE.equals(mode)
+                && !MODE_LIVE.equals(mode)) {
             return;
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -257,7 +265,11 @@ public final class SuperIslandNotifier {
         if (manager == null) return false;
 
         String mode = getMode(context);
-        boolean useFloatingChannel = MODE_FLOATING.equals(mode) || MODE_LIVE.equals(mode);
+        boolean useFloatingChannel = MODE_FLOATING.equals(mode)
+                || MODE_OPPO_FLUID.equals(mode)
+                || MODE_VIVO_ATOMIC.equals(mode)
+                || MODE_HONOR_CAPSULE.equals(mode)
+                || MODE_LIVE.equals(mode);
         String channelId = useFloatingChannel ? CHANNEL_ID_FLOATING : CHANNEL_ID;
         int importance = useFloatingChannel ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT;
         String channelName = useFloatingChannel ? "记账提醒（悬浮/实况）" : "记账提醒";
@@ -305,6 +317,12 @@ public final class SuperIslandNotifier {
         boolean islandShown = false;
         if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(context)) {
             islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
+        } else if (MODE_OPPO_FLUID.equals(mode)) {
+            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.OPPO_COLOROS, builder, title, content, amountText, false);
+        } else if (MODE_VIVO_ATOMIC.equals(mode)) {
+            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.VIVO_ORIGINOS, builder, title, content, amountText, false);
+        } else if (MODE_HONOR_CAPSULE.equals(mode)) {
+            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.HONOR_MAGICOS, builder, title, content, amountText, false);
         } else if (MODE_LIVE.equals(mode)) {
             // 非小米机型尝试厂商实况协议；不支持时直接降级为普通高优先级弹出通知
             OemLiveNoticeRouter.attachNonXiaomiLiveExtras(builder, title, content, amountText, false);

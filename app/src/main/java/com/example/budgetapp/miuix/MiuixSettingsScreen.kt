@@ -477,7 +477,10 @@ fun MiuixSettingsScreen(
                                         val remindModes = listOf(
                                             com.example.budgetapp.util.SuperIslandNotifier.MODE_FLOATING to "弹出悬浮通知",
                                             com.example.budgetapp.util.SuperIslandNotifier.MODE_SUPER_ISLAND to "小米超级岛",
-                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_LIVE to "实况通知"
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_OPPO_FLUID to "OPPO 流体云",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_VIVO_ATOMIC to "vivo 原子岛",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_HONOR_CAPSULE to "荣耀灵动胶囊",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_LIVE to "实况通知（自动适配）"
                                         )
                                         val selectedRemindIndex = remindModes.indexOfFirst { it.first == superIslandMode }.coerceAtLeast(0)
                                         MiuixDropdownPreference(
