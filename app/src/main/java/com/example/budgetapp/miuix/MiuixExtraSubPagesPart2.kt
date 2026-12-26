@@ -459,7 +459,7 @@ object MiuixBudgetHistoryEntry {
 
 private fun buildBudgetTimeline(
     context: Context,
-    transactions: List<Transaction>,
+    expenseItems: List<com.example.budgetapp.database.ExpenseDayAmount>,
     goals: List<Goal>
 ): List<MiuixTimelineEntry> {
     val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -481,6 +481,7 @@ private fun buildBudgetTimeline(
     }
 
     val zone = ZoneId.systemDefault()
+    val expenseByDay = com.example.budgetapp.util.BudgetDailyExpenseMath.sumExpenseByLocalDate(expenseItems, zone)
     val earliestDate = Instant.ofEpochMilli(startTs).atZone(zone).toLocalDate().withDayOfMonth(1)
     val today = LocalDate.now()
     if (earliestDate.isAfter(today)) return emptyList()
@@ -523,14 +524,8 @@ private fun buildBudgetTimeline(
         }
 
         val dailyBudget = if (activeMonthBudget > 0f) activeMonthBudget.toDouble() / d.lengthOfMonth() else 0.0
-        val startOfDay = d.atStartOfDay(zone).toInstant().toEpochMilli()
-        val endOfDay = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        var expenseToday = 0.0
-        for (t in transactions) {
-            if (t.date in startOfDay until endOfDay && t.type == 0) {
-                expenseToday += t.amount
-            }
-        }
+        // 预聚合按自然日 O(1) 查表，替代 O(天数 × 全量交易) 双层循环；当日浮点累加顺序保持一致
+        val expenseToday = expenseByDay[d] ?: 0.0
         currentMonthExpense += expenseToday
 
         val hasActiveGoal = pendingGoals.any { g ->
@@ -584,10 +579,12 @@ private fun buildBudgetTimeline(
 fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val navigator = LocalMiuixSettingsNavigator.current
-    val transactions by viewModel.allTransactions.observeAsState(emptyList())
+    val expenseItems by remember {
+        AppDatabase.getDatabase(context).transactionDao().getExpenseDayAmountsLive()
+    }.observeAsState(initial = emptyList<com.example.budgetapp.database.ExpenseDayAmount>())
     val goals by viewModel.allGoals.observeAsState(emptyList())
-    val timeline = remember(transactions, goals) {
-        buildBudgetTimeline(context, transactions.orEmpty(), goals.orEmpty())
+    val timeline = remember(expenseItems, goals) {
+        buildBudgetTimeline(context, expenseItems, goals.orEmpty())
     }
     var deletingGoal by remember { mutableStateOf<Goal?>(null) }
 

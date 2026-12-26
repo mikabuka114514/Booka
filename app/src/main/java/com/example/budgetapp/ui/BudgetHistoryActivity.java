@@ -41,6 +41,10 @@ public class BudgetHistoryActivity extends AppCompatActivity {
     private TimelineAdapter adapter;
 
     private FinanceViewModel viewModel; // 【新增】全局 ViewModel 变量
+    private List<Goal> cachedGoals = new ArrayList<>();
+    private java.util.Map<LocalDate, Double> expenseByDay = new java.util.HashMap<>();
+    private boolean goalsLoaded = false;
+    private boolean expenseLoaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,11 +71,18 @@ public class BudgetHistoryActivity extends AppCompatActivity {
         // 【修改这里】：将原本的局部变量改为全局变量
         viewModel = new ViewModelProvider(this).get(FinanceViewModel.class);
 
-        viewModel.getAllTransactions().observe(this, transactions -> {
-            viewModel.getAllGoals().observe(this, goals -> {
-                generateTimeline(transactions != null ? transactions : new ArrayList<>(),
-                        goals != null ? goals : new ArrayList<>());
-            });
+        // 独立订阅目标与 type=0 支出两列聚合，避免嵌套 observe 反复叠加监听和订阅全量账单字段
+        viewModel.getAllGoals().observe(this, goals -> {
+            cachedGoals = goals != null ? goals : new ArrayList<>();
+            goalsLoaded = true;
+            renderTimelineIfReady();
+        });
+        com.example.budgetapp.database.AppDatabase.getDatabase(getApplicationContext())
+                .transactionDao().getExpenseDayAmountsLive().observe(this, items -> {
+            expenseByDay = com.example.budgetapp.util.BudgetDailyExpenseMath.sumExpenseByLocalDate(
+                    items, ZoneId.systemDefault());
+            expenseLoaded = true;
+            renderTimelineIfReady();
         });
     }
 
@@ -81,7 +92,12 @@ public class BudgetHistoryActivity extends AppCompatActivity {
     /**
      * 核心算法：情景重现，推演历史记录
      */
-    private void generateTimeline(List<Transaction> transactions, List<Goal> goals) {
+    private void renderTimelineIfReady() {
+        if (!goalsLoaded || !expenseLoaded || isFinishing() || isDestroyed()) return;
+        generateTimeline(expenseByDay, cachedGoals);
+    }
+
+    private void generateTimeline(java.util.Map<LocalDate, Double> expenseByDay, List<Goal> goals) {
         SharedPreferences prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         float defaultBudget = prefs.getFloat("monthly_budget", 0f);
 
@@ -158,14 +174,9 @@ public class BudgetHistoryActivity extends AppCompatActivity {
 
             double dailyBudget = (activeMonthBudget > 0) ? ((double) activeMonthBudget / d.lengthOfMonth()) : 0;
             double expenseToday = 0;
-            long startOfDay = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
-            long endOfDay = d.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
-
-            for (Transaction t : transactions) {
-                if (t.date >= startOfDay && t.date < endOfDay && t.type == 0) {
-                    expenseToday += t.amount;
-                }
-            }
+            // O(1) 查预聚合日支出，替代 O(天数 × 全量交易) 嵌套遍历
+            Double dayExpense = expenseByDay.get(d);
+            expenseToday = dayExpense != null ? dayExpense : 0.0;
 
             currentMonthExpense += expenseToday;
 

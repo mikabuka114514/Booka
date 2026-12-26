@@ -235,6 +235,13 @@ internal fun invalidateRecordYearMonthsCache() {
     yearMonthsCache.clear()
 }
 
+/** 仅失效指定年份的缓存键（cacheKey = year * 100000 + effectiveLedgerId），保留其他年份已缓存的初始月份标记避免闪烁。 */
+internal fun invalidateRecordYearMonthsCacheForYear(year: Int) {
+    val lower = year.toLong() * 100000L
+    val upper = lower + 100000L
+    yearMonthsCache.keys.removeAll { it in lower until upper }
+}
+
 private fun loadYearMonths(context: Context, year: Int, effectiveLedgerId: Long): Set<Int> {
     val zone = ZoneId.systemDefault()
     val start = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()

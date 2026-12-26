@@ -440,21 +440,12 @@ fun MiuixStatsPage(
                             }
                             val pageTx: List<Transaction> = pageTxOrNull.orEmpty()
 
-                            val prevTx by produceState<List<Transaction>?>(
-                                initialValue = null,
-                                prevRange[0],
-                                prevRange[1],
-                                effectiveLedgerId,
-                                refreshTick
-                            ) {
-                                value = withContext(Dispatchers.IO) {
-                                    val lid = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
-                                    AppDatabase.getDatabase(context)
-                                        .transactionDao()
-                                        .getFilteredTransactionsByLedgerSync(
-                                            prevRange[0], prevRange[1], null, null, null, null, null, lid
-                                        ).orEmpty()
-                                }
+                            // 上一期与当前期共用同一 LiveData 查询口径（isSettled=1 + 相同账本范围），修改上期账单后自动刷新环比
+                            val prevLive = remember(prevRange[0], prevRange[1], effectiveLedgerId) {
+                                viewModel.getSettledTransactionsByRangeLive(prevRange[0], prevRange[1])
+                            }
+                            val prevTx: List<Transaction>? = key(prevLive) {
+                                prevLive.observeAsState(initial = null).value
                             }
 
                             val snapshot by produceState<StatsSnapshot?>(
@@ -496,13 +487,25 @@ fun MiuixStatsPage(
                                 }
                             }
 
+                            // 周期订阅卡片仅在 RECURRING_DETECTOR 功能开关开启时才执行后台识别，关闭时完全零计算
+                            val recurringDetectorEnabled = remember(context) {
+                                com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+                                    context,
+                                    com.example.budgetapp.ai.AiFeatureFlags.Feature.RECURRING_DETECTOR
+                                )
+                            }
                             val recurringCandidates by produceState(
                                 initialValue = emptyList<RecurringExpenseDetector.Candidate>(),
+                                recurringDetectorEnabled,
                                 pageTx,
                                 prevTx
                             ) {
-                                value = withContext(Dispatchers.Default) {
-                                    RecurringExpenseDetector.detect(pageTx + prevTx.orEmpty())
+                                value = if (!recurringDetectorEnabled) {
+                                    emptyList()
+                                } else {
+                                    withContext(Dispatchers.Default) {
+                                        RecurringExpenseDetector.detect(pageTx + prevTx.orEmpty())
+                                    }
                                 }
                             }
 

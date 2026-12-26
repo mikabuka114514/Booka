@@ -83,6 +83,7 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -811,10 +812,9 @@ private fun DetailsPeriodContent(
             end = 16.dp,
             top = 4.dp,
             bottom = bottomClearance
-        ),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        )
     ) {
-        item {
+        item(key = "summary_header") {
             val summaryText = buildAnnotatedString {
                 withStyle(SpanStyle(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)) {
                     append(String.format(Locale.CHINA, "账单 %d 条  ", count))
@@ -831,15 +831,18 @@ private fun DetailsPeriodContent(
                     append(String.format(Locale.CHINA, "结余 %.2f", balance))
                 }
             }
-            Text(
-                text = summaryText,
-                fontSize = 12.5.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
+            // 外层 8dp 底部留白严格还原原 spacedBy(8.dp) 的 item 间距
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Text(
+                    text = summaryText,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+            }
         }
 
         if (groupedByDay.isEmpty()) {
-            item {
+            item(key = "empty_hint") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -854,39 +857,61 @@ private fun DetailsPeriodContent(
                 }
             }
         } else {
-            groupedByDay.forEach { (day, dayList) ->
+            // 逐行懒加载：单行只组合当前可见项，首/中/尾用与 Miuix Card 同源的 squircleSurface 与 surfaceContainer 背景精确还原圆角，
+            // 行间无间距并保留原分割线；日期组间与标题前保留 8dp 间距，稳定 key 保证增删重排不错位。
+            groupedByDay.forEachIndexed { dayIndex, (day, dayList) ->
                 item(key = "hdr_${day.toEpochDay()}") {
-                    SmallTitle(
-                        text = day.format(DETAILS_DAY_HEADER_FMT),
-                        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                    )
+                    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        SmallTitle(
+                            text = day.format(DETAILS_DAY_HEADER_FMT),
+                            insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                        )
+                    }
                 }
-                item(key = "card_${day.toEpochDay()}") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 16.dp,
-                        insideMargin = PaddingValues(0.dp)
+                items(
+                    count = dayList.size,
+                    key = { idx -> "tx_${dayList[idx].id}" },
+                    contentType = { "detail_tx_row" }
+                ) { idx ->
+                    val tx = dayList[idx]
+                    val topR = if (idx == 0) 16.dp else 0.dp
+                    val bottomR = if (idx == dayList.lastIndex) 16.dp else 0.dp
+                    val isLastRowOfGroup = idx == dayList.lastIndex
+                    val groupBottomSpace = when {
+                        !isLastRowOfGroup -> 0.dp
+                        dayIndex < groupedByDay.lastIndex -> 8.dp
+                        else -> 0.dp
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = groupBottomSpace)
+                            .squircleSurface(
+                                color = MiuixTheme.colorScheme.surfaceContainer,
+                                topStart = topR,
+                                topEnd = topR,
+                                bottomEnd = bottomR,
+                                bottomStart = bottomR
+                            )
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            dayList.forEachIndexed { idx, tx ->
-                                DetailsTransactionRow(
-                                    transaction = tx,
-                                    asset = if (tx.assetId == 0) null else assetMap[tx.assetId],
-                                    assetColorMap = assetColorMap,
-                                    expenseGreen = expenseGreen,
-                                    incomeRed = incomeRed,
-                                    showCurrency = showCurrency,
-                                    unifiedRemarkMode = unifiedRemarkMode,
-                                    singleLineRemark = singleLineRemark,
-                                    onClick = { onTransactionClick(tx) },
-                                    onPhotoClick = onPhotoClick
+                            DetailsTransactionRow(
+                                transaction = tx,
+                                asset = if (tx.assetId == 0) null else assetMap[tx.assetId],
+                                assetColorMap = assetColorMap,
+                                expenseGreen = expenseGreen,
+                                incomeRed = incomeRed,
+                                showCurrency = showCurrency,
+                                unifiedRemarkMode = unifiedRemarkMode,
+                                singleLineRemark = singleLineRemark,
+                                onClick = { onTransactionClick(tx) },
+                                onPhotoClick = onPhotoClick
+                            )
+                            if (idx < dayList.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
                                 )
-                                if (idx < dayList.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
-                                    )
-                                }
                             }
                         }
                     }

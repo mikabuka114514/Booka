@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +119,8 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
 
     val summaries by remember { dao.getActiveSummariesLive() }
         .observeAsState(initial = emptyList<ReimbursementClaimSummary>())
-    val allTransactions by remember { db.transactionDao().getAllTransactions() }
+    // 报销单关联账单与候选均只可能是 type=0 支出（ReimbursementClaimCalculator 强制校验），仅订阅支出子集而非全表
+    val allTransactions by remember { db.transactionDao().getExpenseTransactionsLive() }
         .observeAsState(initial = emptyList<Transaction>())
     val allAssets by remember { db.assetAccountDao().getAllAssets() }
         .observeAsState(initial = emptyList<AssetAccount>())
@@ -134,6 +136,27 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
     var archiveSubmitting by remember { mutableStateOf(false) }
     var revokeRequest by remember { mutableStateOf<ClaimRevokeRequest?>(null) }
     var revoking by remember { mutableStateOf(false) }
+
+    val aiFinderEnabled = remember(context) {
+        com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
+            context,
+            com.example.budgetapp.ai.AiFeatureFlags.Feature.REIMBURSEMENT_FINDER
+        )
+    }
+    val aiCandidates by produceState(
+        initialValue = emptyList<ReimbursementCandidateFinder.Candidate>(),
+        aiFinderEnabled,
+        allTransactions
+    ) {
+        value = if (!aiFinderEnabled) {
+            emptyList()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                ReimbursementCandidateFinder.findCandidates(allTransactions)
+            }
+        }
+    }
+
 
     MiuixAdaptiveScaffold(
         title = "报销单",
@@ -153,12 +176,6 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             item(key = "claims_header") {
                 ClaimsHeaderCard(onCreate = { showCreateDialog = true })
             }
-            val aiCandidates = if (
-                com.example.budgetapp.ai.AiFeatureFlags.isEnabled(
-                    context,
-                    com.example.budgetapp.ai.AiFeatureFlags.Feature.REIMBURSEMENT_FINDER
-                )
-            ) ReimbursementCandidateFinder.findCandidates(allTransactions) else emptyList()
             if (aiCandidates.isNotEmpty()) {
                 item(key = "claims_ai_candidates") {
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {

@@ -41,8 +41,8 @@ Lcom/example/budgetapp/miuix/MiuixRecordEditorActivity$*;
 Lcom/example/budgetapp/miuix/MiuixAssetEditorActivity;
 
 # 5 Main Miuix Pages
-Lcom/example/budgetapp/miuix/record/MiuixRecordPage;
-Lcom/example/budgetapp/miuix/record/MiuixRecordPage$*;
+Lcom/example/budgetapp/miuix/record/MiuixRecordTabState;
+Lcom/example/budgetapp/miuix/record/RecordYearOverviewKt;
 Lcom/example/budgetapp/miuix/record/MiuixRecordPageKt;
 Lcom/example/budgetapp/miuix/record/MiuixRecordPageKt$*;
 Lcom/example/budgetapp/miuix/record/ThreeStateCalendarKt;

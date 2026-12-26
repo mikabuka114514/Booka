@@ -36,7 +36,6 @@ import java.util.Objects;
 public class SettingsActivity extends AppCompatActivity {
 
     private FinanceViewModel financeViewModel;
-    private List<Transaction> allTransactions = new ArrayList<>();
     private List<AssetAccount> allAssets = new ArrayList<>();
     private String pendingUniversalImportSource = null;
 
@@ -369,13 +368,19 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.CreateDocument("text/csv"),
             uri -> {
                 if (uri != null) {
-                    try {
-                        BackupManager.exportToExcel(this, uri, allTransactions, allAssets);
-                        Toast.makeText(this, "Excel 导出成功", Toast.LENGTH_SHORT).show();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "导出失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
+                    new Thread(() -> {
+                        try {
+                            List<Transaction> exportTxs = com.example.budgetapp.database.AppDatabase
+                                    .getDatabase(getApplicationContext()).transactionDao()
+                                    .getAllTransactionsOrderByDateDescSync();
+                            final List<Transaction> safeTxs = exportTxs != null ? exportTxs : new ArrayList<>();
+                            BackupManager.exportToExcel(this, uri, safeTxs, allAssets);
+                            runOnUiThread(() -> Toast.makeText(this, "Excel 导出成功", Toast.LENGTH_SHORT).show());
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                            runOnUiThread(() -> Toast.makeText(this, "导出失败: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                        }
+                    }, "settings-export-excel").start();
                 }
             }
     );
@@ -477,15 +482,16 @@ public class SettingsActivity extends AppCompatActivity {
                                 CategoryManager.saveIncomeCategories(this, data.incomeCategories);
                             }
 
-                            List<Transaction> currentTransactions = new ArrayList<>(allTransactions);
                             com.example.budgetapp.util.TransactionImportDedup.Index dedupIndex =
-                                    new com.example.budgetapp.util.TransactionImportDedup.Index(currentTransactions);
+                                    com.example.budgetapp.util.TransactionImportDedup.buildBatched(
+                                            (lastId, limit) -> com.example.budgetapp.database.AppDatabase
+                                                    .getDatabase(getApplicationContext()).transactionDao()
+                                                    .getTransactionsPageAfterId(lastId, limit), 2000);
                             if (data.records != null && !data.records.isEmpty()) {
                                 for (Transaction t : data.records) {
                                     if (!dedupIndex.isDuplicate(t)) {
                                         t.id = 0;
                                         financeViewModel.addTransaction(t);
-                                        currentTransactions.add(t);
                                         dedupIndex.add(t);
                                         recordCount++;
                                     }
@@ -538,7 +544,6 @@ public class SettingsActivity extends AppCompatActivity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
         financeViewModel = new ViewModelProvider(this).get(FinanceViewModel.class);
-        financeViewModel.getAllTransactions().observe(this, list -> allTransactions = list);
         financeViewModel.getAllAssets().observe(this, list -> allAssets = list);
 
         com.example.budgetapp.miuix.MiuixSettingsEntry.attach(this, new com.example.budgetapp.miuix.MiuixSettingsCallbacks() {
