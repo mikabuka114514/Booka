@@ -129,6 +129,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import java.time.DayOfWeek
@@ -295,7 +296,7 @@ fun MiuixStatsPage(
 
     val sectionAnchor = rememberGlassPopupAnchor()
     var showSectionMenu by remember { mutableStateOf(false) }
-    val gridIcon = rememberSymbolImageVector(MiuixIcons.Symbol.GridView)
+    val toolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -557,7 +558,7 @@ fun MiuixStatsPage(
             )
             GlassPopupItem(
                 text = "效率工具箱",
-                icon = gridIcon,
+                icon = toolsIcon,
                 onClick = {
                     showSectionMenu = false
                     com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
