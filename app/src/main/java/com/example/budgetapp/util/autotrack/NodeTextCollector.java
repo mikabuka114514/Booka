@@ -143,6 +143,76 @@ public final class NodeTextCollector {
         return false;
     }
 
+    // ==================== 基于共享 PageSnapshot 的纯内存重放视图（零节点 IPC） ====================
+
+    /** 在共享快照上重放 {@link #collectBoth(AccessibilityNodeInfo)}，输出与原节点树采集逐字一致。 */
+    public static CollectedLines collectBoth(PageSnapshot snapshot) {
+        List<String> all = new ArrayList<>();
+        List<String> textOnly = new ArrayList<>();
+        if (snapshot == null || snapshot.size() == 0) return new CollectedLines(all, textOnly);
+        Set<String> allSeen = new HashSet<>();
+        Set<String> textSeen = new HashSet<>();
+        int[] visited = new int[]{0};
+        collectIntoSnapshot(snapshot, 0, all, allSeen, textOnly, textSeen, 0, visited);
+        return new CollectedLines(all, textOnly);
+    }
+
+    public static List<String> collect(PageSnapshot snapshot) {
+        return collectBoth(snapshot).allLines;
+    }
+
+    public static List<String> collectTextOnly(PageSnapshot snapshot) {
+        return collectBoth(snapshot).textOnlyLines;
+    }
+
+    public static boolean hasReadableText(PageSnapshot snapshot) {
+        if (snapshot == null || snapshot.size() == 0) return false;
+        int[] visited = new int[]{0};
+        return hasReadableTextInSnapshot(snapshot, 0, 0, visited);
+    }
+
+    private static void collectIntoSnapshot(PageSnapshot snapshot, int nodeIndex,
+                                            List<String> out, Set<String> outSeen,
+                                            List<String> textOnlyOut, Set<String> textSeen,
+                                            int depth, int[] visited) {
+        if (out.size() >= MAX_NODES || depth > MAX_DEPTH || visited[0] >= MAX_VISITED_NODES) {
+            return;
+        }
+        visited[0]++;
+        PageSnapshot.Node node = snapshot.getNodes().get(nodeIndex);
+        if (node.visibleToUser) {
+            if (node.text != null) {
+                addLine(out, outSeen, node.text);
+                if (textOnlyOut != null) addLine(textOnlyOut, textSeen, node.text);
+            }
+            if (node.contentDescription != null) {
+                addLine(out, outSeen, node.contentDescription);
+            }
+        }
+        List<Integer> children = snapshot.getChildIndices(nodeIndex);
+        for (int i = 0; i < children.size(); i++) {
+            if (out.size() >= MAX_NODES || visited[0] >= MAX_VISITED_NODES) return;
+            collectIntoSnapshot(snapshot, children.get(i), out, outSeen, textOnlyOut, textSeen,
+                    depth + 1, visited);
+        }
+    }
+
+    private static boolean hasReadableTextInSnapshot(PageSnapshot snapshot, int nodeIndex,
+                                                     int depth, int[] visited) {
+        if (nodeIndex < 0 || nodeIndex >= snapshot.size() || depth > MAX_DEPTH || visited[0] >= MAX_PROBE_NODES) {
+            return false;
+        }
+        visited[0]++;
+        PageSnapshot.Node node = snapshot.getNodes().get(nodeIndex);
+        if (hasNonWhitespace(node.text)) return true;
+        if (hasNonWhitespace(node.contentDescription)) return true;
+        List<Integer> children = snapshot.getChildIndices(nodeIndex);
+        for (int i = 0; i < children.size() && visited[0] < MAX_PROBE_NODES; i++) {
+            if (hasReadableTextInSnapshot(snapshot, children.get(i), depth + 1, visited)) return true;
+        }
+        return false;
+    }
+
     private static void collectInto(AccessibilityNodeInfo node,
                                     List<String> out, Set<String> outSeen,
                                     List<String> textOnlyOut, Set<String> textSeen,
