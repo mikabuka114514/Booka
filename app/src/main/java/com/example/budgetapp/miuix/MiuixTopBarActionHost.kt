@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -554,6 +555,7 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
 
     val useFallbackForFilter = host.filterMenuFromOverflow
+    Box(modifier = Modifier.fillMaxSize()) {
     GlassTransformPopup(
         show = host.showFilterMenu,
         onDismissRequest = { host.showFilterMenu = false },
@@ -626,7 +628,9 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
             }
         )
     }
+    }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     GlassTransformPopup(
         show = host.showBudgetAddMenu,
         onDismissRequest = { host.showBudgetAddMenu = false },
@@ -659,7 +663,9 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
             }
         )
     }
+    }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     GlassTransformPopup(
         show = host.showAssetsAddMenu,
         onDismissRequest = { host.showAssetsAddMenu = false },
@@ -675,6 +681,7 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
                 MiuixAssetEditorActivity.startForNew(host.context, host.assetsState.currentType)
             }
         )
+    }
     }
 
     AssetSortDialog(
