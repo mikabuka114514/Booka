@@ -51,6 +51,18 @@ object AppIconManager {
             displayName = "应用图标 3",
             aliasClassName = "com.example.budgetapp.MainActivityMarch7Alt3",
             previewRes = R.mipmap.ic_launcher_march7_alt3
+        ),
+        ALT4(
+            key = "alt4",
+            displayName = "应用图标 4",
+            aliasClassName = "com.example.budgetapp.MainActivityAlt4",
+            previewRes = R.mipmap.ic_launcher_alt4
+        ),
+        ALT5(
+            key = "alt5",
+            displayName = "应用图标 5",
+            aliasClassName = "com.example.budgetapp.MainActivityAlt5",
+            previewRes = R.mipmap.ic_launcher_alt5
         );
 
         companion object {

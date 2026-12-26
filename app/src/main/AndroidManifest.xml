@@ -170,6 +170,42 @@
                 android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!-- 动态桌面图标：备选 4 -->
+        <activity-alias
+            android:name=".MainActivityAlt4"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_alt4"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_alt4_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- 动态桌面图标：备选 5 -->
+        <activity-alias
+            android:name=".MainActivityAlt5"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_alt5"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_alt5_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
 
         <activity
             android:name=".ui.AutoTrackConfirmActivity"
