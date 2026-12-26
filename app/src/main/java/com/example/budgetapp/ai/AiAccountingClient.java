@@ -363,13 +363,13 @@ public class AiAccountingClient {
         if (maxTokens > 0) {
             payload.put("max_tokens", maxTokens);
         }
-        boolean disableThinking = shouldDisableThinking(model, baseUrl, maxTokens);
-        if (disableThinking) {
-            if (MobiInferClient.isLoopbackUrl(baseUrl)) {
-                // 本机 MobiInfer（llama.cpp server）用 chat_template_kwargs 控制思考模式
-                payload.put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
-            } else {
-                payload.put("enable_thinking", false);
+        // 按「服务商 + 模型」自动决定是否关闭深度思考，返回需要下发的字段补丁（null 表示不干预）
+        JSONObject thinkingControl = buildThinkingControl(model, baseUrl, maxTokens);
+        if (thinkingControl != null) {
+            java.util.Iterator<String> keys = thinkingControl.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                payload.put(key, thinkingControl.opt(key));
             }
         }
         JSONArray messages = new JSONArray();
@@ -384,24 +384,21 @@ public class AiAccountingClient {
 
         int responseCode = connection.getResponseCode();
         String response = readResponse(connection, responseCode);
-        if (responseCode == 400 && disableThinking) {
-            String lowerResp = response == null ? "" : response.toLowerCase(java.util.Locale.ROOT);
-            if (lowerResp.contains("enable_thinking")
-                    || lowerResp.contains("unknown")
-                    || lowerResp.contains("unrecognized")
-                    || lowerResp.contains("extra")) {
-                payload.remove("enable_thinking");
-                payload.remove("chat_template_kwargs");
-                HttpURLConnection retryConn = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-                applyTimeouts(retryConn, baseUrl, connectTimeoutMs, readTimeoutMs);
-                retryConn.setDoOutput(true);
-                byte[] retryBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-                retryConn.getOutputStream().write(retryBytes);
-                retryConn.getOutputStream().flush();
-                retryConn.getOutputStream().close();
-                responseCode = retryConn.getResponseCode();
-                response = readResponse(retryConn, responseCode);
-            }
+        if (responseCode == 400 && thinkingControl != null) {
+            // 部分服务商不认思考开关字段（报 unknown/extra/unrecognized），去掉后原样重试一次
+            payload.remove("enable_thinking");
+            payload.remove("chat_template_kwargs");
+            payload.remove("thinking");
+            payload.remove("reasoning");
+            HttpURLConnection retryConn = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
+            applyTimeouts(retryConn, baseUrl, connectTimeoutMs, readTimeoutMs);
+            retryConn.setDoOutput(true);
+            byte[] retryBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            retryConn.getOutputStream().write(retryBytes);
+            retryConn.getOutputStream().flush();
+            retryConn.getOutputStream().close();
+            responseCode = retryConn.getResponseCode();
+            response = readResponse(retryConn, responseCode);
         }
         if (responseCode < 200 || responseCode >= 300) {
             throw new IOException(buildHttpError(responseCode, response));
@@ -427,23 +424,66 @@ public class AiAccountingClient {
     }
 
     /**
-     * 低延迟 JSON 分类场景对默认开启思考模式的 Qwen3/Qwen4 混合推理模型显式关闭思考，
-     * 避免先吐出隐藏推理 token 拖慢弹窗响应；用户开启「允许模型思考」后不再关闭。
+     * 低延迟 JSON 分类场景按「服务商 + 模型」自动关闭深度思考，避免先吐出隐藏推理 token 拖慢弹窗响应。
+     * 返回需要写入请求体的字段补丁；null 表示不干预（该服务商/模型不支持关闭，或用户开了「允许模型思考」）。
+     * <p>不同服务商开关字段不同：百炼/ModelScope 用 {@code enable_thinking}，
+     * 智谱 GLM-4.5+、火山方舟 Doubao-Seed、Moonshot Kimi Thinking 用 {@code thinking.type}，
+     * 本机回环（MobiInfer / llama.cpp）用 {@code chat_template_kwargs}。
      */
-    private boolean shouldDisableThinking(String model, String baseUrl, int maxTokens) {
-        if (AiThinkingStore.isAllowModelThinking()) {
-            return false;
-        }
+    JSONObject buildThinkingControl(String model, String baseUrl, int maxTokens) {
         if (maxTokens <= 0) {
-            return false;
+            return null;
         }
-        String m = model == null ? "" : model.toLowerCase(java.util.Locale.ROOT);
-        String u = baseUrl == null ? "" : baseUrl.toLowerCase(java.util.Locale.ROOT);
+        if (AiThinkingStore.isAllowModelThinking()) {
+            return null;
+        }
+        String m = model == null ? "" : model.toLowerCase(Locale.ROOT);
+        String u = baseUrl == null ? "" : baseUrl.toLowerCase(Locale.ROOT);
         boolean isQwenHybrid = m.contains("qwen3") || m.contains("qwen4");
-        boolean isCompatibleHost = u.contains("modelscope") || u.contains("dashscope") || u.contains("qwencloud");
-        // 本机回环模型（MobiInfer 等）上的 Qwen3/Qwen4 同样默认关闭思考，避免拖慢记账响应
-        boolean isLoopbackHost = MobiInferClient.isLoopbackUrl(baseUrl);
-        return isQwenHybrid && (isCompatibleHost || m.startsWith("qwen/") || isLoopbackHost);
+        try {
+            // 1. 本机回环模型（MobiInfer / llama.cpp server）用 chat_template_kwargs 控制思考模式
+            if (MobiInferClient.isLoopbackUrl(baseUrl)) {
+                return isQwenHybrid
+                        ? new JSONObject().put("chat_template_kwargs", new JSONObject().put("enable_thinking", false))
+                        : null;
+            }
+            // 2. 阿里云百炼 / ModelScope / QwenCloud：OpenAI 兼容接口支持 enable_thinking
+            if (u.contains("dashscope") || u.contains("modelscope") || u.contains("qwencloud")
+                    || u.contains("aliyuncs")) {
+                return isQwenHybrid ? new JSONObject().put("enable_thinking", false) : null;
+            }
+            // 3. 智谱 GLM-4.5 及以上：thinking.type = disabled
+            if (u.contains("bigmodel") || u.contains("zhipu")) {
+                boolean isGlmHybrid = m.contains("glm-4.5") || m.contains("glm-4.6")
+                        || m.contains("glm-5") || m.contains("glm-4-plus");
+                return isGlmHybrid ? disabledThinking() : null;
+            }
+            // 4. 火山方舟 Doubao Seed / 思考版模型：thinking.type = disabled
+            if (u.contains("volces") || u.contains("volcengine") || u.contains("ark.cn-")) {
+                boolean isDoubaoHybrid = m.contains("doubao") && (m.contains("seed")
+                        || m.contains("thinking") || m.contains("1.6") || m.contains("pro"));
+                return isDoubaoHybrid ? disabledThinking() : null;
+            }
+            // 5. Moonshot Kimi K2 Thinking：thinking.type = disabled
+            if (u.contains("moonshot")) {
+                return m.contains("thinking") ? disabledThinking() : null;
+            }
+            // 6. OpenRouter 聚合网关：reasoning.enabled = false
+            if (u.contains("openrouter")) {
+                boolean isHybrid = isQwenHybrid || m.contains("thinking") || m.contains("glm-4.5")
+                        || m.contains("glm-4.6") || m.contains("seed-1.6");
+                return isHybrid ? new JSONObject().put("reasoning", new JSONObject().put("enabled", false)) : null;
+            }
+            // 7. DeepSeek reasoner 等强制推理模型不支持关闭，保持原样
+            return null;
+        } catch (Exception ignored) {
+            // 构造补丁失败时按不干预处理，绝不因此阻断记账请求
+            return null;
+        }
+    }
+
+    private static JSONObject disabledThinking() throws Exception {
+        return new JSONObject().put("thinking", new JSONObject().put("type", "disabled"));
     }
 
     private String chatMessagesWithEndpoint(String model, String baseUrl, String apiKey, JSONArray messages) throws Exception {
@@ -872,14 +912,38 @@ public class AiAccountingClient {
 
     private static String buildHttpError(int responseCode, String response) {
         String detail = extractErrorDetail(response);
-        if (responseCode == 401) {
-            return "鉴权失败，请检查 API Key。";
+        if (detail == null) {
+            detail = "";
         }
-        if (responseCode == 404) {
-            return "接口地址或模型不存在。";
-        }
-        if (responseCode == 429) {
-            return "请求过于频繁或额度不足。";
+        String lowerDetail = detail.toLowerCase(Locale.ROOT);
+        switch (responseCode) {
+            case 401:
+                return "鉴权失败，请检查 API Key。";
+            case 403:
+                return "无访问权限：Key 未开通该模型或存在地区/白名单限制。";
+            case 404:
+                return "接口地址或模型不存在。";
+            case 413:
+                return "请求内容过大：图片或文本超出该模型上限。";
+            case 429:
+                return "请求过于频繁或额度不足。";
+            case 500:
+            case 502:
+            case 503:
+            case 504:
+                return "服务端暂时不可用（HTTP " + responseCode + "），请稍后重试。";
+            case 400:
+                if (lowerDetail.contains("model") && (lowerDetail.contains("not found")
+                        || lowerDetail.contains("does not exist") || lowerDetail.contains("invalid"))) {
+                    return "模型名称不正确：" + detail;
+                }
+                if (lowerDetail.contains("token") || lowerDetail.contains("length")
+                        || lowerDetail.contains("too long")) {
+                    return "输入内容超出模型上下文上限：" + detail;
+                }
+                break;
+            default:
+                break;
         }
         return detail.isEmpty() ? ("HTTP " + responseCode) : ("HTTP " + responseCode + "：" + detail);
     }
