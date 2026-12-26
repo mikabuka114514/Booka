@@ -50,6 +50,31 @@ class RecordCalendarTest {
     }
 
     @Test
+    fun expandingFromWeekUsesSameShortDragThresholdAsCollapsing() {
+        val anchors = CalendarAnchors(56, 280, 620)
+        assertEquals(CalendarMode.WEEK, anchors.closest(100f, CalendarMode.WEEK))
+        assertEquals(CalendarMode.MONTH, anchors.closest(120f, CalendarMode.WEEK))
+        assertEquals(CalendarMode.WEEK, anchors.closest(200f, CalendarMode.MONTH))
+        assertEquals(CalendarMode.MONTH, anchors.closest(260f, CalendarMode.MONTH))
+    }
+
+    @Test
+    fun flingVelocityDecidesExpandAndCollapseDirection() {
+        val anchors = CalendarAnchors(56, 280, 620)
+        val weekMotion = CalendarMotion(anchors, CalendarMode.WEEK, flingThresholdPx = 1000f)
+        weekMotion.drag(40f)
+        assertEquals(CalendarMode.WEEK, weekMotion.resolveSettleTarget(0f))
+        assertEquals(CalendarMode.MONTH, weekMotion.resolveSettleTarget(1200f))
+        assertEquals(CalendarMode.WEEK, weekMotion.resolveSettleTarget(-1200f))
+
+        val monthMotion = CalendarMotion(anchors, CalendarMode.MONTH, flingThresholdPx = 1000f)
+        monthMotion.drag(-40f)
+        assertEquals(CalendarMode.MONTH, monthMotion.resolveSettleTarget(0f))
+        assertEquals(CalendarMode.WEEK, monthMotion.resolveSettleTarget(-1200f))
+        assertEquals(CalendarMode.STRETCHED, monthMotion.resolveSettleTarget(1200f))
+    }
+
+    @Test
     fun naturalMonthRowsAndCrossYearWeekUseMondayAsTheBoundary() {
         assertEquals(4, monthRows(YearMonth.of(2027, 2)))
         assertEquals(5, monthRows(YearMonth.of(2026, 12)))

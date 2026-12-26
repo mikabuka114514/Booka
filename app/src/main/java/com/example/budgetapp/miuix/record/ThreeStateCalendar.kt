@@ -112,6 +112,11 @@ internal class CalendarDrag {
     fun finish(): CalendarDragTarget? = target.also { target = null }
 }
 
+// 周/月之间展开与收起共用的短滑动阈值：拖过 22% 距离即可吸附到目标状态
+private const val CALENDAR_SNAP_FRACTION = 0.22f
+private const val CALENDAR_FLING_THRESHOLD_DP = 360f
+private const val DEFAULT_CALENDAR_FLING_THRESHOLD_PX = 1000f
+
 internal data class CalendarAnchors(val week: Int, val month: Int, val stretched: Int) {
     fun height(mode: CalendarMode): Float = when (mode) {
         CalendarMode.WEEK -> week
@@ -119,11 +124,22 @@ internal data class CalendarAnchors(val week: Int, val month: Int, val stretched
         CalendarMode.STRETCHED -> stretched
     }.toFloat()
 
-    fun closest(height: Float): CalendarMode = when {
-        // 缩短收起所需的滑动阈值：从月视图向上滑动超过 22% 即可吸附到周视图
-        height < month - (month - week) * 0.22f -> CalendarMode.WEEK
-        height > (month + stretched) / 2f -> CalendarMode.STRETCHED
-        else -> CalendarMode.MONTH
+    fun closest(height: Float, from: CalendarMode = CalendarMode.MONTH): CalendarMode {
+        val expandLine = week + (month - week) * CALENDAR_SNAP_FRACTION
+        val collapseLine = month - (month - week) * CALENDAR_SNAP_FRACTION
+        val stretchLine = (month + stretched) / 2f
+        if (from == CalendarMode.WEEK) {
+            return when {
+                height < expandLine -> CalendarMode.WEEK
+                height > stretchLine -> CalendarMode.STRETCHED
+                else -> CalendarMode.MONTH
+            }
+        }
+        return when {
+            height < collapseLine -> CalendarMode.WEEK
+            height > stretchLine -> CalendarMode.STRETCHED
+            else -> CalendarMode.MONTH
+        }
     }
 }
 
@@ -245,7 +261,9 @@ internal class CalendarMotion(
     val anchors: CalendarAnchors,
     initialMode: CalendarMode,
     private val yearTransition: RecordYearTransition? = null,
+    private val flingThresholdPx: Float = DEFAULT_CALENDAR_FLING_THRESHOLD_PX,
 ) {
+    private var settledMode: CalendarMode = initialMode
     private var gestureHeight by mutableFloatStateOf(anchors.height(initialMode))
     val baseHeight: Float get() = gestureHeight
     val height: Float
@@ -271,6 +289,7 @@ internal class CalendarMotion(
     fun snapTo(mode: CalendarMode) {
         interrupt()
         gestureHeight = anchors.height(mode)
+        settledMode = mode
     }
 
     fun drag(delta: Float): Float {
@@ -281,11 +300,38 @@ internal class CalendarMotion(
         return height - before
     }
 
-    fun settle(scope: CoroutineScope, onSettled: (CalendarMode) -> Unit, target: CalendarMode = anchors.closest(height)) {
+    // 松手后的吸附目标：快速滑动按方向直接展开/收起，其余情况按当前高度与起始模式就近吸附
+    fun resolveSettleTarget(velocity: Float): CalendarMode {
+        if (abs(velocity) >= flingThresholdPx) {
+            return if (velocity > 0f) {
+                when (settledMode) {
+                    CalendarMode.WEEK -> CalendarMode.MONTH
+                    CalendarMode.MONTH -> CalendarMode.STRETCHED
+                    CalendarMode.STRETCHED -> CalendarMode.STRETCHED
+                }
+            } else {
+                when (settledMode) {
+                    CalendarMode.WEEK -> CalendarMode.WEEK
+                    CalendarMode.MONTH -> CalendarMode.WEEK
+                    CalendarMode.STRETCHED -> CalendarMode.MONTH
+                }
+            }
+        }
+        return anchors.closest(height, settledMode)
+    }
+
+    fun settle(
+        scope: CoroutineScope,
+        onSettled: (CalendarMode) -> Unit,
+        target: CalendarMode? = null,
+        velocity: Float = 0f
+    ) {
         interrupt()
-        val end = anchors.height(target)
+        val resolved = target ?: resolveSettleTarget(velocity)
+        settledMode = resolved
+        val end = anchors.height(resolved)
         if (height == end) {
-            onSettled(target)
+            onSettled(resolved)
             return
         }
         isSettling = true
@@ -297,7 +343,7 @@ internal class CalendarMotion(
             ) { value, _ -> gestureHeight = value }
             gestureHeight = end
             isSettling = false
-            onSettled(target)
+            onSettled(resolved)
         }
     }
 }
@@ -391,7 +437,14 @@ internal fun ThreeStateCalendar(
             CalendarAnchors(week, month, stretched)
         }
         val surfaceBackdropHeight = maxHeight
-        val motion = remember(anchors) { CalendarMotion(anchors, mode, yearTransition) }
+        val motion = remember(anchors) {
+            CalendarMotion(
+                anchors,
+                mode,
+                yearTransition,
+                flingThresholdPx = with(density) { CALENDAR_FLING_THRESHOLD_DP.dp.toPx() }
+            )
+        }
         DisposableEffect(motion) { onDispose { motion.interrupt() } }
         SideEffect {
             yearTransition.stretchedGridHeightPx = anchors.stretched.toFloat()
@@ -430,7 +483,7 @@ internal fun ThreeStateCalendar(
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     if (drag.finish() == CalendarDragTarget.CALENDAR) {
-                        motion.settle(scope, onSettled)
+                        motion.settle(scope, onSettled, velocity = available.y)
                         return Velocity(0f, available.y)
                     }
                     return Velocity.Zero
@@ -454,8 +507,10 @@ internal fun ThreeStateCalendar(
                 motion.interrupt()
                 list.stopScroll()
             },
-            onDragStopped = {
-                if (calendarDrag.finish() != CalendarDragTarget.BILLS) motion.settle(scope, onSettled)
+            onDragStopped = { velocity ->
+                if (calendarDrag.finish() != CalendarDragTarget.BILLS) {
+                    motion.settle(scope, onSettled, velocity = velocity)
+                }
             }
         )
         val colors = MiuixTheme.colorScheme
