@@ -105,7 +105,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
+import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -570,7 +570,7 @@ fun MiuixAssetsPage(
                     .fillMaxSize()
                     .layerBackdrop(tabBackdrop)
                     .background(bgColor)
-                    .overScrollVertical()
+                    .scrollEdgeHaptic()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
             ) {
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {

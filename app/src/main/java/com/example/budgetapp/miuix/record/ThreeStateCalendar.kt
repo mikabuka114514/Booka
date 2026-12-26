@@ -388,6 +388,7 @@ internal fun ThreeStateCalendar(
     billActions: (Transaction) -> Unit,
     onAddBill: () -> Unit,
 ) {
+    val hostView = LocalView.current
     val creditAccounts = remember(assets) {
         assets.values.filter { it.hasCreditBillingConfig() }
     }
@@ -491,11 +492,18 @@ internal fun ThreeStateCalendar(
             }
         }
         val calendarDrag = remember(motion, list) { CalendarDrag() }
+        val billsEdgeGate = remember { HapticUtils.ScrollEdgeGate(0.5f) }
         val dragState = rememberDraggableState { delta ->
             if (delta != 0f) {
                 when (calendarDrag.route(motion.atWeek, list.canScrollBackward, delta)) {
                     CalendarDragTarget.CALENDAR -> motion.drag(delta)
-                    CalendarDragTarget.BILLS -> list.dispatchRawDelta(-delta)
+                    CalendarDragTarget.BILLS -> {
+                        val requested = -delta
+                        val consumed = list.dispatchRawDelta(requested)
+                        if (billsEdgeGate.onOffsetChanged(requested - consumed)) {
+                            HapticUtils.scrollEdge(hostView)
+                        }
+                    }
                 }
             }
         }
@@ -506,8 +514,10 @@ internal fun ThreeStateCalendar(
             onDragStarted = {
                 motion.interrupt()
                 list.stopScroll()
+                billsEdgeGate.onOffsetChanged(0f)
             },
             onDragStopped = { velocity ->
+                billsEdgeGate.onOffsetChanged(0f)
                 if (calendarDrag.finish() != CalendarDragTarget.BILLS) {
                     motion.settle(scope, onSettled, velocity = velocity)
                 }

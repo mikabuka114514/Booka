@@ -36,7 +36,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "振动反馈",
             path = "外观与交互",
-            keywords = "震动 触感 haptic 马达 开关",
+            keywords = "震动 触感 haptic 马达 开关 滚动 边界 回弹 边缘 列表",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.HapticSettings)
         ),
         SettingsSearchItem(

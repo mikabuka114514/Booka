@@ -32,7 +32,25 @@ object HapticUtils {
         KEYBOARD("haptic_scope_keyboard", "计算器与数字键盘", "快捷记账计算器数字、小数点、运算符与退格按键"),
         SWITCH_TOGGLE("haptic_scope_switch_toggle", "开关切换", "切换各项设置开关"),
         LONG_PRESS("haptic_scope_long_press", "长按快捷操作", "长按唤起 AI、语音记账或快捷菜单"),
-        LIST_ITEM("haptic_scope_list_item", "列表与设置项轻触", "点击设置入口、列表卡片与选项")
+        LIST_ITEM("haptic_scope_list_item", "列表与设置项轻触", "点击设置入口、列表卡片与选项"),
+        SCROLL_EDGE("haptic_scope_scroll_edge", "页面滚动边界", "页面或列表滚动到顶部、底部边界时轻震一下")
+    }
+
+    internal class ScrollEdgeGate(private val thresholdPx: Float) {
+        private var activeDirection = 0
+
+        /** 越过触发阈值时返回 true；回弹未归零前保持静默，同一次越界只触发一次。 */
+        fun onOffsetChanged(offset: Float): Boolean {
+            val absOffset = kotlin.math.abs(offset)
+            if (absOffset <= 0.5f) {
+                activeDirection = 0
+                return false
+            }
+            if (absOffset < thresholdPx) return false
+            if (activeDirection != 0) return false
+            activeDirection = if (offset > 0f) 1 else -1
+            return true
+        }
     }
 
     internal const val PRIORITY_TICK = 1
@@ -391,6 +409,38 @@ object HapticUtils {
         }
     }
 
+    /** Light tick when a scrollable page reaches its top or bottom boundary. */
+    @JvmStatic
+    fun scrollEdge(view: View?) {
+        if (view == null || !isScopeEnabled(view.context, Scope.SCROLL_EDGE)) return
+        if (!tryAcquirePulse(PRIORITY_TICK)) return
+        val vib = getVibrator(view.context)
+        val effect = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveTick(vib) -> {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.70f)
+                    .compose()
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.55f)
+                    .compose()
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
+                VibrationEffect.createOneShot(12L, 170)
+            }
+            else -> null
+        }
+        if (effect != null) {
+            playEffect(view, effect, HapticFeedbackConstants.CLOCK_TICK)
+        } else {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
     /** Preview pulse used in settings when turning on a specific scope. */
     @JvmStatic
     fun preview(view: View?, scope: Scope) {
@@ -399,6 +449,7 @@ object HapticUtils {
             Scope.PICKER, Scope.LIST_ITEM -> tick(view, scope)
             Scope.SWITCH_TOGGLE -> toggle(view, true, scope)
             Scope.LONG_PRESS -> longPress(view, scope)
+            Scope.SCROLL_EDGE -> scrollEdge(view)
             else -> tap(view, scope)
         }
     }

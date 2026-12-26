@@ -78,4 +78,32 @@ class HapticUtilsTest {
         assertEquals("haptic_scope_list_item", HapticUtils.Scope.LIST_ITEM.prefKey)
         assertEquals(scopes.size, scopes.map { it.prefKey }.toSet().size)
     }
+
+    @Test
+    fun scrollEdgeScope_hasUniquePrefKey() {
+        val scopes = HapticUtils.Scope.values()
+        assertTrue(scopes.contains(HapticUtils.Scope.SCROLL_EDGE))
+        assertEquals("haptic_scope_scroll_edge", HapticUtils.Scope.SCROLL_EDGE.prefKey)
+        assertEquals(scopes.size, scopes.map { it.prefKey }.toSet().size)
+    }
+
+    @Test
+    fun scrollEdgeGate_triggersOncePerEdgePushAndRearmsAtZero() {
+        val gate = HapticUtils.ScrollEdgeGate(10f)
+        assertFalse(gate.onOffsetChanged(4f))
+        assertTrue(gate.onOffsetChanged(12f))
+        assertFalse(gate.onOffsetChanged(40f))
+        assertFalse(gate.onOffsetChanged(8f))
+        assertFalse(gate.onOffsetChanged(0f))
+        assertTrue(gate.onOffsetChanged(15f))
+    }
+
+    @Test
+    fun scrollEdgeGate_ignoresBounceOvershootAndRearmsAfterReturningToRest() {
+        val gate = HapticUtils.ScrollEdgeGate(10f)
+        assertTrue(gate.onOffsetChanged(12f))
+        assertFalse(gate.onOffsetChanged(-12f))
+        assertFalse(gate.onOffsetChanged(0f))
+        assertTrue(gate.onOffsetChanged(-12f))
+    }
 }

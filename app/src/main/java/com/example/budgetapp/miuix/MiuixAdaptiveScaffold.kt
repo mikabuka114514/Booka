@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.VisualTransformation
@@ -66,6 +67,24 @@ import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixBaseSmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixBaseTextButton
 
 internal val LocalMiuixInRootScaffold = compositionLocalOf { false }
+
+/**
+ * 在 miuix 越界回弹基础上，滑到页面顶部或底部边界时触发一次轻震（HyperOS/MIUIX 风格）。
+ */
+@Composable
+internal fun Modifier.scrollEdgeHaptic(): Modifier {
+    val hostView = LocalView.current
+    val density = LocalDensity.current
+    val gate = remember(density) { HapticUtils.ScrollEdgeGate(with(density) { 6.dp.toPx() }) }
+    val onOffsetChanged = remember(hostView, gate) {
+        { offset: Float ->
+            if (gate.onOffsetChanged(offset)) {
+                HapticUtils.scrollEdge(hostView)
+            }
+        }
+    }
+    return this.overScrollVertical(onOffsetChanged = onOffsetChanged)
+}
 
 @Composable
 fun TextButton(
@@ -343,7 +362,7 @@ fun MiuixAdaptiveScaffold(
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
                         .background(bgColor)
-                        .overScrollVertical()
+                        .scrollEdgeHaptic()
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                 ) {
                     content(innerPadding, listState)
