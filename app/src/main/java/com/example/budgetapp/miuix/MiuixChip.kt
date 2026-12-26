@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,7 @@ fun MiuixSelectableChip(
     borderWidth: Dp = 0.dp,
     leadingIcon: (@Composable () -> Unit)? = null,
     iconSpacing: Dp = 5.dp,
+    contentAlignment: Alignment.Horizontal = Alignment.Start,
     role: Role? = null
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -73,7 +75,10 @@ fun MiuixSelectableChip(
     Row(
         modifier = chipModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (leadingIcon != null) iconSpacing else 0.dp)
+        horizontalArrangement = Arrangement.spacedBy(
+            space = if (leadingIcon != null) iconSpacing else 0.dp,
+            alignment = contentAlignment
+        )
     ) {
         leadingIcon?.invoke()
         Text(
@@ -85,6 +90,40 @@ fun MiuixSelectableChip(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * 统一的内联圆角容器：替代各页面手写的
+ * clip(RoundedCornerShape) + background (+ border) (+ clickable) + padding。
+ * 用于卡片内部的次级分组、选择框与轻量面板；整页或分组卡片仍使用 MiuixSubPageCard / Card。
+ */
+@Composable
+fun MiuixTonalContainer(
+    modifier: Modifier = Modifier,
+    color: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+    cornerRadius: Dp = 14.dp,
+    borderColor: Color? = null,
+    borderWidth: Dp = 1.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(width = borderWidth, color = borderColor, shape = shape)
+                } else {
+                    Modifier
+                }
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(contentPadding),
+        content = content
+    )
 }
 
 /**
