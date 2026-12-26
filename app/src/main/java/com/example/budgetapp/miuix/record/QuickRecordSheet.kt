@@ -13,9 +13,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -95,6 +107,7 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.LocationHelper
+import com.example.budgetapp.util.MotionPolicy
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -118,6 +131,23 @@ import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/** 「记一笔」类型切换时中部区域形态：支出/收入为分类网格，负债/借出为对象输入行。 */
+private sealed interface QuickTypeZone {
+    data class Categories(val isIncome: Boolean) : QuickTypeZone
+    data class Target(val isDebt: Boolean) : QuickTypeZone
+}
+
+private val QuickZoneEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+private const val QUICK_ZONE_ANIM_MS = 280
+private const val QUICK_ZONE_EXIT_MS = 130
+
+private fun quickChipEnter(animMs: Int): EnterTransition =
+    fadeIn(tween(animMs, easing = QuickZoneEasing)) +
+        scaleIn(tween(animMs, easing = QuickZoneEasing), initialScale = 0.92f)
+
+private fun quickChipExit(exitMs: Int): ExitTransition =
+    fadeOut(tween(exitMs)) + scaleOut(tween(exitMs), targetScale = 0.92f)
 
 /**
  * 「记一笔」半屏弹窗（Like 记账风格的 Miuix 实现）：
@@ -304,6 +334,9 @@ private fun QuickRecordSheetBody(
     val isMultiLedgerEnabled = remember { LedgerManager.isMultiLedgerEnabled(context) }
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
     val colors = MiuixTheme.colorScheme
+    val reduceMotion = remember(context) { MotionPolicy.isReducedMotion(context) }
+    val zoneAnimMs = if (reduceMotion) 0 else QUICK_ZONE_ANIM_MS
+    val zoneExitMs = if (reduceMotion) 0 else QUICK_ZONE_EXIT_MS
 
     val selectableLedgers = remember(allLedgers) { allLedgers.filter { !it.isArchived } }
     val selectableAssets = remember(allAssets) {
@@ -389,7 +422,6 @@ private fun QuickRecordSheetBody(
         }
     }
 
-    val currentCategories = if (typeTabIndex == 1) incomeCategories else expenseCategories
     val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
         if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
             CategoryManager.getSubCategories(context, selectedCategory)
@@ -400,11 +432,15 @@ private fun QuickRecordSheetBody(
 
     val dividerColor = colors.dividerLine.copy(alpha = 0.55f)
     val chipBg = colors.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
-    val amountColor = when (typeTabIndex) {
-        0 -> FinanceColors.expenseGreen
-        1 -> FinanceColors.incomeRed
-        else -> colors.onSurface
-    }
+    val amountColor by animateColorAsState(
+        targetValue = when (typeTabIndex) {
+            0 -> FinanceColors.expenseGreen
+            1 -> FinanceColors.incomeRed
+            else -> colors.onSurface
+        },
+        animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing),
+        label = "quickRecordAmountColor"
+    )
 
     fun appendDigit(digit: String) {
         amountText = QuickAmountExpression.appendDigit(amountText, digit)
@@ -626,16 +662,7 @@ private fun QuickRecordSheetBody(
         com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已移除照片备注")
     }
 
-val displayCategories = remember(currentCategories, searchActive, searchQuery) {
-        val q = searchQuery.trim()
-        if (searchActive && q.isNotEmpty()) {
-            currentCategories.filter { it.contains(q, ignoreCase = true) }
-        } else {
-            currentCategories
-        }
-    }
-
-    // 计算器实时结果：表达式里出现运算符且能算出结果时，在金额上方显示 "= 结果"
+// 计算器实时结果：表达式里出现运算符且能算出结果时，在金额上方显示 "= 结果"
     val hasOperator = amountText.any { QuickAmountExpression.isOperator(it) }
     val resultPreview = if (hasOperator) {
         QuickAmountExpression.evaluate(amountText)?.let { QuickAmountExpression.formatPreview(it) }
@@ -694,7 +721,56 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                 .verticalScroll(categoryScroll)
                 .padding(horizontal = 8.dp)
         ) {
-            if (typeTabIndex == 0 || typeTabIndex == 1) {
+            // 支出/收入 ↔ 负债/借出 切换时用带尺寸过渡的 AnimatedContent，
+            // 让中部区域与底部弹窗高度平滑衔接，避免面板顶边与内容硬切。
+            val zone = when (typeTabIndex) {
+                0 -> QuickTypeZone.Categories(isIncome = false)
+                1 -> QuickTypeZone.Categories(isIncome = true)
+                2 -> QuickTypeZone.Target(isDebt = true)
+                else -> QuickTypeZone.Target(isDebt = false)
+            }
+            AnimatedContent(
+                targetState = zone,
+                transitionSpec = {
+                    val structural = (initialState is QuickTypeZone.Categories) !=
+                        (targetState is QuickTypeZone.Categories)
+                    val content = if (structural) {
+                        val expanding = targetState is QuickTypeZone.Categories
+                        val rise = if (expanding) 1f else -1f
+                        (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs)) +
+                            slideInVertically(tween(zoneAnimMs, easing = QuickZoneEasing)) {
+                                (it * 0.08f * rise).toInt()
+                            })
+                            .togetherWith(
+                                fadeOut(tween(zoneExitMs)) +
+                                    slideOutVertically(tween(zoneExitMs)) {
+                                        (it * 0.05f * -rise).toInt()
+                                    }
+                            )
+                    } else {
+                        fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
+                    }
+                    content.using(
+                        SizeTransform(clip = true) { _, _ ->
+                            tween(zoneAnimMs, easing = QuickZoneEasing)
+                        }
+                    )
+                },
+                label = "quickRecordTypeZone"
+            ) { zoneState ->
+                if (zoneState is QuickTypeZone.Categories) {
+                    val currentCategories = remember(zoneState.isIncome) {
+                        if (zoneState.isIncome) incomeCategories else expenseCategories
+                    }
+                    val displayCategories = remember(currentCategories, searchActive, searchQuery) {
+                        val q = searchQuery.trim()
+                        if (searchActive && q.isNotEmpty()) {
+                            currentCategories.filter { it.contains(q, ignoreCase = true) }
+                        } else {
+                            currentCategories
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
                 if (!searchActive && displayCategories.isNotEmpty()) {
                     val modeLabel = when (categoryLayoutMode) {
                         1 -> "两行横滑"
@@ -708,13 +784,20 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val layoutChipShape = RoundedCornerShape(999.dp)
                         Text(
                             text = "布局：$modeLabel",
                             fontSize = 11.sp,
-                            color = colors.onSurfaceVariantSummary,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(colors.surfaceContainer)
+                                .clip(layoutChipShape)
+                                .background(colors.primary.copy(alpha = 0.14f))
+                                .border(
+                                    width = 0.75.dp,
+                                    color = colors.primary.copy(alpha = 0.40f),
+                                    shape = layoutChipShape
+                                )
                                 .clickable {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
                                     val next = (categoryLayoutMode + 1) % 3
@@ -876,14 +959,17 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                         }
                     }
                 }
-            } else {
-                QuickValueRow(
-                    label = if (typeTabIndex == 2) "负债对象" else "借出对象",
-                    value = targetObjectText,
-                    placeholder = if (typeTabIndex == 2) "点击输入负债对象（必填）" else "点击输入借出对象（必填）",
-                    onClick = { showTargetDialog = true },
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                )
+                    }
+                } else {
+                    val targetZone = zoneState as QuickTypeZone.Target
+                    QuickValueRow(
+                        label = if (targetZone.isDebt) "负债对象" else "借出对象",
+                        value = targetObjectText,
+                        placeholder = if (targetZone.isDebt) "点击输入负债对象（必填）" else "点击输入借出对象（必填）",
+                        onClick = { showTargetDialog = true },
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 
@@ -908,9 +994,15 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
             else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(timestampMillis))
         }
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .clipToBounds()
+                .animateContentSize(
+                    animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing)
+                ),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             QuickChip(text = dateLabel, iconRes = QuickRecordVisuals.CalendarDays, active = false) {
                 HapticUtils.tap(hostView, HapticUtils.Scope.CALENDAR)
@@ -968,11 +1060,21 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                 HapticUtils.tap(hostView)
                 showLocationDialog = true
             }
-            if (typeTabIndex == 0 && !isAaLedgerSelected) {
+            AnimatedVisibility(
+                visible = typeTabIndex == 0 && !isAaLedgerSelected,
+                enter = quickChipEnter(zoneAnimMs),
+                exit = quickChipExit(zoneExitMs)
+            ) {
                 QuickChip(text = "待报销", iconRes = QuickRecordVisuals.Receipt, active = markPendingReimburse) {
                     HapticUtils.toggle(hostView, !markPendingReimburse)
                     markPendingReimburse = !markPendingReimburse
                 }
+            }
+            AnimatedVisibility(
+                visible = typeTabIndex == 0 && !isAaLedgerSelected,
+                enter = quickChipEnter(zoneAnimMs),
+                exit = quickChipExit(zoneExitMs)
+            ) {
                 QuickChip(
                     text = if (amortizeEnabled) "摊销·${amortizeMonthsText.trim().ifEmpty { "12" }}月" else "摊销",
                     iconRes = QuickRecordVisuals.Hourglass,
@@ -982,13 +1084,21 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                     showAmortizeDialog = true
                 }
             }
-            if (typeTabIndex == 0 && isBudgetFeatureEnabled) {
+            AnimatedVisibility(
+                visible = typeTabIndex == 0 && isBudgetFeatureEnabled,
+                enter = quickChipEnter(zoneAnimMs),
+                exit = quickChipExit(zoneExitMs)
+            ) {
                 QuickChip(text = "不计预算", iconRes = QuickRecordVisuals.EyeOff, active = excludeFromBudget) {
                     HapticUtils.toggle(hostView, !excludeFromBudget)
                     excludeFromBudget = !excludeFromBudget
                 }
             }
-            if (typeTabIndex == 0 || typeTabIndex == 1) {
+            AnimatedVisibility(
+                visible = typeTabIndex == 0 || typeTabIndex == 1,
+                enter = quickChipEnter(zoneAnimMs),
+                exit = quickChipExit(zoneExitMs)
+            ) {
                 QuickChip(text = "不计统计", iconRes = QuickRecordVisuals.EyeOff, active = excludeFromStats) {
                     HapticUtils.toggle(hostView, !excludeFromStats)
                     excludeFromStats = !excludeFromStats
@@ -1004,7 +1114,11 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                     showPhotoActionDialog = true
                 }
             }
-            if (typeTabIndex == 0 && !isAaLedgerSelected) {
+            AnimatedVisibility(
+                visible = typeTabIndex == 0 && !isAaLedgerSelected,
+                enter = quickChipEnter(zoneAnimMs),
+                exit = quickChipExit(zoneExitMs)
+            ) {
                 QuickChip(text = "大件", iconRes = QuickRecordVisuals.PackageBox, active = syncToBigItem) {
                     HapticUtils.toggle(hostView, !syncToBigItem)
                     syncToBigItem = !syncToBigItem
@@ -1675,14 +1789,14 @@ private fun QuickChip(
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(if (active) colors.primary.copy(alpha = 0.16f) else colors.surface)
+            .background(if (active) colors.primary.copy(alpha = 0.18f) else colors.surfaceContainer)
             .border(
-                width = 0.5.dp,
-                color = if (active) colors.primary.copy(alpha = 0.40f) else colors.outline.copy(alpha = 0.35f),
+                width = 0.85.dp,
+                color = if (active) colors.primary.copy(alpha = 0.60f) else colors.outline.copy(alpha = 0.65f),
                 shape = shape
             )
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 9.dp, vertical = 5.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
