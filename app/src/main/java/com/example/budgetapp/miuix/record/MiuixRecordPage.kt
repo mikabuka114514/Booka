@@ -170,6 +170,7 @@ class MiuixRecordPage(
     )
     private var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
     private var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
+    private var dayAmountMode by mutableIntStateOf(RecordHeatmapPrefs.dayAmountMode(prefs))
     private var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(activity))
     private var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(activity))
     private var renewalItems by mutableStateOf(assistantConfig.renewalList.toList())
@@ -236,6 +237,7 @@ class MiuixRecordPage(
         hideOvertime = ThemeConfig.isHideOvertimeEnabled(activity)
         heatmapEnabled = RecordHeatmapPrefs.isEnabled(prefs)
         heatmapMetric = RecordHeatmapPrefs.metric(prefs)
+        dayAmountMode = RecordHeatmapPrefs.dayAmountMode(prefs)
         if (hideOvertime && filter in 3..4) filter = heatmapMetric
         if (filter in 0..2) filter = heatmapMetric
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(activity)
@@ -363,7 +365,7 @@ class MiuixRecordPage(
                     onClick = { openDatePicker(hostView) }
                 )
                 val quickAddFabEnabled = remember {
-                    context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                    activity.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
                         .getBoolean("quick_add_fab_enabled", false)
                 }
                 if (!quickAddFabEnabled) {
@@ -660,6 +662,7 @@ class MiuixRecordPage(
                             budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
                             heatmapEnabled = heatmapEnabled,
                             heatmapMetric = heatmapMetric,
+                            dayAmountMode = dayAmountMode,
                             lunar = lunar,
                             monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
                             filter = filter,
@@ -768,6 +771,7 @@ class MiuixRecordTabState(context: Context) {
     var filter by mutableIntStateOf(resolveDefaultFilter(context, prefs))
     var heatmapEnabled by mutableStateOf(RecordHeatmapPrefs.isEnabled(prefs))
     var heatmapMetric by mutableIntStateOf(RecordHeatmapPrefs.metric(prefs))
+    var dayAmountMode by mutableIntStateOf(RecordHeatmapPrefs.dayAmountMode(prefs))
     var hideOvertime by mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context))
     var aaTakeoverLedgerId by mutableLongStateOf(AaQuickRecordHelper.getTakeoverLedgerId(context))
     var renewalItems by mutableStateOf(AssistantConfig(context).renewalList.toList())
@@ -779,6 +783,7 @@ class MiuixRecordTabState(context: Context) {
         hideOvertime = ThemeConfig.isHideOvertimeEnabled(context)
         heatmapEnabled = RecordHeatmapPrefs.isEnabled(prefs)
         heatmapMetric = RecordHeatmapPrefs.metric(prefs)
+        dayAmountMode = RecordHeatmapPrefs.dayAmountMode(prefs)
         if (hideOvertime && filter in 3..4) filter = heatmapMetric
         if (filter in 0..2) filter = heatmapMetric
         aaTakeoverLedgerId = AaQuickRecordHelper.getTakeoverLedgerId(context)
@@ -880,6 +885,8 @@ fun MiuixRecordTabScreen(
             } else if (key == RecordHeatmapPrefs.KEY_METRIC) {
                 state.heatmapMetric = RecordHeatmapPrefs.metric(prefs)
                 if (state.filter in 0..2) state.filter = state.heatmapMetric
+            } else if (key == RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE) {
+                state.dayAmountMode = RecordHeatmapPrefs.dayAmountMode(prefs)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -1174,6 +1181,7 @@ fun MiuixRecordTabScreen(
                         budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
                         heatmapEnabled = state.heatmapEnabled,
                         heatmapMetric = state.heatmapMetric,
+                        dayAmountMode = state.dayAmountMode,
                         lunar = lunar,
                         monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
                         filter = state.filter,
@@ -1271,6 +1279,7 @@ fun MiuixRecordTabScreen(
         anchor = displayMenuAnchor,
         heatmapEnabled = state.heatmapEnabled,
         heatmapMetric = state.heatmapMetric,
+        dayAmountMode = state.dayAmountMode,
         onToggleHeatmap = {
             val next = !state.heatmapEnabled
             state.heatmapEnabled = next
@@ -1280,6 +1289,15 @@ fun MiuixRecordTabScreen(
             state.heatmapMetric = metric
             state.filter = metric
             prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, metric).apply()
+        },
+        onToggleDayAmountMode = {
+            val next = if (state.dayAmountMode == RecordHeatmapPrefs.DAY_AMOUNT_DUAL) {
+                RecordHeatmapPrefs.DAY_AMOUNT_BALANCE
+            } else {
+                RecordHeatmapPrefs.DAY_AMOUNT_DUAL
+            }
+            state.dayAmountMode = next
+            prefs.edit().putInt(RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE, next).apply()
         },
         onOpenRecordManagement = {
             com.example.budgetapp.miuix.MiuixSettingsEntry.launch(

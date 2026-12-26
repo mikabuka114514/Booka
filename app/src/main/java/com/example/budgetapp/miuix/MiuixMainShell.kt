@@ -531,8 +531,8 @@ private fun MiuixMainShell(
                                     when (com.example.budgetapp.util.RecordEntryGesturePrefs.get(context)) {
                                         com.example.budgetapp.util.RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
                                             com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
-                                            if (com.example.budgetapp.util.AiConfig.isReady(context)) {
-                                                MiuixAiChatActivity.start(context)
+                                            if (com.example.budgetapp.ai.AiConfig.load(context).isEnabledAndReady) {
+                                                com.example.budgetapp.ui.AiChatDialogActivity.launch(context)
                                             } else {
                                                 MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
                                             }

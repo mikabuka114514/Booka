@@ -78,4 +78,35 @@ class RecordHeatmapTest {
         assertEquals("支出", RecordHeatmapPrefs.label(RecordHeatmapPrefs.METRIC_EXPENSE))
         assertEquals("结余", RecordHeatmapPrefs.label(9))
     }
+
+    @Test
+    fun dayAmountModeLabelsAndPersistenceRoundTrip() {
+        assertEquals("收入/支出", RecordHeatmapPrefs.dayAmountLabel(RecordHeatmapPrefs.DAY_AMOUNT_DUAL))
+        assertEquals("仅结余", RecordHeatmapPrefs.dayAmountLabel(RecordHeatmapPrefs.DAY_AMOUNT_BALANCE))
+        assertEquals("收入/支出", RecordHeatmapPrefs.dayAmountLabel(99))
+
+        val store = mutableMapOf<String, Int>()
+        val prefs = java.lang.reflect.Proxy.newProxyInstance(
+            android.content.SharedPreferences::class.java.classLoader,
+            arrayOf(android.content.SharedPreferences::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "getInt" -> store[args[0] as String] ?: (args[1] as Int)
+                else -> null
+            }
+        } as android.content.SharedPreferences
+
+        // 未写入时默认 DAY_AMOUNT_DUAL
+        assertEquals(RecordHeatmapPrefs.DAY_AMOUNT_DUAL, RecordHeatmapPrefs.dayAmountMode(prefs))
+
+        // 写入 DAY_AMOUNT_BALANCE 后重新读取（模拟重启）仍返回 DAY_AMOUNT_BALANCE
+        store[RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE] = RecordHeatmapPrefs.DAY_AMOUNT_BALANCE
+        assertEquals(RecordHeatmapPrefs.DAY_AMOUNT_BALANCE, RecordHeatmapPrefs.dayAmountMode(prefs))
+
+        // 越界值应被收敛回合法范围
+        store[RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE] = 99
+        assertEquals(RecordHeatmapPrefs.DAY_AMOUNT_BALANCE, RecordHeatmapPrefs.dayAmountMode(prefs))
+        store[RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE] = -1
+        assertEquals(RecordHeatmapPrefs.DAY_AMOUNT_DUAL, RecordHeatmapPrefs.dayAmountMode(prefs))
+    }
 }

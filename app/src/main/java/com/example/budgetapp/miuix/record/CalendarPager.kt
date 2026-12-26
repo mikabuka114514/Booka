@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,6 +131,7 @@ internal data class CalendarGridData(
     val creditAccounts: List<AssetAccount> = emptyList(),
     val heatmapEnabled: Boolean = false,
     val heatmapMetric: Int = RecordHeatmapPrefs.METRIC_BALANCE,
+    val dayAmountMode: Int = RecordHeatmapPrefs.DAY_AMOUNT_DUAL,
 )
 
 @Composable
@@ -283,6 +285,7 @@ private fun CalendarGrid(
                             repayColor, billColor, visible,
                             selected && !isToday && animateOutline,
                             data.heatmapEnabled, data.heatmapMetric, heatmapMax,
+                            data.dayAmountMode,
                             onSelectDate
                         )
                     }
@@ -344,6 +347,7 @@ private fun CalendarDay(
     heatmapEnabled: Boolean,
     heatmapMetric: Int,
     heatmapMax: Double,
+    dayAmountMode: Int = RecordHeatmapPrefs.DAY_AMOUNT_DUAL,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val hostView = LocalView.current
@@ -371,21 +375,23 @@ private fun CalendarDay(
         base.copy(alpha = recordHeatmapAlpha(abs(heatValue), heatmapMax))
     } else null
     val normalMode = filter !in 3..4
-    val expenseLine = if (normalMode && summary != null && summary.expense > 0.004) {
+    val useDualAmount = normalMode && dayAmountMode == RecordHeatmapPrefs.DAY_AMOUNT_DUAL
+    val expenseLine = if (useDualAmount && summary != null && summary.expense > 0.004) {
         formatRecordDayAmount(summary.expense, '-')
     } else null
-    val incomeLine = if (normalMode && summary != null && summary.income > 0.004) {
+    val incomeLine = if (useDualAmount && summary != null && summary.income > 0.004) {
         formatRecordDayAmount(summary.income, '+')
     } else null
-    val showDualAmount = normalMode && (expenseLine != null || incomeLine != null)
-    val amount = when (filter) {
-        1 -> summary?.income
-        2 -> summary?.expense?.unaryMinus()
-        3 -> summary?.overtimePay
-        4 -> summary?.overtimeHours
+    val showDualAmount = useDualAmount && (expenseLine != null || incomeLine != null)
+    val amount = when {
+        normalMode && !useDualAmount -> summary?.balance
+        filter == 1 -> summary?.income
+        filter == 2 -> summary?.expense?.unaryMinus()
+        filter == 3 -> summary?.overtimePay
+        filter == 4 -> summary?.overtimeHours
         else -> summary?.balance
     } ?: 0.0
-    val showAmount = !normalMode && abs(amount) > 0.001
+    val showAmount = !useDualAmount && abs(amount) > 0.001
     val creditTagText = when {
         !current -> ""
         repayHighlightColor != null && billHighlightColor != null -> "账/还"
@@ -393,9 +399,9 @@ private fun CalendarDay(
         billHighlightColor != null -> "账单"
         else -> ""
     }
-    val secondary = remember(normalMode, showDualAmount, showAmount, filter, amount, lunar, creditTagText) {
+    val secondary = remember(useDualAmount, showDualAmount, showAmount, filter, amount, lunar, creditTagText) {
         when {
-            normalMode -> when {
+            useDualAmount -> when {
                 showDualAmount -> ""
                 creditTagText.isNotEmpty() -> creditTagText
                 else -> lunar
@@ -501,7 +507,7 @@ private fun CalendarDay(
         }
         val contentDensity = LocalDensity.current
         Column(
-            Modifier.padding(top = if (showDualAmount) 2.dp else 4.dp),
+            Modifier.fillMaxWidth().padding(top = if (showDualAmount) 2.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (showDualAmount) 0.dp else 1.dp)
         ) {
@@ -513,25 +519,32 @@ private fun CalendarDay(
                 val amountLineHeight = with(contentDensity) { 11.dp.toSp() }
                 Text(
                     dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold,
-                    fontSize = numberSize, lineHeight = numberLineHeight
+                    fontSize = numberSize, lineHeight = numberLineHeight,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
                 )
                 if (expenseLine != null) {
                     Text(
                         expenseLine, color = expenseColor, fontSize = amountSize, lineHeight = amountLineHeight,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (incomeLine != null) {
                     Text(
                         incomeLine, color = incomeColor, fontSize = amountSize, lineHeight = amountLineHeight,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
             } else {
-                Text(dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Text(
+                    dayNumberText, color = primaryColor, fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
+                )
                 if (secondary.isNotEmpty()) {
                     Text(
                         secondary, color = secondaryColor, fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }

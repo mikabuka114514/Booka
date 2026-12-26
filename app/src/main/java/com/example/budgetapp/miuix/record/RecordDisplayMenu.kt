@@ -29,8 +29,10 @@ internal fun BoxScope.RecordDisplayMenu(
     anchor: GlassPopupAnchor,
     heatmapEnabled: Boolean,
     heatmapMetric: Int,
+    dayAmountMode: Int = RecordHeatmapPrefs.DAY_AMOUNT_DUAL,
     onToggleHeatmap: () -> Unit,
     onSelectMetric: (Int) -> Unit,
+    onToggleDayAmountMode: () -> Unit = {},
     onOpenRecordManagement: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -65,6 +67,14 @@ internal fun BoxScope.RecordDisplayMenu(
                 showArrow = true,
                 onClick = {
                     choosingMetric = true
+                }
+            )
+            GlassPopupItem(
+                text = "日历金额：${RecordHeatmapPrefs.dayAmountLabel(dayAmountMode)}",
+                icon = heatmapIcon,
+                onClick = {
+                    onDismissRequest()
+                    onToggleDayAmountMode()
                 }
             )
             GlassPopupItem(

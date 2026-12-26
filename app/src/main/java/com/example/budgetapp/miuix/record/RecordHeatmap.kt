@@ -14,11 +14,15 @@ import kotlin.math.sqrt
 internal object RecordHeatmapPrefs {
     const val KEY_ENABLED = "record_heatmap_enabled"
     const val KEY_METRIC = "record_heatmap_metric"
+    const val KEY_DAY_AMOUNT_MODE = "record_day_amount_mode"
     const val METRIC_BALANCE = 0
     const val METRIC_INCOME = 1
     const val METRIC_EXPENSE = 2
+    const val DAY_AMOUNT_DUAL = 0
+    const val DAY_AMOUNT_BALANCE = 1
 
     private val labels = listOf("结余", "收入", "支出")
+    private val dayAmountLabels = listOf("收入/支出", "仅结余")
 
     fun isEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_ENABLED, true)
 
@@ -28,7 +32,12 @@ internal object RecordHeatmapPrefs {
         return prefs.getInt(KEY_METRIC, fallback).coerceIn(METRIC_BALANCE, METRIC_EXPENSE)
     }
 
+    fun dayAmountMode(prefs: SharedPreferences): Int =
+        prefs.getInt(KEY_DAY_AMOUNT_MODE, DAY_AMOUNT_DUAL).coerceIn(DAY_AMOUNT_DUAL, DAY_AMOUNT_BALANCE)
+
     fun label(metric: Int): String = labels.getOrElse(metric) { labels[METRIC_BALANCE] }
+
+    fun dayAmountLabel(mode: Int): String = dayAmountLabels.getOrElse(mode) { dayAmountLabels[DAY_AMOUNT_DUAL] }
 }
 
 /**

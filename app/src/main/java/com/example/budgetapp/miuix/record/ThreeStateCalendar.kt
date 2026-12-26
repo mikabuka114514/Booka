@@ -325,6 +325,7 @@ internal fun ThreeStateCalendar(
     budgetLoaded: Boolean,
     heatmapEnabled: Boolean,
     heatmapMetric: Int,
+    dayAmountMode: Int = RecordHeatmapPrefs.DAY_AMOUNT_DUAL,
     lunar: Map<LocalDate, String>,
     monthly: RecordCalendarTotals,
     filter: Int,
@@ -356,7 +357,7 @@ internal fun ThreeStateCalendar(
     }
     val gridData = remember(
         summaries, dailyBudgets, showBudgetDates, lunar, renewalItems, creditAccounts,
-        heatmapEnabled, heatmapMetric
+        heatmapEnabled, heatmapMetric, dayAmountMode
     ) {
         CalendarGridData(
             summaries = summaries,
@@ -365,7 +366,8 @@ internal fun ThreeStateCalendar(
             renewalItems = renewalItems,
             creditAccounts = creditAccounts,
             heatmapEnabled = heatmapEnabled,
-            heatmapMetric = heatmapMetric
+            heatmapMetric = heatmapMetric,
+            dayAmountMode = dayAmountMode
         )
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
