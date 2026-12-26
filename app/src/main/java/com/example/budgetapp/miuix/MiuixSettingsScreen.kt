@@ -28,34 +28,43 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.BankCard
-import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.Computer
-import top.yukonga.miuix.kmp.icon.symbol.Copy
-import top.yukonga.miuix.kmp.icon.symbol.Cycle
-import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.AiScan
+import top.yukonga.miuix.kmp.icon.symbol.Alarm
+import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.BatteryPowerSavingMode
+import top.yukonga.miuix.kmp.icon.symbol.Currency
 import top.yukonga.miuix.kmp.icon.symbol.Device
-import top.yukonga.miuix.kmp.icon.symbol.Discount
-import top.yukonga.miuix.kmp.icon.symbol.Document
-import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Face
-import top.yukonga.miuix.kmp.icon.symbol.Financial
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.HapticIntensity
+import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
-import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
-import top.yukonga.miuix.kmp.icon.symbol.Item
-import top.yukonga.miuix.kmp.icon.symbol.Key
-import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
 import top.yukonga.miuix.kmp.icon.symbol.Notes
-import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.icon.symbol.Schedule
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.NotificationReminders
+import top.yukonga.miuix.kmp.icon.symbol.Notifications
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Security1
+import top.yukonga.miuix.kmp.icon.symbol.SimilarFilter
+import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoai
+import top.yukonga.miuix.kmp.icon.symbol.Tags
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
+import top.yukonga.miuix.kmp.icon.symbol.Update
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import top.yukonga.miuix.kmp.icon.symbol.Widget
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -345,7 +354,7 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ThemeSettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "主题设置",
                                         summary = colorModeLabel,
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Face, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Theme, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.ThemeSettings) }
                                     )
                                     ArrowPreference(
@@ -358,21 +367,21 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WidgetPicker, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "桌面小部件",
                                         summary = "一键将今日收支、预算等小部件添加到桌面",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFF24B54B)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Widget, Color(0xFF24B54B)) },
                                         onClick = { navState.push(MiuixSettingsRoute.WidgetPicker) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.FeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "效率工具箱",
                                         summary = "记账模板、批量编辑、报销单、财务体检报告等",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Item, Color(0xFFFF8F1F)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.FeatureCenter) }
                                     )
                                     GlassDropdownPreference(
                                         backdrop = LocalMiuixBackdrop.current,
                                         title = "快捷按钮设置",
                                         summary = quickItems[quickMode],
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Add, Color(0xFF2F7BFF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ToggleControlShortcut, Color(0xFF2F7BFF)) },
                                         items = quickItems,
                                         selectedIndex = quickMode,
                                         onSelectedIndexChange = { idx ->
@@ -390,7 +399,7 @@ fun MiuixSettingsScreen(
                                         } else {
                                             "已关闭"
                                         },
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Phone, Color(0xFF14B8A6)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HapticIntensity, Color(0xFF14B8A6)) },
                                         onClick = { navState.push(MiuixSettingsRoute.HapticSettings) }
                                     )
                                     SwitchPreference(
@@ -414,13 +423,13 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrack, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "自动记账",
                                         summary = "记账通道、识别与截图、附加功能与诊断",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Cycle, Color(0xFF2F7BFF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Scan, Color(0xFF2F7BFF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoTrack) }
                                     )
                                     SwitchPreference(
                                         title = "记账成功提醒",
                                         summary = "记账后弹出提醒通知",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Schedule, Color(0xFFEF4444)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notifications, Color(0xFFEF4444)) },
                                         checked = superIslandEnabled,
                                         onCheckedChange = { checked ->
                                             com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
@@ -446,7 +455,7 @@ fun MiuixSettingsScreen(
                                         val selectedRemindIndex = remindModes.indexOfFirst { it.first == superIslandMode }.coerceAtLeast(0)
                                         MiuixDropdownPreference(
                                             title = "提醒样式",
-                                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Edit, Color(0xFFFF6B6B)) },
+                                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationReminders, Color(0xFFFF6B6B)) },
                                             items = remindModes.map { it.second },
                                             selectedIndex = selectedRemindIndex,
                                             onSelectedIndexChange = { index ->
@@ -460,13 +469,13 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetReminder, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "资产提醒",
                                         summary = "余额不足与定期存款到期通知",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Financial, Color(0xFFFF8F1F)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Alarm, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AssetReminder) }
                                     )
                                     ArrowPreference(
                                         title = "添加「AI 一键识屏」磁贴",
                                         summary = "一键添加到系统控制中心",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Search, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AiScan, Color(0xFF7B61FF)) },
                                         onClick = {
                                             requestAddQuickSettingsTile(
                                                 context = context,
@@ -486,7 +495,7 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.CurrencySettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "货币单位设置",
                                         summary = "多币种支持、默认货币与汇率刷新",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BankCard, Color(0xFF24B54B)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Currency, Color(0xFF24B54B)) },
                                         onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
                                     )
                                     ArrowPreference(
@@ -499,7 +508,7 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TagManager, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "标签管理",
                                         summary = "统一查看、重命名或移除全部 #场景标签",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Discount, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Tags, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.TagManager) }
                                     )
                                     ArrowPreference(
@@ -511,19 +520,19 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecurringTransaction, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "周期记账设置",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Schedule, Color(0xFF14B8A6)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Timer, Color(0xFF14B8A6)) },
                                         onClick = { navState.push(MiuixSettingsRoute.RecurringTransaction) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoRenewal, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "自动续费设置",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Refresh, Color(0xFFEF4444)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
                                     SwitchPreference(
                                         title = "隐藏加班",
                                         summary = "开启后隐藏所有加班相关入口与统计",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Document, Color(0xFF6B7280)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Hide, Color(0xFF6B7280)) },
                                         checked = hideOvertime,
                                         onCheckedChange = { checked ->
                                             hideOvertime = checked
@@ -536,7 +545,7 @@ fun MiuixSettingsScreen(
                                         ArrowPreference(
                                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OvertimeSettings, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                             title = "加班薪资标准",
-                                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Financial, Color(0xFFFF8F1F)) },
+                                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.WorldClock, Color(0xFFFF8F1F)) },
                                             onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
                                         )
                                     }
@@ -549,21 +558,21 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 记账配置",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Starred, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Ai, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiFeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 能力中心",
                                         summary = "管理 12 项 AI 功能与独立开关",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Settings, Color(0xFF2F7BFF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoai, Color(0xFF2F7BFF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AiFeatureCenter) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiModelManager(), corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "模型预设管理",
                                         summary = "管理 AI 模型与 API 预设",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Computer, Color(0xFF14B8A6)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreSettings, Color(0xFF14B8A6)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AiModelManager()) }
                                     )
                                     ArrowPreference(
@@ -577,14 +586,14 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiCategoryRule, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 分类关键字规则",
                                         summary = "自定义商户/品牌自动分类规则",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Book, Color(0xFFFF8F1F)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Filter, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AiCategoryRule) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AccuracyMetrics, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 记账质量",
                                         summary = "本机统计分类采纳与自动入账数据，不上传",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Document, Color(0xFFEF4444)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.DigitalStatistics, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
                                     )
                                 }
@@ -596,32 +605,32 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.BackupRestore, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "数据备份与恢复",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Copy, Color(0xFFFF8F1F)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Backup, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.BackupRestore) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WebdavSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "WebDAV 云端备份",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Refresh, Color(0xFF2F7BFF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UploadCloud, Color(0xFF2F7BFF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.WebdavSettings) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DuplicateCleanup, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "疑似重复账单处理",
                                         summary = "防重复记账开关与历史疑似重复账单扫描处理",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Delete, Color(0xFFEF4444)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SimilarFilter, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.DuplicateCleanup) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PhotoBackup, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "照片备注设置",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MiuixImageIcon, Color(0xFF24B54B)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Photos, Color(0xFF24B54B)) },
                                         onClick = { navState.push(MiuixSettingsRoute.PhotoBackup) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.SecuritySettings, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "密码与生物识别",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Key, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security1, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) }
                                     )
                                 }
@@ -634,27 +643,27 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.KeepAliveSettings, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "后台隐藏与保活",
                                         summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.InsuranceFinance, Color(0xFF24B54B)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
                                         onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.NotificationDisplay, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "通知栏显示",
                                         summary = "自定义通知栏预览、快捷按钮与今日收支显示",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF2F7BFF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationsStatusBar, Color(0xFF2F7BFF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.NotificationDisplay) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.McpSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "MCP 服务",
                                         summary = if (com.example.budgetapp.mcp.McpLocalServer.isRunning()) "已开启 · 仅本机 127.0.0.1" else "本地 AI 客户端接入（默认关闭）",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Computer, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Link, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.McpSettings) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackLog, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "日志",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Document, Color(0xFF6B7280)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log1, Color(0xFF6B7280)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
                                     )
                                 }
@@ -667,13 +676,13 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReleaseHighlights, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "版本更新",
                                         summary = "查看版本亮点与自动检测更新",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Refresh, Color(0xFF24B54B)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Update, Color(0xFF24B54B)) },
                                         onClick = { navState.push(MiuixSettingsRoute.ReleaseHighlights) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.About, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "关于",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreCircle, Color(0xFF6B7280)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Info, Color(0xFF6B7280)) },
                                         onClick = { navState.push(MiuixSettingsRoute.About) }
                                     )
                                 }
