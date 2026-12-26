@@ -351,34 +351,15 @@ internal fun OnboardingPageBasics(
             )
             AnimatedVisibility(visible = budgetEnabled) {
                 Column(modifier = Modifier.padding(top = 10.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        if (budgetText.isEmpty()) {
-                            Text(
-                                text = "输入每月预算金额（例如 3000）",
-                                fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
-                            )
-                        }
-                        BasicTextField(
-                            value = budgetText,
-                            onValueChange = onBudgetTextChange,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    TextField(
+                        value = budgetText,
+                        onValueChange = onBudgetTextChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "每月预算金额（例如 3000）",
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        cornerRadius = 12.dp
+                    )
                 }
             }
         }
