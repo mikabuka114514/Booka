@@ -84,9 +84,13 @@ import com.example.budgetapp.miuix.MiuixStatsSectionDialogHelper
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
+import com.example.budgetapp.miuix.MiuixTopBarActionItems
+import com.example.budgetapp.miuix.MiuixTopBarActionOverlay
 import com.example.budgetapp.miuix.MiuixTopBarActionSize
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
+import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -98,6 +102,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.CustomMarkerView
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.TopBarIconPage
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -306,6 +311,13 @@ fun MiuixStatsPage(
     val sectionAnchor = rememberGlassPopupAnchor()
     var showSectionMenu by remember { mutableStateOf(false) }
     val toolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
+    val topBarHost = rememberMiuixTopBarActionHost(
+        page = TopBarIconPage.STATS,
+        viewModel = viewModel,
+        fallbackOverflowAnchor = sectionAnchor,
+        backdrop = tabBackdrop
+    )
+    val statsOverflowItems = rememberTopBarOverflowItems(topBarHost)
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -327,6 +339,7 @@ fun MiuixStatsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
+                            MiuixTopBarActionItems(topBarHost)
                             GlassIconButton(
                                 onClick = {
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
@@ -558,6 +571,7 @@ fun MiuixStatsPage(
                 }
             }
         }
+        MiuixTopBarActionOverlay(topBarHost)
         GlassTransformPopup(
             show = showSectionMenu,
             onDismissRequest = { showSectionMenu = false },
@@ -573,6 +587,16 @@ fun MiuixStatsPage(
                 )
             }
         ) {
+            statsOverflowItems.forEach { item ->
+                GlassPopupItem(
+                    text = item.label,
+                    icon = item.icon,
+                    onClick = {
+                        showSectionMenu = false
+                        item.onClick()
+                    }
+                )
+            }
             GlassPopupItem(
                 text = "管理统计板块",
                 icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,

@@ -66,8 +66,12 @@ import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionItems
+import com.example.budgetapp.miuix.MiuixTopBarActionOverlay
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
+import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TopBarOverflowItem
@@ -290,73 +294,15 @@ fun MiuixDetailsPage(
         }
     }
 
-    val filterAnchor = rememberGlassPopupAnchor()
-    var showFilterMenu by remember { mutableStateOf(false) }
-    val filterIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
-    val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
-    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.DETAILS)
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val detailsOverflowItems = buildList {
-        topBarState.hiddenItems.forEach { iconItem ->
-            when (iconItem.id) {
-                TopBarIconPrefs.DETAILS_FILTER -> add(
-                    TopBarOverflowItem(label = "筛选", icon = filterIcon) { showFilterMenu = true }
-                )
-                TopBarIconPrefs.DETAILS_QUICK_RECORD -> {
-                    if (showQuickButton) {
-                        add(TopBarOverflowItem(label = "快捷记账", icon = addIcon) { openQuickRecord(null) })
-                    }
-                }
-            }
-        }
-    }
-    val openAdvancedFilter = {
-        val f = state.filter
-        MiuixModuleDialogsHelper.showDetailsFilterSheet(
-            context,
-            f.type,
-            f.minAmount,
-            f.maxAmount,
-            f.category,
-            f.assetName,
-            f.startTime,
-            f.endTime,
-            f.reimburseFilter,
-            f.tagFilter,
-            object : MiuixModuleDialogsHelper.DetailsFilterCallback {
-                override fun onApply(
-                    type: Int?,
-                    minAmount: Float?,
-                    maxAmount: Float?,
-                    category: String,
-                    assetName: String,
-                    startTime: Long?,
-                    endTime: Long?,
-                    reimburseFilter: Int?,
-                    tagFilter: String?
-                ) {
-                    state.filter = DetailsFilterState(
-                        type = type,
-                        minAmount = minAmount,
-                        maxAmount = maxAmount,
-                        category = category.trim().ifEmpty { null },
-                        assetName = assetName.trim().ifEmpty { null },
-                        startTime = startTime,
-                        endTime = endTime,
-                        reimburseFilter = reimburseFilter,
-                        tagFilter = tagFilter
-                    )
-                    state.pagerGeneration++
-                }
-
-                override fun onReset() {
-                    state.filter = DetailsFilterState()
-                    state.pagerGeneration++
-                }
-            }
-        )
-    }
+    val topBarHost = rememberMiuixTopBarActionHost(
+        page = TopBarIconPage.DETAILS,
+        viewModel = viewModel,
+        fallbackOverflowAnchor = overflowAnchor,
+        backdrop = tabBackdrop
+    )
+    val detailsOverflowItems = rememberTopBarOverflowItems(topBarHost)
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -378,42 +324,7 @@ fun MiuixDetailsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            topBarState.visibleItems.forEach { iconItem ->
-                                key(iconItem.id) {
-                                    when (iconItem.id) {
-                                        TopBarIconPrefs.DETAILS_FILTER -> {
-                                            MiuixTopBarCircleButton(
-                                                symbol = MiuixIcons.Symbol.Filter,
-                                                contentDescription = "筛选",
-                                                onClick = {
-                                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                                    showFilterMenu = true
-                                                },
-                                                modifier = Modifier.glassPopupAnchor(filterAnchor, cornerRadius = 21.dp),
-                                                iconModifier = Modifier.glassPopupAnchorContent(filterAnchor)
-                                            )
-                                        }
-                                        TopBarIconPrefs.DETAILS_QUICK_RECORD -> {
-                                            if (showQuickButton) {
-                                                var addBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                                Box(modifier = Modifier.onGloballyPositioned { addBtnCoords = it }) {
-                                                    MiuixTopBarCircleButton(
-                                                        symbol = MiuixIcons.Symbol.Add,
-                                                        contentDescription = "快捷记账",
-                                                        onClick = {
-                                                            openQuickRecord(
-                                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                                            )
-                                                        },
-                                                        onLongClickLabel = "AI 记账",
-                                                        onLongClick = openQuickAi
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            MiuixTopBarActionItems(topBarHost)
                             if (detailsOverflowItems.isNotEmpty()) {
                                 MiuixTopBarCircleButton(
                                     symbol = MiuixIcons.Symbol.More,
@@ -636,87 +547,7 @@ fun MiuixDetailsPage(
                 }
             }
         }
-        GlassTransformPopup(
-            show = showFilterMenu,
-            onDismissRequest = { showFilterMenu = false },
-            anchor = if (!topBarState.isShown(TopBarIconPrefs.DETAILS_FILTER)) overflowAnchor else filterAnchor,
-            backdrop = tabBackdrop,
-            anchorContent = if (!topBarState.isShown(TopBarIconPrefs.DETAILS_FILTER)) {
-                {}
-            } else {
-                {
-                    MiuixSymbolIcon(
-                        symbol = MiuixIcons.Symbol.Filter,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MiuixTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        ) {
-            GlassPopupItem(
-                text = "全部",
-                selected = state.filter.type == null,
-                onClick = {
-                    state.filter = state.filter.copy(type = null)
-                    state.pagerGeneration++
-                    showFilterMenu = false
-                }
-            )
-            GlassPopupItem(
-                text = "仅支出",
-                selected = state.filter.type == 0,
-                onClick = {
-                    state.filter = state.filter.copy(type = 0)
-                    state.pagerGeneration++
-                    showFilterMenu = false
-                }
-            )
-            GlassPopupItem(
-                text = "仅收入",
-                selected = state.filter.type == 1,
-                onClick = {
-                    state.filter = state.filter.copy(type = 1)
-                    state.pagerGeneration++
-                    showFilterMenu = false
-                }
-            )
-            GlassPopupItem(
-                text = "高级筛选…",
-                icon = filterIcon,
-                onClick = {
-                    showFilterMenu = false
-                    openAdvancedFilter()
-                }
-            )
-            GlassPopupItem(
-                text = "重置筛选",
-                onClick = {
-                    state.filter = DetailsFilterState()
-                    state.pagerGeneration++
-                    showFilterMenu = false
-                }
-            )
-            GlassPopupItem(
-                text = "效率工具箱",
-                onClick = {
-                    showFilterMenu = false
-                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
-                }
-            )
-            GlassPopupItem(
-                text = "设置",
-                onClick = {
-                    showFilterMenu = false
-                    context.startActivity(
-                        android.content.Intent(
-                            context,
-                            com.example.budgetapp.ui.SettingsActivity::class.java
-                        )
-                    )
-                }
-            )
-        }
+        MiuixTopBarActionOverlay(topBarHost)
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },

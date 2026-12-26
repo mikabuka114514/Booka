@@ -75,8 +75,12 @@ import com.example.budgetapp.miuix.MiuixAssetTransferActivity
 import com.example.budgetapp.miuix.MiuixDebtLentActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionItems
+import com.example.budgetapp.miuix.MiuixTopBarActionOverlay
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
+import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.TopBarOverflowPopup
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
@@ -475,66 +479,15 @@ fun MiuixAssetsPage(
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
 
-    val addAnchor = rememberGlassPopupAnchor()
-    var showAddMenu by remember { mutableStateOf(false) }
-    var showSortDialog by remember { mutableStateOf(false) }
-    val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
-    val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
-    val sortIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort2)
-    val depositIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Financial)
-    val transferIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
-    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.ASSETS)
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val openAssetSort: () -> Unit = {
-        if (filteredAccounts.size < 2) {
-            MiuixToastHelper.showShort(context, "当前列表不足两个账户，无需排序")
-        } else {
-            showSortDialog = true
-        }
-    }
-    val openAssetsSettings: () -> Unit = {
-        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-        com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
-            context,
-            com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
-        )
-    }
-    val openDeposit: (CardSourceBounds?) -> Unit = { bounds ->
-        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-        com.example.budgetapp.miuix.MiuixFixedDepositsActivity.startFromBounds(context, bounds)
-    }
-    val openTransfer: (CardSourceBounds?) -> Unit = { bounds ->
-        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-        if (safeAccounts.size < 2) {
-            MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
-        } else {
-            MiuixAssetTransferActivity.startFromBounds(context, bounds)
-        }
-    }
-    val assetsOverflowItems = buildList {
-        topBarState.hiddenItems.forEach { iconItem ->
-            when (iconItem.id) {
-                TopBarIconPrefs.ASSETS_SORT -> add(
-                    TopBarOverflowItem(label = "账户排序", icon = sortIcon, onClick = openAssetSort)
-                )
-                TopBarIconPrefs.ASSETS_SETTINGS -> add(
-                    TopBarOverflowItem(label = "资产设置", icon = settingsIcon, onClick = openAssetsSettings)
-                )
-                TopBarIconPrefs.ASSETS_DEPOSIT -> add(
-                    TopBarOverflowItem(label = "定期存款", icon = depositIcon) { openDeposit(null) }
-                )
-                TopBarIconPrefs.ASSETS_TRANSFER -> add(
-                    TopBarOverflowItem(label = "资产转移", icon = transferIcon) { openTransfer(null) }
-                )
-                TopBarIconPrefs.ASSETS_ADD -> add(
-                    TopBarOverflowItem(label = "新增资产", icon = addIcon) {
-                        MiuixAssetEditorActivity.startForNew(context, state.currentType)
-                    }
-                )
-            }
-        }
-    }
+    val topBarHost = rememberMiuixTopBarActionHost(
+        page = TopBarIconPage.ASSETS,
+        viewModel = viewModel,
+        fallbackOverflowAnchor = overflowAnchor,
+        backdrop = tabBackdrop
+    )
+    val assetsOverflowItems = rememberTopBarOverflowItems(topBarHost)
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -556,63 +509,7 @@ fun MiuixAssetsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            topBarState.visibleItems.forEach { iconItem ->
-                                key(iconItem.id) {
-                                    when (iconItem.id) {
-                                        TopBarIconPrefs.ASSETS_SORT -> {
-                                            MiuixTopBarCircleButton(
-                                                symbol = MiuixIcons.Symbol.Sort2,
-                                                contentDescription = "账户排序",
-                                                onClick = openAssetSort
-                                            )
-                                        }
-                                        TopBarIconPrefs.ASSETS_SETTINGS -> {
-                                            MiuixTopBarCircleButton(
-                                                symbol = MiuixIcons.Symbol.Settings,
-                                                contentDescription = "资产设置",
-                                                onClick = openAssetsSettings
-                                            )
-                                        }
-                                        TopBarIconPrefs.ASSETS_DEPOSIT -> {
-                                            var depositBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                            Box(modifier = Modifier.onGloballyPositioned { depositBtnCoords = it }) {
-                                                MiuixTopBarCircleButton(
-                                                    symbol = MiuixIcons.Symbol.Financial,
-                                                    contentDescription = "定期存款",
-                                                    onClick = {
-                                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                                        openDeposit(bounds)
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        TopBarIconPrefs.ASSETS_TRANSFER -> {
-                                            var transferBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                            Box(modifier = Modifier.onGloballyPositioned { transferBtnCoords = it }) {
-                                                MiuixTopBarCircleButton(
-                                                    symbol = MiuixIcons.Symbol.Sort1,
-                                                    contentDescription = "资产转移",
-                                                    onClick = {
-                                                        val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                                        openTransfer(bounds)
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        TopBarIconPrefs.ASSETS_ADD -> {
-                                            MiuixTopBarCircleButton(
-                                                symbol = MiuixIcons.Symbol.Add,
-                                                contentDescription = "新增资产",
-                                                onClick = {
-                                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                                    showAddMenu = true
-                                                },
-                                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            MiuixTopBarActionItems(topBarHost)
                             if (assetsOverflowItems.isNotEmpty()) {
                                 MiuixTopBarCircleButton(
                                     symbol = MiuixIcons.Symbol.More,
@@ -765,36 +662,7 @@ fun MiuixAssetsPage(
                 }
             }
         }
-        GlassTransformPopup(
-            show = showAddMenu,
-            onDismissRequest = { showAddMenu = false },
-            anchor = addAnchor,
-            backdrop = null,
-            anchorContent = {}
-        ) {
-            GlassPopupItem(
-                text = "新增资产",
-                icon = addIcon,
-                onClick = {
-                    showAddMenu = false
-                    MiuixAssetEditorActivity.startForNew(context, state.currentType)
-                }
-            )
-        }
-        AssetSortDialog(
-            show = showSortDialog,
-            accounts = filteredAccounts,
-            onDismiss = { showSortDialog = false },
-            onConfirm = { ordered ->
-                val merged = AssetAccountSortRules.mergeVisibleOrder(safeAccounts, ordered)
-                for (index in merged.indices) {
-                    merged[index].sortOrder = index
-                }
-                viewModel.updateAssetSortOrders(merged)
-                showSortDialog = false
-                MiuixToastHelper.showShort(context, "账户排序已保存")
-            }
-        )
+        MiuixTopBarActionOverlay(topBarHost)
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },

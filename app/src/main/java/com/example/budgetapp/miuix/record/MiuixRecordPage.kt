@@ -86,8 +86,12 @@ import com.example.budgetapp.miuix.MiuixModuleTopBarHeight
 import com.example.budgetapp.miuix.MiuixModuleTitleStartPadding
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionItems
+import com.example.budgetapp.miuix.MiuixTopBarActionOverlay
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
+import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -244,35 +248,11 @@ fun MiuixRecordTabScreen(
     var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
-    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.RECORD)
-    val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
-
-    val openQuickAi: () -> Boolean = {
-        if (AiConfig.load(context).isEnabledAndReady) {
-            HapticUtils.longPress(hostView)
-            AiChatDialogActivity.launch(context)
-            true
-        } else {
-            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
-            false
-        }
-    }
-
-    val openLongPressAction: () -> Boolean = {
-        when (RecordEntryGesturePrefs.get(context)) {
-            RecordEntryGesturePrefs.ACTION_AI_CHAT -> openQuickAi()
-            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
-                HapticUtils.longPress(hostView)
-                com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.start(context)
-                true
-            }
-            else -> {
-                HapticUtils.longPress(hostView)
-                com.example.budgetapp.miuix.MiuixVoiceBookkeepingActivity.start(context)
-                true
-            }
-        }
-    }
+    val recordTopBarHost = rememberMiuixTopBarActionHost(
+        page = TopBarIconPage.RECORD,
+        viewModel = viewModel,
+        fallbackOverflowAnchor = displayMenuAnchor
+    )
 
     // 点击账单：打开「账单详情」底部弹窗（编辑入口在弹窗内），不再直接进入编辑页。
     val openBill: (Transaction) -> Unit = { tx -> detailBillId = tx.id }
@@ -281,28 +261,6 @@ fun MiuixRecordTabScreen(
     val month = YearMonth.from(selectedDate)
     val stage = state.yearTransition.stage
 
-    val openDateJump: () -> Unit = {
-        if (state.yearTransition.stage != YearStage.ENTERING && state.yearTransition.stage != YearStage.LEAVING) {
-            HapticUtils.tap(hostView, HapticUtils.Scope.CALENDAR)
-            MiuixDatePickerHelper.showDatePicker(
-                activity ?: context,
-                selectedDate.year,
-                selectedDate.monthValue,
-                selectedDate.dayOfMonth
-            ) { y, m, d ->
-                state.dateSelection = CalendarDateSelection(LocalDate.of(y, m, d))
-                if (state.yearTransition.stage == YearStage.YEAR) {
-                    state.yearTransition.anchorMonth = state.dateSelection.date.monthValue
-                    state.mode = CalendarMode.MONTH
-                    state.yearTransition.stage = YearStage.LEAVING
-                }
-            }
-        }
-    }
-    val openQuickAdd: () -> Unit = {
-        HapticUtils.tap(hostView)
-        state.openQuickRecord(selectedDate)
-    }
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
 
     BackHandler(enabled = stage != YearStage.MONTH && lifecycleState == Lifecycle.State.RESUMED) {
@@ -340,16 +298,6 @@ fun MiuixRecordTabScreen(
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-
-    val activeTakeoverAaLedger = remember(allLedgers, state.aaTakeoverLedgerId) {
-        if (state.aaTakeoverLedgerId > 0L) {
-            allLedgers.orEmpty().firstOrNull {
-                it.id == state.aaTakeoverLedgerId && it.isAaMode && !it.isArchived
-            }
-        } else {
-            null
-        }
     }
 
     val dark = isMiuixDarkTheme(ThemeConfig.getMiuixColorMode(context))
@@ -432,37 +380,7 @@ fun MiuixRecordTabScreen(
         value = withContext(Dispatchers.Default) { resolveRecordLunarRange(firstDay, endDay) }
     }
     val density = LocalDensity.current
-    val dateJumpIcon = ImageVector.vectorResource(R.drawable.ic_miuix_jump_previous)
-    val aaOverflowIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Community)
-    val quickAddOverflowIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
-    val recordOverflowItems = buildList {
-        topBarState.hiddenItems.forEach { iconItem ->
-            when (iconItem.id) {
-                TopBarIconPrefs.RECORD_DATE_JUMP -> add(
-                    TopBarOverflowItem(label = "跳转到日期", icon = dateJumpIcon, onClick = openDateJump)
-                )
-                TopBarIconPrefs.RECORD_AA_LEDGER -> {
-                    val aaTakeover = activeTakeoverAaLedger
-                    if (aaTakeover != null) {
-                        add(TopBarOverflowItem(
-                            label = "AA 账本「${aaTakeover.name}」",
-                            icon = aaOverflowIcon,
-                            onClick = {
-                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                MiuixAaLedgerActivity.startFromBounds(context, aaTakeover.id, null)
-                            }
-                        ))
-                    }
-                }
-                TopBarIconPrefs.RECORD_QUICK_ADD -> {
-                    if (quickAddPlacement == QuickAddButtonPlacement.TOP_BAR) {
-                        add(TopBarOverflowItem(label = "记一笔", icon = quickAddOverflowIcon, onClick = openQuickAdd))
-                    }
-                }
-                // 设置按钮收起后仍可通过「更多 → 更多设置」进入，无需重复添加
-            }
-        }
-    }
+    val recordOverflowItems = rememberTopBarOverflowItems(recordTopBarHost)
 
     // 直接由外层 MiuixMainShell 的 rootBackdrop 负责模糊捕获，不再叠加内层 layerBackdrop 造成嵌套离屏录制污染
     Box(Modifier.fillMaxSize()) {
@@ -532,60 +450,7 @@ fun MiuixRecordTabScreen(
                         )
                     }
                 }
-                topBarState.visibleItems.forEach { iconItem ->
-                    key(iconItem.id) {
-                        when (iconItem.id) {
-                            TopBarIconPrefs.RECORD_DATE_JUMP -> {
-                                MiuixTopBarCircleButton(
-                                    imageVector = dateJumpIcon,
-                                    contentDescription = "跳转到日期",
-                                    onClick = openDateJump
-                                )
-                            }
-                            TopBarIconPrefs.RECORD_AA_LEDGER -> {
-                                val aaTakeover = activeTakeoverAaLedger
-                                if (aaTakeover != null) {
-                                    var aaBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                    Box(modifier = Modifier.onGloballyPositioned { aaBtnCoords = it }) {
-                                        MiuixTopBarCircleButton(
-                                            symbol = MiuixIcons.Symbol.Community,
-                                            contentDescription = "进入AA账本「${aaTakeover.name}」",
-                                            onClick = {
-                                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                                MiuixAaLedgerActivity.startFromBounds(context, aaTakeover.id, bounds)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            TopBarIconPrefs.RECORD_QUICK_ADD -> {
-                                if (quickAddPlacement == QuickAddButtonPlacement.TOP_BAR) {
-                                    MiuixTopBarCircleButton(
-                                        symbol = MiuixIcons.Symbol.Add,
-                                        contentDescription = "记一笔",
-                                        onClick = {
-                                            HapticUtils.tap(hostView)
-                                            state.openQuickRecord(selectedDate)
-                                        },
-                                        onLongClickLabel = "AI 记账",
-                                        onLongClick = { openLongPressAction() }
-                                    )
-                                }
-                            }
-                            TopBarIconPrefs.RECORD_SETTINGS -> {
-                                MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Settings,
-                                    contentDescription = "设置",
-                                    onClick = {
-                                        HapticUtils.tap(hostView)
-                                        context.startActivity(Intent(context, SettingsActivity::class.java))
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
+                MiuixTopBarActionItems(recordTopBarHost)
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多",
@@ -748,6 +613,8 @@ fun MiuixRecordTabScreen(
             }
         }
     }
+
+    MiuixTopBarActionOverlay(recordTopBarHost)
 
     RecordDisplayMenu(
         show = showDisplayMenu,
