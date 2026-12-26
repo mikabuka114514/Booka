@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -76,6 +77,8 @@ import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import com.example.budgetapp.miuix.TopBarOverflowItem
+import com.example.budgetapp.miuix.TopBarOverflowPopup
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.InstallmentDetailActivity
@@ -83,6 +86,8 @@ import com.example.budgetapp.util.AssetCategoryManager
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.TopBarIconPage
+import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import top.yukonga.miuix.kmp.basic.Card
@@ -101,6 +106,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Financial
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
@@ -474,6 +480,61 @@ fun MiuixAssetsPage(
     var showSortDialog by remember { mutableStateOf(false) }
     val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
+    val sortIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort2)
+    val depositIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Financial)
+    val transferIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
+    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.ASSETS)
+    val overflowAnchor = rememberGlassPopupAnchor()
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val openAssetSort: () -> Unit = {
+        if (filteredAccounts.size < 2) {
+            MiuixToastHelper.showShort(context, "当前列表不足两个账户，无需排序")
+        } else {
+            showSortDialog = true
+        }
+    }
+    val openAssetsSettings: () -> Unit = {
+        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+            context,
+            com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
+        )
+    }
+    val openDeposit: (CardSourceBounds?) -> Unit = { bounds ->
+        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        com.example.budgetapp.miuix.MiuixFixedDepositsActivity.startFromBounds(context, bounds)
+    }
+    val openTransfer: (CardSourceBounds?) -> Unit = { bounds ->
+        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        if (safeAccounts.size < 2) {
+            MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
+        } else {
+            MiuixAssetTransferActivity.startFromBounds(context, bounds)
+        }
+    }
+    val assetsOverflowItems = buildList {
+        topBarState.hiddenItems.forEach { iconItem ->
+            when (iconItem.id) {
+                TopBarIconPrefs.ASSETS_SORT -> add(
+                    TopBarOverflowItem(label = "账户排序", icon = sortIcon, onClick = openAssetSort)
+                )
+                TopBarIconPrefs.ASSETS_SETTINGS -> add(
+                    TopBarOverflowItem(label = "资产设置", icon = settingsIcon, onClick = openAssetsSettings)
+                )
+                TopBarIconPrefs.ASSETS_DEPOSIT -> add(
+                    TopBarOverflowItem(label = "定期存款", icon = depositIcon) { openDeposit(null) }
+                )
+                TopBarIconPrefs.ASSETS_TRANSFER -> add(
+                    TopBarOverflowItem(label = "资产转移", icon = transferIcon) { openTransfer(null) }
+                )
+                TopBarIconPrefs.ASSETS_ADD -> add(
+                    TopBarOverflowItem(label = "新增资产", icon = addIcon) {
+                        MiuixAssetEditorActivity.startForNew(context, state.currentType)
+                    }
+                )
+            }
+        }
+    }
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -495,65 +556,74 @@ fun MiuixAssetsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Sort2,
-                                contentDescription = "账户排序",
-                                onClick = {
-                                    if (filteredAccounts.size < 2) {
-                                        MiuixToastHelper.showShort(context, "当前列表不足两个账户，无需排序")
-                                    } else {
-                                        showSortDialog = true
-                                    }
-                                }
-                            )
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Settings,
-                                contentDescription = "资产设置",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
-                                        context,
-                                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_AUTO_ASSET
-                                    )
-                                }
-                            )
-                            var depositBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                            Box(modifier = Modifier.onGloballyPositioned { depositBtnCoords = it }) {
-                                MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Financial,
-                                    contentDescription = "定期存款",
-                                    onClick = {
-                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                        com.example.budgetapp.miuix.MiuixFixedDepositsActivity.startFromBounds(context, bounds)
-                                    }
-                                )
-                            }
-                            var transferBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                            Box(modifier = Modifier.onGloballyPositioned { transferBtnCoords = it }) {
-                                MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Sort1,
-                                    contentDescription = "资产转移",
-                                    onClick = {
-                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        if (safeAccounts.size < 2) {
-                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "至少需要两个资产账户才能进行转移")
-                                        } else {
-                                            val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                            MiuixAssetTransferActivity.startFromBounds(context, bounds)
+                            topBarState.visibleItems.forEach { iconItem ->
+                                key(iconItem.id) {
+                                    when (iconItem.id) {
+                                        TopBarIconPrefs.ASSETS_SORT -> {
+                                            MiuixTopBarCircleButton(
+                                                symbol = MiuixIcons.Symbol.Sort2,
+                                                contentDescription = "账户排序",
+                                                onClick = openAssetSort
+                                            )
+                                        }
+                                        TopBarIconPrefs.ASSETS_SETTINGS -> {
+                                            MiuixTopBarCircleButton(
+                                                symbol = MiuixIcons.Symbol.Settings,
+                                                contentDescription = "资产设置",
+                                                onClick = openAssetsSettings
+                                            )
+                                        }
+                                        TopBarIconPrefs.ASSETS_DEPOSIT -> {
+                                            var depositBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                            Box(modifier = Modifier.onGloballyPositioned { depositBtnCoords = it }) {
+                                                MiuixTopBarCircleButton(
+                                                    symbol = MiuixIcons.Symbol.Financial,
+                                                    contentDescription = "定期存款",
+                                                    onClick = {
+                                                        val bounds = CardSourceBounds.fromLayoutCoordinates(depositBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                                        openDeposit(bounds)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        TopBarIconPrefs.ASSETS_TRANSFER -> {
+                                            var transferBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                            Box(modifier = Modifier.onGloballyPositioned { transferBtnCoords = it }) {
+                                                MiuixTopBarCircleButton(
+                                                    symbol = MiuixIcons.Symbol.Sort1,
+                                                    contentDescription = "资产转移",
+                                                    onClick = {
+                                                        val bounds = CardSourceBounds.fromLayoutCoordinates(transferBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                                        openTransfer(bounds)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        TopBarIconPrefs.ASSETS_ADD -> {
+                                            MiuixTopBarCircleButton(
+                                                symbol = MiuixIcons.Symbol.Add,
+                                                contentDescription = "新增资产",
+                                                onClick = {
+                                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                                    showAddMenu = true
+                                                },
+                                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
+                                            )
                                         }
                                     }
+                                }
+                            }
+                            if (assetsOverflowItems.isNotEmpty()) {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.More,
+                                    contentDescription = "更多",
+                                    onClick = {
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        showOverflowMenu = true
+                                    },
+                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
                                 )
                             }
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Add,
-                                contentDescription = "新增资产",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    showAddMenu = true
-                                },
-                                modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
-                            )
                         }
                     }
                 )
@@ -724,6 +794,12 @@ fun MiuixAssetsPage(
                 showSortDialog = false
                 MiuixToastHelper.showShort(context, "账户排序已保存")
             }
+        )
+        TopBarOverflowPopup(
+            show = showOverflowMenu,
+            onDismissRequest = { showOverflowMenu = false },
+            anchor = overflowAnchor,
+            items = assetsOverflowItems
         )
         }
     }

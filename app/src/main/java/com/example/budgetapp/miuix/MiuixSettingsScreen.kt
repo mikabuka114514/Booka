@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Tags
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
@@ -76,6 +77,7 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MotionPolicy
 import com.example.budgetapp.util.ShizukuManager
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
@@ -182,12 +184,14 @@ fun MiuixSettingsScreen(
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
+    var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
 
     val refreshRootSummary: () -> Unit = {
         colorMode = ThemeConfig.getMiuixColorMode(context)
         colorSource = ThemeConfig.getMiuixColorSource(context)
         paletteStyleIndex = ThemeConfig.getMiuixPaletteStyleIndex(context)
         hapticEnabled = com.example.budgetapp.util.HapticUtils.isEnabled(context)
+        topBarHiddenIconCount = TopBarIconPrefs.hiddenCount(context)
         hapticScopeVersion++
     }
 
@@ -362,6 +366,17 @@ fun MiuixSettingsScreen(
                                         title = "应用默认页面设置",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeScreen, Color(0xFF2F7BFF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.DefaultPage) }
+                                    )
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TopBarIcons, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "顶栏图标",
+                                        summary = if (topBarHiddenIconCount == 0) {
+                                            "自定义各页面顶栏直接显示的图标"
+                                        } else {
+                                            "已收起 $topBarHiddenIconCount 个图标，点击自定义"
+                                        },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Tune, Color(0xFF5B6DF6)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.TopBarIcons) }
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WidgetPicker, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -723,6 +738,7 @@ fun MiuixSettingsScreen(
 
                 MiuixSettingsRoute.ThemeSettings -> MiuixThemeSettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.DefaultPage -> MiuixDefaultPageScreen(onBack = popPage)
+                MiuixSettingsRoute.TopBarIcons -> MiuixTopBarIconSettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.HapticSettings -> MiuixHapticSettingsPage(
                     onBack = {
                         refreshRootSummary()

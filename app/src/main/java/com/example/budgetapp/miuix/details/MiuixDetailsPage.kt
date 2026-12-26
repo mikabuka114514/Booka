@@ -70,6 +70,8 @@ import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
+import com.example.budgetapp.miuix.TopBarOverflowItem
+import com.example.budgetapp.miuix.TopBarOverflowPopup
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
@@ -79,6 +81,8 @@ import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.TopBarIconPage
+import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -103,6 +107,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Filter
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -288,6 +293,24 @@ fun MiuixDetailsPage(
     val filterAnchor = rememberGlassPopupAnchor()
     var showFilterMenu by remember { mutableStateOf(false) }
     val filterIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
+    val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
+    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.DETAILS)
+    val overflowAnchor = rememberGlassPopupAnchor()
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val detailsOverflowItems = buildList {
+        topBarState.hiddenItems.forEach { iconItem ->
+            when (iconItem.id) {
+                TopBarIconPrefs.DETAILS_FILTER -> add(
+                    TopBarOverflowItem(label = "筛选", icon = filterIcon) { showFilterMenu = true }
+                )
+                TopBarIconPrefs.DETAILS_QUICK_RECORD -> {
+                    if (showQuickButton) {
+                        add(TopBarOverflowItem(label = "快捷记账", icon = addIcon) { openQuickRecord(null) })
+                    }
+                }
+            }
+        }
+    }
     val openAdvancedFilter = {
         val f = state.filter
         MiuixModuleDialogsHelper.showDetailsFilterSheet(
@@ -355,31 +378,52 @@ fun MiuixDetailsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Filter,
-                                contentDescription = "更多",
-                                onClick = {
-                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    showFilterMenu = true
-                                },
-                                modifier = Modifier.glassPopupAnchor(filterAnchor, cornerRadius = 21.dp),
-                                iconModifier = Modifier.glassPopupAnchorContent(filterAnchor)
-                            )
-                            if (showQuickButton) {
-                                var addBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                Box(modifier = Modifier.onGloballyPositioned { addBtnCoords = it }) {
-                                    MiuixTopBarCircleButton(
-                                        symbol = MiuixIcons.Symbol.Add,
-                                        contentDescription = "快捷记账",
-                                        onClick = {
-                                            openQuickRecord(
-                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                            topBarState.visibleItems.forEach { iconItem ->
+                                key(iconItem.id) {
+                                    when (iconItem.id) {
+                                        TopBarIconPrefs.DETAILS_FILTER -> {
+                                            MiuixTopBarCircleButton(
+                                                symbol = MiuixIcons.Symbol.Filter,
+                                                contentDescription = "筛选",
+                                                onClick = {
+                                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                                    showFilterMenu = true
+                                                },
+                                                modifier = Modifier.glassPopupAnchor(filterAnchor, cornerRadius = 21.dp),
+                                                iconModifier = Modifier.glassPopupAnchorContent(filterAnchor)
                                             )
-                                        },
-                                        onLongClickLabel = "AI 记账",
-                                        onLongClick = openQuickAi
-                                    )
+                                        }
+                                        TopBarIconPrefs.DETAILS_QUICK_RECORD -> {
+                                            if (showQuickButton) {
+                                                var addBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                                Box(modifier = Modifier.onGloballyPositioned { addBtnCoords = it }) {
+                                                    MiuixTopBarCircleButton(
+                                                        symbol = MiuixIcons.Symbol.Add,
+                                                        contentDescription = "快捷记账",
+                                                        onClick = {
+                                                            openQuickRecord(
+                                                                CardSourceBounds.fromLayoutCoordinates(addBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                                            )
+                                                        },
+                                                        onLongClickLabel = "AI 记账",
+                                                        onLongClick = openQuickAi
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
+                            }
+                            if (detailsOverflowItems.isNotEmpty()) {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.More,
+                                    contentDescription = "更多",
+                                    onClick = {
+                                        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        showOverflowMenu = true
+                                    },
+                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                )
                             }
                         }
                     }
@@ -595,15 +639,19 @@ fun MiuixDetailsPage(
         GlassTransformPopup(
             show = showFilterMenu,
             onDismissRequest = { showFilterMenu = false },
-            anchor = filterAnchor,
+            anchor = if (!topBarState.isShown(TopBarIconPrefs.DETAILS_FILTER)) overflowAnchor else filterAnchor,
             backdrop = tabBackdrop,
-            anchorContent = {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Filter,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MiuixTheme.colorScheme.onSurface
-                )
+            anchorContent = if (!topBarState.isShown(TopBarIconPrefs.DETAILS_FILTER)) {
+                {}
+            } else {
+                {
+                    MiuixSymbolIcon(
+                        symbol = MiuixIcons.Symbol.Filter,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MiuixTheme.colorScheme.onSurface
+                    )
+                }
             }
         ) {
             GlassPopupItem(
@@ -669,6 +717,12 @@ fun MiuixDetailsPage(
                 }
             )
         }
+        TopBarOverflowPopup(
+            show = showOverflowMenu,
+            onDismissRequest = { showOverflowMenu = false },
+            anchor = overflowAnchor,
+            items = detailsOverflowItems
+        )
         }
     }
 }

@@ -59,6 +59,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.Root> { content(it as T) }
         entry<MiuixSettingsRoute.ThemeSettings> { content(it as T) }
         entry<MiuixSettingsRoute.DefaultPage> { content(it as T) }
+        entry<MiuixSettingsRoute.TopBarIcons> { content(it as T) }
         entry<MiuixSettingsRoute.HapticSettings> { content(it as T) }
         entry<MiuixSettingsRoute.CategorySettings> { content(it as T) }
         entry<MiuixSettingsRoute.BudgetManagement> { content(it as T) }
@@ -126,6 +127,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object Root : MiuixSettingsRoute
     data object ThemeSettings : MiuixSettingsRoute
     data object DefaultPage : MiuixSettingsRoute
+    data object TopBarIcons : MiuixSettingsRoute
     data object HapticSettings : MiuixSettingsRoute
     data object CategorySettings : MiuixSettingsRoute
     data object BudgetManagement : MiuixSettingsRoute

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -20,7 +21,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Tune
 /**
  * 记账页右上角「更多」的 Miuix 玻璃变换菜单（GlassTransformPopup + GlassPopupItem）：
  * 从「更多」按钮原位变换展开，贴近按钮弹出。
- * 包含：热力背景开关、「热力图：指标」二级菜单（结余 / 支出 / 收入）、记账管理与更多设置入口。
+ * 包含：热力背景开关、「热力图：指标」二级菜单（结余 / 支出 / 收入）、记账管理与更多设置入口，
+ * 以及用户在「设置 → 顶栏图标」中收起、改为在「更多」菜单中显示的顶栏图标动作。
  */
 @Composable
 internal fun BoxScope.RecordDisplayMenu(
@@ -35,6 +37,7 @@ internal fun BoxScope.RecordDisplayMenu(
     onToggleDayAmountMode: () -> Unit = {},
     onOpenRecordManagement: () -> Unit,
     onOpenSettings: () -> Unit,
+    overflowItems: List<TopBarOverflowItem> = emptyList(),
 ) {
     var choosingMetric by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
@@ -77,6 +80,16 @@ internal fun BoxScope.RecordDisplayMenu(
                     onToggleDayAmountMode()
                 }
             )
+            overflowItems.forEach { item ->
+                GlassPopupItem(
+                    text = item.label,
+                    icon = item.icon,
+                    onClick = {
+                        onDismissRequest()
+                        item.onClick()
+                    }
+                )
+            }
             GlassPopupItem(
                 text = "记账管理",
                 icon = managementIcon,

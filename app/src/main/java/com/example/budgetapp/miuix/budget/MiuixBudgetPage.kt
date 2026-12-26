@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,11 +63,15 @@ import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.SmallTitle
+import com.example.budgetapp.miuix.TopBarOverflowItem
+import com.example.budgetapp.miuix.TopBarOverflowPopup
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.ui.BudgetHistoryActivity
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.TopBarIconPage
+import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,6 +93,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -281,6 +287,38 @@ fun MiuixBudgetPage(
     val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
     val timerIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Timer)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
+    val topBarState = TopBarIconPrefs.rememberState(TopBarIconPage.BUDGET)
+    val overflowAnchor = rememberGlassPopupAnchor()
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val openBudgetManagement: () -> Unit = {
+        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+            context,
+            com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT
+        )
+    }
+    val openBudgetHistory: (CardSourceBounds?) -> Unit = { bounds ->
+        HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        CardSourceBounds.startActivity(context, Intent(context, BudgetHistoryActivity::class.java), bounds)
+    }
+    val addGoalIconVisible = !isDetailedEnabled || pagerState.currentPage == 1
+    val budgetOverflowItems = buildList {
+        topBarState.hiddenItems.forEach { iconItem ->
+            when (iconItem.id) {
+                TopBarIconPrefs.BUDGET_SETTINGS -> add(
+                    TopBarOverflowItem(label = "预算管理设置", icon = settingsIcon, onClick = openBudgetManagement)
+                )
+                TopBarIconPrefs.BUDGET_HISTORY -> add(
+                    TopBarOverflowItem(label = "预算历史", icon = timerIcon) { openBudgetHistory(null) }
+                )
+                TopBarIconPrefs.BUDGET_ADD_GOAL -> {
+                    if (addGoalIconVisible) {
+                        add(TopBarOverflowItem(label = "添加目标", icon = addIcon, onClick = openAddGoal))
+                    }
+                }
+            }
+        }
+    }
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -302,42 +340,54 @@ fun MiuixBudgetPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Settings,
-                                contentDescription = "预算管理设置",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
-                                        context,
-                                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT
-                                    )
+                            topBarState.visibleItems.forEach { iconItem ->
+                                key(iconItem.id) {
+                                    when (iconItem.id) {
+                                        TopBarIconPrefs.BUDGET_SETTINGS -> {
+                                            MiuixTopBarCircleButton(
+                                                symbol = MiuixIcons.Symbol.Settings,
+                                                contentDescription = "预算管理设置",
+                                                onClick = openBudgetManagement
+                                            )
+                                        }
+                                        TopBarIconPrefs.BUDGET_HISTORY -> {
+                                            var historyBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                            Box(modifier = Modifier.onGloballyPositioned { historyBtnCoords = it }) {
+                                                MiuixTopBarCircleButton(
+                                                    symbol = MiuixIcons.Symbol.Timer,
+                                                    contentDescription = "预算历史",
+                                                    onClick = {
+                                                        val bounds = CardSourceBounds.fromLayoutCoordinates(historyBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                                        openBudgetHistory(bounds)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        TopBarIconPrefs.BUDGET_ADD_GOAL -> {
+                                            if (addGoalIconVisible) {
+                                                MiuixTopBarCircleButton(
+                                                    symbol = MiuixIcons.Symbol.Add,
+                                                    contentDescription = "添加目标",
+                                                    onClick = {
+                                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                                        showAddMenu = true
+                                                    },
+                                                    modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            )
-                            var historyBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                            Box(modifier = Modifier.onGloballyPositioned { historyBtnCoords = it }) {
+                            }
+                            if (budgetOverflowItems.isNotEmpty()) {
                                 MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Timer,
-                                    contentDescription = "预算历史",
+                                    symbol = MiuixIcons.Symbol.More,
+                                    contentDescription = "更多",
                                     onClick = {
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        val bounds = CardSourceBounds.fromLayoutCoordinates(historyBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                        CardSourceBounds.startActivity(
-                                            context,
-                                            Intent(context, BudgetHistoryActivity::class.java),
-                                            bounds
-                                        )
-                                    }
-                                )
-                            }
-                            if (!isDetailedEnabled || pagerState.currentPage == 1) {
-                                MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Add,
-                                    contentDescription = "添加目标",
-                                    onClick = {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                        showAddMenu = true
+                                        showOverflowMenu = true
                                     },
-                                    modifier = Modifier.glassPopupAnchor(addAnchor, cornerRadius = 21.dp, floating = true)
+                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
                                 )
                             }
                         }
@@ -539,6 +589,12 @@ fun MiuixBudgetPage(
                 }
             )
         }
+        TopBarOverflowPopup(
+            show = showOverflowMenu,
+            onDismissRequest = { showOverflowMenu = false },
+            anchor = overflowAnchor,
+            items = budgetOverflowItems
+        )
         }
     }
 }
