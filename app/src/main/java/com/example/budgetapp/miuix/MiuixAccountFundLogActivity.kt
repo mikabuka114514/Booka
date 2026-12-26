@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -726,23 +727,16 @@ private fun filteredEmpty(nodes: List<BalanceNode>, buckets: List<FlowBucket>): 
 
 @Composable
 private fun TrendModePill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
-                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.5.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
-        )
-    }
+    MiuixSelectableChip(
+        text = label,
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+        selectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 11.5.sp),
+        cornerRadius = 50.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+    )
 }
 
 @Composable

@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -735,20 +736,12 @@ private fun LedgerTagChip(badge: LedgerBadge) {
         BadgeStyle.ACCENT -> accentColor.copy(alpha = 0.16f) to accentColor
         BadgeStyle.MUTED -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f) to MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = badge.text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = fg,
-            maxLines = 1
-        )
-    }
+    MiuixTagBadge(
+        text = badge.text,
+        color = fg,
+        backgroundColor = bg,
+        fontWeight = FontWeight.SemiBold
+    )
 }
 
 @Composable
@@ -1080,30 +1073,23 @@ private fun ModeOptionChip(
     onClick: () -> Unit
 ) {
     val primary = MiuixTheme.colorScheme.primary
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .miuixDialogItemGlass(
-                cornerRadius = 12.dp,
-                fallbackBg = if (selected) primary.copy(alpha = 0.15f) else MiuixTheme.colorScheme.surface,
-                highlighted = selected
-            )
-            .border(
-                width = if (selected) 1.5.dp else 0.8.dp,
-                color = if (selected) primary else MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = title,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) primary else MiuixTheme.colorScheme.onSurface
-        )
-    }
+    MiuixSelectableChip(
+        text = title,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        selectedContainerColor = primary.copy(alpha = 0.15f),
+        unselectedContainerColor = MiuixTheme.colorScheme.surface,
+        selectedContentColor = primary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+        selectedFontWeight = FontWeight.SemiBold,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 14.sp),
+        cornerRadius = 12.dp,
+        contentPadding = PaddingValues(vertical = 10.dp),
+        borderColor = if (selected) primary else MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
+        borderWidth = if (selected) 1.5.dp else 0.8.dp
+    )
 }
 
 @Composable

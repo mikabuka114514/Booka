@@ -442,23 +442,16 @@ private fun CurrencyChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Text(
+    MiuixSelectableChip(
         text = symbol,
-        fontSize = 13.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
-                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-            )
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+        selectedFontWeight = FontWeight.SemiBold,
+        textStyle = TextStyle(fontSize = 13.sp),
+        cornerRadius = 50.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        role = Role.RadioButton
     )
 }
 

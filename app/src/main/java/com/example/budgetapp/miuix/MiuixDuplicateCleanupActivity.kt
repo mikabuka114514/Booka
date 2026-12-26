@@ -495,31 +495,7 @@ private fun ScanWindowChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val containerColor = if (selected) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-    } else {
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    }
-    val contentColor = if (selected) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(containerColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = contentColor
-        )
-    }
+    MiuixSelectableChip(text = text, selected = selected, onClick = onClick)
 }
 
 @Composable

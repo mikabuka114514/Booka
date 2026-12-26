@@ -424,31 +424,22 @@ private fun MiuixAaExpenseEditorScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                BasicTextField(
+                                MiuixInlineTextField(
                                     value = amountText,
                                     onValueChange = { amountText = sanitizeAaDecimal(it, 2) },
-                                    singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     textStyle = TextStyle(
                                         fontSize = 30.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MiuixTheme.colorScheme.onSurface
                                     ),
-                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                    modifier = Modifier.weight(1f),
-                                    decorationBox = { inner ->
-                                        Box(contentAlignment = Alignment.CenterStart) {
-                                            if (amountText.isEmpty()) {
-                                                Text(
-                                                    text = "0.00",
-                                                    fontSize = 30.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
-                                                )
-                                            }
-                                            inner()
-                                        }
-                                    }
+                                    placeholder = "0.00",
+                                    placeholderTextStyle = TextStyle(
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
 
@@ -470,28 +461,19 @@ private fun MiuixAaExpenseEditorScreen(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.width(48.dp)
                                 )
-                                BasicTextField(
+                                MiuixInlineTextField(
                                     value = titleText,
                                     onValueChange = { titleText = it.replace("\n", "").take(24) },
-                                    singleLine = true,
                                     textStyle = TextStyle(
                                         fontSize = 14.5.sp,
                                         color = MiuixTheme.colorScheme.onSurface
                                     ),
-                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                    modifier = Modifier.weight(1f),
-                                    decorationBox = { inner ->
-                                        Box(contentAlignment = Alignment.CenterStart) {
-                                            if (titleText.isEmpty()) {
-                                                Text(
-                                                    text = "例如：晚饭、油费、门票（留空自动用分类）",
-                                                    fontSize = 14.sp,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                                )
-                                            }
-                                            inner()
-                                        }
-                                    }
+                                    placeholder = "例如：晚饭、油费、门票（留空自动用分类）",
+                                    placeholderTextStyle = TextStyle(
+                                        fontSize = 14.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
 
@@ -513,28 +495,19 @@ private fun MiuixAaExpenseEditorScreen(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.width(48.dp)
                                 )
-                                BasicTextField(
+                                MiuixInlineTextField(
                                     value = noteText,
                                     onValueChange = { noteText = it.replace("\n", "").take(60) },
-                                    singleLine = true,
                                     textStyle = TextStyle(
                                         fontSize = 14.5.sp,
                                         color = MiuixTheme.colorScheme.onSurface
                                     ),
-                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                    modifier = Modifier.weight(1f),
-                                    decorationBox = { inner ->
-                                        Box(contentAlignment = Alignment.CenterStart) {
-                                            if (noteText.isEmpty()) {
-                                                Text(
-                                                    text = "添加备注（可选）",
-                                                    fontSize = 14.sp,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                                )
-                                            }
-                                            inner()
-                                        }
-                                    }
+                                    placeholder = "添加备注（可选）",
+                                    placeholderTextStyle = TextStyle(
+                                        fontSize = 14.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -634,28 +607,15 @@ private fun MiuixAaExpenseEditorScreen(
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    BasicTextField(
+                                    MiuixInlineTextField(
                                         value = customCategoryText,
                                         onValueChange = { customCategoryText = it.replace("\n", "").take(12) },
-                                        singleLine = true,
                                         textStyle = TextStyle(
                                             fontSize = 14.sp,
                                             color = MiuixTheme.colorScheme.onSurface
                                         ),
-                                        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (customCategoryText.isEmpty()) {
-                                                    Text(
-                                                        text = "输入自定义分类名称",
-                                                        fontSize = 14.sp,
-                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                                    )
-                                                }
-                                                inner()
-                                            }
-                                        }
+                                        placeholder = "输入自定义分类名称",
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
@@ -1059,12 +1019,11 @@ private fun MiuixAaExpenseEditorScreen(
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
-                                                BasicTextField(
+                                                MiuixInlineTextField(
                                                     value = valStr,
                                                     onValueChange = { input ->
                                                         exactInputs = exactInputs + (mid to sanitizeAaDecimal(input, 2))
                                                     },
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     textStyle = TextStyle(
                                                         fontSize = 14.5.sp,
@@ -1072,23 +1031,12 @@ private fun MiuixAaExpenseEditorScreen(
                                                         color = MiuixTheme.colorScheme.onSurface,
                                                         textAlign = TextAlign.End
                                                     ),
-                                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                                    modifier = Modifier.weight(1f),
-                                                    decorationBox = { inner ->
-                                                        Box(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            contentAlignment = Alignment.CenterEnd
-                                                        ) {
-                                                            if (valStr.isEmpty()) {
-                                                                Text(
-                                                                    text = "0.00",
-                                                                    fontSize = 14.sp,
-                                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
-                                                                )
-                                                            }
-                                                            inner()
-                                                        }
-                                                    }
+                                                    placeholder = "0.00",
+                                                    placeholderTextStyle = TextStyle(
+                                                        fontSize = 14.sp,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
+                                                    ),
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                             }
                                         }
@@ -1151,12 +1099,11 @@ private fun MiuixAaExpenseEditorScreen(
                                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                BasicTextField(
+                                                MiuixInlineTextField(
                                                     value = wStr,
                                                     onValueChange = { input ->
                                                         weightInputs = weightInputs + (mid to sanitizeAaDecimal(input, 1))
                                                     },
-                                                    singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     textStyle = TextStyle(
                                                         fontSize = 14.sp,
@@ -1164,7 +1111,6 @@ private fun MiuixAaExpenseEditorScreen(
                                                         color = MiuixTheme.colorScheme.onSurface,
                                                         textAlign = TextAlign.Center
                                                     ),
-                                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -1254,20 +1200,17 @@ private fun SubCatPill(
     unselectedBg: Color,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (selected) MiuixTheme.colorScheme.primary else unselectedBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface,
-            maxLines = 1
-        )
-    }
+    MiuixSelectableChip(
+        text = text,
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary,
+        unselectedContainerColor = unselectedBg,
+        selectedContentColor = MiuixTheme.colorScheme.onPrimary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+        selectedFontWeight = FontWeight.SemiBold,
+        textStyle = TextStyle(fontSize = 12.5.sp),
+        cornerRadius = 50.dp,
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)
+    )
 }

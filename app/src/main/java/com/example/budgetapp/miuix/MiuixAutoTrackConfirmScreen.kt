@@ -1839,32 +1839,33 @@ private fun CategoryChip(
 ) {
     val primary = MiuixTheme.colorScheme.primary
     val onSurface = MiuixTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(if (small) 8.dp else 10.dp)
-    val bg = if (selected) primary else onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
     val contentColor = if (selected) MiuixTheme.colorScheme.onPrimary else onSurface.copy(alpha = 0.86f)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .clickable { onClick() }
-            .padding(horizontal = if (small) 7.dp else 9.dp, vertical = if (small) 4.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        MiuixSymbolIcon(
-            symbol = symbol,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(if (small) 13.dp else 15.dp)
-        )
-        Text(
-            text = label,
-            fontSize = if (small) 11.5.sp else 12.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1
-        )
-    }
+    MiuixSelectableChip(
+        text = label,
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = primary,
+        unselectedContainerColor = onSurface.copy(alpha = if (isDark) 0.08f else 0.05f),
+        selectedContentColor = MiuixTheme.colorScheme.onPrimary,
+        unselectedContentColor = onSurface.copy(alpha = 0.86f),
+        selectedFontWeight = FontWeight.SemiBold,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = if (small) 11.5.sp else 12.5.sp),
+        cornerRadius = if (small) 8.dp else 10.dp,
+        contentPadding = PaddingValues(
+            horizontal = if (small) 7.dp else 9.dp,
+            vertical = if (small) 4.dp else 6.dp
+        ),
+        leadingIcon = {
+            MiuixSymbolIcon(
+                symbol = symbol,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(if (small) 13.dp else 15.dp)
+            )
+        },
+        iconSpacing = 4.dp
+    )
 }
 
 @Composable
@@ -1982,25 +1983,22 @@ private fun TagChip(
     accent: Color,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    val bg = accent.copy(alpha = if (active) 0.20f else 0.10f)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .then(if (active) Modifier.border(1.dp, accent.copy(alpha = 0.55f), shape) else Modifier)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = accent,
-            maxLines = 1
-        )
-    }
+    MiuixSelectableChip(
+        text = text,
+        selected = active,
+        onClick = onClick,
+        selectedContainerColor = accent.copy(alpha = 0.20f),
+        unselectedContainerColor = accent.copy(alpha = 0.10f),
+        selectedContentColor = accent,
+        unselectedContentColor = accent,
+        selectedFontWeight = FontWeight.SemiBold,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 12.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+        borderColor = if (active) accent.copy(alpha = 0.55f) else null,
+        borderWidth = if (active) 1.dp else 0.dp
+    )
 }
 
 private fun categorySymbolFor(name: String, isIncome: Boolean = false): VariableSymbol {
@@ -2392,30 +2390,22 @@ private fun AutoTrackMainPage(
                 }
                 Spacer(modifier = Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    BasicTextField(
+                    MiuixInlineTextField(
                         value = noteText,
                         onValueChange = onNoteChange,
-                        singleLine = true,
                         textStyle = TextStyle(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             color = onSurface,
                             textAlign = TextAlign.Start
                         ),
-                        cursorBrush = SolidColor(primary),
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (noteText.isEmpty()) {
-                                    Text(
-                                        text = "添加商户 / 摘要",
-                                        fontSize = 15.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
+                        placeholder = "添加商户 / 摘要",
+                        placeholderTextStyle = TextStyle(
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                        ),
+                        cursorColor = primary,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Row(
                         modifier = Modifier
@@ -2424,10 +2414,9 @@ private fun AutoTrackMainPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        BasicTextField(
+                        MiuixInlineTextField(
                             value = amountDisplay,
                             onValueChange = { onAmountChange(sanitizeAmountInput(it)) },
-                            singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = TextStyle(
                                 fontSize = 30.sp,
@@ -2436,13 +2425,8 @@ private fun AutoTrackMainPage(
                                 textAlign = TextAlign.Start,
                                 fontFeatureSettings = "tnum"
                             ),
-                            cursorBrush = SolidColor(amountColor),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.CenterStart) {
-                                    innerTextField()
-                                }
-                            }
+                            cursorColor = amountColor,
+                            modifier = Modifier.weight(1f)
                         )
                         if (aiRecognizing || aiRefining) {
                             Row(
@@ -2905,28 +2889,20 @@ private fun AutoTrackMainPage(
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
-                        BasicTextField(
+                        MiuixInlineTextField(
                             value = remarkText,
                             onValueChange = onRemarkChange,
-                            singleLine = true,
                             textStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = onSurface
                             ),
-                            cursorBrush = SolidColor(primary),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.CenterStart) {
-                                    if (remarkText.isEmpty()) {
-                                        Text(
-                                            text = "添加备注（可选）",
-                                            fontSize = 14.sp,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            }
+                            placeholder = "添加备注（可选）",
+                            placeholderTextStyle = TextStyle(
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                            ),
+                            cursorColor = primary,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }

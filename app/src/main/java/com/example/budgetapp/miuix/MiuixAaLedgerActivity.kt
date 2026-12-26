@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -680,32 +681,21 @@ private fun AaActionPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bg = if (highlighted) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-    }
-    val fg = if (highlighted) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = fg,
-            maxLines = 1
-        )
-    }
+    MiuixSelectableChip(
+        text = text,
+        selected = highlighted,
+        onClick = onClick,
+        modifier = modifier,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+        unselectedContainerColor = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+        selectedFontWeight = FontWeight.Medium,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 13.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(vertical = 8.dp)
+    )
 }
 
 private val expenseDateFmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
@@ -835,33 +825,21 @@ private fun AaSelectChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val fg = if (selected) MiuixTheme.colorScheme.primary
-    else MiuixTheme.colorScheme.onSurface
-    Box(
-        modifier = modifier
-            .miuixDialogItemGlass(
-                cornerRadius = 10.dp,
-                fallbackBg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                else MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                highlighted = selected
-            )
-            .border(
-                width = if (selected) 1.dp else 0.dp,
-                color = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.4f) else Color.Transparent,
-                shape = RoundedCornerShape(10.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = fg,
-            maxLines = 1
-        )
-    }
+    MiuixSelectableChip(
+        text = text,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f),
+        unselectedContainerColor = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+        textStyle = TextStyle(fontSize = 13.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+        borderColor = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.4f) else null,
+        borderWidth = if (selected) 1.dp else 0.dp
+    )
 }
 
 @Composable

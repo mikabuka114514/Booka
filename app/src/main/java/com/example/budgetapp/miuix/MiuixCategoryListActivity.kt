@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -441,28 +442,19 @@ private fun SubCategoryChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-
-    val chipModifier = Modifier
-        .clip(RoundedCornerShape(14.dp))
-        .background(
-            if (selected) MiuixTheme.colorScheme.primary
-            else MiuixTheme.colorScheme.surfaceContainer
-        )
-
-    Box(
-        modifier = chipModifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-        )
-    }
+    MiuixSelectableChip(
+        text = label,
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary,
+        unselectedContainerColor = MiuixTheme.colorScheme.surfaceContainer,
+        selectedContentColor = MiuixTheme.colorScheme.onPrimary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+        selectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 13.sp),
+        cornerRadius = 14.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+    )
 }
 
 @Composable

@@ -82,7 +82,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.example.budgetapp.miuix.MiuixSelectableChip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1833,36 +1835,30 @@ private fun QuickChip(
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (active) colors.primary.copy(alpha = 0.18f) else colors.surfaceContainer)
-            .border(
-                width = 0.85.dp,
-                color = if (active) colors.primary.copy(alpha = 0.60f) else colors.outline.copy(alpha = 0.65f),
-                shape = shape
+    MiuixSelectableChip(
+        text = text,
+        selected = active,
+        onClick = onClick,
+        selectedContainerColor = colors.primary.copy(alpha = 0.18f),
+        unselectedContainerColor = colors.surfaceContainer,
+        selectedContentColor = colors.primary,
+        unselectedContentColor = colors.onSurface,
+        selectedFontWeight = FontWeight.SemiBold,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 12.sp),
+        cornerRadius = 999.dp,
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.5.dp),
+        borderColor = if (active) colors.primary.copy(alpha = 0.60f) else colors.outline.copy(alpha = 0.65f),
+        borderWidth = 0.85.dp,
+        leadingIcon = {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (active) colors.primary else colors.onSurfaceVariantSummary,
+                modifier = Modifier.size(14.dp)
             )
-            .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 5.5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = if (active) colors.primary else colors.onSurfaceVariantSummary,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (active) colors.primary else colors.onSurface,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
+        }
+    )
 }
 
 @Composable

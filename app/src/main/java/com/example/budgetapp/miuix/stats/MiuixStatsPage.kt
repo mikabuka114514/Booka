@@ -4,6 +4,10 @@ import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.GradientDrawable
 import android.widget.Toast
+import com.example.budgetapp.miuix.MiuixSelectableChip
+import com.example.budgetapp.miuix.MiuixTagBadge
+import com.example.budgetapp.miuix.MiuixToastHelper
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -254,7 +258,7 @@ fun MiuixStatsPage(
             if (!nextEnabled) {
                 isAmortizeViewEnabled = false
                 statsModePrefs.edit().putBoolean("stats_amortize_view", false).apply()
-                Toast.makeText(context, "已切换至现金流视角", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "已切换至现金流视角")
             } else {
                 isTogglingAmortize = true
                 val targetLedgerId = resolvedLedgerId
@@ -277,7 +281,7 @@ fun MiuixStatsPage(
                     statsModePrefs.edit().putBoolean("stats_amortize_view", true).apply()
                     isTogglingAmortize = false
                     if (shouldShowAmortizeToggleToast(state.currentMode)) {
-                        Toast.makeText(context, "已切换至摊销视角（大额按月均摊）", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已切换至摊销视角（大额按月均摊）")
                     }
                 }
             }
@@ -970,20 +974,7 @@ private fun StatsOverviewCard(
 
 @Composable
 private fun MomPill(text: String, color: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 11.sp,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    MiuixTagBadge(text = text, color = color)
 }
 
 @Composable
@@ -1299,25 +1290,19 @@ private fun TrendStylePill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    val fg = if (selected) MiuixTheme.colorScheme.primary
-    else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = fg
-        )
-    }
+    MiuixSelectableChip(
+        text = label,
+        selected = selected,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+        unselectedContainerColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        selectedFontWeight = FontWeight.SemiBold,
+        textStyle = TextStyle(fontSize = 12.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+    )
 }
 
 @Composable

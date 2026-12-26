@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1126,20 +1128,19 @@ object MiuixImportDialogs {
         textSecondary: Color,
         onClick: () -> Unit
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (selected) accent.copy(alpha = 0.2f) else cardBg)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = text,
-                color = if (selected) accent else textSecondary,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-        }
+        MiuixSelectableChip(
+            text = text,
+            selected = selected,
+            onClick = onClick,
+            selectedContainerColor = accent.copy(alpha = 0.2f),
+            unselectedContainerColor = cardBg,
+            selectedContentColor = accent,
+            unselectedContentColor = textSecondary,
+            selectedFontWeight = FontWeight.SemiBold,
+            textStyle = TextStyle(fontSize = 12.sp),
+            cornerRadius = 14.dp,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 
     @Composable

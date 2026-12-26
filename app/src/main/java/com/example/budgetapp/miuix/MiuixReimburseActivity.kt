@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -638,20 +639,18 @@ private fun ReimburseQuickChip(
     text: String,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.primary
-        )
-    }
+    MiuixSelectableChip(
+        text = text,
+        selected = true,
+        onClick = onClick,
+        selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+        selectedContentColor = MiuixTheme.colorScheme.primary,
+        selectedFontWeight = FontWeight.Medium,
+        unselectedFontWeight = FontWeight.Medium,
+        textStyle = TextStyle(fontSize = 12.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+    )
 }
 
 /**

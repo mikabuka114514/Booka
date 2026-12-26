@@ -829,31 +829,23 @@ private fun MiuixRecordEditorScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            BasicTextField(
+                            MiuixInlineTextField(
                                 value = amountText,
                                 onValueChange = { amountText = sanitizeDecimalAmount(it) },
-                                singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 textStyle = TextStyle(
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MiuixTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(typeAccentColor),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (amountText.isEmpty()) {
-                                            Text(
-                                                text = "0.00",
-                                                fontSize = 34.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                }
+                                placeholder = "0.00",
+                                placeholderTextStyle = TextStyle(
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+                                ),
+                                cursorColor = typeAccentColor,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
@@ -876,28 +868,15 @@ private fun MiuixRecordEditorScreen(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.width(42.dp)
                             )
-                            BasicTextField(
+                            MiuixInlineTextField(
                                 value = remarkText,
                                 onValueChange = { remarkText = it },
-                                singleLine = true,
                                 textStyle = TextStyle(
                                     fontSize = 14.5.sp,
                                     color = MiuixTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (remarkText.isEmpty()) {
-                                            Text(
-                                                text = "添加备注（可选，支持 #标签）",
-                                                fontSize = 14.5.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                }
+                                placeholder = "添加备注（可选，支持 #标签）",
+                                modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             val tagBtnActive = showTagBar || selectedTags.isNotEmpty()
@@ -928,11 +907,7 @@ private fun MiuixRecordEditorScreen(
                                 if (!address.isNullOrBlank()) {
                                     locationText = address
                                 } else {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        error ?: "定位失败",
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
+                                    MiuixToastHelper.showShort(context, error ?: "定位失败")
                                 }
                             }
                         }
@@ -942,11 +917,7 @@ private fun MiuixRecordEditorScreen(
                             if (results.values.any { it }) {
                                 runLocate()
                             } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "未授予定位权限，可手动输入",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                MiuixToastHelper.showShort(context, "未授予定位权限，可手动输入")
                             }
                         }
 
@@ -962,28 +933,15 @@ private fun MiuixRecordEditorScreen(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.width(42.dp)
                             )
-                            BasicTextField(
+                            MiuixInlineTextField(
                                 value = locationText,
                                 onValueChange = { locationText = it },
-                                singleLine = true,
                                 textStyle = TextStyle(
                                     fontSize = 14.5.sp,
                                     color = MiuixTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (locationText.isEmpty()) {
-                                            Text(
-                                                text = "地址 / 门店位置（可选）",
-                                                fontSize = 14.5.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                }
+                                placeholder = "地址 / 门店位置（可选）",
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = if (isLocating) "定位中..." else "定位",
@@ -1014,28 +972,15 @@ private fun MiuixRecordEditorScreen(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.width(42.dp)
                             )
-                            BasicTextField(
+                            MiuixInlineTextField(
                                 value = payerLabelText,
                                 onValueChange = { payerLabelText = it },
-                                singleLine = true,
                                 textStyle = TextStyle(
                                     fontSize = 14.5.sp,
                                     color = MiuixTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (payerLabelText.isEmpty()) {
-                                            Text(
-                                                text = "这笔收支归属的角色或实际付款人（可选）",
-                                                fontSize = 14.5.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                }
+                                placeholder = "这笔收支归属的角色或实际付款人（可选）",
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
