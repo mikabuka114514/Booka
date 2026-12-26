@@ -31,6 +31,7 @@ import com.example.budgetapp.importbatch.ImportBatchManager;
 import com.google.gson.Gson;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -52,6 +53,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -76,13 +78,25 @@ public class BackupManager {
             });
     private static final okhttp3.OkHttpClient WEBDAV_HTTP_CLIENT = new okhttp3.OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .build();
     private static final Object AUTO_SYNC_LOCK = new Object();
     private static final Object UPLOAD_MUTEX = new Object();
     /** 已确认服务端不支持 MOVE 的 WebDAV 目录（如返回 409/405）：后续直接 PUT 覆盖，避免每次都先传 .tmp 再回退。 */
     private static final java.util.Set<String> WEBDAV_MOVE_UNSUPPORTED_DIRS =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final String KEY_WEBDAV_VERIFIED_DIR = "webdav_last_mkcol_dir";
+    private static final String KEY_WEBDAV_MOVE_UNSUPPORTED_SET = "webdav_move_unsupported_dirs";
+    private static final String WEBDAV_TMP_DIR_NAME = "webdav_tmp";
+    private static final long WEBDAV_TEMP_ZIP_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
+    /** 本地数据变更代数：每次用户数据变更触发自动同步时 +1，用于判断重试时能否复用上次未传成功的 zip。 */
+    private static final AtomicLong DATA_DIRTY_GENERATION = new AtomicLong(0L);
+    /** 上次自动上传未成功、留待 15s/60s 重试复用的临时 zip（上传成功或彻底放弃时立即删除）。 */
+    private static File cachedAutoZipFile = null;
+    private static String cachedAutoZipDirUrl = null;
+    private static long cachedAutoZipGeneration = -1L;
+    private static long cachedAutoZipCreatedAt = 0L;
     private static ScheduledFuture<?> pendingAutoSyncTask = null;
     private static final AtomicBoolean isAutoUploading = new AtomicBoolean(false);
     private static final AtomicBoolean hasPendingAfterUpload = new AtomicBoolean(false);
@@ -3210,10 +3224,40 @@ public class BackupManager {
     // WebDAV 备份上传
     // ============================================================================================
     public static void uploadToWebDAV(Context context, String webdavUrl, String username, String password, List<Transaction> transactions, List<AssetAccount> assets, List<Goal> goals) throws Exception {
+        final BackupData data = buildWebDavBackupData(context, transactions, assets, goals);
+        String dirUrlStr = com.example.budgetapp.util.WebDavUploadExecutor.ensureTrailingSlash(webdavUrl);
+        String authToken = com.example.budgetapp.util.WebDavUploadExecutor.buildBasicAuthToken(username, password);
+        Context appCtx = context.getApplicationContext();
+
+        File workDir = new File(appCtx.getCacheDir(), WEBDAV_TMP_DIR_NAME);
+        com.example.budgetapp.util.WebDavUploadExecutor.cleanupOldTempZips(
+                workDir, WEBDAV_TEMP_ZIP_MAX_AGE_MS, System.currentTimeMillis());
+        File zipFile = com.example.budgetapp.util.WebDavUploadExecutor.createTempZip(workDir);
+        try {
+            writeBackupZipStreaming(zipFile, data);
+            synchronized (UPLOAD_MUTEX) {
+                com.example.budgetapp.util.WebDavUploadExecutor.uploadZip(
+                        WEBDAV_HTTP_CLIENT, dirUrlStr, authToken, zipFile,
+                        WEBDAV_DATA_FILE, WEBDAV_DATA_TMP_FILE, new WebDavPrefsStateStore(appCtx));
+            }
+        } finally {
+            deleteQuietly(zipFile);
+        }
+    }
+
+    private static void writeBackupZipStreaming(File zipFile, BackupData data) throws Exception {
+        final Gson gson = new Gson();
+        com.example.budgetapp.util.WebDavUploadExecutor.writeZipStreaming(
+                zipFile, JSON_FILE_NAME,
+                writer -> gson.toJson(data, (Appendable) writer));
+    }
+
+    /** 构建与原上传完全一致的 BackupData 对象（字段、顺序、演示模式禁止导出检查保持原样）。 */
+    private static BackupData buildWebDavBackupData(Context context, List<Transaction> transactions,
+                                                    List<AssetAccount> assets, List<Goal> goals) {
         if (transactions == null) transactions = new ArrayList<>();
         if (assets == null) assets = new ArrayList<>();
         if (goals == null) goals = new ArrayList<>();
-        Gson gson = new Gson();
         BackupData data = new BackupData(transactions, assets, goals);
 
         List<String> expenseCats = CategoryManager.getExpenseCategories(context);
@@ -3256,7 +3300,6 @@ public class BackupManager {
         if (com.example.budgetapp.util.DemoModeManager.isDemoMode(context)) {
             throw new IllegalStateException("演示模式下禁止上传备份");
         }
-        // 【多账本 / AA & 周期记账】同步导出账本列表、AA 数据与周期规则
         AppDatabase db = AppDatabase.getDatabase(context);
         data.ledgers = sanitizeLedgersForBackup(db.ledgerDao().getAllLedgersSync());
         data.aaMembers = db.aaLedgerDao().getAllMembersGlobalSync();
@@ -3268,124 +3311,69 @@ public class BackupManager {
         SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
         data.appPreferences = com.example.budgetapp.util.PrefItemCodec.collectFromMap(
                 prefs.getAll(), BackupManager::isSensitivePrefKey);
+        return data;
+    }
 
-        String jsonString = gson.toJson(data);
+    /** SharedPreferences 持久化的 MKCOL / MOVE 状态存储（避免每次 MKCOL，重启后也不重复 MOVE 试探）。 */
+    private static final class WebDavPrefsStateStore implements com.example.budgetapp.util.WebDavUploadExecutor.StateStore {
+        private final SharedPreferences prefs;
 
-        // 1. 构建目录 URL 和 Basic 认证
-        String dirUrlStr = webdavUrl;
-        if (!dirUrlStr.endsWith("/")) dirUrlStr += "/";
-
-        String auth = username + ":" + password;
-        String encodedAuth = android.util.Base64.encodeToString(auth.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
-
-        // 2. [新增] 尝试自动创建目标文件夹 (MKCOL)
-        // 解决坚果云等网盘在目标文件夹不存在时直接 PUT 会报 404 / 409 的问题
-        try {
-            java.net.URL dirUrl = new java.net.URL(dirUrlStr);
-            java.net.HttpURLConnection dirConn = (java.net.HttpURLConnection) dirUrl.openConnection();
-            dirConn.setRequestMethod("MKCOL");
-            dirConn.setRequestProperty("Authorization", "Basic " + encodedAuth);
-            dirConn.setConnectTimeout(5000);
-            dirConn.setReadTimeout(5000);
-            dirConn.getResponseCode(); // 执行请求
-            dirConn.disconnect();
-        } catch (Exception e) {
-            // 忽略异常：如果目录已存在，服务器通常会报 405 Method Not Allowed，这属于正常情况
+        WebDavPrefsStateStore(Context appCtx) {
+            this.prefs = appCtx.getSharedPreferences(WEBDAV_PREFS_NAME, Context.MODE_PRIVATE);
         }
 
-        // 3. 预打包 ZIP 字节，便于先传 .tmp 再原子 MOVE；服务器不支持 MOVE 时可直接回退覆盖 PUT
-        byte[] zipBytes;
-        try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
-             ZipOutputStream zos = new ZipOutputStream(baos)) {
-            ZipEntry entry = new ZipEntry(JSON_FILE_NAME);
-            zos.putNextEntry(entry);
-            zos.write(jsonString.getBytes(StandardCharsets.UTF_8));
-            zos.closeEntry();
-            zos.finish();
-            zipBytes = baos.toByteArray();
+        @Override
+        public boolean isMoveUnsupported(String dirUrl) {
+            if (WEBDAV_MOVE_UNSUPPORTED_DIRS.contains(dirUrl)) return true;
+            java.util.Set<String> stored = prefs.getStringSet(KEY_WEBDAV_MOVE_UNSUPPORTED_SET, null);
+            return stored != null && stored.contains(dirUrl);
         }
 
-        // 4. 串行化远端写入，避免并发上传互踩 .tmp
-        synchronized (UPLOAD_MUTEX) {
-            String fileUrlStr = dirUrlStr + WEBDAV_DATA_FILE;
-            String tmpUrlStr = dirUrlStr + WEBDAV_DATA_TMP_FILE;
-            if (WEBDAV_MOVE_UNSUPPORTED_DIRS.contains(dirUrlStr)) {
-                // 该服务端此前已对 MOVE 返回非 2xx：直接 PUT 覆盖正式文件，避免双倍上传。
-                putZipBytesToWebDav(fileUrlStr, encodedAuth, zipBytes);
-            } else {
-                putZipBytesToWebDav(tmpUrlStr, encodedAuth, zipBytes);
-                int moveCode = sendWebDavMove(tmpUrlStr, fileUrlStr, encodedAuth);
-                if (moveCode < 200 || moveCode >= 300) {
-                    Log.w("BackupManager", "WebDAV MOVE 返回 " + moveCode + "，回退直接覆盖 PUT（后续本目录直接 PUT）");
-                    WEBDAV_MOVE_UNSUPPORTED_DIRS.add(dirUrlStr);
-                    putZipBytesToWebDav(fileUrlStr, encodedAuth, zipBytes);
-                    deleteWebDavFileBestEffort(tmpUrlStr, encodedAuth);
+        @Override
+        public void markMoveUnsupported(String dirUrl) {
+            synchronized (WebDavPrefsStateStore.class) {
+                WEBDAV_MOVE_UNSUPPORTED_DIRS.add(dirUrl);
+                java.util.Set<String> stored = prefs.getStringSet(KEY_WEBDAV_MOVE_UNSUPPORTED_SET, null);
+                java.util.Set<String> merged = stored == null
+                        ? new java.util.HashSet<>() : new java.util.HashSet<>(stored);
+                if (merged.add(dirUrl)) {
+                    prefs.edit().putStringSet(KEY_WEBDAV_MOVE_UNSUPPORTED_SET, merged).apply();
                 }
             }
         }
-    }
 
-    private static void putZipBytesToWebDav(String fileUrlStr, String encodedAuth, byte[] zipBytes) throws Exception {
-        java.net.HttpURLConnection conn = null;
-        try {
-            java.net.URL url = new java.net.URL(fileUrlStr);
-            conn = (java.net.HttpURLConnection) url.openConnection();
-            conn.setDoOutput(true);
-            conn.setRequestMethod("PUT");
-            conn.setRequestProperty("Authorization", "Basic " + encodedAuth);
-            conn.setRequestProperty("Content-Type", "application/zip");
-            conn.setFixedLengthStreamingMode(zipBytes.length);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(30000);
-            try (OutputStream out = conn.getOutputStream()) {
-                out.write(zipBytes);
-            }
-            int responseCode = conn.getResponseCode();
-            if (responseCode == 404 || responseCode == 409) {
-                throw new Exception("服务器返回 " + responseCode + "。请检查 WebDAV 地址是否拼写错误，或手动前往网盘新建该文件夹。");
-            } else if (responseCode == 401) {
-                throw new Exception("账号或密码(授权码)错误，服务器拒绝访问 (401)。");
-            } else if (responseCode < 200 || responseCode >= 300) {
-                throw new Exception("服务器返回错误状态码: " + responseCode + " - " + conn.getResponseMessage());
-            }
-        } finally {
-            if (conn != null) conn.disconnect();
+        @Override
+        public boolean isDirVerified(String dirUrl) {
+            return dirUrl != null && dirUrl.equals(prefs.getString(KEY_WEBDAV_VERIFIED_DIR, null));
+        }
+
+        @Override
+        public void markDirVerified(String dirUrl) {
+            prefs.edit().putString(KEY_WEBDAV_VERIFIED_DIR, dirUrl).apply();
+        }
+
+        @Override
+        public void clearDirVerified(String dirUrl) {
+            prefs.edit().remove(KEY_WEBDAV_VERIFIED_DIR).apply();
         }
     }
 
-    private static int sendWebDavMove(String srcUrlStr, String destUrlStr, String encodedAuth) {
-        try {
-            okhttp3.HttpUrl destHttpUrl = okhttp3.HttpUrl.parse(destUrlStr);
-            String encodedDestUrl = destHttpUrl != null ? destHttpUrl.toString() : destUrlStr;
-            okhttp3.Request request = new okhttp3.Request.Builder()
-                    .url(srcUrlStr)
-                    .method("MOVE", null)
-                    .header("Authorization", "Basic " + encodedAuth)
-                    .header("Destination", encodedDestUrl)
-                    .header("Overwrite", "T")
-                    .build();
-            try (okhttp3.Response response = WEBDAV_HTTP_CLIENT.newCall(request).execute()) {
-                return response.code();
-            }
-        } catch (Exception e) {
-            Log.w("BackupManager", "WebDAV MOVE 异常: " + e.getMessage());
-            return 405;
+    private static synchronized void clearCachedAutoUploadZip() {
+        if (cachedAutoZipFile != null) {
+            deleteQuietly(cachedAutoZipFile);
+            cachedAutoZipFile = null;
         }
+        cachedAutoZipDirUrl = null;
+        cachedAutoZipGeneration = -1L;
+        cachedAutoZipCreatedAt = 0L;
     }
 
-    private static void deleteWebDavFileBestEffort(String fileUrlStr, String encodedAuth) {
-        java.net.HttpURLConnection conn = null;
+    private static void deleteQuietly(File file) {
         try {
-            java.net.URL url = new java.net.URL(fileUrlStr);
-            conn = (java.net.HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("DELETE");
-            conn.setRequestProperty("Authorization", "Basic " + encodedAuth);
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(10000);
-            conn.getResponseCode();
-        } catch (Exception ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
+            if (file != null && file.exists() && !file.delete()) {
+                Log.w("BackupManager", "WebDAV 临时 zip 删除失败: " + file.getName());
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -3396,10 +3384,25 @@ public class BackupManager {
         List<SavingPlan> plans = db.savingPlanDao().getAllForBackupSync();
         data.savingPlans = plans;
         List<SavingPlanEntry> entries = new ArrayList<>();
-        if (plans != null) {
+        if (plans != null && !plans.isEmpty()) {
+            // 一次查出全部存钱明细（ORDER BY occurredAt DESC, id DESC 与单计划查询一致）后在内存按计划分组，
+            // 消除逐计划 getEntriesSync 的 N+1 SQL 查询；拼接顺序与原逐计划查询完全相同。
+            List<SavingPlanEntry> allEntries = db.savingPlanDao().getAllEntriesSync();
+            Map<Integer, List<SavingPlanEntry>> byPlanId = new HashMap<>();
+            if (allEntries != null) {
+                for (SavingPlanEntry entry : allEntries) {
+                    if (entry == null) continue;
+                    List<SavingPlanEntry> bucket = byPlanId.get(entry.planId);
+                    if (bucket == null) {
+                        bucket = new ArrayList<>();
+                        byPlanId.put(entry.planId, bucket);
+                    }
+                    bucket.add(entry);
+                }
+            }
             for (SavingPlan plan : plans) {
                 if (plan == null) continue;
-                List<SavingPlanEntry> planEntries = db.savingPlanDao().getEntriesSync(plan.id);
+                List<SavingPlanEntry> planEntries = byPlanId.get(plan.id);
                 if (planEntries != null) entries.addAll(planEntries);
             }
         }
@@ -3746,8 +3749,9 @@ public class BackupManager {
         if (url.isEmpty() || username.isEmpty() || password.isEmpty()) {
             return; // 配置不完整，直接返回
         }
-        // 标记脏位，避免进程在防抖窗口或弱网下被杀导致漏传
+        // 标记脏位，避免进程在防抖窗口或弱网下被杀导致漏传；同时递增数据代数供重试 zip 复用判新
         prefs.edit().putBoolean(KEY_WEBDAV_SYNC_DIRTY, true).apply();
+        DATA_DIRTY_GENERATION.incrementAndGet();
         autoSyncRetryCount.set(0);
         scheduleAutoUpload(appCtx, AUTO_SYNC_DEBOUNCE_MS);
     }
@@ -3812,12 +3816,7 @@ public class BackupManager {
             return;
         }
         try {
-            AppDatabase db = AppDatabase.getDatabase(appCtx);
-            List<Transaction> transactions = db.transactionDao().getAllTransactionsSync();
-            List<AssetAccount> assets = db.assetAccountDao().getAllAssetsSync();
-            List<Goal> goals = db.goalDao().getAllGoalsSync();
-
-            uploadToWebDAV(appCtx, url, username, password, transactions, assets, goals);
+            executeAutoUploadZipWithRetryReuse(appCtx, url, username, password);
 
             prefs.edit()
                     .putLong("webdav_last_backup_time", System.currentTimeMillis())
@@ -3846,6 +3845,9 @@ public class BackupManager {
                             TimeUnit.MILLISECONDS
                     );
                 }
+            } else {
+                // 本轮重试次数已耗尽：清理留待重试的临时 zip，后续由脏标记补传或新触发重新打包最新数据
+                clearCachedAutoUploadZip();
             }
         } finally {
             isAutoUploading.set(false);
@@ -3853,6 +3855,67 @@ public class BackupManager {
                 scheduleAutoUpload(appCtx, AUTO_SYNC_DEBOUNCE_MS);
             }
         }
+    }
+
+    /**
+     * 自动上传执行体（在 UPLOAD_MUTEX 内串行打包/上传）：
+     * 若上次失败留下的临时 zip 对应目录一致且自打包以来没有新数据变更（DATA_DIRTY_GENERATION 未变），
+     * 15s/60s 网络重试直接复用该 zip，不重新查库/序列化/压缩；上传成功后立即清理临时文件。
+     */
+    private static void executeAutoUploadZipWithRetryReuse(Context appCtx, String url,
+                                                           String username, String password) throws Exception {
+        String dirUrlStr = com.example.budgetapp.util.WebDavUploadExecutor.ensureTrailingSlash(url);
+        String authToken = com.example.budgetapp.util.WebDavUploadExecutor.buildBasicAuthToken(username, password);
+        File workDir = new File(appCtx.getCacheDir(), WEBDAV_TMP_DIR_NAME);
+        cleanupWebDavTempZips(workDir);
+
+        synchronized (UPLOAD_MUTEX) {
+            long now = System.currentTimeMillis();
+            long currentGen = DATA_DIRTY_GENERATION.get();
+            boolean canReuse = cachedAutoZipFile != null
+                    && cachedAutoZipFile.isFile()
+                    && cachedAutoZipFile.length() > 0L
+                    && dirUrlStr.equals(cachedAutoZipDirUrl)
+                    && cachedAutoZipGeneration == currentGen
+                    && (now - cachedAutoZipCreatedAt) < WEBDAV_TEMP_ZIP_MAX_AGE_MS;
+
+            File zipToUpload;
+            if (canReuse) {
+                zipToUpload = cachedAutoZipFile;
+                Log.d("BackupManager", "WebDAV 自动上传重试：数据未变更，复用已打包临时 zip");
+            } else {
+                clearCachedAutoUploadZip();
+                AppDatabase db = AppDatabase.getDatabase(appCtx);
+                List<Transaction> transactions = db.transactionDao().getAllTransactionsSync();
+                List<AssetAccount> assets = db.assetAccountDao().getAllAssetsSync();
+                List<Goal> goals = db.goalDao().getAllGoalsSync();
+                BackupData data = buildWebDavBackupData(appCtx, transactions, assets, goals);
+
+                File freshZip = com.example.budgetapp.util.WebDavUploadExecutor.createTempZip(workDir);
+                try {
+                    writeBackupZipStreaming(freshZip, data);
+                } catch (Exception e) {
+                    deleteQuietly(freshZip);
+                    throw e;
+                }
+                cachedAutoZipFile = freshZip;
+                cachedAutoZipDirUrl = dirUrlStr;
+                cachedAutoZipGeneration = currentGen;
+                cachedAutoZipCreatedAt = System.currentTimeMillis();
+                zipToUpload = freshZip;
+            }
+
+            com.example.budgetapp.util.WebDavUploadExecutor.uploadZip(
+                    WEBDAV_HTTP_CLIENT, dirUrlStr, authToken, zipToUpload,
+                    WEBDAV_DATA_FILE, WEBDAV_DATA_TMP_FILE, new WebDavPrefsStateStore(appCtx));
+            // 上传成功：清理临时 zip 与缓存引用
+            clearCachedAutoUploadZip();
+        }
+    }
+
+    private static void cleanupWebDavTempZips(File workDir) {
+        com.example.budgetapp.util.WebDavUploadExecutor.cleanupOldTempZips(
+                workDir, WEBDAV_TEMP_ZIP_MAX_AGE_MS, System.currentTimeMillis());
     }
 
     public static class ImportResult {

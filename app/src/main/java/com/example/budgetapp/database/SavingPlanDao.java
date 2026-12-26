@@ -53,6 +53,10 @@ public interface SavingPlanDao {
     @Query("SELECT * FROM saving_plan_entries WHERE planId = :planId ORDER BY occurredAt DESC, id DESC")
     List<SavingPlanEntry> getEntriesSync(int planId);
 
+    /** 备份导出一次性取出全部存钱明细（排序与单计划查询一致，配合内存分组消除 N+1 查询）。 */
+    @Query("SELECT * FROM saving_plan_entries ORDER BY occurredAt DESC, id DESC")
+    List<SavingPlanEntry> getAllEntriesSync();
+
     @Query("SELECT * FROM saving_plan_entries WHERE planId = :planId AND periodIndex = :periodIndex AND direction = 1 LIMIT 1")
     SavingPlanEntry getCompletedPeriod(int planId, int periodIndex);
 
