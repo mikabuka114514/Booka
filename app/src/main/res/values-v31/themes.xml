@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+：不固定 windowSplashScreenAnimatedIcon，让系统按当前启用的 activity-alias 图标（即所选应用图标）生成启动画面 -->
+    <style name="Theme.BudgetApp.Starting" parent="Base.Theme.SplashScreen.DayNight">
+        <item name="android:windowAnimationStyle">@style/WindowAnim.BudgetApp.Page</item>
+        <item name="windowSplashScreenBackground">@color/white</item>
+        <item name="android:windowSplashScreenBackground">@color/white</item>
+        <item name="postSplashScreenTheme">@style/Theme.BudgetApp</item>
+    </style>
+</resources>

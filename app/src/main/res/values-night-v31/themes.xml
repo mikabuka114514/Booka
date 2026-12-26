@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+ 深色模式：同样不固定启动图标，跟随当前启用的桌面图标 -->
+    <style name="Theme.BudgetApp.Starting" parent="Base.Theme.SplashScreen.DayNight">
+        <item name="android:windowAnimationStyle">@style/WindowAnim.BudgetApp.Page</item>
+        <item name="windowSplashScreenBackground">@color/app_background</item>
+        <item name="android:windowSplashScreenBackground">@color/app_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.BudgetApp</item>
+    </style>
+</resources>

@@ -29,6 +29,35 @@
         <item name="postSplashScreenTheme">@style/Theme.BudgetApp</item>
     </style>
 
+    <!-- Android 12 以下 compat SplashScreen 的动态图标覆盖样式 -->
+    <style name="Theme.BudgetApp.Starting.Icon.Default" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.March7Hunt" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_march7_hunt</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.March7Alt1" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_march7_alt1</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.March7Alt2" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_march7_alt2</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.March7Alt3" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_march7_alt3</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.Alt4" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_alt4</item>
+    </style>
+
+    <style name="Theme.BudgetApp.Starting.Icon.Alt5" parent="">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_alt5</item>
+    </style>
+
     <style name="Theme.BudgetApp.Transparent" parent="Theme.BudgetApp">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

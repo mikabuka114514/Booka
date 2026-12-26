@@ -3,6 +3,7 @@ package com.example.budgetapp;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Toast;
@@ -27,6 +28,7 @@ import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.miuix.MiuixDialogHelper;
 import com.example.budgetapp.miuix.MiuixMainShellController;
 import com.example.budgetapp.miuix.MiuixOs4SystemBars;
+import com.example.budgetapp.util.AppIconManager;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.RecurringTransactionManager;
 import com.example.budgetapp.util.ThemeConfig;
@@ -93,6 +95,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            getTheme().applyStyle(AppIconManager.getSplashOverlayRes(this), false);
+        }
         SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
         SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
         ThemeConfig.applyNightMode(this);
