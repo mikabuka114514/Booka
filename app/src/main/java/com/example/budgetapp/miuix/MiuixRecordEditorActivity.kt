@@ -109,6 +109,14 @@ private sealed interface RecordEditorTypeZone {
     data class Target(val isDebt: Boolean) : RecordEditorTypeZone
 }
 
+/** 表单校验通过后的派生值，供手动保存与退出自动保存共用。 */
+private data class RecordEditorFormValues(
+    val txType: Int,
+    val amount: Double,
+    val finalCategory: String,
+    val finalTarget: String
+)
+
 private val EditorZoneEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 private const val EDITOR_ZONE_ANIM_MS = 280
 private const val EDITOR_ZONE_EXIT_MS = 130
@@ -309,6 +317,139 @@ private fun MiuixRecordEditorScreen(
     var showPhotoActionDialog by remember { mutableStateOf(false) }
     var showFullPhotoPreview by remember { mutableStateOf(false) }
 
+    // 退出自动保存状态：预填完成时的表单快照、保存中标记、校验失败退出确认文案
+    var baselineFormSignature by remember { mutableStateOf<String?>(null) }
+    var autoSaving by remember { mutableStateOf(false) }
+    var unsavedExitError by remember { mutableStateOf<String?>(null) }
+
+    fun formSignature(): String = listOf(
+        typeTabIndex.toString(),
+        amountText,
+        selectedCategory,
+        selectedSubCategory,
+        customCategoryText,
+        targetObjectText,
+        locationText,
+        payerLabelText,
+        remarkText,
+        photoPath,
+        excludeFromBudget.toString(),
+        excludeFromStats.toString(),
+        markPendingReimburse.toString(),
+        amortizeEnabled.toString(),
+        amortizeMonthsText,
+        selectedTags.joinToString("\u0002"),
+        currencySymbol,
+        selectedAssetIndex.toString(),
+        selectedLedgerId.toString(),
+        timestampMillis.toString()
+    ).joinToString("\u0001")
+
+    fun validateForm(): Pair<RecordEditorFormValues?, String?> {
+        if (existingTx != null && existingTx.type == 2) {
+            return null to "转账记录不支持在此改为收支，请先删除原转账（将自动退回双边余额）后再记一笔"
+        }
+        val amount = amountText.toDoubleOrNull()
+        if (amount == null || amount <= 0.0) {
+            return null to "请输入有效金额"
+        }
+        val txType = when (typeTabIndex) {
+            1 -> 1
+            2 -> 3
+            3 -> 4
+            else -> 0
+        }
+        val finalCategory = when (txType) {
+            3 -> "借入"
+            4 -> "借出"
+            else -> {
+                if (selectedCategory == "自定义") {
+                    val custom = customCategoryText.trim()
+                    if (custom.isEmpty()) {
+                        return null to "请输入自定义分类"
+                    }
+                    custom
+                } else {
+                    selectedCategory
+                }
+            }
+        }
+        val finalTarget = if (txType == 3 || txType == 4) {
+            val t = targetObjectText.trim()
+            if (t.isEmpty()) {
+                return null to "请输入负债/借出对象"
+            }
+            t
+        } else ""
+        return RecordEditorFormValues(txType, amount, finalCategory, finalTarget) to null
+    }
+
+    fun buildTransactionForSave(
+        values: RecordEditorFormValues,
+        assetId: Int,
+        noteText: String
+    ): Transaction {
+        val txType = values.txType
+        val amount = values.amount
+        return Transaction(
+            timestampMillis,
+            txType,
+            values.finalCategory,
+            amount,
+            noteText,
+            remarkText.trim()
+        ).apply {
+            this.assetId = assetId
+            this.currencySymbol = currencySymbol
+            this.subCategory = if (txType == 0 || txType == 1) selectedSubCategory else ""
+            this.targetObject = values.finalTarget
+            this.excludeFromBudget = if (txType == 0) excludeFromBudget else false
+            this.excludeFromStats = if (txType == 0 || txType == 1) excludeFromStats else false
+            if (txType == 0) {
+                val prevReimbursed = existingTx?.reimbursedAmount ?: 0.0
+                val clampedReimbursed = prevReimbursed.coerceIn(0.0, amount)
+                this.reimbursedAmount = clampedReimbursed
+                this.reimburseTime = existingTx?.reimburseTime ?: 0L
+                this.reimburseAssetId = existingTx?.reimburseAssetId ?: 0
+                this.reimburseStatus = when {
+                    amount - clampedReimbursed <= 0.005 && clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
+                    markPendingReimburse -> Transaction.REIMBURSE_PENDING
+                    clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
+                    else -> Transaction.REIMBURSE_NONE
+                }
+            } else {
+                this.reimburseStatus = Transaction.REIMBURSE_NONE
+                this.reimbursedAmount = 0.0
+                this.reimburseTime = 0L
+                this.reimburseAssetId = 0
+            }
+            this.amortizeMonths = if (txType == 0 && amortizeEnabled) {
+                (amortizeMonthsText.trim().toIntOrNull() ?: 12).coerceIn(2, 120)
+            } else {
+                0
+            }
+            val mergedTags = com.example.budgetapp.util.TagManager.mergeTagsWithRemark(selectedTags, remarkText)
+            this.tags = com.example.budgetapp.util.TagManager.encodeTags(mergedTags)
+            com.example.budgetapp.util.TagManager.recordUsedTags(context, mergedTags)
+            this.photoPath = photoPath
+            this.location = locationText.trim()
+            this.payerLabel = payerLabelText.trim()
+            this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
+                selectedLedgerId
+            } else if (existingTx != null && existingTx.ledgerId > 0L) {
+                existingTx.ledgerId
+            } else {
+                com.example.budgetapp.util.LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
+            }
+            if (existingTx != null) {
+                this.id = existingTx.id
+                this.isSettled = existingTx.isSettled
+                this.recurringRuleId = existingTx.recurringRuleId
+                this.scheduledExecuteTime = existingTx.scheduledExecuteTime
+            }
+        }
+    }
+
     // Pre-fill default ledger for new transaction
     LaunchedEffect(allLedgers, isEditMode) {
         if (!isEditMode && !ledgerInitialized && allLedgers.isNotEmpty()) {
@@ -378,6 +519,7 @@ private fun MiuixRecordEditorScreen(
             selectedLedgerId = tx.ledgerId
             ledgerInitialized = true
         }
+        baselineFormSignature = formSignature()
     }
 
     val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, EDITOR_ZONE_ANIM_MS)
@@ -387,45 +529,14 @@ private fun MiuixRecordEditorScreen(
     }
 
     fun performSave() {
-        if (existingTx != null && existingTx.type == 2) {
-            MiuixToastHelper.showShort(context, "转账记录不支持在此改为收支，请先删除原转账（将自动退回双边余额）后再记一笔")
+        val (values, error) = validateForm()
+        if (values == null) {
+            MiuixToastHelper.showShort(context, error ?: "请输入有效金额")
             return
         }
-        val amount = amountText.toDoubleOrNull()
-        if (amount == null || amount <= 0.0) {
-            MiuixToastHelper.showShort(context, "请输入有效金额")
-            return
-        }
-        val txType = when (typeTabIndex) {
-            1 -> 1
-            2 -> 3
-            3 -> 4
-            else -> 0
-        }
-        val finalCategory = when (txType) {
-            3 -> "借入"
-            4 -> "借出"
-            else -> {
-                if (selectedCategory == "自定义") {
-                    val custom = customCategoryText.trim()
-                    if (custom.isEmpty()) {
-                        MiuixToastHelper.showShort(context, "请输入自定义分类")
-                        return
-                    }
-                    custom
-                } else {
-                    selectedCategory
-                }
-            }
-        }
-        val finalTarget = if (txType == 3 || txType == 4) {
-            val t = targetObjectText.trim()
-            if (t.isEmpty()) {
-                MiuixToastHelper.showShort(context, "请输入负债/借出对象")
-                return
-            }
-            t
-        } else ""
+        val amount = values.amount
+        val txType = values.txType
+        val finalCategory = values.finalCategory
 
         val assetId = if (isAssetEnabled && selectedAssetIndex in selectableAssets.indices) {
             selectableAssets[selectedAssetIndex].id
@@ -477,63 +588,7 @@ private fun MiuixRecordEditorScreen(
         }
 
         val noteText = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(timestampMillis))
-        val newTx = Transaction(
-            timestampMillis,
-            txType,
-            finalCategory,
-            amount,
-            noteText,
-            remarkText.trim()
-        ).apply {
-            this.assetId = assetId
-            this.currencySymbol = currencySymbol
-            this.subCategory = if (txType == 0 || txType == 1) selectedSubCategory else ""
-            this.targetObject = finalTarget
-            this.excludeFromBudget = if (txType == 0) excludeFromBudget else false
-            this.excludeFromStats = if (txType == 0 || txType == 1) excludeFromStats else false
-            if (txType == 0) {
-                val prevReimbursed = existingTx?.reimbursedAmount ?: 0.0
-                val clampedReimbursed = prevReimbursed.coerceIn(0.0, amount)
-                this.reimbursedAmount = clampedReimbursed
-                this.reimburseTime = existingTx?.reimburseTime ?: 0L
-                this.reimburseAssetId = existingTx?.reimburseAssetId ?: 0
-                this.reimburseStatus = when {
-                    amount - clampedReimbursed <= 0.005 && clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
-                    markPendingReimburse -> Transaction.REIMBURSE_PENDING
-                    clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
-                    else -> Transaction.REIMBURSE_NONE
-                }
-            } else {
-                this.reimburseStatus = Transaction.REIMBURSE_NONE
-                this.reimbursedAmount = 0.0
-                this.reimburseTime = 0L
-                this.reimburseAssetId = 0
-            }
-            this.amortizeMonths = if (txType == 0 && amortizeEnabled) {
-                (amortizeMonthsText.trim().toIntOrNull() ?: 12).coerceIn(2, 120)
-            } else {
-                0
-            }
-            val mergedTags = com.example.budgetapp.util.TagManager.mergeTagsWithRemark(selectedTags, remarkText)
-            this.tags = com.example.budgetapp.util.TagManager.encodeTags(mergedTags)
-            com.example.budgetapp.util.TagManager.recordUsedTags(context, mergedTags)
-            this.photoPath = photoPath
-            this.location = locationText.trim()
-            this.payerLabel = payerLabelText.trim()
-            this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
-                selectedLedgerId
-            } else if (existingTx != null && existingTx.ledgerId > 0L) {
-                existingTx.ledgerId
-            } else {
-                com.example.budgetapp.util.LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
-            }
-            if (existingTx != null) {
-                this.id = existingTx.id
-                this.isSettled = existingTx.isSettled
-                this.recurringRuleId = existingTx.recurringRuleId
-                this.scheduledExecuteTime = existingTx.scheduledExecuteTime
-            }
-        }
+        val newTx = buildTransactionForSave(values, assetId, noteText)
 
         com.example.budgetapp.util.HapticUtils.tap(hostView)
         if (existingTx != null) {
@@ -606,6 +661,44 @@ private fun MiuixRecordEditorScreen(
         onFinish()
     }
 
+    /**
+     * 返回统一出口：仅编辑已有账单且表单确实改动过时自动保存；
+     * 未改动或新建模式直接关闭；校验不通过时弹窗由用户选择继续编辑或放弃退出。
+     * 删除 / 撤回 / 报销等变更路径仍直接调用 onFinish()，不经过这里。
+     */
+    fun requestExit() {
+        if (autoSaving) return
+        if (!isEditMode || !initializedFromExisting || existingTx == null) {
+            onFinish()
+            return
+        }
+        val baseline = baselineFormSignature
+        if (baseline == null || formSignature() == baseline) {
+            onFinish()
+            return
+        }
+        val (values, error) = validateForm()
+        if (values == null) {
+            unsavedExitError = error ?: "当前修改无法保存"
+            return
+        }
+        val assetId = if (isAssetEnabled && selectedAssetIndex in selectableAssets.indices) {
+            selectableAssets[selectedAssetIndex].id
+        } else 0
+        val noteText = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(timestampMillis))
+        val newTx = buildTransactionForSave(values, assetId, noteText)
+        autoSaving = true
+        viewModel.updateTransactionWithAssetSync(existingTx, newTx) { ok ->
+            autoSaving = false
+            if (ok == true) {
+                MiuixToastHelper.showShort(context.applicationContext, "已保存修改")
+                onFinish()
+            } else {
+                unsavedExitError = "保存失败，修改未生效"
+            }
+        }
+    }
+
     fun launchPhotoAction(actionType: Int) {
         val intent = Intent(context, PhotoActionActivity::class.java).apply {
             putExtra(PhotoActionActivity.EXTRA_ACTION_TYPE, actionType)
@@ -658,9 +751,12 @@ private fun MiuixRecordEditorScreen(
         }
     }
 
+    // 系统返回手势 / 返回键统一走 requestExit（预览大图等内层 BackHandler 优先级更高）
+    BackHandler(enabled = true) { requestExit() }
+
     MiuixAdaptiveScaffold(
         title = if (isEditMode) "编辑账单" else "记一笔",
-        onBack = onFinish
+        onBack = { requestExit() }
     ) { paddingValues, listState ->
         Box(
             modifier = Modifier
@@ -1963,6 +2059,38 @@ private fun MiuixRecordEditorScreen(
                                 onFinish()
                             }
                         }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 有改动但校验不通过时的退出确认弹窗
+        WindowDialog(
+            show = unsavedExitError != null,
+            title = "无法保存修改",
+            summary = "${unsavedExitError ?: ""}。\n\n是否放弃当前修改并退出？",
+            onDismissRequest = { unsavedExitError = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "继续编辑",
+                    onClick = { unsavedExitError = null },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "放弃并退出",
+                    colors = ButtonDefaults.textButtonColors(
+                        color = MiuixTheme.colorScheme.errorContainer,
+                        textColor = MiuixTheme.colorScheme.onErrorContainer
+                    ),
+                    onClick = {
+                        unsavedExitError = null
+                        autoSaving = false
+                        onFinish()
                     },
                     modifier = Modifier.weight(1f)
                 )
