@@ -5,6 +5,7 @@ import com.example.budgetapp.database.AssetSnapshot;
 import com.example.budgetapp.database.BigItem;
 import com.example.budgetapp.database.EntryTemplate;
 import com.example.budgetapp.database.Goal;
+import com.example.budgetapp.database.InvestmentTrade;
 import com.example.budgetapp.database.LedgerEntity;
 import com.example.budgetapp.database.LedgerMemberEntity;
 import com.example.budgetapp.database.SplitExpenseEntity;
@@ -44,6 +45,8 @@ public class BackupData {
     public List<ReimbursementClaimItem> reimbursementClaimItems;
     public List<ReimbursementClaimPayout> reimbursementClaimPayouts;
     public List<ReimbursementClaimAllocation> reimbursementClaimAllocations;
+    /** 理财买卖台账（v50 新增；老备份为 null，恢复时不清空现有台账）。 */
+    public List<InvestmentTrade> investmentTrades;
 
     public AssistantConfigData assistantConfig;
     public List<String> autoAssetRules;

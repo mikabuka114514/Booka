@@ -855,7 +855,14 @@ public class FinanceViewModel extends AndroidViewModel {
 
     public void deleteAsset(AssetAccount asset) {
         AppDatabase.databaseWriteExecutor.execute(() -> {
-            assetDao.delete(asset);
+            database.runInTransaction(() -> {
+                if (asset != null && asset.type == 3) {
+                    // 理财账户删除时一并清理买卖台账，避免留下无归属的成本记录
+                    com.example.budgetapp.investment.InvestmentTradeManager
+                            .deleteTradesForAccountSync(database, asset.id);
+                }
+                assetDao.delete(asset);
+            });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
         });
     }
@@ -1232,6 +1239,45 @@ public class FinanceViewModel extends AndroidViewModel {
             postBooleanResult(callback, ok[0]);
         });
     }
+
+    /**
+     * 记录一笔理财买入 / 卖出（单事务：台账 + 移动加权成本 + 持仓 JSON + 账户金额）。
+     */
+    public void recordInvestmentTrade(com.example.budgetapp.database.InvestmentTrade trade,
+                                      Consumer<com.example.budgetapp.investment.InvestmentTradeManager.Outcome> callback) {
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            com.example.budgetapp.investment.InvestmentTradeManager.Outcome outcome =
+                    com.example.budgetapp.investment.InvestmentTradeManager.recordTradeSync(database, trade);
+            if (outcome.ok) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate();
+            }
+            postOutcome(callback, outcome);
+        });
+    }
+
+    /**
+     * 删除一笔理财台账，并按剩余台账重算持仓与账户金额。
+     */
+    public void deleteInvestmentTrade(int tradeId,
+                                      Consumer<com.example.budgetapp.investment.InvestmentTradeManager.Outcome> callback) {
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            com.example.budgetapp.investment.InvestmentTradeManager.Outcome outcome =
+                    com.example.budgetapp.investment.InvestmentTradeManager.deleteTradeSync(database, tradeId);
+            if (outcome.ok) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate();
+            }
+            postOutcome(callback, outcome);
+        });
+    }
+
+    private static void postOutcome(Consumer<com.example.budgetapp.investment.InvestmentTradeManager.Outcome> callback,
+                                    com.example.budgetapp.investment.InvestmentTradeManager.Outcome outcome) {
+        if (callback == null) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> callback.accept(outcome));
+    }
+
     public void updateGoal(Goal goal) {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             goalDao.update(goal);

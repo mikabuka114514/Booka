@@ -48,7 +48,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "效率工具箱",
             path = "外观与交互",
-            keywords = "模板 批量编辑 报销单 财务体检 报告 工具",
+            keywords = "模板 批量编辑 报销单 财务体检 报告 理财台账 基金 股票 买入 卖出 工具",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.FeatureCenter)
         ),
         SettingsSearchItem(

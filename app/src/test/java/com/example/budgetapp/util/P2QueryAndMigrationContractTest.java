@@ -72,7 +72,8 @@ public class P2QueryAndMigrationContractTest {
     @Test
     public void migration48To49OnlyDropsThreeVerifiedRedundantIndexesAndPreservesData() throws Exception {
         String appDb = readUtf8(locateRepoFile("app/src/main/java/com/example/budgetapp/database/AppDatabase.java"));
-        assertTrue(appDb.contains("version = 49"));
+        // v50 新增理财买卖台账 investment_trades（只建表，不动 48→49 的索引精简契约）
+        assertTrue(appDb.contains("version = 50"));
         int mIdx = appDb.indexOf("MIGRATION_48_49 = new Migration(48, 49)");
         assertTrue(mIdx > 0);
         int endIdx = appDb.indexOf("};", mIdx);
@@ -84,6 +85,15 @@ public class P2QueryAndMigrationContractTest {
         assertFalse("Migration must never delete rows", mBody.contains("DELETE FROM"));
         assertFalse("Migration must never alter table columns", mBody.contains("ALTER TABLE"));
         assertTrue(appDb.contains("MIGRATION_47_48, MIGRATION_48_49"));
+
+        int mIdx50 = appDb.indexOf("MIGRATION_49_50 = new Migration(49, 50)");
+        assertTrue(mIdx50 > 0);
+        String mBody50 = appDb.substring(mIdx50, appDb.indexOf("};", mIdx50));
+        assertTrue(mBody50.contains("CREATE TABLE IF NOT EXISTS `investment_trades`"));
+        assertTrue(mBody50.contains("index_investment_trades_accountId_tradeTime"));
+        assertFalse("v50 migration must only add a new table", mBody50.contains("DROP TABLE"));
+        assertFalse("v50 migration must not delete rows", mBody50.contains("DELETE FROM"));
+        assertTrue(appDb.contains("MIGRATION_48_49, MIGRATION_49_50"));
 
         String entity = readUtf8(locateRepoFile("app/src/main/java/com/example/budgetapp/database/Transaction.java"));
         assertFalse(entity.contains("@Index(\"type\")"));

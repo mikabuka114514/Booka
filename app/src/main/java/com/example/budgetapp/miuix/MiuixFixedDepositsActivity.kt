@@ -131,12 +131,18 @@ private fun MiuixFixedDepositsScreen(onBack: () -> Unit, onSettle: (AssetAccount
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     Text("在存明细", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    TextButton(text = "新增定期存款", onClick = {
-                        MiuixAssetEditorActivity.startForNew(context, 3)
-                    })
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(text = "理财台账", onClick = {
+                            MiuixInvestmentActivity.start(context)
+                        })
+                        TextButton(text = "新增定期存款", onClick = {
+                            MiuixAssetEditorActivity.startForNew(context, 3)
+                        })
+                    }
                 }
             }
             if (deposits.isEmpty()) {

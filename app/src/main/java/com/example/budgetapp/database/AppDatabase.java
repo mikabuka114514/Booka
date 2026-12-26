@@ -16,8 +16,8 @@ import java.util.concurrent.Executors;
         EntryTemplate.class, AssetSnapshot.class, SavingPlan.class, SavingPlanEntry.class,
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
         ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class,
-        AutoTrackFingerprintEntity.class},
-        version = 49, exportSchema = true)
+        AutoTrackFingerprintEntity.class, InvestmentTrade.class},
+        version = 50, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
@@ -57,6 +57,9 @@ public abstract class AppDatabase extends RoomDatabase {
 
     /** 导入批次：预演确认后的写入记录与按批次撤销 */
     public abstract ImportBatchDao importBatchDao();
+
+    /** 理财买卖台账：移动加权成本与已实现盈亏 */
+    public abstract InvestmentTradeDao investmentTradeDao();
 
     private static volatile AppDatabase INSTANCE;
     private static final int NUMBER_OF_THREADS = 4;
@@ -683,6 +686,29 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // 49 -> 50：新增理财买卖台账 investment_trades（买/卖方向、数量、单价、金额、费用、已实现盈亏）。
+    // 只新增表，不改动任何既有表与数据；账户持仓仍由 asset_accounts.investmentHoldingJson 承载。
+    static final Migration MIGRATION_49_50 = new Migration(49, 50) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS `investment_trades` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`accountId` INTEGER NOT NULL, " +
+                    "`tradeTime` INTEGER NOT NULL, " +
+                    "`direction` INTEGER NOT NULL, " +
+                    "`quantity` REAL NOT NULL, " +
+                    "`price` REAL NOT NULL, " +
+                    "`amount` REAL NOT NULL, " +
+                    "`fee` REAL NOT NULL, " +
+                    "`realizedPnl` REAL NOT NULL, " +
+                    "`note` TEXT NOT NULL, " +
+                    "`currencySymbol` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS `index_investment_trades_accountId_tradeTime` " +
+                    "ON `investment_trades` (`accountId`, `tradeTime`)");
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -737,7 +763,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                                     MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
-                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49
+                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
                             // 2→49 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。

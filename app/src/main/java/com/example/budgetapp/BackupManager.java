@@ -3414,6 +3414,7 @@ public class BackupManager {
         data.reimbursementClaimItems = claimDao.getAllClaimItemsForBackupSync();
         data.reimbursementClaimPayouts = claimDao.getAllPayoutsSync();
         data.reimbursementClaimAllocations = claimDao.getAllAllocationsSync();
+        data.investmentTrades = db.investmentTradeDao().getAllSync();
     }
 
     // ============================================================================================
@@ -4234,6 +4235,50 @@ public class BackupManager {
             }
         }
         restoreClaimDataIntoDb(db, data, assetIdMap, restoredTxIds, deduplicate);
+        restoreInvestmentTradesIntoDb(db, data, assetIdMap, deduplicate);
+    }
+
+    /** v50：理财买卖台账，账户 ID 映射到恢复后的资产；台账本身不再重算持仓（持仓随资产行一起恢复）。 */
+    private static void restoreInvestmentTradesIntoDb(AppDatabase db, BackupData data,
+                                                      Map<Integer, Integer> assetIdMap,
+                                                      boolean deduplicate) {
+        if (data.investmentTrades == null) return;
+        com.example.budgetapp.database.InvestmentTradeDao dao = db.investmentTradeDao();
+        List<com.example.budgetapp.database.InvestmentTrade> existing =
+                deduplicate ? dao.getAllSync() : new ArrayList<>();
+        if (existing == null) existing = new ArrayList<>();
+        for (com.example.budgetapp.database.InvestmentTrade trade : data.investmentTrades) {
+            if (trade == null) continue;
+            Integer mappedAccountId = assetIdMap.get(trade.accountId);
+            if (mappedAccountId == null || mappedAccountId <= 0) continue;
+            trade.id = 0;
+            trade.accountId = mappedAccountId;
+            if (trade.note == null) trade.note = "";
+            if (trade.currencySymbol == null || trade.currencySymbol.isEmpty()) trade.currencySymbol = "¥";
+            if (deduplicate && hasEquivalentInvestmentTrade(existing, trade)) continue;
+            long newId = dao.insert(trade);
+            if (newId > 0 && newId <= Integer.MAX_VALUE) {
+                trade.id = (int) newId;
+                if (deduplicate) existing.add(trade);
+            }
+        }
+    }
+
+    private static boolean hasEquivalentInvestmentTrade(
+            List<com.example.budgetapp.database.InvestmentTrade> existing,
+            com.example.budgetapp.database.InvestmentTrade incoming) {
+        for (com.example.budgetapp.database.InvestmentTrade item : existing) {
+            if (item == null) continue;
+            if (item.accountId == incoming.accountId
+                    && item.tradeTime == incoming.tradeTime
+                    && item.direction == incoming.direction
+                    && Math.abs(item.quantity - incoming.quantity) < 0.0000001
+                    && Math.abs(item.amount - incoming.amount) < 0.0001
+                    && Math.abs(item.fee - incoming.fee) < 0.0001) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** v10：报销单及明细/到账/分摊。必须位于资产与交易 ID 映射完成后、同一恢复事务内。 */
@@ -4416,6 +4461,17 @@ public class BackupManager {
                 for (ReimbursementClaimAllocation allocation : data.reimbursementClaimAllocations) {
                     if (allocation != null) dao.insertAllocation(allocation);
                 }
+            }
+        }
+        if (data.investmentTrades != null) {
+            com.example.budgetapp.database.InvestmentTradeDao dao = db.investmentTradeDao();
+            dao.deleteAll();
+            for (com.example.budgetapp.database.InvestmentTrade trade : data.investmentTrades) {
+                if (trade == null) continue;
+                trade.id = 0;
+                if (trade.note == null) trade.note = "";
+                if (trade.currencySymbol == null || trade.currencySymbol.isEmpty()) trade.currencySymbol = "¥";
+                dao.insert(trade);
             }
         }
     }
