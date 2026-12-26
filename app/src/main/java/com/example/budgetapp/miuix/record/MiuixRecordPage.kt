@@ -149,6 +149,8 @@ class MiuixRecordPage(
     private val selectedDate get() = dateSelection.date
     private var mode by mutableStateOf(
         CalendarMode.entries.getOrNull(savedState?.getInt("miuix_record_mode", -1) ?: -1)
+            ?: CalendarMode.entries.getOrNull(prefs.getInt("miuix_calendar_last_mode", -1))
+                ?.takeIf { it == CalendarMode.WEEK || it == CalendarMode.MONTH }
             ?: CalendarMode.MONTH
     )
     private val yearTransition = RecordYearTransition(
@@ -588,7 +590,12 @@ class MiuixRecordPage(
                             mode = mode,
                             yearTransition = yearTransition,
                             yearTransitionGeometry = transitionGeometry,
-                            onMode = { mode = it },
+                            onMode = {
+                                mode = it
+                                if (it == CalendarMode.WEEK || it == CalendarMode.MONTH) {
+                                    prefs.edit().putInt("miuix_calendar_last_mode", it.ordinal).apply()
+                                }
+                            },
                             onPageDate = {
                                 if (yearTransition.stage == YearStage.MONTH) dateSelection = CalendarDateSelection(it)
                             },

@@ -120,7 +120,8 @@ internal data class CalendarAnchors(val week: Int, val month: Int, val stretched
     }.toFloat()
 
     fun closest(height: Float): CalendarMode = when {
-        height < (week + month) / 2f -> CalendarMode.WEEK
+        // 缩短收起所需的滑动阈值：从月视图向上滑动超过 22% 即可吸附到周视图
+        height < month - (month - week) * 0.22f -> CalendarMode.WEEK
         height > (month + stretched) / 2f -> CalendarMode.STRETCHED
         else -> CalendarMode.MONTH
     }
@@ -292,7 +293,7 @@ internal class CalendarMotion(
             animate(
                 initialValue = height,
                 targetValue = end,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
             ) { value, _ -> gestureHeight = value }
             gestureHeight = end
             isSettling = false
