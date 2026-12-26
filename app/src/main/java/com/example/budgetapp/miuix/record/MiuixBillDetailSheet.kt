@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
@@ -44,10 +46,13 @@ import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowBottomSheet
 import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.refund.RefundMatchEngine
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,6 +105,30 @@ internal fun MiuixBillDetailSheet(
     val shownAsset = asset ?: cachedAsset
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    // 【退款关联】收入类账单（退款/押金退回）自动找近 90 天疑似原单，只做提示与手动抵扣
+    var refundCandidates by remember { mutableStateOf<List<RefundMatchEngine.Candidate>>(emptyList()) }
+    var refundOffsetTarget by remember { mutableStateOf<RefundMatchEngine.Candidate?>(null) }
+    LaunchedEffect(tx?.id, tx?.type, tx?.amount, tx?.note, tx?.remark) {
+        val current = tx
+        refundCandidates = emptyList()
+        if (current == null || current.amount <= 0.0 || !looksLikeRefund(current)) return@LaunchedEffect
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val dao = AppDatabase.getDatabase(context.applicationContext).transactionDao()
+                RefundMatchEngine.findCandidates(
+                    current.amount,
+                    current.note,
+                    current.remark,
+                    current.date,
+                    dao.getRefundCandidateExpensesSync(
+                        current.date - RefundMatchEngine.WINDOW_MS,
+                        current.date + RefundMatchEngine.FORWARD_TOLERANCE_MS
+                    ).orEmpty()
+                ).filter { it.expense.id != current.id }
+            }.getOrDefault(emptyList())
+        }
+        refundCandidates = found
+    }
 
     WindowBottomSheet(
         show = bill != null,
@@ -134,6 +163,8 @@ internal fun MiuixBillDetailSheet(
                 tx = tx,
                 asset = shownAsset,
                 ledgerName = ledgerName,
+                refundCandidates = refundCandidates,
+                onOffsetRefund = { candidate -> refundOffsetTarget = candidate },
                 onEdit = { onEdit(tx) },
                 onCopy = {
                     HapticUtils.confirm(hostView)
@@ -226,6 +257,58 @@ internal fun MiuixBillDetailSheet(
             }
         }
     }
+    if (refundOffsetTarget != null && tx != null) {
+        val candidate = refundOffsetTarget!!
+        val expense = candidate.expense
+        val offsetAmount = minOf(tx.amount, expense.getRemainingReimbursableAmount())
+            .coerceAtLeast(0.0)
+        val expenseSymbol = expense.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
+        val expenseDate = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(expense.date))
+        WindowDialog(
+            show = true,
+            title = "抵扣原单",
+            summary = String.format(
+                Locale.CHINA,
+                "把本笔退款的 %s%.2f 抵扣到「%s」%s%.2f（%s）的支出。\n抵扣后原单净支出减少，账户余额不变（退款流水已另行入账，不会重复加钱）。",
+                expenseSymbol,
+                offsetAmount,
+                expense.note?.takeIf { it.isNotBlank() } ?: "未命名商户",
+                expenseSymbol,
+                expense.amount,
+                expenseDate
+            ),
+            onDismissRequest = { refundOffsetTarget = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { refundOffsetTarget = null },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "确认抵扣",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val refundId = tx.id
+                        refundOffsetTarget = null
+                        HapticUtils.confirm(hostView)
+                        viewModel.offsetRefundToOriginal(expense.id, refundId, offsetAmount) { ok ->
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "已抵扣原单")
+                                onDismiss()
+                            } else {
+                                MiuixToastHelper.showShort(context, "抵扣失败，请稍后重试")
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -233,6 +316,8 @@ private fun BillDetailBody(
     tx: Transaction,
     asset: AssetAccount?,
     ledgerName: String?,
+    refundCandidates: List<RefundMatchEngine.Candidate>,
+    onOffsetRefund: (RefundMatchEngine.Candidate) -> Unit,
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onToggleReimburse: () -> Unit,
@@ -488,6 +573,88 @@ private fun BillDetailBody(
             }
         }
 
+        // 疑似原单（仅退款 / 押金退回类收入出现）：只给候选与手动抵扣入口
+        if (refundCandidates.isNotEmpty()) {
+            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "疑似退款原单",
+                        style = MiuixTheme.textStyles.body2,
+                        color = colors.primary
+                    )
+                    Text(
+                        text = "下面这些支出与这笔退款的金额 / 商户高度接近。抵扣只冲减原单净支出，不改动账户余额。",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colors.onSurfaceVariantSummary
+                    )
+                    refundCandidates.forEach { candidate ->
+                        val expense = candidate.expense
+                        val expenseSymbol = expense.currencySymbol?.takeIf { it.isNotBlank() } ?: symbol
+                        val expenseDate = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(expense.date))
+                        val remaining = expense.getRemainingReimbursableAmount()
+                        val merchant = expense.note?.takeIf { it.isNotBlank() } ?: "未命名商户"
+                        val offsetAmount = minOf(tx.amount, remaining).coerceAtLeast(0.0)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = String.format(
+                                        Locale.CHINA,
+                                        "%s · %s%.2f",
+                                        merchant,
+                                        expenseSymbol,
+                                        expense.amount
+                                    ),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = String.format(
+                                        Locale.CHINA,
+                                        "%s · %s · 可抵扣 %s%.2f",
+                                        expenseDate,
+                                        candidate.reason,
+                                        expenseSymbol,
+                                        offsetAmount
+                                    ),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = colors.onSurfaceVariantSummary
+                                )
+                                if (expense.category?.isNotBlank() == true) {
+                                    Text(
+                                        text = expense.category.orEmpty() +
+                                            (expense.subCategory?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = colors.onSurfaceVariantSummary
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "抵扣",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colors.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOffsetRefund(candidate) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 操作按钮网格（3 列，官方 Button）
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             actions.chunked(3).forEach { rowActions ->
@@ -614,6 +781,15 @@ private fun BillDetailActionButton(
             )
         }
     }
+}
+
+/** 判断一条账单是否可能是退款 / 押金退回：收入，或分类语义上属于退回类的支出冲正流水。 */
+private fun looksLikeRefund(tx: Transaction): Boolean {
+    if (tx.type == 1) return true
+    if (tx.type != 0) return false
+    val text = (tx.category.orEmpty() + tx.subCategory.orEmpty())
+    return text.contains("退款") || text.contains("退回") || text.contains("撤销") ||
+        text.contains("返现") || text.contains("押金")
 }
 
 /** 深拷贝一条账单用于复制或字段开关回写（保留 id，复制场景调用方再将 id 置 0）。 */

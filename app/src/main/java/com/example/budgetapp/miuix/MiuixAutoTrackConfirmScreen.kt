@@ -366,6 +366,39 @@ private fun MiuixAutoTrackConfirmScreen(
         val key = "${m.existing.id}_${currentType}_${amountText.trim()}"
         key != dismissedSimilarKey
     }
+    // 【退款关联】自动识别出的退款 / 押金退回：保存前先提示疑似原单，保存后可在账单详情一键抵扣
+    var refundHintText by remember { mutableStateOf("") }
+    LaunchedEffect(state.refundInflow, currentType, amountText, noteText, remarkText, transactionTime) {
+        refundHintText = ""
+        if (!state.refundInflow) return@LaunchedEffect
+        val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
+        if (parsedAmount <= 0.0) return@LaunchedEffect
+        kotlinx.coroutines.delay(180L)
+        val ts = if (transactionTime > 0L) transactionTime else System.currentTimeMillis()
+        val hint = withContext(Dispatchers.IO) {
+            runCatching {
+                val dao = AppDatabase.getDatabase(context.applicationContext).transactionDao()
+                val candidates = com.example.budgetapp.refund.RefundMatchEngine.findCandidates(
+                    parsedAmount,
+                    noteText,
+                    remarkText,
+                    ts,
+                    dao.getRefundCandidateExpensesSync(
+                        ts - com.example.budgetapp.refund.RefundMatchEngine.WINDOW_MS,
+                        ts + com.example.budgetapp.refund.RefundMatchEngine.FORWARD_TOLERANCE_MS
+                    ).orEmpty()
+                )
+                candidates.firstOrNull()?.let { c ->
+                    val day = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(c.expense.date))
+                    val name = c.expense.note?.takeIf { it.isNotBlank() } ?: "原单"
+                    "疑似原单：$name ${c.expense.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"}" +
+                        String.format(Locale.CHINA, "%.2f", c.expense.amount) +
+                        "（$day）· 记账后可在账单详情一键抵扣"
+                }
+            }.getOrNull()
+        }
+        refundHintText = hint.orEmpty()
+    }
     var aiRefining by remember { mutableStateOf(false) }
     var hasAiRefined by remember { mutableStateOf(false) }
     var showSuggestedCategoryDialog by remember { mutableStateOf(false) }
@@ -1044,6 +1077,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 showAiCorrection = hasAiRefined,
                                 onAiCorrection = { showAiCorrectionDialog() },
                                 similarMatch = visibleSimilarMatch,
+                                refundHint = refundHintText,
                                 reviewWarning = state.confirmationReviewWarning,
                                 onDismissSimilar = {
                                     visibleSimilarMatch?.let { m ->
@@ -2033,6 +2067,7 @@ private fun AutoTrackMainPage(
     showAiCorrection: Boolean = false,
     onAiCorrection: () -> Unit = {},
     similarMatch: SemanticDuplicateMatcher.SimilarMatch? = null,
+    refundHint: String = "",
     onDismissSimilar: () -> Unit = {},
     reviewWarning: String = "",
     isCurrencyEnabled: Boolean,
@@ -2287,6 +2322,48 @@ private fun AutoTrackMainPage(
                                     onDismissSimilar()
                                 }
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // ===== 退款疑似原单提示（仅自动识别到退款 / 押金退回时出现，只提示不自动抵扣） =====
+            AnimatedVisibility(
+                visible = refundHint.isNotBlank(),
+                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = HyperOsEase)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(180, easing = HyperOsEase))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(primary.copy(alpha = if (isDark) 0.20f else 0.10f))
+                        .border(1.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    MiuixSymbolIcon(
+                        symbol = headerSymbol,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "这笔可能是退款",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primary
+                        )
+                        Text(
+                            text = refundHint,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }

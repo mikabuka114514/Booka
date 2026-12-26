@@ -1182,6 +1182,56 @@ public class FinanceViewModel extends AndroidViewModel {
         });
     }
 
+    /**
+     * 把一笔已入账的退款流水手动抵扣到历史原单（用户确认后的「疑似原单」一键抵扣）。
+     *
+     * 与 {@link #applyReimbursement} 的差别：退款流水本身入账时已经同步过资产，
+     * 这里只写原单的 reimbursedAmount / reimburseStatus，绝不再动任何账户余额，避免重复加钱。
+     * 同时把作为收入入账的退款流水标记为「不计收支统计」，防止原单减免与退款收入双重计提。
+     */
+    public void offsetRefundToOriginal(int originalTxId, int refundTxId, double amount, Consumer<Boolean> callback) {
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            final boolean[] ok = {false};
+            database.runInTransaction(() -> {
+                Transaction original = transactionDao.getByIdSync(originalTxId);
+                if (original == null || original.type != 0 || !original.isSettled) {
+                    return;
+                }
+                double remaining = original.getRemainingReimbursableAmount();
+                if (remaining <= 0.004) {
+                    return;
+                }
+                double actual = Math.min(Math.max(0.0, amount), remaining);
+                if (actual <= 0.004) {
+                    return;
+                }
+                double newReimbursed = original.reimbursedAmount + actual;
+                if (original.amount - newReimbursed <= 0.005) {
+                    newReimbursed = original.amount;
+                    original.reimburseStatus = Transaction.REIMBURSE_DONE;
+                } else if (original.reimburseStatus == Transaction.REIMBURSE_NONE) {
+                    original.reimburseStatus = Transaction.REIMBURSE_DONE;
+                }
+                original.reimbursedAmount = newReimbursed;
+                original.reimburseTime = System.currentTimeMillis();
+                transactionDao.update(original);
+
+                if (refundTxId > 0 && refundTxId != originalTxId) {
+                    Transaction refund = transactionDao.getByIdSync(refundTxId);
+                    if (refund != null && refund.type == 1 && !refund.excludeFromStats) {
+                        refund.excludeFromStats = true;
+                        transactionDao.update(refund);
+                    }
+                }
+                ok[0] = true;
+            });
+            if (ok[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyWidgetUpdate();
+            }
+            postBooleanResult(callback, ok[0]);
+        });
+    }
     public void updateGoal(Goal goal) {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             goalDao.update(goal);

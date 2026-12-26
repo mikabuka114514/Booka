@@ -340,6 +340,12 @@ public interface TransactionDao {
             "ORDER BY reimburseStatus ASC, date DESC")
     LiveData<List<Transaction>> getReimburseHistoryTransactionsByLedgerLive(long ledgerId);
 
+    /** 退款原单候选：区间内的已生效支出（是否真正匹配由 RefundMatchEngine 判定）。 */
+    @Query("SELECT * FROM transactions " +
+            "WHERE type = 0 AND isSettled = 1 AND date >= :start AND date <= :end " +
+            "ORDER BY date DESC LIMIT 400")
+    List<Transaction> getRefundCandidateExpensesSync(long start, long end);
+
     // ============ 大额按月摊销查询 ============
 
     @Query("SELECT * FROM transactions " +
