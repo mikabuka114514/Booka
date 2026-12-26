@@ -1166,6 +1166,9 @@ private fun AssetCardWithFaceBackground(
         else -> null
     }
 
+    val isAmountAreaLight = remember(bgBitmap) { isCardAmountAreaLight(bgBitmap) }
+    val amountTextColor = if (isAmountAreaLight) Color(0xFF121212) else Color.White
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
@@ -1206,11 +1209,19 @@ private fun AssetCardWithFaceBackground(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.34f to Color.Black.copy(alpha = 0.22f),
-                            1f to Color.Black.copy(alpha = 0.80f)
-                        )
+                        if (isAmountAreaLight) {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.58f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.68f)
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.34f to Color.Black.copy(alpha = 0.22f),
+                                1f to Color.Black.copy(alpha = 0.80f)
+                            )
+                        }
                     )
             )
             Box(
@@ -1233,9 +1244,8 @@ private fun AssetCardWithFaceBackground(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .padding(top = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (account.type == 3) {
                     Row(
@@ -1244,13 +1254,16 @@ private fun AssetCardWithFaceBackground(
                     ) {
                         AssetAccountAvatar(
                             account = account,
+                            size = 24.dp,
                             containerColor = Color.White.copy(alpha = 0.94f)
                         )
                         Text(
                             text = account.name,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
@@ -1268,7 +1281,7 @@ private fun AssetCardWithFaceBackground(
                         text = amountStr,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = amountTextColor,
                         letterSpacing = (-0.5).sp,
                         maxLines = 1,
                         modifier = Modifier.fillMaxWidth()
@@ -1277,7 +1290,9 @@ private fun AssetCardWithFaceBackground(
                         Text(
                             text = subtitle,
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = amountTextColor.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1286,28 +1301,36 @@ private fun AssetCardWithFaceBackground(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AssetAccountAvatar(
-                            account = account,
-                            containerColor = Color.White.copy(alpha = 0.94f)
-                        )
-                        Text(
-                            text = account.name,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.94f),
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (isDefault) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.24f))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(text = "默认", fontSize = 10.sp, color = Color.White)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AssetAccountAvatar(
+                                account = account,
+                                size = 24.dp,
+                                containerColor = Color.White.copy(alpha = 0.94f)
+                            )
+                            Text(
+                                text = account.name,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.94f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isDefault) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(text = "默认", fontSize = 10.sp, color = Color.White, maxLines = 1)
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
                         if (account.type != 4) {
                             CardFacePillAction(text = "资金明细 ›", onClick = onFundLogClick)
                         }
@@ -1316,6 +1339,33 @@ private fun AssetCardWithFaceBackground(
             }
         }
     }
+}
+
+private fun isCardAmountAreaLight(bitmap: android.graphics.Bitmap?): Boolean {
+    if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+    val startX = 0
+    val endX = (bitmap.width * 0.55f).toInt().coerceAtLeast(1)
+    val startY = (bitmap.height * 0.45f).toInt().coerceIn(0, bitmap.height - 1)
+    val endY = (bitmap.height * 0.85f).toInt().coerceIn(startY + 1, bitmap.height)
+    val stepX = ((endX - startX) / 8).coerceAtLeast(1)
+    val stepY = ((endY - startY) / 6).coerceAtLeast(1)
+    var sum = 0.0
+    var count = 0
+    var y = startY
+    while (y < endY) {
+        var x = startX
+        while (x < endX) {
+            val px = bitmap.getPixel(x, y)
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            sum += (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            count++
+            x += stepX
+        }
+        y += stepY
+    }
+    return count > 0 && (sum / count) > 0.52
 }
 
 @Composable
@@ -1328,7 +1378,14 @@ private fun CardFacePillAction(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
