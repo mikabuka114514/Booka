@@ -64,6 +64,10 @@ fun interface OnMiuixTimePickedListener {
     fun onTimePicked(hour: Int, minute: Int)
 }
 
+fun interface OnMiuixDateTimePickedListener {
+    fun onDateTimePicked(millis: Long)
+}
+
 object MiuixDatePickerHelper {
 
     @JvmStatic
@@ -107,11 +111,43 @@ object MiuixDatePickerHelper {
     }
 
     /**
+     * 日期 + 时间一体选择，样式与 [showDatePicker] / [showTimePicker] 一致。
+     * [overlayWindow] 为 true 时使用 TYPE_APPLICATION_OVERLAY，供悬浮窗场景复用。
+     */
+    @JvmStatic
+    fun showDateTimePicker(
+        context: Context,
+        initialMillis: Long,
+        overlayWindow: Boolean,
+        listener: OnMiuixDateTimePickedListener
+    ) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = initialMillis }
+        showPickerSheet(context, overlayWindow) { requestDismiss ->
+            MiuixDateTimePickerSheetContent(
+                initialYear = cal.get(java.util.Calendar.YEAR),
+                initialMonth = cal.get(java.util.Calendar.MONTH) + 1,
+                initialDay = cal.get(java.util.Calendar.DAY_OF_MONTH),
+                initialHour = cal.get(java.util.Calendar.HOUR_OF_DAY),
+                initialMinute = cal.get(java.util.Calendar.MINUTE),
+                onCancel = { requestDismiss {} },
+                onConfirm = { y, m, d, h, min ->
+                    val picked = java.util.Calendar.getInstance().apply {
+                        set(y, m - 1, d, h, min, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                    requestDismiss { listener.onDateTimePicked(picked) }
+                }
+            )
+        }
+    }
+
+    /**
      * 底部选择弹窗宿主：透明全屏 Dialog，禁用系统窗口动画，
      * 遮罩淡入淡出 + 卡片上滑 / 下滑收起动画统一由 [MiuixPickerSheetFrame] 驱动。
      */
     private fun showPickerSheet(
         context: Context,
+        overlayWindow: Boolean = false,
         content: @Composable (requestDismiss: (afterDismiss: () -> Unit) -> Unit) -> Unit
     ) {
         val dialog = MiuixPickerSheetDialog(context)
@@ -127,6 +163,17 @@ object MiuixDatePickerHelper {
         }
         dialog.setContentView(composeView)
         dialog.window?.let { window ->
+            if (overlayWindow) {
+                window.setType(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        WindowManager.LayoutParams.TYPE_PHONE
+                    }
+                )
+                MiuixViewStyler.applyHyperOsGlassWindow(context, window)
+            }
             window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
@@ -454,6 +501,197 @@ private fun MiuixTimePickerSheetContent(
                     primary = true
                 )
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixDateTimePickerSheetContent(
+    initialYear: Int,
+    initialMonth: Int,
+    initialDay: Int,
+    initialHour: Int,
+    initialMinute: Int,
+    onCancel: () -> Unit,
+    onConfirm: (year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Unit
+) {
+    val hostView = LocalView.current
+    var year by remember { mutableIntStateOf(initialYear.coerceIn(2000, 2050)) }
+    var month by remember { mutableIntStateOf(initialMonth.coerceIn(1, 12)) }
+    val maxDay = remember(year, month) { YearMonth.of(year, month).lengthOfMonth() }
+    var day by remember { mutableIntStateOf(initialDay.coerceIn(1, maxDay)) }
+    if (day > maxDay) day = maxDay
+    var hour by remember { mutableIntStateOf(initialHour.coerceIn(0, 23)) }
+    var minute by remember { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
+    var tabIndex by remember { mutableIntStateOf(0) }
+
+    val previewText = remember(year, month, day, hour, minute) {
+        val d = try {
+            LocalDate.of(year, month, day.coerceIn(1, maxDay))
+                .format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA))
+        } catch (_: Exception) {
+            "${year}年${month}月${day}日"
+        }
+        String.format(Locale.CHINA, "%s %02d:%02d", d, hour, minute)
+    }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isDark = com.example.budgetapp.util.ThemeConfig.isMiuixEffectiveDark(context)
+
+    BudgetMiuixTheme {
+        val baseScheme = MiuixTheme.colorScheme
+        val sheetBg = if (isDark) baseScheme.surfaceContainerHigh else baseScheme.surfaceContainer
+        MiuixSubPageCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            cornerRadius = 28.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(sheetBg)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "选择日期与时间",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = previewText,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                MiuixSlidingTabRow(
+                    tabs = listOf("日期", "时间"),
+                    selectedTabIndex = tabIndex,
+                    onTabSelected = { tabIndex = it }
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val pickerTextStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                if (tabIndex == 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NumberPicker(
+                            value = year,
+                            onValueChange = {
+                                year = it
+                                com.example.budgetapp.util.HapticUtils.tick(hostView)
+                            },
+                            range = 2000..2050,
+                            label = { "${it}年" },
+                            wrapAround = false,
+                            textStyle = pickerTextStyle,
+                            itemHeight = 42.dp,
+                            modifier = Modifier.weight(1.35f)
+                        )
+                        NumberPicker(
+                            value = month,
+                            onValueChange = {
+                                month = it
+                                com.example.budgetapp.util.HapticUtils.tick(hostView)
+                            },
+                            range = 1..12,
+                            label = { "${it}月" },
+                            wrapAround = true,
+                            textStyle = pickerTextStyle,
+                            itemHeight = 42.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NumberPicker(
+                            value = day.coerceIn(1, maxDay),
+                            onValueChange = {
+                                day = it
+                                com.example.budgetapp.util.HapticUtils.tick(hostView)
+                            },
+                            range = 1..maxDay,
+                            label = { "${it}日" },
+                            wrapAround = true,
+                            textStyle = pickerTextStyle,
+                            itemHeight = 42.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NumberPicker(
+                            value = hour,
+                            onValueChange = {
+                                hour = it
+                                com.example.budgetapp.util.HapticUtils.tick(hostView)
+                            },
+                            range = 0..23,
+                            label = { String.format(Locale.CHINA, "%02d 时", it) },
+                            wrapAround = true,
+                            textStyle = pickerTextStyle,
+                            itemHeight = 42.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NumberPicker(
+                            value = minute,
+                            onValueChange = {
+                                minute = it
+                                com.example.budgetapp.util.HapticUtils.tick(hostView)
+                            },
+                            range = 0..59,
+                            label = { String.format(Locale.CHINA, "%02d 分", it) },
+                            wrapAround = true,
+                            textStyle = pickerTextStyle,
+                            itemHeight = 42.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MiuixGlassTextButton(
+                        text = "取消",
+                        onClick = onCancel,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiuixGlassTextButton(
+                        text = "此刻",
+                        onClick = {
+                            val now = java.util.Calendar.getInstance()
+                            year = now.get(java.util.Calendar.YEAR).coerceIn(2000, 2050)
+                            month = now.get(java.util.Calendar.MONTH) + 1
+                            day = now.get(java.util.Calendar.DAY_OF_MONTH)
+                            hour = now.get(java.util.Calendar.HOUR_OF_DAY)
+                            minute = now.get(java.util.Calendar.MINUTE)
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiuixGlassTextButton(
+                        text = "确定",
+                        onClick = {
+                            com.example.budgetapp.util.HapticUtils.confirm(hostView, com.example.budgetapp.util.HapticUtils.Scope.PICKER)
+                            onConfirm(year, month, day.coerceIn(1, maxDay), hour, minute)
+                        },
+                        modifier = Modifier.weight(1f),
+                        primary = true
+                    )
+                }
             }
         }
     }
