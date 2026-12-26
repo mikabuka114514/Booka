@@ -50,7 +50,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -931,12 +930,11 @@ private fun QuickRecordSheetBody(
                         }
                         else -> {
                             val rows = remember(displayCategories) { displayCategories.chunked(4) }
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 220.dp)
-                            ) {
-                                items(rows, key = { it.joinToString("|") }) { rowCats ->
+                            // 网格模式与外层的竖向滚动共用同一个滚动容器：
+                            // 内层再套 LazyColumn 会和外层 verticalScroll 争抢同一手势，
+                            // 上下拖拽时分类列表会来回跳动。
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                rows.forEach { rowCats ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
