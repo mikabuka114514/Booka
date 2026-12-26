@@ -48,7 +48,6 @@ object UpdateChecker {
     private const val ATOM_URL = "$RELEASES_URL.atom"
 
     private const val TIMEOUT_MS = 8_000
-    private const val NOTES_MAX_CHARS = 1200
     /** 成功结果缓存有效期：自动检查、版本亮点拉取与手动检查在短时间内共享同一次网络结果。 */
     private const val RELEASES_CACHE_TTL_MS = 60_000L
     /** 全部更新源失败后的冷却时间，避免并发调用反复重跑「2 镜像 + 直连 × API/ATOM」6 个地址。 */
@@ -144,7 +143,7 @@ object UpdateChecker {
             ReleaseDetails(
                 version = target,
                 title = info.title,
-                notes = clampNotes(info.notes),
+                notes = info.notes,
                 releaseUrl = info.releaseUrl
             )
         } catch (ce: kotlinx.coroutines.CancellationException) {
@@ -317,7 +316,7 @@ object UpdateChecker {
                 currentVersion = current,
                 latestVersion = info.version,
                 releaseUrl = info.releaseUrl,
-                notes = clampNotes(info.notes),
+                notes = info.notes,
                 apkUrl = info.apkUrl,
             )
         } else {
@@ -367,11 +366,6 @@ object UpdateChecker {
             bPre.isEmpty() -> -1
             else -> aPre.compareTo(bPre)
         }
-    }
-
-    private fun clampNotes(notes: String): String {
-        if (notes.length <= NOTES_MAX_CHARS) return notes
-        return notes.take(NOTES_MAX_CHARS).trimEnd() + "…"
     }
 
     private fun decodeXmlEntities(text: String): String = text

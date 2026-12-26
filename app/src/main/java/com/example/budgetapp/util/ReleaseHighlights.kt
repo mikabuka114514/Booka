@@ -144,8 +144,6 @@ object ReleaseHighlightRules {
         val items = notes.lineSequence()
             .mapNotNull { cleanNoteLine(it) }
             .distinct()
-            .take(12)
-            .map { line -> if (line.length > 160) line.take(160).trimEnd() + "…" else line }
             .toList()
         if (items.isEmpty()) return null
         val trimmedTitle = title.trim()

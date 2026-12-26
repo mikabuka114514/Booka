@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +42,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 版本亮点与自动检测更新设置页：
  * - 展示当前版本及本地 release_highlights.json 中对应版本的更新日志；
  * - 「自动检测更新」默认关闭，开启后每次打开应用或回到前台都会在后台检查；
- * - 保留手动「立即检查更新」，复用关于页的下载/安装结果弹窗。
+ * - 保留手动「检查更新」，复用关于页的结果弹窗，发现新版本可一键应用内下载安装。
  */
 @Composable
 internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
@@ -60,6 +61,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateChecker.Result?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var historyExpanded by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
     // 内置日志没有当前版本时，自动从 GitHub Releases 拉取对应版本的说明并缓存。
@@ -185,48 +187,64 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
 
             if (historyHighlights.isNotEmpty()) {
                 item {
-                    SmallTitle(text = "历史版本")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SmallTitle(
+                            text = "历史版本",
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = if (historyExpanded) "收起" else "展开",
+                            onClick = { historyExpanded = !historyExpanded },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
                 }
-                historyHighlights.forEach { historyItem ->
-                    item(key = "history_${historyItem.version}") {
-                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = historyItem.title.ifBlank { "${historyItem.version} 版本亮点" },
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.onSurface
-                                )
-                                if (historyItem.summary.isNotBlank()) {
+                if (historyExpanded) {
+                    historyHighlights.forEach { historyItem ->
+                        item(key = "history_${historyItem.version}") {
+                            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Text(
-                                        text = historyItem.summary,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 20.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        text = historyItem.title.ifBlank { "${historyItem.version} 版本亮点" },
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface
                                     )
-                                }
-                                historyItem.items.forEach { line ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
+                                    if (historyItem.summary.isNotBlank()) {
                                         Text(
-                                            text = "•",
+                                            text = historyItem.summary,
                                             fontSize = 13.5.sp,
                                             lineHeight = 20.sp,
-                                            color = MiuixTheme.colorScheme.primary
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
-                                        Text(
-                                            text = line,
-                                            fontSize = 13.5.sp,
-                                            lineHeight = 20.sp,
-                                            color = MiuixTheme.colorScheme.onSurface
-                                        )
+                                    }
+                                    historyItem.items.forEach { line ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "•",
+                                                fontSize = 13.5.sp,
+                                                lineHeight = 20.sp,
+                                                color = MiuixTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = line,
+                                                fontSize = 13.5.sp,
+                                                lineHeight = 20.sp,
+                                                color = MiuixTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -252,17 +270,19 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                         }
                     )
                     ArrowPreference(
-                        title = "立即检查更新",
-                        summary = if (checkingUpdate) "正在检查更新…" else "手动检查 GitHub Releases",
+                        title = "检查更新",
+                        summary = if (checkingUpdate) {
+                            "正在检查更新…"
+                        } else if (versionName.isBlank()) {
+                            "当前版本 未知"
+                        } else {
+                            "当前版本 v$versionName"
+                        },
                         onClick = {
                             if (checkingUpdate) return@ArrowPreference
-                            if (versionName.isBlank()) {
-                                MiuixToastHelper.showShort(context, "无法读取当前版本号")
-                                return@ArrowPreference
-                            }
                             checkingUpdate = true
                             scope.launch {
-                                updateResult = UpdateChecker.check(versionName, force = true)
+                                updateResult = UpdateChecker.check(versionName.trimStart('v', 'V'), force = true)
                                 checkingUpdate = false
                                 showUpdateDialog = true
                             }
@@ -285,20 +305,22 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                 }
             }
         }
-    }
 
-    UpdateResultDialog(
-        show = showUpdateDialog,
-        result = updateResult,
-        onDismiss = { showUpdateDialog = false },
-        onOpenRelease = { url ->
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: Exception) {
-                MiuixToastHelper.showShort(context, "无法打开浏览器")
+        // 弹窗必须放在 Scaffold 的内容 lambda 内：Miuix 的 OverlayDialog 依赖 Scaffold
+        // 提供的 LocalRootDialogStates / LocalDialogStates 与 MiuixPopupHost 才能渲染。
+        UpdateResultDialog(
+            show = showUpdateDialog,
+            result = updateResult,
+            onDismiss = { showUpdateDialog = false },
+            onOpenRelease = { url ->
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    MiuixToastHelper.showShort(context, "无法打开浏览器")
+                }
             }
-        }
-    )
+        )
+    }
 }
 
 /** 升级后首次启动显示的本地版本亮点弹窗；也由「版本更新」页手动查看。 */
