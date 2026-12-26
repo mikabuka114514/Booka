@@ -80,10 +80,13 @@ import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixStatsSectionDialogHelper
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
+import com.example.budgetapp.miuix.MiuixTopBarActionSize
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -132,6 +135,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import java.time.DayOfWeek
@@ -320,29 +324,28 @@ fun MiuixStatsPage(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.More,
-                                contentDescription = "更多",
+                            GlassIconButton(
                                 onClick = {
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp),
-                                iconModifier = Modifier.glassPopupAnchorContent(sectionAnchor)
-                            )
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Settings,
-                                contentDescription = "设置",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            context,
-                                            com.example.budgetapp.ui.SettingsActivity::class.java
-                                        )
-                                    )
-                                }
-                            )
+                                modifier = Modifier.glassPopupAnchor(
+                                    sectionAnchor,
+                                    cornerRadius = MiuixTopBarActionSize / 2,
+                                    floating = true
+                                ),
+                                size = MiuixTopBarActionSize,
+                                shape = remember { GlassShape(MiuixTopBarActionSize / 2) }
+                            ) {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.More,
+                                    contentDescription = "更多",
+                                    modifier = Modifier
+                                        .size(MiuixTopBarActionIconSize)
+                                        .glassPopupAnchorContent(sectionAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 )
@@ -554,12 +557,13 @@ fun MiuixStatsPage(
             onDismissRequest = { showSectionMenu = false },
             anchor = sectionAnchor,
             backdrop = tabBackdrop,
+            simplified = true,
             anchorContent = {
-                top.yukonga.miuix.kmp.basic.Icon(
-                    imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.More,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(MiuixTopBarActionIconSize)
                 )
             }
         ) {
@@ -577,6 +581,18 @@ fun MiuixStatsPage(
                 onClick = {
                     showSectionMenu = false
                     com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
+                }
+            )
+            GlassPopupItem(
+                text = "设置",
+                onClick = {
+                    showSectionMenu = false
+                    context.startActivity(
+                        android.content.Intent(
+                            context,
+                            com.example.budgetapp.ui.SettingsActivity::class.java
+                        )
+                    )
                 }
             )
         }

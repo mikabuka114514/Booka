@@ -88,6 +88,12 @@ import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
 import com.example.budgetapp.miuix.MiuixTopBarCircleButton
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.AiChatDialogActivity
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -356,32 +362,6 @@ class MiuixRecordPage(
                     contentDescription = "跳转到日期",
                     onClick = { openDatePicker(hostView) }
                 )
-                if (activeTakeoverAaLedger != null) {
-                    var aaBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    Box(modifier = Modifier.onGloballyPositioned { aaBtnCoords = it }) {
-                        MiuixTopBarCircleButton(
-                            symbol = MiuixIcons.Symbol.Community,
-                            contentDescription = "进入AA账本「${activeTakeoverAaLedger.name}」",
-                            onClick = {
-                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                val bounds = CardSourceBounds.fromLayoutCoordinates(aaBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                                MiuixAaLedgerActivity.startFromBounds(activity, activeTakeoverAaLedger.id, bounds)
-                            }
-                        )
-                    }
-                }
-                var templateBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Box(modifier = Modifier.onGloballyPositioned { templateBtnCoords = it }) {
-                    MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.Copy,
-                        contentDescription = "记账模板",
-                        onClick = {
-                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            val bounds = CardSourceBounds.fromLayoutCoordinates(templateBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                            com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.startFromBounds(activity, bounds)
-                        }
-                    )
-                }
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.Add,
                     contentDescription = "记一笔",
@@ -389,20 +369,81 @@ class MiuixRecordPage(
                     onLongClickLabel = "AI 记账",
                     onLongClick = { quickAi.asBoolean }
                 )
-                var settingsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Box(modifier = Modifier.onGloballyPositioned { settingsBtnCoords = it }) {
+                var showMoreMenu by remember { mutableStateOf(false) }
+                val moreAnchor = rememberGlassPopupAnchor()
+                val moreBackdrop = rememberLayerBackdrop(backgroundColor = titleBackground)
+                var moreBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                Box(modifier = Modifier.onGloballyPositioned { moreBtnCoords = it }) {
                     MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.Settings,
-                        contentDescription = "设置",
+                        symbol = MiuixIcons.Symbol.More,
+                        contentDescription = "更多",
                         onClick = {
-                            val bounds = CardSourceBounds.fromLayoutCoordinates(settingsBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
-                            CardSourceBounds.startActivity(
-                                activity,
-                                Intent(activity, SettingsActivity::class.java),
-                                bounds
+                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                            showMoreMenu = true
+                        },
+                        modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = 21.dp),
+                        iconModifier = Modifier.glassPopupAnchorContent(moreAnchor)
+                    )
+                    GlassTransformPopup(
+                        show = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                        anchor = moreAnchor,
+                        backdrop = moreBackdrop,
+                        anchorContent = {
+                            top.yukonga.miuix.kmp.basic.Icon(
+                                imageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+                                    name = "MoreFallback",
+                                    defaultWidth = 20.dp,
+                                    defaultHeight = 20.dp,
+                                    viewportWidth = 20f,
+                                    viewportHeight = 20f
+                                ).build(),
+                                contentDescription = null,
+                                tint = colors.onSurface,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    )
+                    ) {
+                        if (activeTakeoverAaLedger != null) {
+                            GlassPopupItem(
+                                text = "AA 账本「${activeTakeoverAaLedger.name}」",
+                                onClick = {
+                                    showMoreMenu = false
+                                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    val bounds = CardSourceBounds.fromLayoutCoordinates(moreBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                    MiuixAaLedgerActivity.startFromBounds(activity, activeTakeoverAaLedger.id, bounds)
+                                }
+                            )
+                        }
+                        GlassPopupItem(
+                            text = "记账模板",
+                            onClick = {
+                                showMoreMenu = false
+                                HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(moreBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                com.example.budgetapp.miuix.MiuixEntryTemplateManagerActivity.startFromBounds(activity, bounds)
+                            }
+                        )
+                        GlassPopupItem(
+                            text = "效率工具箱",
+                            onClick = {
+                                showMoreMenu = false
+                                com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(activity)
+                            }
+                        )
+                        GlassPopupItem(
+                            text = "设置",
+                            onClick = {
+                                showMoreMenu = false
+                                val bounds = CardSourceBounds.fromLayoutCoordinates(moreBtnCoords, 21f, hostView, pinSnapshotInPlace = true)
+                                CardSourceBounds.startActivity(
+                                    activity,
+                                    Intent(activity, SettingsActivity::class.java),
+                                    bounds
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }

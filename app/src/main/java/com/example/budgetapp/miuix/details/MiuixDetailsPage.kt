@@ -356,7 +356,7 @@ fun MiuixDetailsPage(
                         ) {
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Filter,
-                                contentDescription = "筛选",
+                                contentDescription = "更多",
                                 onClick = {
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showFilterMenu = true
@@ -380,19 +380,6 @@ fun MiuixDetailsPage(
                                     )
                                 }
                             }
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Settings,
-                                contentDescription = "设置",
-                                onClick = {
-                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            context,
-                                            com.example.budgetapp.ui.SettingsActivity::class.java
-                                        )
-                                    )
-                                }
-                            )
                         }
                     }
                 )
@@ -659,6 +646,25 @@ fun MiuixDetailsPage(
                     state.filter = DetailsFilterState()
                     state.pagerGeneration++
                     showFilterMenu = false
+                }
+            )
+            GlassPopupItem(
+                text = "效率工具箱",
+                onClick = {
+                    showFilterMenu = false
+                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
+                }
+            )
+            GlassPopupItem(
+                text = "设置",
+                onClick = {
+                    showFilterMenu = false
+                    context.startActivity(
+                        android.content.Intent(
+                            context,
+                            com.example.budgetapp.ui.SettingsActivity::class.java
+                        )
+                    )
                 }
             )
         }
