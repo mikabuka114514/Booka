@@ -142,6 +142,7 @@ object UniversalBookkeepingImporter {
             t.targetObject = ""
             t.location = rec.location.trim()
             t.payerLabel = rec.payerLabel.trim()
+            t.tags = normalizeTags(rec.tags)
             t.isSettled = true
             t.ledgerId = 1L
             transactions.add(t)
@@ -166,6 +167,16 @@ object UniversalBookkeepingImporter {
         data.incomeCategories = incCats
         data.subCategoryMap = subCatMap
         return data
+    }
+
+    /** 把导出文件里的标签串（逗号/顿号/斜杠分隔，可能带 # 前缀）归一为账单标签格式。 */
+    private fun normalizeTags(raw: String): String {
+        if (raw.isBlank()) return ""
+        val parts = raw.split(',', '，', '、', ';', '；', '|', '/', ' ')
+            .map { it.trim().trimStart('#') }
+            .filter { it.isNotEmpty() && it.length <= 12 }
+            .distinct()
+        return parts.take(8).joinToString(",")
     }
 
     private fun splitCategory(category: String): Pair<String, String>? {

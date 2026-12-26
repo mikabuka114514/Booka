@@ -36,6 +36,7 @@ object BookkeepingFileParser {
         val currency: String,
         val location: String,
         val payerLabel: String,
+        val tags: String = "",
     )
 
     data class ParsedFile(
@@ -60,6 +61,7 @@ object BookkeepingFileParser {
         val currency: Int = -1,
         val location: Int = -1,
         val payerLabel: Int = -1,
+        val tags: Int = -1,
     ) {
         val hasAmount: Boolean get() = amount >= 0 || incomeAmount >= 0 || expenseAmount >= 0
         val hasDate: Boolean get() = date >= 0
@@ -121,10 +123,11 @@ object BookkeepingFileParser {
             }
             val headers = rows[headerIndex].map { it.trim() }
             allHeaders.addAll(headers.filter { it.isNotEmpty() })
+            val cursor = RowCursor()
             for (r in headerIndex + 1 until rows.size) {
                 val row = rows[r]
                 if (row.all { it.isBlank() }) continue
-                val rec = toRecord(row, mapping)
+                val rec = toRecord(row, mapping, cursor)
                 if (rec == null) {
                     if (rowHasAnyValue(row)) result.skippedRows++
                 } else {
@@ -151,10 +154,11 @@ object BookkeepingFileParser {
             return result
         }
         result.headers.addAll(rows[headerIndex].map { it.trim() }.filter { it.isNotEmpty() })
+        val cursor = RowCursor()
         for (r in headerIndex + 1 until rows.size) {
             val row = rows[r]
             if (row.all { it.isBlank() }) continue
-            val rec = toRecord(row, mapping)
+            val rec = toRecord(row, mapping, cursor)
             if (rec == null) {
                 if (rowHasAnyValue(row)) result.skippedRows++
             } else {
@@ -266,9 +270,10 @@ object BookkeepingFileParser {
             result.warnings += "JSON 中未识别到金额字段（支持 amount / money / 金额 / 收支金额 等）"
             return result
         }
+        val cursor = RowCursor()
         for (row in objectRows) {
             val values = headers.map { row[it].orEmpty() }
-            val rec = toRecord(values, mapping)
+            val rec = toRecord(values, mapping, cursor)
             if (rec == null) result.skippedRows++ else result.records.add(rec)
         }
         return result
@@ -426,7 +431,7 @@ object BookkeepingFileParser {
         var date = -1; var time = -1; var type = -1; var amount = -1
         var incomeAmount = -1; var expenseAmount = -1; var category = -1
         var subCategory = -1; var note = -1; var account = -1; var currency = -1
-        var location = -1; var payerLabel = -1
+        var location = -1; var payerLabel = -1; var tags = -1
 
         fun firstMatch(aliases: List<String>, exclude: (String) -> Boolean = { false }): Int {
             // 精确匹配优先，其次按包含关系匹配。
@@ -499,6 +504,8 @@ object BookkeepingFileParser {
         currency = firstMatch(listOf("币种", "货币", "currency", "currencycode"))
         location = firstMatch(listOf("位置", "地址", "地点", "location", "address"))
         payerLabel = firstMatch(listOf("付款人", "角色", "付款方", "payer", "role"))
+        // 标签列：随手记/一木等导出常带标签或多级标签，映射到账单的轻量标签，不进备注
+        tags = firstMatch(listOf("标签", "标签名称", "tag", "tags"))
 
         // 日期列：优先明确含「日期」的列，否则选择完整的交易时间列。
         date = firstMatch(
@@ -525,7 +532,7 @@ object BookkeepingFileParser {
 
         return ColumnMap(
             date, time, type, amount, incomeAmount, expenseAmount,
-            category, subCategory, note, account, currency, location, payerLabel,
+            category, subCategory, note, account, currency, location, payerLabel, tags,
         )
     }
 
@@ -534,20 +541,27 @@ object BookkeepingFileParser {
         return row[index].trim()
     }
 
-    private fun toRecord(row: List<String>, map: ColumnMap): RawRecord? {
+    /** 逐行解析状态：兼容「日期只在首行填写、后续行留空」的合并单元格导出格式，向下补日期。 */
+    private class RowCursor {
+        var lastDateText: String = ""
+    }
+
+    private fun toRecord(row: List<String>, map: ColumnMap, cursor: RowCursor? = null): RawRecord? {
         if (!map.hasAmount || !map.hasDate) return null
-        val date = cell(row, map.date)
-        val time = cell(row, map.time)
-        val type = cell(row, map.type)
         val amount = cell(row, map.amount)
         val income = cell(row, map.incomeAmount)
         val expense = cell(row, map.expenseAmount)
-        if (date.isBlank()) return null
         if (amount.isBlank() && income.isBlank() && expense.isBlank()) return null
+        var date = cell(row, map.date)
+        if (date.isBlank() && cursor != null && cursor.lastDateText.isNotBlank()) {
+            date = cursor.lastDateText
+        }
+        if (date.isBlank()) return null
+        cursor?.lastDateText = date
         return RawRecord(
             dateText = date,
-            timeText = time,
-            typeText = type,
+            timeText = cell(row, map.time),
+            typeText = cell(row, map.type),
             amountText = amount,
             incomeAmountText = income,
             expenseAmountText = expense,
@@ -558,6 +572,7 @@ object BookkeepingFileParser {
             currency = cell(row, map.currency),
             location = cell(row, map.location),
             payerLabel = cell(row, map.payerLabel),
+            tags = cell(row, map.tags),
         )
     }
 

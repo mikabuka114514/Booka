@@ -128,4 +128,20 @@ class BookkeepingFileParserTest {
         assertNotNull(BookkeepingFileParser.parseDateTime("2026年12月1日 09:08"))
         assertNotNull(BookkeepingFileParser.parseDateTime("2026-12-01", "09:08:07"))
     }
+
+    @Test
+    fun blankDateRowsInheritPreviousDateAndTagsAreParsed() {
+        // 一木/随手记等导出常用「合并日期单元格 + 行内标签」，日期只在首行出现
+        val csv = "日期,收支,分类,金额,备注,标签\n" +
+            "2026-12-01,支出,餐饮,20.00,早餐,\"#工作日,#早餐\"\n" +
+            ",支出,交通,6.00,地铁,\n" +
+            ",支出,购物,99.00,日用品,家居\n"
+        val parsed = BookkeepingFileParser.parse(csv.toByteArray(), "yimu.csv")
+        assertEquals("warnings=${parsed.warnings} skipped=${parsed.skippedRows}", 3, parsed.records.size)
+        assertEquals("2026-12-01", parsed.records[1].dateText)
+        assertEquals("2026-12-01", parsed.records[2].dateText)
+        assertEquals("#工作日,#早餐", parsed.records[0].tags)
+        assertEquals("", parsed.records[1].tags)
+        assertEquals("家居", parsed.records[2].tags)
+    }
 }
