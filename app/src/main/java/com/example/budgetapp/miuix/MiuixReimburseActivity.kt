@@ -376,26 +376,24 @@ private fun ReimburseBillCard(
                 )
                 if (!tx.subCategory.isNullOrBlank()) {
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MiuixTagBadge(
                         text = tx.subCategory,
-                        fontSize = 11.5.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MiuixTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 11.5.sp
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
+                MiuixTagBadge(
                     text = badgeText,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
                     color = badgeColor,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(badgeColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                    backgroundColor = badgeColor.copy(alpha = 0.14f),
+                    cornerRadius = 8.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp
                 )
             }
 

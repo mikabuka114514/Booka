@@ -90,6 +90,8 @@ import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.util.UpdateDownloader
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -509,11 +511,11 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
             ) {
                 item {
                     // 开发者卡片：GitHub 头像 + 昵称 + @handle，整行可点跳 GitHub 主页。
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(0.dp),
+                        colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
                         Row(
                             modifier = Modifier
@@ -616,11 +618,11 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(0.dp),
+                        colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
                         ArrowPreference(
                             title = "新手引导",
@@ -651,11 +653,11 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 }
 
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(0.dp),
+                        colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PrivacyPolicy),

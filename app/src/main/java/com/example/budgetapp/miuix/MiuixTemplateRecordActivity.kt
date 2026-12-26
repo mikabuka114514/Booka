@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -185,14 +186,13 @@ private fun MiuixTemplateRecordScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MiuixTheme.colorScheme.onSurface
                             )
-                            Text(
+                            MiuixTagBadge(
                                 text = kind,
-                                fontSize = 12.sp,
                                 color = if (t.type == 0) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                cornerRadius = 8.dp,
+                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                                fontSize = 12.sp
                             )
                         }
                         Text(
@@ -252,25 +252,25 @@ private fun MiuixTemplateRecordScreen(
                                 activeAssets.map { a -> a.id to "${a.name} · ${a.currencySymbol ?: "¥"}" }
                             options.forEach { (id, label) ->
                                 val selected = id == effectiveAssetId
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                            else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                        )
-                                        .clickable(enabled = !saving) {
+                                MiuixSelectableChip(
+                                    text = label,
+                                    selected = selected,
+                                    onClick = {
+                                        if (!saving) {
                                             HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
                                             assetId = id
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.5.sp,
-                                        color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
-                                    )
-                                }
+                                    },
+                                    selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                    unselectedContainerColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                    selectedContentColor = MiuixTheme.colorScheme.primary,
+                                    unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+                                    selectedFontWeight = FontWeight.Normal,
+                                    unselectedFontWeight = FontWeight.Normal,
+                                    textStyle = TextStyle(fontSize = 12.5.sp),
+                                    cornerRadius = 50.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                )
                             }
                         }
                         if (t.assetId != 0 && chosenAsset == null && activeAssets.isNotEmpty()) {

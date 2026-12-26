@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -216,24 +217,20 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
                         val tabs = listOf("全部", "已自选 (${userPackages.size})", "自动放行 ($autoCount)")
                         tabs.forEachIndexed { index, title ->
                             val selected = filterTab == index
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        if (selected) MiuixTheme.colorScheme.primary
-                                        else MiuixTheme.colorScheme.surfaceVariant
-                                    )
-                                    .clickable { filterTab = index }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = title,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) MiuixTheme.colorScheme.onPrimary
-                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                )
-                            }
+                            MiuixSelectableChip(
+                                text = title,
+                                selected = selected,
+                                onClick = { filterTab = index },
+                                selectedContainerColor = MiuixTheme.colorScheme.primary,
+                                unselectedContainerColor = MiuixTheme.colorScheme.surfaceVariant,
+                                selectedContentColor = MiuixTheme.colorScheme.onPrimary,
+                                unselectedContentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                selectedFontWeight = FontWeight.SemiBold,
+                                unselectedFontWeight = FontWeight.Normal,
+                                textStyle = TextStyle(fontSize = 12.sp),
+                                cornerRadius = 999.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
@@ -299,19 +296,15 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MiuixTheme.colorScheme.primaryContainer)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = item.autoReason,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MiuixTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
+                                    MiuixTagBadge(
+                                        text = item.autoReason,
+                                        color = MiuixTheme.colorScheme.onPrimaryContainer,
+                                        backgroundColor = MiuixTheme.colorScheme.primaryContainer,
+                                        cornerRadius = 6.dp,
+                                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp
+                                    )
                                 }
                                 Text(
                                     text = "${item.packageName} · 自动放行，无需手动勾选",

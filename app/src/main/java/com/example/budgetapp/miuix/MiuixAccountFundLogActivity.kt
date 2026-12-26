@@ -454,15 +454,14 @@ private fun FundOverviewCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                MiuixTagBadge(
                     text = accountTypeLabel(account.type),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.13f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.13f),
+                    cornerRadius = 7.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp
                 )
             }
 

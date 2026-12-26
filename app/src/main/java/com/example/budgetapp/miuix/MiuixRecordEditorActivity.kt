@@ -1140,17 +1140,14 @@ private fun MiuixRecordEditorScreen(
                                         fontWeight = FontWeight.Medium,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
-                                    Text(
+                                    MiuixTagBadge(
                                         text = categorySummary,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
                                         color = MiuixTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                        cornerRadius = 8.dp,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.5.sp
                                     )
                                 }
                                 Text(

@@ -751,15 +751,13 @@ private fun SnapshotDayCard(
                     color = MiuixTheme.colorScheme.onSurface
                 )
                 if (isLatest) {
-                    Text(
+                    MiuixTagBadge(
                         text = "最新",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                        cornerRadius = 50.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
                 }
             }

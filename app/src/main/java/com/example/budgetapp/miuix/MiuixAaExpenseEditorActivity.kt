@@ -541,15 +541,14 @@ private fun MiuixAaExpenseEditorScreen(
                                 } else {
                                     selectedCategory
                                 }
-                                Text(
+                                MiuixTagBadge(
                                     text = badgeText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    cornerRadius = 8.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp
                                 )
                             }
 

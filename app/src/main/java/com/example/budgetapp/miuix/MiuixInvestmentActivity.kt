@@ -539,21 +539,15 @@ private fun TradeRow(trade: InvestmentTrade, onDelete: () -> Unit) {
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    if (trade.isBuy) QuickRecordVisuals.Ink.copy(alpha = 0.12f)
-                    else colors.onSurface.copy(alpha = 0.08f)
-                )
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text(
-                text = if (trade.isBuy) "买" else "卖",
-                fontSize = 11.sp,
-                color = colors.onSurface
-            )
-        }
+        MiuixTagBadge(
+            text = if (trade.isBuy) "买" else "卖",
+            color = colors.onSurface,
+            backgroundColor = if (trade.isBuy) QuickRecordVisuals.Ink.copy(alpha = 0.12f)
+            else colors.onSurface.copy(alpha = 0.08f),
+            cornerRadius = 6.dp,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+            fontSize = 11.sp
+        )
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

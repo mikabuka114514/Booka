@@ -1377,19 +1377,15 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                 ) {
                     SmallTitle(text = "日志记录 (${logs.size})")
                     if (errorCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(errorRed.copy(alpha = 0.14f))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "报错 $errorCount 条",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = errorRed
-                            )
-                        }
+                        MiuixTagBadge(
+                            text = "报错 $errorCount 条",
+                            color = errorRed,
+                            backgroundColor = errorRed.copy(alpha = 0.14f),
+                            cornerRadius = 10.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -1464,32 +1460,23 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(accentColor.copy(alpha = 0.16f))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = entry.level,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = accentColor
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = entry.module,
-                                            fontSize = 10.sp,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                        )
-                                    }
+                                    MiuixTagBadge(
+                                        text = entry.level,
+                                        color = accentColor,
+                                        backgroundColor = accentColor.copy(alpha = 0.16f),
+                                        cornerRadius = 4.dp,
+                                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
+                                    )
+                                    MiuixTagBadge(
+                                        text = entry.module,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        backgroundColor = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                        cornerRadius = 4.dp,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
+                                        fontSize = 10.sp
+                                    )
                                     Text(
                                         text = entry.time,
                                         fontSize = 10.sp,
@@ -1497,20 +1484,15 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     if (entry.repeatCount > 1) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(accentColor.copy(alpha = 0.14f))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(
-                                                text = "×${entry.repeatCount}",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFamily = FontFamily.Monospace,
-                                                color = accentColor
-                                            )
-                                        }
+                                        MiuixTagBadge(
+                                            text = "×${entry.repeatCount}",
+                                            color = accentColor,
+                                            backgroundColor = accentColor.copy(alpha = 0.14f),
+                                            cornerRadius = 4.dp,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 10.sp
+                                        )
                                     }
                                 }
 

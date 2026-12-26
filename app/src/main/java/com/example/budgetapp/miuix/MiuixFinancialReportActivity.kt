@@ -445,15 +445,14 @@ internal fun MiuixFinancialReportScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     cur.personaTags.forEach { tag ->
-                                        Text(
+                                        MiuixTagBadge(
                                             text = tag,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
                                             color = MiuixTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.13f))
-                                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                            cornerRadius = 8.dp,
+                                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 11.5.sp
                                         )
                                     }
                                 }

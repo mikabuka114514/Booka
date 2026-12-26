@@ -61,6 +61,8 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -594,12 +596,11 @@ object MiuixImportDialogs {
         Spacer(Modifier.height(12.dp))
 
         // 汇总卡片 + AI 校对按钮
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBg)
-                .padding(14.dp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(14.dp),
+            colors = CardDefaults.defaultColors(color = cardBg)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -862,28 +863,26 @@ object MiuixImportDialogs {
                                     )
                                     if (item.needsReview && !item.manualModified) {
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
+                                        MiuixTagBadge(
                                             text = "待处理",
                                             color = WARN_COLOR,
-                                            fontSize = 10.sp,
+                                            backgroundColor = WARN_COLOR.copy(alpha = 0.16f),
+                                            cornerRadius = 4.dp,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
                                             fontWeight = FontWeight.Medium,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(WARN_COLOR.copy(alpha = 0.16f))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            fontSize = 10.sp
                                         )
                                     }
                                     if (item.isDuplicate) {
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
+                                        MiuixTagBadge(
                                             text = "疑似重复",
                                             color = TRANSFER_COLOR,
-                                            fontSize = 10.sp,
+                                            backgroundColor = TRANSFER_COLOR.copy(alpha = 0.16f),
+                                            cornerRadius = 4.dp,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
                                             fontWeight = FontWeight.Medium,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(TRANSFER_COLOR.copy(alpha = 0.16f))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }
