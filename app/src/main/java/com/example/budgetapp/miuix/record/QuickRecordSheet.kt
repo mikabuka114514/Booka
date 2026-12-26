@@ -405,12 +405,14 @@ private fun QuickRecordSheetBody(
     // 每个支出/收入分类各自记住上次使用的账户，下次选中该分类时自动带出
     fun resolveAssetIndex(type: Int, category: String): Int {
         if (!isAssetEnabled || selectableAssets.size <= 1) return 0
-        val rememberedId = readRememberedAssetId(uiPrefs, type, category)
-        if (rememberedId >= 0) {
-            // 0 表示用户上次明确选了「不关联资产」，应原样恢复
-            if (rememberedId == 0) return 0
-            val rememberedIndex = selectableAssets.indexOfFirst { it.id == rememberedId }
-            if (rememberedIndex > 0) return rememberedIndex
+        if (isQuickAssetMemoryEnabled(uiPrefs)) {
+            val rememberedId = readRememberedAssetId(uiPrefs, type, category)
+            if (rememberedId >= 0) {
+                // 0 表示用户上次明确选了「不关联资产」，应原样恢复
+                if (rememberedId == 0) return 0
+                val rememberedIndex = selectableAssets.indexOfFirst { it.id == rememberedId }
+                if (rememberedIndex > 0) return rememberedIndex
+            }
         }
         val defaultIndex = selectableAssets.indexOfFirst { it.id == assistantConfig.defaultAssetId }
         return if (defaultIndex > 0) defaultIndex else 0
@@ -418,6 +420,8 @@ private fun QuickRecordSheetBody(
 
     fun applyAssetForCategory(type: Int, category: String) {
         if (!isAssetEnabled || isAaLedgerSelected || type > 1) return
+        // 关闭记忆后不跟随分类切换重置账户，保留用户当前手动选择的账户
+        if (!isQuickAssetMemoryEnabled(uiPrefs)) return
         selectedAssetIndex = resolveAssetIndex(type, category)
     }
 
@@ -542,7 +546,9 @@ private fun QuickRecordSheetBody(
             selectableAssets[selectedAssetIndex].id
         } else 0
         // 记住「该分类 + 该账户」的组合，下次选中同一分类时自动带出（0 = 明确不关联）
-        if (isAssetEnabled && (txType == 0 || txType == 1) && !isAaLedgerSelected) {
+        if (isQuickAssetMemoryEnabled(uiPrefs) && isAssetEnabled &&
+            (txType == 0 || txType == 1) && !isAaLedgerSelected
+        ) {
             writeRememberedAssetId(uiPrefs, txType, finalCategory, assetId)
         }
 
@@ -2140,8 +2146,54 @@ private object MiuixDatePickerHelperProxy {
 }
 
 /** 「分类 → 上次使用的资产账户」记忆键：按收支类型隔离，避免支出/收入同名分类互相串账户。 */
+private const val QUICK_ASSET_MEMORY_PREFIX = "quick_record_asset_"
+private const val QUICK_ASSET_MEMORY_ENABLED_KEY = "quick_record_category_asset_memory_enabled"
+
 private fun quickAssetMemoryKey(type: Int, category: String): String =
-    "quick_record_asset_${type}_${category.trim()}"
+    "$QUICK_ASSET_MEMORY_PREFIX${type}_${category.trim()}"
+
+/** 「按分类记忆关联资产」总开关（设置页可切换，默认开启）。 */
+internal fun isQuickAssetMemoryEnabled(prefs: android.content.SharedPreferences): Boolean =
+    prefs.getBoolean(QUICK_ASSET_MEMORY_ENABLED_KEY, true)
+
+internal fun setQuickAssetMemoryEnabled(prefs: android.content.SharedPreferences, enabled: Boolean) {
+    prefs.edit().putBoolean(QUICK_ASSET_MEMORY_ENABLED_KEY, enabled).apply()
+}
+
+/** 一条「分类 → 上次使用账户」记忆，供设置页逐项管理。 */
+internal data class QuickAssetMemoryEntry(
+    val key: String,
+    val type: Int,
+    val category: String,
+    val assetId: Int
+)
+
+/** 列出全部已记住的分类账户记忆，按收支类型与分类名排序。 */
+internal fun listQuickAssetMemoryEntries(
+    prefs: android.content.SharedPreferences
+): List<QuickAssetMemoryEntry> {
+    val snapshot = prefs.all
+    if (snapshot.isEmpty()) return emptyList()
+    val entries = ArrayList<QuickAssetMemoryEntry>()
+    for ((key, value) in snapshot) {
+        if (key == QUICK_ASSET_MEMORY_ENABLED_KEY) continue
+        if (!key.startsWith(QUICK_ASSET_MEMORY_PREFIX)) continue
+        val rest = key.removePrefix(QUICK_ASSET_MEMORY_PREFIX)
+        val sep = rest.indexOf('_')
+        if (sep <= 0) continue
+        val type = rest.substring(0, sep).toIntOrNull() ?: continue
+        val category = rest.substring(sep + 1)
+        val assetId = value as? Int ?: continue
+        if (category.isBlank()) continue
+        entries.add(QuickAssetMemoryEntry(key, type, category, assetId))
+    }
+    entries.sortWith(compareBy<QuickAssetMemoryEntry> { it.type }.thenBy { it.category })
+    return entries
+}
+
+internal fun removeQuickAssetMemoryEntry(prefs: android.content.SharedPreferences, entry: QuickAssetMemoryEntry) {
+    prefs.edit().remove(entry.key).apply()
+}
 
 private fun readRememberedAssetId(
     prefs: android.content.SharedPreferences,

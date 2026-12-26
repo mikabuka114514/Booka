@@ -57,6 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
+import com.example.budgetapp.miuix.record.isQuickAssetMemoryEnabled
+import com.example.budgetapp.miuix.record.listQuickAssetMemoryEntries
+import com.example.budgetapp.miuix.record.removeQuickAssetMemoryEntry
+import com.example.budgetapp.miuix.record.setQuickAssetMemoryEnabled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.budgetapp.ui.AssetCategorySettingsActivity
 import com.example.budgetapp.util.AutoAssetManager
 import com.example.budgetapp.util.AutoTrackLogManager
@@ -84,6 +90,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val navigator = LocalMiuixSettingsNavigator.current
     val displayPrefs = remember { context.getSharedPreferences("asset_display_prefs", Context.MODE_PRIVATE) }
+    val quickRecordPrefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
 
     var autoEnabled by remember { mutableStateOf(AutoAssetManager.isEnabled(context)) }
     var showAllAssets by remember { mutableStateOf(displayPrefs.getBoolean("show_all_assets_in_total", false)) }
@@ -91,6 +98,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
     var assets by remember { mutableStateOf<List<AssetAccount>>(emptyList()) }
     var allAssets by remember { mutableStateOf<List<AssetAccount>>(emptyList()) }
     var defaultAssetId by remember { mutableIntStateOf(com.example.budgetapp.util.AssistantConfig(context).getDefaultAssetId()) }
+    var assetMemoryEnabled by remember { mutableStateOf(isQuickAssetMemoryEnabled(quickRecordPrefs)) }
     var showDefaultAssetDialog by remember { mutableStateOf(false) }
     var dailyInterestEnabled by remember { mutableStateOf(com.example.budgetapp.service.DailyInterestService.isEnabled(context)) }
 
@@ -170,6 +178,21 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             summary = defaultAsset?.let { "${it.name} · 点击更换" }
                                 ?: "未设置（自动记账与 AI 导入时不关联支付账户）",
                             onClick = { showDefaultAssetDialog = true }
+                        )
+                        SwitchPreference(
+                            title = "按分类记忆关联资产",
+                            summary = "记一笔时自动带出该分类上次使用的账户",
+                            checked = assetMemoryEnabled,
+                            onCheckedChange = {
+                                assetMemoryEnabled = it
+                                setQuickAssetMemoryEnabled(quickRecordPrefs, it)
+                            }
+                        )
+                        ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.QuickAssetMemory),
+                            title = "关联资产记忆",
+                            summary = "查看并删除各分类记住的上次账户",
+                            onClick = { navigator?.invoke(MiuixSettingsRoute.QuickAssetMemory) }
                         )
                         SwitchPreference(
                             title = "每日活期计息",
@@ -435,6 +458,118 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                 }
             }
         }
+}
+
+// =====================================================================
+// 1.1 QuickAssetMemoryScreen (按分类记忆的关联资产)
+// =====================================================================
+
+@Composable
+internal fun MiuixQuickAssetMemoryScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
+    var entries by remember { mutableStateOf(listQuickAssetMemoryEntries(prefs)) }
+    var assetNames by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+
+    LaunchedEffect(Unit) {
+        assetNames = withContext(Dispatchers.IO) {
+            try {
+                AppDatabase.getDatabase(context).assetAccountDao().getAllAssetsSync()
+                    ?.associate { it.id to it.name }
+                    .orEmpty()
+            } catch (_: Throwable) {
+                emptyMap()
+            }
+        }
+    }
+
+    MiuixAdaptiveScaffold(
+        title = "关联资产记忆",
+        onBack = onBack
+    ) { paddingValues, listState ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = paddingValues.calculateTopPadding() + 10.dp,
+                bottom = paddingValues.calculateBottomPadding() + 88.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = "记一笔时会按分类记住上次使用的账户，点右侧删除图标可单独移除某项记忆",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            item {
+                SmallTitle(text = "已记忆分类 (${entries.size})")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    if (entries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "暂无记忆，记账时会自动记录",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            entries.forEachIndexed { idx, entry ->
+                                val typeLabel = if (entry.type == 1) "收入" else "支出"
+                                val assetLabel = when {
+                                    entry.assetId == 0 -> "不关联资产"
+                                    else -> assetNames[entry.assetId] ?: "账户#${entry.assetId}（已删除）"
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "$typeLabel · ${entry.category}",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "自动关联：$assetLabel",
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        removeQuickAssetMemoryEntry(prefs, entry)
+                                        entries = listQuickAssetMemoryEntries(prefs)
+                                    }) {
+                                        Icon(
+                                            MiuixIcons.Symbol.Delete.toImageVector(),
+                                            contentDescription = "删除该分类记忆",
+                                            tint = MiuixTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                if (idx < entries.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // =====================================================================

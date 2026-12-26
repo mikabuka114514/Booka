@@ -63,6 +63,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.CategorySettings> { content(it as T) }
         entry<MiuixSettingsRoute.BudgetManagement> { content(it as T) }
         entry<MiuixSettingsRoute.AutoAsset> { content(it as T) }
+        entry<MiuixSettingsRoute.QuickAssetMemory> { content(it as T) }
         entry<MiuixSettingsRoute.AssetCategorySettings> { content(it as T) }
         entry<MiuixSettingsRoute.CurrencySettings> { content(it as T) }
         entry<MiuixSettingsRoute.RecurringTransaction> { content(it as T) }
@@ -129,6 +130,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object CategorySettings : MiuixSettingsRoute
     data object BudgetManagement : MiuixSettingsRoute
     data object AutoAsset : MiuixSettingsRoute
+    data object QuickAssetMemory : MiuixSettingsRoute
     data object AssetCategorySettings : MiuixSettingsRoute
     data object CurrencySettings : MiuixSettingsRoute
     data object RecurringTransaction : MiuixSettingsRoute

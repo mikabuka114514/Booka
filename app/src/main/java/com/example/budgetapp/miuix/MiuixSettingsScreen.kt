@@ -733,6 +733,7 @@ fun MiuixSettingsScreen(
                 MiuixSettingsRoute.CategorySettings -> MiuixCategorySettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.BudgetManagement -> MiuixBudgetManagementScreen(onBack = popPage)
                 MiuixSettingsRoute.AutoAsset -> MiuixAutoAssetScreen(onBack = popPage)
+                MiuixSettingsRoute.QuickAssetMemory -> MiuixQuickAssetMemoryScreen(onBack = popPage)
                 MiuixSettingsRoute.AssetCategorySettings -> MiuixAssetCategorySettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.CurrencySettings -> MiuixCurrencySettingsScreen(onBack = popPage)
                 MiuixSettingsRoute.RecurringTransaction -> MiuixRecurringTransactionScreen(
