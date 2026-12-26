@@ -40,7 +40,8 @@ import java.util.Set;
  */
 public class PaymentNotificationListenerService extends NotificationListenerService {
 
-    private static final long DEDUP_WINDOW_MS = 60_000L;
+    /** 仅吸收同一条系统通知实例的极短重复回调（2 秒）；不同新通知按 sbn.getKey() 区分，不再用 60 秒文案键吞单。 */
+    private static final long DEDUP_WINDOW_MS = 2_000L;
     private static final int MAX_DEDUP_ENTRIES = 64;
 
     private static final Set<String> ALLOWED_PACKAGES;
@@ -129,7 +130,12 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         double amount = Double.parseDouble(resolvedAmount.toMajorString());
 
         long now = System.currentTimeMillis();
-        String sig = pkg + "|" + title + "|" + body;
+        // 优先使用系统通知实例唯一 key：新来的一条同额同文案通知 key 不同，不会被误吞；
+        // 同一条通知的重复 post 回调 key 相同，仅在 3 秒短窗内合并。
+        String notificationKey = sbn.getKey();
+        String sig = notificationKey != null && !notificationKey.isEmpty()
+                ? "nk|" + notificationKey
+                : "txt|" + pkg + "|" + title + "|" + body;
         if (isDuplicate(sig, now)) return;
 
         Context ctx = getApplicationContext();

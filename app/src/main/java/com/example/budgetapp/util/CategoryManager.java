@@ -121,14 +121,46 @@ public class CategoryManager {
         scheduleAnchorRebuild(context);
     }
 
+    /** 解析缓存条目：保存原始字符串与不可变解析结果，命中时每次返回新 ArrayList 副本。 */
+    private static final class ListParseEntry {
+        final String raw;
+        final List<String> parsed;
+
+        ListParseEntry(String raw, List<String> parsed) {
+            this.raw = raw;
+            this.parsed = parsed;
+        }
+    }
+
+    private static final int MAX_LIST_PARSE_CACHE = 64;
+    private static final java.util.Map<String, ListParseEntry> LIST_PARSE_CACHE =
+            new java.util.LinkedHashMap<String, ListParseEntry>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, ListParseEntry> eldest) {
+                    return size() > MAX_LIST_PARSE_CACHE;
+                }
+            };
+
     private static List<String> getList(Context context, String key, String defaultValue) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         String savedString = prefs.getString(key, defaultValue);
         if (savedString == null || savedString.isEmpty()) {
             return new ArrayList<>(); // 修改为返回空列表而不是包含空字符串的列表
         }
+        // 同步比对 SP 内存中的原始字符串内容：任何写入（apply 立即改内存 map）下一次读取立即失效，零 listener 延迟窗口。
+        String cacheKey = key + "\n" + defaultValue;
+        synchronized (LIST_PARSE_CACHE) {
+            ListParseEntry hit = LIST_PARSE_CACHE.get(cacheKey);
+            if (hit != null && hit.raw.equals(savedString)) {
+                return new ArrayList<>(hit.parsed);
+            }
+        }
         String[] array = savedString.split(",");
-        return new ArrayList<>(Arrays.asList(array));
+        List<String> parsed = java.util.Collections.unmodifiableList(Arrays.asList(array));
+        synchronized (LIST_PARSE_CACHE) {
+            LIST_PARSE_CACHE.put(cacheKey, new ListParseEntry(savedString, parsed));
+        }
+        return new ArrayList<>(parsed);
     }
 
     private static void saveList(Context context, String key, List<String> list) {

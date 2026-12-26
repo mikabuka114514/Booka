@@ -726,10 +726,24 @@ public final class TransactionFingerprintStore {
 
     // ==================== 内部读写 ====================
 
+    private static volatile int sCachedBootCount = -1;
+    private static volatile long sBootCountReadElapsed = -1L;
+    private static final long BOOT_COUNT_CACHE_MS = 60_000L;
+
     private static int currentBootCount(Context ctx) {
         if (ctx == null) return -1;
+        long nowElapsed = currentElapsed();
+        long lastElapsed = sBootCountReadElapsed;
+        // 60 秒内复用内存值避免每次 LOCK 内做 Settings.Global Binder IPC；
+        // elapsedRealtime 若因手机重启回拨变小（nowElapsed < lastElapsed），立即失效重读 BOOT_COUNT。
+        if (lastElapsed >= 0L && nowElapsed >= lastElapsed && nowElapsed - lastElapsed < BOOT_COUNT_CACHE_MS) {
+            return sCachedBootCount;
+        }
         try {
-            return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+            int value = Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+            sCachedBootCount = value;
+            sBootCountReadElapsed = nowElapsed;
+            return value;
         } catch (Throwable ignored) {
             return -1;
         }
@@ -748,14 +762,16 @@ public final class TransactionFingerprintStore {
     }
 
     private static void putAndCommit(SharedPreferences sp, String key, String value) {
-        sp.edit().putString(key, value).commit();
+        // apply() 同步更新内存 Map（同进程下一次 getString 立即可见），磁盘写入交给系统单线程队列异步完成，
+        // 避免在全局 LOCK 内执行同步 commit() fsync 阻塞主线程与后台线程抢锁。
+        sp.edit().putString(key, value).apply();
     }
 
     /** 旧版指纹（日期级/分钟级时间生成的永久键）不可信：版本升级时整体清空。 */
     private static void ensureVersion(SharedPreferences sp) {
         if (sp.getInt(KEY_VERSION, 0) >= CURRENT_VERSION) return;
         sp.edit().remove(KEY_EXACT).remove(KEY_SHORT)
-                .putInt(KEY_VERSION, CURRENT_VERSION).commit();
+                .putInt(KEY_VERSION, CURRENT_VERSION).apply();
     }
 
     // ==================== 可单测（注入 SharedPreferences）核心 ====================
@@ -824,7 +840,7 @@ public final class TransactionFingerprintStore {
                 editor.putString(KEY_SHORT, updatedShort);
             }
         }
-        if (editor != null) editor.commit();
+        if (editor != null) editor.apply();
     }
 
     private static boolean isDuplicateLocked(SharedPreferences sp, Fingerprint fp,

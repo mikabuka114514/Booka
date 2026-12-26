@@ -163,40 +163,83 @@ public final class SensitivePageGuard {
     }
 
     /**
-     * 无障碍节点树敏感页检测（有界遍历）。
+     * 敏感页判定分级结果。
+     * CLEAR：当前已扫描范围内未发现敏感特征且读取完整；
+     * SENSITIVE：明确命中密码框/安全键盘/验证码/敏感文案/敏感 ID；
+     * SKIP_RETRY：读取节点属性出现瞬时异常或节点/深度超预算，本轮应安全跳过，
+     *             但不应据此标记支付入口页或写入“敏感页面”误导日志。
+     */
+    public enum Verdict {
+        CLEAR,
+        SENSITIVE,
+        SKIP_RETRY
+    }
+
+    /** 分级判定结果载体（reason 在 CLEAR 时为 null）。 */
+    public static final class Analysis {
+        public final Verdict verdict;
+        public final String reason;
+
+        private Analysis(Verdict verdict, String reason) {
+            this.verdict = verdict;
+            this.reason = reason;
+        }
+
+        private static Analysis clear() {
+            return new Analysis(Verdict.CLEAR, null);
+        }
+
+        private static Analysis sensitive(String reason) {
+            return new Analysis(Verdict.SENSITIVE, reason);
+        }
+
+        private static Analysis skipRetry(String reason) {
+            return new Analysis(Verdict.SKIP_RETRY, reason);
+        }
+    }
+
+    /**
+     * 无障碍节点树敏感页检测（有界遍历，保持原有签名与返回契约）。
      *
      * @return 命中的原因描述；root 为空或属性读取异常均保守返回中止原因（fail-closed）；未命中返回 null
      */
     public static String detectSensitiveNode(android.view.accessibility.AccessibilityNodeInfo root) {
-        if (root == null) return "窗口根节点为空";
+        Analysis analysis = analyzeSensitiveNode(root);
+        return analysis.verdict == Verdict.CLEAR ? null : analysis.reason;
+    }
+
+    /**
+     * 分级敏感页分析：区分「明确敏感页」「本轮读取异常/超预算需跳过」与「干净页面」。
+     * 两者在未确认干净前均 fail-closed 不交给解析器，但调用方只对 SENSITIVE 执行入口页冷却标记。
+     */
+    public static Analysis analyzeSensitiveNode(android.view.accessibility.AccessibilityNodeInfo root) {
+        if (root == null) return Analysis.skipRetry("窗口根节点为空");
         int[] counter = new int[]{0};
         boolean[] nodeOverflow = new boolean[]{false};
         boolean[] depthOverflow = new boolean[]{false};
-        String hit = detectRecursive(root, 0, counter, nodeOverflow, depthOverflow);
-        if (hit != null) return hit;
-        // 节点数/深度触顶说明扫描不完整：按规范「窗口无法完整读取」保守中止（fail-closed），
-        // 不得当成干净页面放行给解析器；同时把触顶原因写清楚，方便日志区分是节点数还是层级超限。
+        Analysis best = analyzeRecursive(root, 0, counter, nodeOverflow, depthOverflow);
+        if (best.verdict == Verdict.SENSITIVE) return best;
         if (nodeOverflow[0] || depthOverflow[0]) {
             StringBuilder reason = new StringBuilder("页面节点超出安全扫描上限(");
             if (nodeOverflow[0]) reason.append("超过").append(MAX_NODES).append("节点");
             if (nodeOverflow[0] && depthOverflow[0]) reason.append("/");
             if (depthOverflow[0]) reason.append("超过").append(MAX_DEPTH).append("层");
-            return reason.append(")").toString();
+            return Analysis.skipRetry(reason.append(")").toString());
         }
-        return null;
+        return best;
     }
 
-    private static String detectRecursive(
+    private static Analysis analyzeRecursive(
             android.view.accessibility.AccessibilityNodeInfo node, int depth, int[] counter,
             boolean[] nodeOverflow, boolean[] depthOverflow) {
-        if (node == null) return null;
+        if (node == null) return Analysis.clear();
         if (depth > MAX_DEPTH) {
             depthOverflow[0] = true;
-            return null;
+            return Analysis.clear();
         }
         if (counter[0] >= MAX_NODES) {
             nodeOverflow[0] = true;
-            return null;
+            return Analysis.clear();
         }
         counter[0]++;
 
@@ -205,31 +248,31 @@ public final class SensitivePageGuard {
             CharSequence cls = node.getClassName();
             if (cls != null) className = cls.toString();
         } catch (Throwable ignored) {
-            return "节点属性读取异常";
+            return Analysis.skipRetry("节点属性读取异常");
         }
         // 密码框、安全键盘与验证码控件一律中止；普通可编辑输入框（如账单搜索框/备注框）不单独视为敏感页。
         if (isPasswordOrKeyboardClass(className)) {
-            return "密码/安全键盘控件(" + className + ")";
+            return Analysis.sensitive("密码/安全键盘控件(" + className + ")");
         }
         try {
-            if (node.isPassword()) return "密码输入框(" + className + ")";
+            if (node.isPassword()) return Analysis.sensitive("密码输入框(" + className + ")");
         } catch (Throwable ignored) {
-            return "密码属性读取异常(" + className + ")";
+            return Analysis.skipRetry("密码属性读取异常(" + className + ")");
         }
         try {
             if (isPasswordInputType(node.getInputType())) {
-                return "密码输入类型控件(" + className + ")";
+                return Analysis.sensitive("密码输入类型控件(" + className + ")");
             }
         } catch (Throwable ignored) {
-            return "输入类型读取异常(" + className + ")";
+            return Analysis.skipRetry("输入类型读取异常(" + className + ")");
         }
         try {
             String viewId = node.getViewIdResourceName();
             if (isSensitiveViewId(viewId)) {
-                return "敏感控件ID(" + viewId + ")";
+                return Analysis.sensitive("敏感控件ID(" + viewId + ")");
             }
         } catch (Throwable ignored) {
-            return "控件ID读取异常(" + className + ")";
+            return Analysis.skipRetry("控件ID读取异常(" + className + ")");
         }
 
         String text = "";
@@ -239,50 +282,57 @@ public final class SensitivePageGuard {
             CharSequence t = node.getText();
             if (t != null) text = t.toString();
         } catch (Throwable ignored) {
-            return "节点文本读取异常(" + className + ")";
+            return Analysis.skipRetry("节点文本读取异常(" + className + ")");
         }
         try {
             CharSequence d = node.getContentDescription();
             if (d != null) desc = d.toString();
         } catch (Throwable ignored) {
-            return "节点描述读取异常(" + className + ")";
+            return Analysis.skipRetry("节点描述读取异常(" + className + ")");
         }
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             try {
                 CharSequence h = node.getHintText();
                 if (h != null) hint = h.toString();
             } catch (Throwable ignored) {
-                return "节点提示读取异常(" + className + ")";
+                return Analysis.skipRetry("节点提示读取异常(" + className + ")");
             }
         }
         String hit = matchPhrase(text);
-        if (hit != null) return "敏感文案:" + hit;
+        if (hit != null) return Analysis.sensitive("敏感文案:" + hit);
         hit = matchPhrase(desc);
-        if (hit != null) return "敏感描述:" + hit;
+        if (hit != null) return Analysis.sensitive("敏感描述:" + hit);
         hit = matchPhrase(hint);
-        if (hit != null) return "敏感提示:" + hit;
+        if (hit != null) return Analysis.sensitive("敏感提示:" + hit);
 
         int count;
         try {
             count = node.getChildCount();
         } catch (Throwable ignored) {
-            return "节点读取异常(" + className + ")";
+            return Analysis.skipRetry("节点读取异常(" + className + ")");
         }
+        Analysis pendingSkip = null;
         for (int i = 0; i < count; i++) {
             if (counter[0] >= MAX_NODES) {
                 nodeOverflow[0] = true;
-                return null;
+                break;
             }
             android.view.accessibility.AccessibilityNodeInfo child;
             try {
                 child = node.getChild(i);
             } catch (Throwable ignored) {
-                return "子节点读取异常(" + className + ")";
+                if (pendingSkip == null) {
+                    pendingSkip = Analysis.skipRetry("子节点读取异常(" + className + ")");
+                }
+                continue;
             }
             if (child == null) continue;
             try {
-                String childHit = detectRecursive(child, depth + 1, counter, nodeOverflow, depthOverflow);
-                if (childHit != null) return childHit;
+                Analysis childRes = analyzeRecursive(child, depth + 1, counter, nodeOverflow, depthOverflow);
+                if (childRes.verdict == Verdict.SENSITIVE) return childRes;
+                if (childRes.verdict == Verdict.SKIP_RETRY && pendingSkip == null) {
+                    pendingSkip = childRes;
+                }
             } finally {
                 if (android.os.Build.VERSION.SDK_INT < 33) {
                     try {
@@ -292,6 +342,6 @@ public final class SensitivePageGuard {
                 }
             }
         }
-        return null;
+        return pendingSkip != null ? pendingSkip : Analysis.clear();
     }
 }

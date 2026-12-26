@@ -124,10 +124,10 @@ object TransactionDedupEngine {
     }
 
     /**
-     * 自动通道入库前查重 & 智能合并（必须在后台线程调用）。
-     * 若命中重复记录：自动合并更丰富的分类/备注/标签信息并更新原记录，返回已存在的 txId (> 0)；
-     * 若未命中重复或开关已关闭：返回 -1，调用方照常新建入库。
+     * 历史自动通道模糊合并（保留仅为兼容，严禁在记账确认/自动入库事务中调用）。
+     * 自动确认入库仅允许精确指纹幂等（DuplicateFingerprintException），不做时间窗模糊合并。
      */
+    @Deprecated("Do not call from auto-save or confirm persistence; use exact fingerprint idempotency only.")
     @JvmStatic
     fun tryMergeAutoDuplicateSync(
         context: Context,

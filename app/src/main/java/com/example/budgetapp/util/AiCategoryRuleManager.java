@@ -30,10 +30,13 @@ public class AiCategoryRuleManager {
      * @return 规则列表
      */
     public static List<CategoryRule> getRules(Context context) {
-        List<CategoryRule> rules = new ArrayList<>();
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         String rulesJson = prefs.getString(KEY_RULES, "[]");
-        
+        return parseRulesFromJson(rulesJson);
+    }
+
+    private static List<CategoryRule> parseRulesFromJson(String rulesJson) {
+        List<CategoryRule> rules = new ArrayList<>();
         try {
             JSONArray jsonArray = new JSONArray(rulesJson);
             for (int i = 0; i < jsonArray.length(); i++) {
@@ -44,8 +47,43 @@ public class AiCategoryRuleManager {
         } catch (JSONException e) {
             Log.e(TAG, "Failed to parse rules JSON", e);
         }
-        
         return rules;
+    }
+
+    /** 已过滤 enabled 并按 compareForMatch 稳定预排序的不可变列表缓存；以原始 JSON 内容同步判等失效。 */
+    private static final class SortedRuleCache {
+        final String sourceJson;
+        final List<CategoryRule> sortedEnabled;
+
+        SortedRuleCache(String sourceJson, List<CategoryRule> sortedEnabled) {
+            this.sourceJson = sourceJson;
+            this.sortedEnabled = sortedEnabled;
+        }
+    }
+
+    private static volatile SortedRuleCache sSortedRuleCache = null;
+
+    /**
+     * 仅供内部只读匹配路径（findMatchingRule / applyRules）使用：绝不返回给外部，也绝不修改其中元素字段。
+     * 通过同步比对原始 rulesJson 内容使缓存立即失效（包括 BackupManager 直接写 SP 的情况），不依赖异步 listener。
+     */
+    private static List<CategoryRule> getSortedEnabledRulesCached(Context context) {
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        String rulesJson = prefs.getString(KEY_RULES, "[]");
+        SortedRuleCache cached = sSortedRuleCache;
+        if (cached != null && cached.sourceJson.equals(rulesJson)) {
+            return cached.sortedEnabled;
+        }
+        List<CategoryRule> rules = parseRulesFromJson(rulesJson);
+        List<CategoryRule> enabled = new ArrayList<>();
+        for (CategoryRule rule : rules) {
+            if (rule != null && rule.isEnabled()) enabled.add(rule);
+        }
+        java.util.Collections.sort(enabled, (a, b) -> CategoryRule.compareForMatch(a, b));
+        List<CategoryRule> immutable = java.util.Collections.unmodifiableList(enabled);
+        sSortedRuleCache = new SortedRuleCache(rulesJson, immutable);
+        return immutable;
     }
 
     /**
@@ -176,14 +214,8 @@ public class AiCategoryRuleManager {
         }
         
         boolean userRuleApplied = false;
-        List<CategoryRule> rules = getRules(context);
-        // 规则治理：停用规则不参与匹配；priority 大者优先，其次范围更窄者（SKU > MERCHANT > BRAND > KEYWORD）优先，
-        // 同分保持原列表顺序（稳定排序）。
-        List<CategoryRule> ordered = new ArrayList<>();
-        for (CategoryRule rule : rules) {
-            if (rule != null && rule.isEnabled()) ordered.add(rule);
-        }
-        java.util.Collections.sort(ordered, (a, b) -> CategoryRule.compareForMatch(a, b));
+        // 规则治理：停用规则不参与匹配；复用预过滤 enabled 且按 compareForMatch 稳定排序的缓存列表。
+        List<CategoryRule> ordered = getSortedEnabledRulesCached(context);
         for (CategoryRule rule : ordered) {
             if (rule.getType() != draft.type) continue;
             if (matchesKeyword(draft.note, rule.getKeyword())) {
@@ -240,23 +272,39 @@ public class AiCategoryRuleManager {
                 ? CategoryManager.getIncomeCategories(context)
                 : CategoryManager.getExpenseCategories(context);
         if (parents == null || parents.isEmpty()) return null;
-        List<CategoryRule> rules = getRules(context);
-        // 规则治理：跳过停用规则，选中 priority 最高 / 范围最窄的命中规则（同分取原列表靠前者）。
-        List<CategoryRule> matched = new ArrayList<>();
-        for (CategoryRule rule : rules) {
+        final Context appCtx = context.getApplicationContext();
+        final boolean subEnabled = CategoryManager.isSubCategoryEnabled(appCtx);
+        return selectBestMatchingRule(
+                getSortedEnabledRulesCached(context), txType, text, parents, subEnabled,
+                category -> CategoryManager.getSubCategories(appCtx, category));
+    }
+
+    /** 纯 Java 子分类查询回调（便于纯 JVM 差分测试）。 */
+    interface SubCategoryLookup {
+        List<String> getSubs(String category);
+    }
+
+    /**
+     * 纯 Java 单遍短路选择器：输入为已按 compareForMatch 预排序的 enabled 规则列表。
+     * 与原版「先收集 matched 再稳定排序、再遍历跳过分类不在启用树的候选」顺序完全等价：
+     * 稳定排序在过滤子集上的相对顺序不变，且子分类无效时原逻辑也是置空 sub 后立即 return。
+     */
+    static CategoryRule selectBestMatchingRule(
+            List<CategoryRule> sortedEnabledRules, int txType, String text,
+            List<String> parents, boolean subEnabled, SubCategoryLookup subLookup) {
+        if (sortedEnabledRules == null || sortedEnabledRules.isEmpty()
+                || parents == null || parents.isEmpty() || text == null || text.trim().isEmpty()) {
+            return null;
+        }
+        for (CategoryRule rule : sortedEnabledRules) {
             if (rule == null || !rule.isEnabled() || rule.getType() != txType
                     || !matchesKeyword(text, rule.getKeyword())) continue;
-            matched.add(rule);
-        }
-        if (matched.isEmpty()) return null;
-        java.util.Collections.sort(matched, (a, b) -> CategoryRule.compareForMatch(a, b));
-        for (CategoryRule rule : matched) {
             String category = rule.getCategory();
             if (category == null || !parents.contains(category)) continue;
             String sub = rule.getSubCategory() == null ? "" : rule.getSubCategory().trim();
             if (!sub.isEmpty()) {
-                List<String> subs = CategoryManager.getSubCategories(context, category);
-                if (!CategoryManager.isSubCategoryEnabled(context) || subs == null || !subs.contains(sub)) sub = "";
+                List<String> subs = subLookup != null ? subLookup.getSubs(category) : null;
+                if (!subEnabled || subs == null || !subs.contains(sub)) sub = "";
             }
             return new CategoryRule(rule.getKeyword(), category, sub, txType);
         }

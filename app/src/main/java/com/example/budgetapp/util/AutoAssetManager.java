@@ -5,14 +5,16 @@ import android.content.SharedPreferences;
 
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
+import com.example.budgetapp.recognition.AssetAccountRules;
 import com.example.budgetapp.recognition.RecognitionRulePack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class AutoAssetManager {
 
@@ -60,104 +62,166 @@ public class AutoAssetManager {
                 .edit().putBoolean(KEY_ENABLE, enabled).apply();
     }
 
-    public static List<AssetRule> getRules(Context context) {
+    // 用户规则缓存：按原始 StringSet 内容同步判等失效。内部匹配只读遍历不可变缓存列表；
+    // 公开 getRules 返回新列表副本，防止设置页/备份恢复等外部调用方增删返回值时污染内部缓存。
+    private static volatile Set<String> cachedRulesRawSet = null;
+    private static volatile List<AssetRule> cachedRulesInternal = Collections.emptyList();
+
+    private static List<AssetRule> getRulesCached(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        Set<String> set = prefs.getStringSet(KEY_RULES, new HashSet<>());
-        List<AssetRule> rules = new ArrayList<>();
-        for (String s : set) {
-            AssetRule rule = AssetRule.fromString(s);
-            if (rule != null) rules.add(rule);
+        Set<String> raw = prefs.getStringSet(KEY_RULES, new HashSet<String>());
+        Set<String> snapshotSet = raw == null ? new HashSet<String>() : new HashSet<>(raw);
+        Set<String> lastSet = cachedRulesRawSet;
+        if (lastSet != null && lastSet.equals(snapshotSet)) {
+            return cachedRulesInternal;
         }
-        return rules;
+        synchronized (AutoAssetManager.class) {
+            lastSet = cachedRulesRawSet;
+            if (lastSet != null && lastSet.equals(snapshotSet)) {
+                return cachedRulesInternal;
+            }
+            List<AssetRule> parsed = new ArrayList<>();
+            for (String s : snapshotSet) {
+                AssetRule rule = AssetRule.fromString(s);
+                if (rule != null) parsed.add(rule);
+            }
+            List<AssetRule> immutable = Collections.unmodifiableList(parsed);
+            cachedRulesRawSet = Collections.unmodifiableSet(snapshotSet);
+            cachedRulesInternal = immutable;
+            return immutable;
+        }
+    }
+
+    public static List<AssetRule> getRules(Context context) {
+        return new ArrayList<>(getRulesCached(context));
     }
 
     public static void addRule(Context context, AssetRule rule) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<>()));
+        Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<String>()));
         set.add(rule.toString());
         prefs.edit().putStringSet(KEY_RULES, set).apply();
     }
 
     public static void removeRule(Context context, AssetRule rule) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<>()));
+        Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<String>()));
         set.remove(rule.toString());
         prefs.edit().putStringSet(KEY_RULES, set).apply();
     }
 
     /**
      * 核心逻辑：根据当前应用包名和屏幕文字，匹配资产ID
-     * 匹配优先级：用户自定义精确规则 > 数据库智能模糊匹配 > 默认资产(未命中返回-1)
+     * 匹配优先级：用户自定义精确规则 > AssetAccountRules 规范匹配（内存资产快照） > 默认资产(未命中返回-1)
      */
     public static int matchAsset(Context context, String packageName, String text) {
         if (!isEnabled(context)) return -1;
         if (text == null || packageName == null || text.trim().isEmpty()) return -1;
 
-        // 1. 优先匹配用户自定义的精确规则 (最高优先级)
-        List<AssetRule> rules = getRules(context);
+        int byUserRule = matchUserRulesOnly(context, packageName, text);
+        if (byUserRule > 0) return byUserRule;
+        return matchByAssetRulesSnapshot(context, packageName, text);
+    }
+
+    /**
+     * 仅匹配用户自定义「包名 + 关键词」精确规则（走规则内存缓存，无 SP 重复解析）。
+     * 不在本方法内检查总开关，供 DecisionEngine 先匹配明确 account 字段、再匹配页面 rawText（保留用户页面关键词规则覆盖范围）。
+     */
+    public static int matchUserRulesOnly(Context context, String packageName, String text) {
+        if (context == null || text == null || packageName == null || text.trim().isEmpty()) return -1;
+        List<AssetRule> rules = getRulesCached(context);
         for (AssetRule rule : rules) {
-            if (rule.packageName.equals(packageName) && text.contains(rule.keyword)) {
-                return rule.assetId; // 命中精确规则，直接返回
+            if (rule != null && rule.packageName != null && rule.packageName.equals(packageName)
+                    && rule.keyword != null && text.contains(rule.keyword)) {
+                return rule.assetId;
             }
         }
+        return -1;
+    }
 
-        // 2. 智能模糊匹配：扫描数据库中的所有资产名称 (优先级高于全局默认资产)
-        final int[] matchedId = {-1};
-        final String canonicalPaymentText = RecognitionRulePack.canonicalizeBankText(text);
-        // 使用 CountDownLatch 进行安全的线程等待，防止主线程直接查库导致报错
-        final CountDownLatch latch = new CountDownLatch(1);
+    /**
+     * 仅走 AssetAccountRules 规范匹配的内存资产快照模糊层：不查 SQL、不等 CountDownLatch、不做双向 contains。
+     * 快照未就绪或到期时后台单飞异步刷新；无快照时立即返回 -1 交由默认资产兜底。
+     */
+    public static int matchByAssetRulesSnapshot(Context context, String packageName, String paymentText) {
+        if (context == null || paymentText == null || packageName == null || paymentText.trim().isEmpty()) return -1;
+        AssetSnapshotData data = cachedSnapshotData;
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        if (data == null || nowElapsed - cachedAssetsLoadedElapsedMs >= ASSET_SNAPSHOT_TTL_MS) {
+            refreshAssetSnapshotAsync(context.getApplicationContext());
+        }
+        if (data == null) return -1;
+        return findSnapshotAssetId(paymentText, channelHintForPackage(packageName), data.names, data.ids);
+    }
 
+    /** 包名到 AssetAccountRules 渠道标识映射；非微信/支付宝包返回空串，避免银行页「余额」被强制映射为钱包。 */
+    static String channelHintForPackage(String packageName) {
+        if (packageName == null) return "";
+        String lower = packageName.toLowerCase(Locale.ROOT);
+        if (lower.contains("tencent.mm") || lower.contains("wechat")) return "wechat";
+        if (lower.contains("alipaygphone") || lower.contains("alipay")) return "alipay";
+        return "";
+    }
+
+    /** 纯函数：通过 AssetAccountRules 在名称列表中找下标并映射回资产 id（保证下标严格对齐）。 */
+    static int findSnapshotAssetId(String paymentText, String channelHint, List<String> names, int[] ids) {
+        if (names == null || ids == null || names.isEmpty()) return -1;
+        int idx = AssetAccountRules.findExistingAssetIndex(paymentText, channelHint, names);
+        if (idx < 0 || idx >= ids.length) return -1;
+        return ids[idx];
+    }
+
+    private static final long ASSET_SNAPSHOT_TTL_MS = 60_000L;
+
+    /** 不可变资产快照视图：names[i] 与 ids[i] 严格一一对应，volatile 引用整体原子替换，杜绝双字段更新窗口错位。 */
+    private static final class AssetSnapshotData {
+        final List<String> names;
+        final int[] ids;
+
+        AssetSnapshotData(List<String> names, int[] ids) {
+            this.names = names;
+            this.ids = ids;
+        }
+    }
+
+    private static volatile AssetSnapshotData cachedSnapshotData = null;
+    private static volatile long cachedAssetsLoadedElapsedMs = 0L;
+    private static final AtomicBoolean assetSnapshotLoading = new AtomicBoolean(false);
+
+    private static void refreshAssetSnapshotAsync(final Context appContext) {
+        if (appContext == null) return;
+        if (!assetSnapshotLoading.compareAndSet(false, true)) return;
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
-                AppDatabase db = AppDatabase.getDatabase(context);
+                AppDatabase db = AppDatabase.getDatabase(appContext);
                 List<AssetAccount> allAssets = new ArrayList<>();
-
-                // 获取普通资产和负债账户
                 List<AssetAccount> type0 = db.assetAccountDao().getAssetsByTypeSync(0);
                 if (type0 != null) allAssets.addAll(type0);
-
                 List<AssetAccount> type1 = db.assetAccountDao().getAssetsByTypeSync(1);
                 if (type1 != null) allAssets.addAll(type1);
 
+                List<String> names = new ArrayList<>();
+                List<Integer> idList = new ArrayList<>();
                 for (AssetAccount asset : allAssets) {
                     // 忽略“不关联资产”(id=0)和名字太短(少于2个字)的资产，防止发生诸如 "宝" 匹配上 "支付宝" 的低级误命中
-                    if (asset.id == 0 || asset.name == null || asset.name.length() < 2) {
+                    if (asset == null || asset.id == 0 || asset.name == null || asset.name.length() < 2) {
                         continue;
                     }
-
-                    // 核心模糊匹配双向算法：
-                    // 场景A: 抓取到的付款方式(text) 包含 资产名(asset.name)
-                    //        比如: text="中国银行储蓄卡(4260)", asset.name="中国银行"
-                    // 场景B: 资产名(asset.name) 包含 抓取到的付款方式(text)
-                    //        比如: text="零钱", asset.name="微信零钱"
-                    if (text.contains(asset.name) || asset.name.contains(text)) {
-                        matchedId[0] = asset.id;
-                        break;
-                    }
-                    // 银行全称/简称规范化：如“招行”与资产名“招商银行”、“农行信用卡”与“中国农业银行”。
-                    String canonicalAssetName = RecognitionRulePack.canonicalizeBankText(asset.name);
-                    if (!canonicalPaymentText.isEmpty() && !canonicalAssetName.isEmpty()
-                            && (canonicalPaymentText.contains(canonicalAssetName)
-                            || canonicalAssetName.contains(canonicalPaymentText))) {
-                        matchedId[0] = asset.id;
-                        break;
-                    }
+                    names.add(asset.name);
+                    idList.add(asset.id);
                 }
+                int[] ids = new int[idList.size()];
+                for (int i = 0; i < idList.size(); i++) {
+                    ids[i] = idList.get(i);
+                }
+                // 发布整体不可变快照引用后再更新时间戳
+                cachedSnapshotData = new AssetSnapshotData(Collections.unmodifiableList(names), ids);
+                cachedAssetsLoadedElapsedMs = android.os.SystemClock.elapsedRealtime();
             } catch (Exception e) {
-                e.printStackTrace();
+                // 刷新失败时若已有旧快照则沿用旧快照至下个周期重试，不抛向无障碍扫描线程
             } finally {
-                latch.countDown();
+                assetSnapshotLoading.set(false);
             }
         });
-
-        try {
-            // 最多等待 500 毫秒，防止由于极端情况下的数据库查询缓慢导致辅助服务卡顿
-            latch.await(500, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
-
-        // 如果 matchedId[0] 被修改了，说明模糊匹配成功；否则返回 -1，交由底层调用去兜底使用“默认资产”
-        return matchedId[0];
     }
 }

@@ -379,6 +379,31 @@ public final class AutoTrackConfirmRecoveryStore {
         }
     }
 
+    private static final java.util.concurrent.ExecutorService RECOVERY_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "booka-recovery-io");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private static final java.util.concurrent.atomic.AtomicReference<PendingWrite> PENDING_WRITE =
+            new java.util.concurrent.atomic.AtomicReference<>(null);
+    private static final java.util.concurrent.atomic.AtomicBoolean DRAIN_RUNNING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** 全量自包含快照待写项：snapshot == null 表示清空状态。 */
+    private static final class PendingWrite {
+        final long seq;
+        final Context appContext;
+        final Snapshot snapshot;
+
+        PendingWrite(long seq, Context appContext, Snapshot snapshot) {
+            this.seq = seq;
+            this.appContext = appContext;
+            this.snapshot = snapshot;
+        }
+    }
+
     public static boolean save(
             Context context,
             String activeKey,
@@ -386,8 +411,10 @@ public final class AutoTrackConfirmRecoveryStore {
             AutoTrackConfirmState activeState,
             List<AutoTrackConfirmQueue.Entry> pending) {
         if (context == null) return false;
+        final Snapshot snapshot;
         try {
-            Snapshot snapshot = new Snapshot();
+            // 在调用线程同步拷贝纯字段快照（微秒级内存操作），绝不把可变的 AutoTrackConfirmState 留给后台线程读取。
+            snapshot = new Snapshot();
             snapshot.savedAt = System.currentTimeMillis();
             snapshot.activeKey = safe(activeKey);
             snapshot.activeItem = RecoveryItem.from(activeItem);
@@ -407,30 +434,66 @@ public final class AutoTrackConfirmRecoveryStore {
                     if (snapshot.pending.size() >= AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS) break;
                 }
             }
-
-            SharedPreferences prefs = context.getApplicationContext()
-                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            if (snapshot.activeItem == null && snapshot.activeDraft == null && snapshot.pending.isEmpty()) {
-                synchronized (IO_LOCK) {
-                    return prefs.edit().remove(PREF_ENCRYPTED).commit();
-                }
-            }
-            // 锁外执行 JSON 序列化、单次 UTF-8 编码与 AES-GCM 加密，减少全局锁争用。
-            byte[] jsonBytes = GSON.toJson(snapshot).getBytes(StandardCharsets.UTF_8);
-            if (jsonBytes.length > MAX_SNAPSHOT_BYTES) {
-                throw new IllegalStateException("confirmation recovery snapshot exceeds the size limit");
-            }
-            String encrypted = encrypt(jsonBytes);
-            synchronized (IO_LOCK) {
-                return prefs.edit().putString(PREF_ENCRYPTED, encrypted).commit();
-            }
         } catch (Throwable error) {
-            Log.w(TAG, "Unable to persist encrypted confirmation recovery snapshot", error);
+            Log.w(TAG, "Unable to build confirmation recovery snapshot", error);
             return false;
         }
+
+        boolean isEmpty = snapshot.activeItem == null
+                && snapshot.activeDraft == null && snapshot.pending.isEmpty();
+        // Gson 序列化、Keystore AES-GCM 加密与 SP 写盘全部合并投递到专用后台单线程，主线程立即返回。
+        submitWrite(context.getApplicationContext(), isEmpty ? null : snapshot);
+        return true;
     }
 
     public static RestoredSnapshot load(Context context) {
+        if (context == null) return new RestoredSnapshot();
+        final Context appCtx = context.getApplicationContext();
+        if (Thread.currentThread().getName().equals("booka-recovery-io")) {
+            flushLatestWriteOnWorker();
+            return loadBlocking(appCtx);
+        }
+        try {
+            // 在同一单线程队列排队并先排空待写快照，保证「先 save 后 load」与旧同步实现完全等价（FIFO 线性一致）。
+            return RECOVERY_EXECUTOR.submit(() -> {
+                flushLatestWriteOnWorker();
+                return loadBlocking(appCtx);
+            }).get(15L, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            Log.w(TAG, "Synchronous recovery load failed", t);
+            return new RestoredSnapshot();
+        }
+    }
+
+    public interface Callback {
+        void onLoaded(RestoredSnapshot snapshot);
+    }
+
+    /** 后台加载恢复数据（先排空队列中待写快照），完成后投递主线程回调。 */
+    public static void loadAsync(final Context context, final Callback callback) {
+        if (callback == null) return;
+        final Context appCtx = context != null ? context.getApplicationContext() : null;
+        RECOVERY_EXECUTOR.execute(() -> {
+            RestoredSnapshot result;
+            try {
+                flushLatestWriteOnWorker();
+                result = appCtx != null ? loadBlocking(appCtx) : new RestoredSnapshot();
+            } catch (Throwable t) {
+                Log.w(TAG, "Async recovery load failed", t);
+                result = new RestoredSnapshot();
+            }
+            final RestoredSnapshot finalResult = result;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    callback.onLoaded(finalResult);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Recovery load callback failed", t);
+                }
+            });
+        });
+    }
+
+    private static RestoredSnapshot loadBlocking(Context context) {
         RestoredSnapshot restored = new RestoredSnapshot();
         if (context == null) return restored;
         SharedPreferences prefs = context.getApplicationContext()
@@ -496,14 +559,65 @@ public final class AutoTrackConfirmRecoveryStore {
             }
             return restored;
         }
-    }
+        }
 
     public static void clear(Context context) {
         if (context == null) return;
-        SharedPreferences prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        synchronized (IO_LOCK) {
-            prefs.edit().remove(PREF_ENCRYPTED).commit();
+        submitWrite(context.getApplicationContext(), null);
+    }
+
+    private static void submitWrite(Context appCtx, Snapshot snapshot) {
+        long seq = 0L;
+        PENDING_WRITE.set(new PendingWrite(System.nanoTime(), appCtx, snapshot));
+        scheduleDrain();
+    }
+
+    private static void scheduleDrain() {
+        if (!DRAIN_RUNNING.compareAndSet(false, true)) return;
+        try {
+            RECOVERY_EXECUTOR.execute(() -> {
+                try {
+                    for (;;) {
+                        flushLatestWriteOnWorker();
+                        DRAIN_RUNNING.set(false);
+                        if (PENDING_WRITE.get() == null) return;
+                        if (!DRAIN_RUNNING.compareAndSet(false, true)) return;
+                    }
+                } catch (Throwable t) {
+                    DRAIN_RUNNING.set(false);
+                    Log.w(TAG, "Recovery drain loop stopped by error", t);
+                }
+            });
+        } catch (Throwable t) {
+            DRAIN_RUNNING.set(false);
+            Log.w(TAG, "Unable to schedule recovery write", t);
+        }
+    }
+
+    /** 必须在 RECOVERY_EXECUTOR 线程内调用：取最新一次待写状态（自动合并连续多次状态变化）并同步落盘。 */
+    private static void flushLatestWriteOnWorker() {
+        for (;;) {
+            PendingWrite w = PENDING_WRITE.getAndSet(null);
+            if (w == null) return;
+            try {
+                SharedPreferences prefs = w.appContext
+                        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                synchronized (IO_LOCK) {
+                    if (w.snapshot == null) {
+                        prefs.edit().remove(PREF_ENCRYPTED).commit();
+                    } else {
+                        byte[] jsonBytes = GSON.toJson(w.snapshot).getBytes(StandardCharsets.UTF_8);
+                        if (jsonBytes.length > MAX_SNAPSHOT_BYTES) {
+                            Log.w(TAG, "confirmation recovery snapshot exceeds the size limit");
+                        } else {
+                            String encrypted = encrypt(jsonBytes);
+                            prefs.edit().putString(PREF_ENCRYPTED, encrypted).commit();
+                        }
+                    }
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Unable to persist encrypted confirmation recovery snapshot", error);
+            }
         }
     }
 

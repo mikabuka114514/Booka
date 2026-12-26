@@ -80,6 +80,16 @@ public class SensitivePageGuardTest {
     }
 
     @Test
+    public void analyzeSensitiveNodeSeparatesNullRootSkipRetryFromLegacyContract() {
+        // 新分级契约：root 为空属于「本轮读取不可用需跳过」（SKIP_RETRY），不能当作明确命中敏感入口页。
+        SensitivePageGuard.Analysis analysis = SensitivePageGuard.analyzeSensitiveNode(null);
+        assertEquals(SensitivePageGuard.Verdict.SKIP_RETRY, analysis.verdict);
+        assertNotNull(analysis.reason);
+        // 旧接口向后兼容契约保持不变（fail-closed 非 null 原因，既有断言通过）。
+        assertNotNull(SensitivePageGuard.detectSensitiveNode(null));
+    }
+
+    @Test
     public void logRedactorMasksIdCardSpacedPhoneUuidEmailShortSerialAndCvv() {
         String src = "证件 11010119900101123X 手机 +86 138 1234 5678 / 139-1234-5678 / 137\u00A01234\u00A05678 "
                 + "uuid 550e8400-e29b-41d4-a716-446655440000 邮箱 user.test@example.com "

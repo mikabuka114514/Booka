@@ -15,6 +15,51 @@ import kotlin.math.max
 object A11yRuleEngine {
 
     private const val MAX_CAPTURED_NODES = 180
+
+
+    private val PATTERN_CACHE = java.util.concurrent.ConcurrentHashMap<String, Pattern>()
+    private val INVALID_PATTERNS: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private const val MAX_PATTERN_CACHE_ENTRIES = 512
+
+    private val SORTED_RULES_LOCK = Any()
+    private val SORTED_RULES_CACHE = object : java.util.LinkedHashMap<List<A11yRule>, List<A11yRule>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<A11yRule>, List<A11yRule>>?): Boolean {
+            return size > 8
+        }
+    }
+
+    private fun getCachedPattern(regex: String): Pattern? {
+        if (regex.isBlank()) return null
+        PATTERN_CACHE[regex]?.let { return it }
+        if (INVALID_PATTERNS.contains(regex)) return null
+        return try {
+            val compiled = Pattern.compile(regex)
+            if (PATTERN_CACHE.size >= MAX_PATTERN_CACHE_ENTRIES) PATTERN_CACHE.clear()
+            PATTERN_CACHE[regex] = compiled
+            compiled
+        } catch (_: Throwable) {
+            if (INVALID_PATTERNS.size >= MAX_PATTERN_CACHE_ENTRIES) INVALID_PATTERNS.clear()
+            INVALID_PATTERNS.add(regex)
+            null
+        }
+    }
+
+    private fun getSortedRules(rules: List<A11yRule>): List<A11yRule> {
+        synchronized(SORTED_RULES_LOCK) {
+            SORTED_RULES_CACHE[rules]?.let { return it }
+            val sorted = rules
+                .filter { it.enabled && it.packageName.isNotBlank() }
+                .sortedWith(
+                    compareByDescending<A11yRule> { it.priority }
+                        .thenByDescending { computeRuleSpecificity(it) }
+                )
+            // Key 使用独立列表副本，避免外部原地修改传入 list 导致缓存键内容漂移。
+            SORTED_RULES_CACHE[ArrayList(rules)] = sorted
+            return sorted
+        }
+    }
+
     private val AMOUNT_CLEAN_REGEX = Pattern.compile("([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
 
     data class MatchResult(
@@ -56,6 +101,7 @@ object A11yRuleEngine {
         )
     }
 
+    @Suppress("DEPRECATION")
     private fun traverse(node: AccessibilityNodeInfo?, depth: Int, out: MutableList<CapturedNode>): Boolean {
         if (node == null) return false
         if (out.size >= MAX_CAPTURED_NODES || depth > 32) return true
@@ -98,8 +144,17 @@ object A11yRuleEngine {
             } catch (_: Throwable) {
                 null
             }
-            if (child != null && traverse(child, depth + 1, out)) {
-                truncated = true
+            try {
+                if (child != null && traverse(child, depth + 1, out)) {
+                    truncated = true
+                }
+            } finally {
+                if (child != null && android.os.Build.VERSION.SDK_INT < 33) {
+                    try {
+                        child.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         }
         return truncated
@@ -120,15 +175,17 @@ object A11yRuleEngine {
         isInCooldown: ((A11yRule, Double) -> Boolean)?
     ): MatchResult? {
         if (snapshot.truncated || snapshot.nodes.isEmpty() || rules.isEmpty()) return null
-        val sorted = rules
-            .filter { it.enabled && it.packageName.isNotBlank() }
-            .sortedWith(
-                compareByDescending<A11yRule> { it.priority }
-                    .thenByDescending { computeRuleSpecificity(it) }
-            )
+        val sorted = getSortedRules(rules)
+        if (sorted.isEmpty()) return null
 
+        // 同一快照内共享一次拼装的 fullText；包名不符规则原 testSingleRule 恒返回 false，直接跳过。
+        var lazyFullText: String? = null
         for (rule in sorted) {
-            val test = testSingleRule(snapshot, rule)
+            if (rule.packageName != snapshot.packageName) continue
+            if (lazyFullText == null) {
+                lazyFullText = buildSnapshotFullText(snapshot.nodes)
+            }
+            val test = testSingleRuleInternal(snapshot, rule, lazyFullText)
             val res = test.result
             if (test.matched && res != null) {
                 if (isInCooldown != null && isInCooldown(rule, res.amount)) {
@@ -162,6 +219,23 @@ object A11yRuleEngine {
      */
     @JvmStatic
     fun testSingleRule(snapshot: A11yNodeSnapshot, rule: A11yRule): TestResult {
+        return testSingleRuleInternal(snapshot, rule, null)
+    }
+
+    private fun buildSnapshotFullText(nodes: List<CapturedNode>): String {
+        return buildString {
+            for (n in nodes) {
+                if (n.text.isNotEmpty()) append(n.text).append('\n')
+                if (n.desc.isNotEmpty() && n.desc != n.text) append(n.desc).append('\n')
+            }
+        }
+    }
+
+    private fun testSingleRuleInternal(
+        snapshot: A11yNodeSnapshot,
+        rule: A11yRule,
+        sharedFullText: String?
+    ): TestResult {
         if (snapshot.truncated) {
             return TestResult(false, "节点快照不完整，已达到安全上限，禁止自定义规则命中")
         }
@@ -180,12 +254,7 @@ object A11yRuleEngine {
             )
         }
 
-        val fullText = buildString {
-            for (n in snapshot.nodes) {
-                if (n.text.isNotEmpty()) append(n.text).append('\n')
-                if (n.desc.isNotEmpty() && n.desc != n.text) append(n.desc).append('\n')
-            }
-        }
+        val fullText = sharedFullText ?: buildSnapshotFullText(snapshot.nodes)
 
         for (must in rule.mustContainTexts) {
             if (must.isNotBlank() && !fullText.contains(must, ignoreCase = true)) {
@@ -263,10 +332,18 @@ object A11yRuleEngine {
             FieldSelector.MODE_SMART_TIME -> extractSmartTime(nodes)
             FieldSelector.MODE_REGEX -> {
                 try {
-                    val m = Pattern.compile(selector.value).matcher(fullText)
-                    if (m.find()) {
-                        if (m.groupCount() >= 1) (m.group(1) ?: m.group(0) ?: "") else (m.group(0) ?: "")
-                    } else ""
+                    val pattern = getCachedPattern(selector.value)
+                    if (pattern == null) {
+                        ""
+                    } else {
+                        val input = com.example.budgetapp.util.autotrack.RegexBudget.boundedInput(
+                            fullText, 8192, 2_000_000, 30_000_000L
+                        )
+                        val m = pattern.matcher(input)
+                        if (m.find()) {
+                            if (m.groupCount() >= 1) (m.group(1) ?: m.group(0) ?: "") else (m.group(0) ?: "")
+                        } else ""
+                    }
                 } catch (_: Throwable) {
                     ""
                 }
@@ -280,11 +357,19 @@ object A11yRuleEngine {
 
         if (raw.isEmpty() || selector.extractRegex.isBlank()) return raw.trim()
         return try {
-            val m = Pattern.compile(selector.extractRegex).matcher(raw)
-            if (m.find()) {
-                val extracted = if (m.groupCount() >= 1) (m.group(1) ?: m.group(0)) else m.group(0)
-                extracted?.trim().orEmpty()
-            } else raw.trim()
+            val pattern = getCachedPattern(selector.extractRegex)
+            if (pattern == null) {
+                raw.trim()
+            } else {
+                val input = com.example.budgetapp.util.autotrack.RegexBudget.boundedInput(
+                    raw, 8192, 1_000_000, 20_000_000L
+                )
+                val m = pattern.matcher(input)
+                if (m.find()) {
+                    val extracted = if (m.groupCount() >= 1) (m.group(1) ?: m.group(0)) else m.group(0)
+                    extracted?.trim().orEmpty()
+                } else raw.trim()
+            }
         } catch (_: Throwable) {
             raw.trim()
         }
@@ -298,27 +383,44 @@ object A11yRuleEngine {
         return cleaned.toDoubleOrNull()
     }
 
-    private fun parseTimeMillis(raw: String): Long? {
+    internal val TIME_FORMAT_PATTERNS = listOf(
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "yyyy/MM/dd HH:mm:ss",
+        "yyyy/MM/dd HH:mm",
+        "yyyy年M月d日 HH:mm:ss",
+        "yyyy年M月d日 HH:mm",
+        "MM-dd HH:mm:ss",
+        "MM-dd HH:mm",
+        "M月d日 HH:mm"
+    )
+
+    private val TIME_SDF_THREAD_LOCAL = object : ThreadLocal<Array<SimpleDateFormat>>() {
+        override fun initialValue(): Array<SimpleDateFormat> {
+            return Array(TIME_FORMAT_PATTERNS.size) { i ->
+                SimpleDateFormat(TIME_FORMAT_PATTERNS[i], Locale.CHINA).apply { isLenient = false }
+            }
+        }
+    }
+
+    internal fun parseTimeMillis(raw: String): Long? {
         if (raw.isBlank()) return null
         val clean = raw.trim()
-        val patterns = listOf(
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd HH:mm",
-            "yyyy/MM/dd HH:mm:ss",
-            "yyyy/MM/dd HH:mm",
-            "yyyy年M月d日 HH:mm:ss",
-            "yyyy年M月d日 HH:mm",
-            "MM-dd HH:mm:ss",
-            "MM-dd HH:mm",
-            "M月d日 HH:mm"
-        )
+        // 全部 9 个时间格式均含 ':'，不含冒号的文本不可能匹配任何格式，直接短路。
+        if (!clean.contains(':')) return null
+        val sdfs: Array<SimpleDateFormat> = TIME_SDF_THREAD_LOCAL.get() ?: return null
         val curYear = Calendar.getInstance().get(Calendar.YEAR)
-        for (p in patterns) {
+        for (i in TIME_FORMAT_PATTERNS.indices) {
             try {
-                val sdf = SimpleDateFormat(p, Locale.CHINA).apply { isLenient = false }
-                val d = sdf.parse(clean) ?: continue
-                val cal = Calendar.getInstance().apply { time = d }
-                if (!p.contains("yyyy")) {
+                val sdf = sdfs[i]
+                // SimpleDateFormat.parse(String) 内部同样以 ParsePosition(0) 解析并检查 pos.index == 0；
+                // 直接用 ParsePosition 判断可在失败时避免构造并抛出 ParseException 堆栈。
+                val pos = java.text.ParsePosition(0)
+                val d = sdf.parse(clean, pos)
+                if (d == null || pos.index <= 0) continue
+                val cal = Calendar.getInstance()
+                cal.time = d
+                if (!TIME_FORMAT_PATTERNS[i].contains("yyyy")) {
                     cal.set(Calendar.YEAR, curYear)
                 }
                 return cal.timeInMillis
@@ -456,7 +558,7 @@ object A11yRuleEngine {
 
                 var score = 0
                 if (raw.contains("¥") || raw.contains("￥") || raw.contains("$")) score += 40
-                if (raw.matches(Regex(".*\\.[0-9]{2}$"))) score += 28
+                if (hasTwoDecimalPlaces(raw)) score += 28
                 else if (raw.contains(".")) score += 12
                 if (raw.startsWith("-") || raw.startsWith("+")) score += 10
                 if (n.hasBounds()) {
@@ -472,6 +574,13 @@ object A11yRuleEngine {
             }
         }
         return bestRaw
+    }
+
+    /** 等价于不含换行的金额数字串匹配 .*\.[0-9]{2}（倒数第 3 位为小数点、末尾恰好两位 ASCII 数字）。 */
+    internal fun hasTwoDecimalPlaces(raw: String): Boolean {
+        val n = raw.length
+        return n >= 3 && raw[n - 3] == '.' &&
+            raw[n - 2] in '0'..'9' && raw[n - 1] in '0'..'9'
     }
 
     private val SMART_TIME_PATTERNS = listOf(

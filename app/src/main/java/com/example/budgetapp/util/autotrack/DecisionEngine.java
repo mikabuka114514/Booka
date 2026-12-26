@@ -420,6 +420,12 @@ public final class DecisionEngine {
         if (chosen == null && !handledByRule) {
             // 0.5 本地规则总库层 2：非消费资金流转（内部转账/投资申赎/还款/退款冲正/特殊往来）
             flow = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchFlow(flowGate);
+            // 「+金额」的明确入账页（红包/收款入零钱等）不是本人钱包充值，不应用钱包转入规则把收入翻成转账。
+            if (flow != null && flow.kind == com.example.budgetapp.recognition.LocalAutoTrackRulePack.Kind.TRANSFER
+                    && "L2-WALLET-IN".equals(flow.groupId) && bill.type == 1
+                    && hasExplicitPlusAmount(bill.rawText)) {
+                flow = null;
+            }
             if (flow != null) {
                 d.excludeFromStats = flow.excludeFromStats;
                 d.excludeFromBudget = flow.excludeFromBudget;
@@ -722,6 +728,14 @@ public final class DecisionEngine {
         }
         d.category = category;
         d.subCategory = subCategory;
+    }
+
+    private static final java.util.regex.Pattern EXPLICIT_PLUS_AMOUNT_PATTERN =
+            java.util.regex.Pattern.compile("\\+\\s*(?:[¥￥]\\s*)?\\d+\\.\\d{1,2}");
+
+    /** 原始文本是否包含显式正号金额（如 +0.02 / + ¥12.30），避免误把手机号 +86 等当金额正号。 */
+    private static boolean hasExplicitPlusAmount(String rawText) {
+        return rawText != null && EXPLICIT_PLUS_AMOUNT_PATTERN.matcher(rawText).find();
     }
 
     /** 与分类解析一致的主体文本：剥离收单壳子的商户 + 过滤掉非主体行后的页面信号文本。 */
@@ -1089,17 +1103,37 @@ public final class DecisionEngine {
     private static int resolveAsset(Context ctx, DecisionInput bill) {
         if (ctx == null || bill == null) return -1;
 
-        // 1. 用 AutoAssetManager 已有的「包名+关键词」规则匹配（用户精确规则 + 数据库模糊）
+        // 1. 用户精确规则优先（明确 account 字段优先，保留页面 rawText 以兼容用户配置的页面关键词规则）；
+        //    模糊匹配只对明确提取的支付方式字段 bill.account 走 AssetAccountRules 规范匹配，不再拿整页 rawText 乱扫。
+        //    总开关关闭时保持原有行为（不猜模糊账户，落到默认资产），不借性能优化改变默认开关策略。
         String pkg = !bill.sourcePackage.isEmpty()
                 ? bill.sourcePackage
                 : (bill.channel != null ? packageOf(bill.channel) : null);
+        boolean autoAssetEnabled = false;
         try {
-            if (pkg != null) {
-                int id = AutoAssetManager.matchAsset(ctx, pkg, bill.rawText);
-                if (id > 0) return id;
+            autoAssetEnabled = AutoAssetManager.isEnabled(ctx);
+        } catch (Throwable ignored) {
+        }
+        String accountField = bill.account == null ? "" : bill.account.trim();
+        if (autoAssetEnabled && pkg != null) {
+            try {
+                if (!accountField.isEmpty()) {
+                    int byAccountRule = AutoAssetManager.matchUserRulesOnly(ctx, pkg, accountField);
+                    if (byAccountRule > 0) return byAccountRule;
+                }
+                int byPageRule = AutoAssetManager.matchUserRulesOnly(ctx, pkg, bill.rawText);
+                if (byPageRule > 0) return byPageRule;
+            } catch (Exception e) {
+                debugLog("match user asset rules failed", e);
             }
-        } catch (Exception e) {
-            debugLog("matchAsset by rawText failed", e);
+            try {
+                if (!accountField.isEmpty()) {
+                    int byAccount = AutoAssetManager.matchByAssetRulesSnapshot(ctx, pkg, accountField);
+                    if (byAccount > 0) return byAccount;
+                }
+            } catch (Exception e) {
+                debugLog("match account by AssetAccountRules failed", e);
+            }
         }
 
         // 1.5 本地规则总库层 3：信用卡/储蓄卡特征词、银行/第三方钱包/专项卡券账户画像

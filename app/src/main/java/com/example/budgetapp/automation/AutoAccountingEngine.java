@@ -37,6 +37,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 自动记账与用户主动 AI 记账的统一入口。
@@ -54,15 +59,95 @@ public final class AutoAccountingEngine {
     public static final String SOURCE_CAMERA_CAPTURE = "screen_capture";
     public static final String SOURCE_STATEMENT_IMPORT = "statement_import";
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, new ThreadFactory() {
+    // 快慢队列物理隔离：实时纯文本识别走 REALTIME_EXECUTOR，不被慢图片 OCR / AI 首轮分类占满 worker；
+    // 非实时草稿、图片、开启首轮 AI 分类的请求走 BACKGROUND_EXECUTOR。两者均为有界队列 + AbortPolicy，
+    // 严禁 CallerRunsPolicy（避免队列满时慢任务回退到无障碍/主线程执行造成卡顿）。
+    static final ThreadPoolExecutor REALTIME_EXECUTOR = newBoundedPool(2, 128, "booka-engine-realtime");
+    static final ThreadPoolExecutor BACKGROUND_EXECUTOR = newBoundedPool(2, 32, "booka-engine-background");
+    // 极轻量回调（inflight 合并通知 / 队列满繁忙通知）专用线程，永不与业务解析争抢 worker。
+    private static final ExecutorService CALLBACK_EXECUTOR = Executors.newSingleThreadExecutor(new ThreadFactory() {
         @Override public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "auto-accounting-engine");
+            Thread t = new Thread(r, "booka-engine-callback");
             t.setDaemon(true);
             return t;
         }
     });
-    private static final ConcurrentHashMap<String, Long> RECENT_REQUESTS = new ConcurrentHashMap<>();
-    private static final long REQUEST_DEDUP_WINDOW_MS = 30_000L;
+    private static final int MAX_QUEUED_IMAGE_TASKS = 4;
+    private static final AtomicInteger QUEUED_IMAGE_TASKS = new AtomicInteger(0);
+
+    private static ThreadPoolExecutor newBoundedPool(int threads, int queueCapacity, final String threadName) {
+        return new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<Runnable>(queueCapacity),
+                new ThreadFactory() {
+                    @Override public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, threadName);
+                        t.setDaemon(true);
+                        return t;
+                    }
+                }, new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    /** 纯函数：判断是否为可直接走实时池的纯文本实时请求（无图片字节、有文本、非首轮 AI 分类）。 */
+    static boolean isPureTextRealtimeRequest(Request req) {
+        if (req == null) return false;
+        if (req.imageBytes != null && req.imageBytes.length > 0) return false;
+        String raw = req.rawText == null ? "" : req.rawText.trim();
+        if (raw.isEmpty()) return false;
+        if (req.allowAiClassification) return false;
+        return req.realtime || (req.normalizedTransaction != null
+                && req.normalizedTransaction.requiresRealtimeConfirmation());
+    }
+
+    private static boolean hasImagePayload(Request req) {
+        return req != null && req.imageBytes != null && req.imageBytes.length > 0;
+    }
+
+    /** 纯函数：带图片的待处理任务总数不超过 MAX_QUEUED_IMAGE_TASKS，防大图字节数组在队列里堆积占满内存。 */
+    static boolean canAcceptImageTask(boolean hasImage, int queuedImageCount) {
+        return !hasImage || queuedImageCount < MAX_QUEUED_IMAGE_TASKS;
+    }
+
+    private static boolean tryAcquireImageSlot() {
+        while (true) {
+            int current = QUEUED_IMAGE_TASKS.get();
+            if (!canAcceptImageTask(true, current)) return false;
+            if (QUEUED_IMAGE_TASKS.compareAndSet(current, current + 1)) return true;
+        }
+    }
+
+    private static void releaseImageSlot() {
+        int remaining = QUEUED_IMAGE_TASKS.decrementAndGet();
+        if (remaining < 0) {
+            QUEUED_IMAGE_TASKS.set(0);
+        }
+    }
+
+    private static void postCallbackSafely(Runnable runnable) {
+        try {
+            CALLBACK_EXECUTOR.execute(runnable);
+        } catch (Throwable rejected) {
+            try { runnable.run(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void postBusyFailure(final Callback callback, final String reason) {
+        postCallbackSafely(() -> {
+            if (callback == null) return;
+            List<Result> busy = new ArrayList<>();
+            Result r = new Result();
+            r.action = "FAILED";
+            r.reason = reason;
+            busy.add(r);
+            try { callback.onFinished(busy); } catch (Throwable ignored) {}
+        });
+    }
+    /**
+     * 仅在途（已排队未执行完 / 正在执行）的相同请求去重集合：任务完成即 finally 移除，
+     * 绝不使用固定时间窗在出队后拦截随后到达的真实同文本交易。
+     */
+    private static final java.util.Set<String> INFLIGHT_REQUESTS =
+            ConcurrentHashMap.newKeySet();
+    private static final int MAX_INFLIGHT_REQUESTS = 512;
 
     public interface Callback { void onFinished(List<Result> results); }
 
@@ -154,8 +239,23 @@ public final class AutoAccountingEngine {
 
     private AutoAccountingEngine() {}
 
-    /** 同步执行（必须在后台线程调用）。 */
+    /** 同步执行（必须在后台线程调用）：同步路径在执行前认领 inflight，完成后 finally 释放。 */
     public static List<Result> process(Context context, Request request) {
+        final String inflightKey = buildInflightKey(request);
+        if (!claimInflightRequest(inflightKey)) {
+            List<Result> skipped = new ArrayList<>();
+            skipped.add(ignored("同一请求正在处理中，已合并在途重复回调"));
+            return skipped;
+        }
+        try {
+            return processInternal(context, request);
+        } finally {
+            releaseInflightRequest(inflightKey);
+        }
+    }
+
+    /** 内部执行体：由已完成 inflight 认领的 process / processAsync 调用，避免二次 claim 自我拦截。 */
+    private static List<Result> processInternal(Context context, Request request) {
         List<Result> results = new ArrayList<>();
         if (context == null || request == null) return results;
         Context app = context.getApplicationContext();
@@ -163,10 +263,6 @@ public final class AutoAccountingEngine {
         Request req = request;
         ensureNormalized(req, now);
         String raw = req.rawText == null ? "" : req.rawText.trim();
-        if (!claimRecentRequest(req, raw)) {
-            results.add(ignored("同一页面/截图正在处理中，已跳过重复请求"));
-            return results;
-        }
         LocalRef local = buildLocalRef(app, req.normalizedTransaction, req.parsedBill, raw, now);
         applyFixedRuleHints(req, local);
 
@@ -342,22 +438,55 @@ public final class AutoAccountingEngine {
 
     public static void processAsync(Context context, Request request, Callback callback) {
         final Context app = context == null ? null : context.getApplicationContext();
-        EXECUTOR.execute(() -> {
-            List<Result> results;
-            try {
-                results = process(app, request);
-            } catch (Throwable t) {
-                Log.e(TAG, "processAsync failed", t);
-                results = new ArrayList<>();
-                Result r = new Result();
-                r.action = "FAILED";
-                r.reason = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                results.add(r);
-            }
-            if (callback != null) {
-                try { callback.onFinished(results); } catch (Throwable ignored) {}
-            }
-        });
+        final String inflightKey = buildInflightKey(request);
+        // 入队前（投递线程）做在途去重：只有同 key 请求仍在排队或执行中才合并；
+        // 一旦前一任务完成并释放 inflight，后续真实同文本交易立即放行，绝不在出队后按时间窗误杀。
+        if (!claimInflightRequest(inflightKey)) {
+            postCallbackSafely(() -> {
+                if (callback != null) {
+                    List<Result> skipped = new ArrayList<>();
+                    skipped.add(ignored("同一请求正在处理中，已合并在途重复回调"));
+                    try { callback.onFinished(skipped); } catch (Throwable ignored) {}
+                }
+            });
+            return;
+        }
+        final boolean hasImage = hasImagePayload(request);
+        // 带图请求先检查图片任务配额（最多 4 个待处理带图任务）：满额立即释放 inflight 并回调繁忙，不占队列也不漏释放占位。
+        if (hasImage && !tryAcquireImageSlot()) {
+            releaseInflightRequest(inflightKey);
+            postBusyFailure(callback, "图片识别任务繁忙，请稍后重试");
+            return;
+        }
+        final ThreadPoolExecutor targetExecutor = isPureTextRealtimeRequest(request)
+                ? REALTIME_EXECUTOR : BACKGROUND_EXECUTOR;
+        try {
+            targetExecutor.execute(() -> {
+                List<Result> results;
+                try {
+                    results = processInternal(app, request);
+                } catch (Throwable t) {
+                    Log.e(TAG, "processAsync failed", t);
+                    results = new ArrayList<>();
+                    Result r = new Result();
+                    r.action = "FAILED";
+                    r.reason = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    results.add(r);
+                } finally {
+                    if (hasImage) releaseImageSlot();
+                    releaseInflightRequest(inflightKey);
+                }
+                if (callback != null) {
+                    try { callback.onFinished(results); } catch (Throwable ignored) {}
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            // 队列满时绝不回退到调用方（可能主线程）执行；务必释放 inflight 与图片占位，否则后续同 key 会被永久误合并。
+            if (hasImage) releaseImageSlot();
+            releaseInflightRequest(inflightKey);
+            Log.w(TAG, "engine pool queue saturated, task rejected without CallerRuns");
+            postBusyFailure(callback, "自动记账任务繁忙，请稍后重试");
+        }
     }
 
     /**
@@ -395,18 +524,23 @@ public final class AutoAccountingEngine {
                                           List<TransactionDraft> drafts, Callback callback) {
         final Context app = context == null ? null : context.getApplicationContext();
         final List<TransactionDraft> snapshot = drafts == null ? new ArrayList<>() : new ArrayList<>(drafts);
-        EXECUTOR.execute(() -> {
-            List<Result> results;
-            try {
-                results = processDrafts(app, request, snapshot);
-            } catch (Throwable t) {
-                Log.e(TAG, "processDraftsAsync failed", t);
-                results = new ArrayList<>();
-            }
-            if (callback != null) {
-                try { callback.onFinished(results); } catch (Throwable ignored) {}
-            }
-        });
+        try {
+            BACKGROUND_EXECUTOR.execute(() -> {
+                List<Result> results;
+                try {
+                    results = processDrafts(app, request, snapshot);
+                } catch (Throwable t) {
+                    Log.e(TAG, "processDraftsAsync failed", t);
+                    results = new ArrayList<>();
+                }
+                if (callback != null) {
+                    try { callback.onFinished(results); } catch (Throwable ignored) {}
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            Log.w(TAG, "background pool queue saturated, processDraftsAsync rejected");
+            postBusyFailure(callback, "草稿处理任务繁忙，请稍后重试");
+        }
     }
 
     private static LocalRef localFromDraft(TransactionDraft d) {
@@ -513,19 +647,6 @@ public final class AutoAccountingEngine {
         } catch (Throwable fingerprintReadError) {
             Log.w(TAG, "Room fingerprint lookup failed; continue with legacy reservation", fingerprintReadError);
         }
-        boolean reserved = false;
-        try {
-            if (fp.isUsable()) {
-                if (!TransactionFingerprintStore.reserve(app, fp, fpNow)) {
-                    result.action = "DUPLICATE";
-                    result.reason = "重复账单，已跳过";
-                    return result;
-                }
-                reserved = true;
-            }
-        } catch (Throwable ignored) {
-        }
-
         // 产品规则：自动识别（实时入口：无障碍/截图/短信/小爱等）只负责给出建议，
         // 一律弹出确认窗由用户决定是否入账，绝不静默落库；用户显式导入/对话的高置信草稿按原策略写入账本，
         // 需要人工确认但不属于实时弹窗的结果直接跳过，不再进入任何待确认队列。
@@ -535,7 +656,9 @@ public final class AutoAccountingEngine {
                 && p.normalizedTransaction.requiresRealtimeConfirmation());
         if (p.policy.action == AutoAccountingPolicy.Action.PENDING
                 || (realtimeConfirm && p.policy.action == AutoAccountingPolicy.Action.AUTO_POST)) {
-            releaseQuietly(app, fp, fpNow, reserved);
+            // 弹确认窗或跳过的分支绝不落库：不在此处 reserve() 写 SP 预留再立刻 release() 删除，
+            // 消除每次弹窗两次 SP 写锁与 JSON 序列化空转。已入账账单的拦截由上方只读
+            // isPersistedDuplicate(Room 指纹) 负责；在途并发由 INFLIGHT_REQUESTS 与确认窗 bizKey 队列去重负责。
             boolean invalidA11yAmount = SOURCE_ACCESSIBILITY.equals(req.sourceKind)
                     && (p.draft.amount < 0d || Double.isNaN(p.draft.amount) || Double.isInfinite(p.draft.amount));
             if (realtimeConfirm && !invalidA11yAmount) {
@@ -558,6 +681,20 @@ public final class AutoAccountingEngine {
                     + p.draft.category + " / 置信度 " + String.format(Locale.CHINA, "%.2f", p.policy.confidence)
                     + " / " + p.policy.reason);
             return result;
+        }
+
+        // 仅真正执行非实时自动落库的路径才申请 SP 指纹预留，防并发导入/自动落库双写。
+        boolean reserved = false;
+        try {
+            if (fp.isUsable()) {
+                if (!TransactionFingerprintStore.reserve(app, fp, fpNow)) {
+                    result.action = "DUPLICATE";
+                    result.reason = "重复账单，已跳过";
+                    return result;
+                }
+                reserved = true;
+            }
+        } catch (Throwable ignored) {
         }
 
         // 非实时入口（显式导入/对话草稿）的高置信入账。
@@ -1161,20 +1298,39 @@ public final class AutoAccountingEngine {
         return r;
     }
 
-    /** 识别前的轻量同请求去重，避免无障碍高频重绘对同一页重复调用 AI/重复入队。 */
-    private static boolean claimRecentRequest(Request req, String raw) {
+    /** 构造仅在途生命周期内使用的请求键（纯字符串比较，绝不单独用 hashCode 判等）。 */
+    private static String buildInflightKey(Request req) {
+        if (req == null) return "";
+        String raw = req.rawText == null ? "" : req.rawText.trim();
+        if (raw.isEmpty()) {
+            if (req.imageBytes != null && req.imageBytes.length > 0) {
+                raw = "img:" + req.imageBytes.length + ":" + Arrays.hashCode(req.imageBytes);
+            } else {
+                return "";
+            }
+        }
+        return (req.sourceKind == null ? "" : req.sourceKind) + "|"
+                + (req.packageName == null ? "" : req.packageName) + "|" + raw;
+    }
+
+    private static boolean claimInflightRequest(String key) {
+        if (key == null || key.isEmpty()) return true;
         try {
-            String payload = !raw.isEmpty() ? raw
-                    : (req.imageBytes != null ? String.valueOf(Arrays.hashCode(req.imageBytes)) : "");
-            if (payload.isEmpty()) return true;
-            String key = (req.sourceKind == null ? "" : req.sourceKind) + "|" + payload.hashCode()
-                    + (req.parsedBill != null ? "|" + Math.round(req.parsedBill.amount * 100d) + "|" + req.parsedBill.type : "");
-            long now = System.currentTimeMillis();
-            RECENT_REQUESTS.entrySet().removeIf(e -> now - e.getValue() > REQUEST_DEDUP_WINDOW_MS);
-            Long prev = RECENT_REQUESTS.putIfAbsent(key, now);
-            return prev == null || now - prev > REQUEST_DEDUP_WINDOW_MS;
+            // 异常积压过载时降级为不去重（不漏记优先），remove 未存在的 key 为安全 no-op。
+            if (INFLIGHT_REQUESTS.size() >= MAX_INFLIGHT_REQUESTS && !INFLIGHT_REQUESTS.contains(key)) {
+                return true;
+            }
+            return INFLIGHT_REQUESTS.add(key);
         } catch (Throwable ignored) {
             return true;
+        }
+    }
+
+    private static void releaseInflightRequest(String key) {
+        if (key == null || key.isEmpty()) return;
+        try {
+            INFLIGHT_REQUESTS.remove(key);
+        } catch (Throwable ignored) {
         }
     }
 
