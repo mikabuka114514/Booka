@@ -12,11 +12,17 @@ import android.os.ResultReceiver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +39,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,7 +148,8 @@ internal fun BoxScope.QuickRecordSheet(
             show = show,
             onDismissRequest = onDismiss,
             anchor = anchor,
-            backdrop = backdrop,
+            // 避免嵌套 backdrop 采样在滚动分类列表时引起顶栏异常模糊与掉帧
+            backdrop = null,
             anchorContent = anchorContent
         ) {
             Column(
@@ -670,7 +680,11 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
         }
         Spacer(Modifier.height(4.dp))
 
-        // 2) 分类区域（粉彩圆底 + 线性图标；可滚动，占满剩余空间但不超过 290dp）
+        // 2) 分类区域（粉彩圆底 + 线性图标；支持网格 / 两行横滑 / 一行横滑切换）
+        val layoutPrefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
+        var categoryLayoutMode by remember {
+            mutableStateOf(layoutPrefs.getInt("quick_record_category_layout", 0).coerceIn(0, 2))
+        }
         val categoryScroll = rememberScrollState()
         Column(
             modifier = Modifier
@@ -681,6 +695,36 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                 .padding(horizontal = 8.dp)
         ) {
             if (typeTabIndex == 0 || typeTabIndex == 1) {
+                if (!searchActive && displayCategories.isNotEmpty()) {
+                    val modeLabel = when (categoryLayoutMode) {
+                        1 -> "两行横滑"
+                        2 -> "一行横滑"
+                        else -> "网格"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "布局：$modeLabel",
+                            fontSize = 11.sp,
+                            color = colors.onSurfaceVariantSummary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.surfaceContainer)
+                                .clickable {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                    val next = (categoryLayoutMode + 1) % 3
+                                    categoryLayoutMode = next
+                                    layoutPrefs.edit().putInt("quick_record_category_layout", next).apply()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 if (displayCategories.isEmpty()) {
                     Text(
                         text = "没有找到与「${searchQuery.trim()}」相关的分类",
@@ -689,28 +733,102 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
                     )
-                }
-                displayCategories.chunked(4).forEach { rowCats ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        rowCats.forEach { cat ->
-                            val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
-                            QuickCategoryCell(
-                                name = cat,
-                                index = catIndex,
-                                selected = selectedCategory == cat,
-                                modifier = Modifier.weight(1f)
+                } else AnimatedContent(
+                    targetState = categoryLayoutMode,
+                    transitionSpec = {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(110))
+                    },
+                    label = "categoryLayoutTransition"
+                ) { mode ->
+                    when (mode) {
+                        1 -> {
+                            val columns = remember(displayCategories) { displayCategories.chunked(2) }
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                HapticUtils.tap(hostView)
-                                if (selectedCategory != cat) {
-                                    selectedCategory = cat
-                                    selectedSubCategory = ""
+                                items(columns, key = { it.joinToString("|") }) { colCats ->
+                                    Column(
+                                        modifier = Modifier.width(76.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        colCats.forEach { cat ->
+                                            val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
+                                            QuickCategoryCell(
+                                                name = cat,
+                                                index = catIndex,
+                                                selected = selectedCategory == cat,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                HapticUtils.tap(hostView)
+                                                if (selectedCategory != cat) {
+                                                    selectedCategory = cat
+                                                    selectedSubCategory = ""
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        repeat(4 - rowCats.size) { Spacer(Modifier.weight(1f)) }
+                        2 -> {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                items(displayCategories, key = { it }) { cat ->
+                                    val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
+                                    QuickCategoryCell(
+                                        name = cat,
+                                        index = catIndex,
+                                        selected = selectedCategory == cat,
+                                        modifier = Modifier.width(74.dp)
+                                    ) {
+                                        HapticUtils.tap(hostView)
+                                        if (selectedCategory != cat) {
+                                            selectedCategory = cat
+                                            selectedSubCategory = ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            val rows = remember(displayCategories) { displayCategories.chunked(4) }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 220.dp)
+                            ) {
+                                items(rows, key = { it.joinToString("|") }) { rowCats ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        rowCats.forEach { cat ->
+                                            val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
+                                            QuickCategoryCell(
+                                                name = cat,
+                                                index = catIndex,
+                                                selected = selectedCategory == cat,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                HapticUtils.tap(hostView)
+                                                if (selectedCategory != cat) {
+                                                    selectedCategory = cat
+                                                    selectedSubCategory = ""
+                                                }
+                                            }
+                                        }
+                                        repeat(4 - rowCats.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (selectedCategory == "自定义" && !searchActive) {
@@ -1411,41 +1529,13 @@ private fun QuickTypeTabs(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MiuixTheme.colorScheme
-    val tabs = listOf("支出", "收入", "负债", "借出")
-    val shape = RoundedCornerShape(999.dp)
-    Row(
+    val tabs = remember { listOf("支出", "收入", "负债", "借出") }
+    com.example.budgetapp.miuix.MiuixSlidingTabRow(
+        tabs = tabs,
+        selectedTabIndex = selectedIndex,
+        onTabSelected = onSelected,
         modifier = modifier
-            .clip(shape)
-            .background(colors.surfaceContainer)
-            .border(0.5.dp, colors.outline, shape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tabs.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(shape)
-                    .background(if (selected) colors.surface else Color.Transparent)
-                    .then(if (selected) Modifier.border(0.5.dp, colors.dividerLine, shape) else Modifier)
-                    .clickable { onSelected(index) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariantSummary,
-                    fontSize = 15.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -1585,10 +1675,10 @@ private fun QuickChip(
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(if (active) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHigh)
+            .background(if (active) colors.primary.copy(alpha = 0.16f) else colors.surface)
             .border(
                 width = 0.5.dp,
-                color = if (active) colors.primary.copy(alpha = 0.45f) else colors.outline,
+                color = if (active) colors.primary.copy(alpha = 0.40f) else colors.outline.copy(alpha = 0.35f),
                 shape = shape
             )
             .clickable { onClick() }
@@ -1655,8 +1745,8 @@ private fun QuickNumberPad(
     onDone: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
-    val keyBg = colors.surfaceContainerHigh
-    val keyBorder = colors.outline
+    val keyBg = colors.surface
+    val keyBorder = colors.outline.copy(alpha = 0.32f)
     val gap = 8.dp
     val rowHeight = 54.dp
     Column(
