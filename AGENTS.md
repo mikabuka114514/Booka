@@ -124,6 +124,9 @@ app/app/src/main/java/com/example/budgetapp/
 - 所有实体类使用 Room 注解
 - DAO 接口返回 LiveData 用于 UI 观察
 - 数据库版本变更需要提供迁移策略
+- 数据库 v49 仅精简经 5 万行 `EXPLAIN QUERY PLAN` 验证冗余的单列索引（`ledgerId`/`isSettled`/`type`），保留单列 `date` 与各组合索引，`MIGRATION_48_49` 只做 `DROP INDEX IF EXISTS` 不动任何表数据；App 对降级有 `fallbackToDestructiveMigrationOnDowngrade`，发版提醒勿降级安装旧包。`getTotalAmountByTypeLive` 与 `getTotalAmountByTypeSync` 统一包含 `includeInTotal = 1` 账本过滤（供保活通知与小组件同口径）；明细普通浏览（`assetName == null`）走 `getFilteredTransactionsByLedgerNoJoin` 不 `LEFT JOIN` 资产表（避免资产余额变动连带重查账单）。
+- P2 性能契约：`SettingsActivity` 不常驻订阅全表账单（导出 Excel 按需后台查 `getAllTransactionsOrderByDateDescSync`）；报销单页只订阅 `type=0` 支出（`getExpenseTransactionsLive`）；预算历史用 `getExpenseDayAmountsLive` + `BudgetDailyExpenseMath` 日预聚合，禁止恢复 O(天数×N) 全表双重循环；明细页按行 `LazyListScope.items` 懒加载并使用同款 `squircleSurface` 与 `surfaceContainer` 保持圆角/间距等价；统计页上一期与当前期共用 `getSettledTransactionsByRangeLive`；首页月历预取窗口为 `anchorMonth` ±2 月网格，`LaunchedEffect(month)` 更新锚点，月视图日常记账不清年视图缓存。
+- 导入/调度/日志/小组件约定：导入查重走 `TransactionImportDedup` 紧凑散字段索引与 `buildBatched`（游标分页 2000 条/批，不驻留全量 `Transaction` 实体）；资产规则批量恢复必须走 `AutoAssetManager.addRulesBatch`（单次 `apply`）。周期 Worker 首次迁移后统一 `ExistingPeriodicWorkPolicy.KEEP` 并按启用规则/待激活账单存在性门控（规则增删启停后调 `MyApplication.refreshRecurringTransactionWorker`），周期激活事务前先只读预查为空直接返回；计息闹钟仅在进程内幂等去重（重启进程后必须重设防丢闹钟）。`AutoTrackLogManager` 落盘统一走 `AtomicLogFileWriter`（临时文件 fsync 后原子替换、内容未变跳过写盘，严禁先删后改名），主扫描不做 `loadLogsIfNeeded` 同步读盘，脱敏在 `addEntryInternal` 对整条日志统一执行一次 `LogRedactor.redact`。桌面小组件刷新统一走 `WidgetUpdateCoordinator`（`WidgetUtils.updateAllWidgets` 委托它：300ms 防抖合并、覆盖全部 18 个组件、无实例零 SQL、Summary/Budget 快照共享），`widget_info` 的 `updatePeriodMillis` 与 Provider/布局/PendingIntent 不得改动。
 
 ### UI 规范
 - Fragment 用于主要界面
