@@ -99,7 +99,6 @@ public class SelectToSpeakService extends AccessibilityService {
     private final java.util.concurrent.atomic.AtomicBoolean unifiedParseInFlight =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile boolean unifiedParseSkippedWhileInFlight = false;
-    private View keepAliveView;
     private long lastRecordTime = 0;
     private static volatile String lastContentSignature = "";
 
@@ -319,18 +318,22 @@ public class SelectToSpeakService extends AccessibilityService {
         if (now - lastAlipayHiddenRootOcrAt < 15_000L) return false;
         lastAlipayHiddenRootOcrAt = now;
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
-            com.example.budgetapp.util.AutoTrackLogManager.addLog(
-                    "com.eg.android.AlipayGphone",
-                    "当前系统版本不支持无障碍截屏，可改用分享截图识别");
+            if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                        "com.eg.android.AlipayGphone",
+                        "当前系统版本不支持无障碍截屏，可改用分享截图识别");
+            }
             return false;
         }
         // 稳定 pageKey（包名 + 当前 Activity 类名，不再拼时间戳）：让 ScreenOcrFallback 的
         // 8s 同页冷却 / 30s 失败退避 / 重启后持久化退避真正生效，避免停在隐藏根节点页时每 15s 重复截屏 OCR。
         String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
         String pageKey = "alipay_hidden_root|" + capturedClassName;
-        com.example.budgetapp.util.AutoTrackLogManager.addLog(
-                "com.eg.android.AlipayGphone",
-                "检测到支付宝隐藏根节点，触发无障碍截屏 OCR 兜底");
+        if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+            com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                    "com.eg.android.AlipayGphone",
+                    "检测到支付宝隐藏根节点，触发无障碍截屏 OCR 兜底");
+        }
         com.example.budgetapp.util.autotrack.ChannelRule channel = findAlipayChannelRule();
         return com.example.budgetapp.util.autotrack.ScreenOcrFallback.requestOcrFallback(
                 this, channel, "com.eg.android.AlipayGphone", pageKey,
@@ -497,8 +500,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 // 只有在日志页面的“开启抓取”被打开时才会进行记录；覆盖所有应用（系统界面与敏感页除外），
                 // 且节点文本在写入前统一经 LogRedactor 脱敏。
                 if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(SelectToSpeakService.this)) {
-                    // 先加载历史日志，再写入本次抓取，避免旧日志顺序错乱
-                    com.example.budgetapp.util.AutoTrackLogManager.loadLogsIfNeeded(SelectToSpeakService.this);
+                    // 历史日志由日志页按需后台加载，loadLogsIfNeeded 会把磁盘旧日志排在内存新日志之前，主扫描无需同步读盘
                     String appName = getAppNameReadable(packageName);
                     logNodeTreeSnapshot(rootNode, packageName, appName);
                     com.example.budgetapp.util.AutoTrackLogManager.saveLogsToDisk(SelectToSpeakService.this);
@@ -953,12 +955,12 @@ public class SelectToSpeakService extends AccessibilityService {
             if (depth > 0) out.append("↳ ");
             out.append(shortClass);
             if (!text.isEmpty()) {
-                out.append(" | T: [").append(
-                        com.example.budgetapp.util.autotrack.LogRedactor.redact(truncateLogValue(text))).append(']');
+                // 仅截断拼接，由 AutoTrackLogManager.addEntryInternal 对整条日志统一执行一次 LogRedactor.redact 脱敏，
+                // 避免每节点 text/desc 各跑一遍 8 步正则后又重复跑一次。
+                out.append(" | T: [").append(truncateLogValue(text)).append(']');
             }
             if (!desc.isEmpty()) {
-                out.append(" | D: [").append(
-                        com.example.budgetapp.util.autotrack.LogRedactor.redact(truncateLogValue(desc))).append(']');
+                out.append(" | D: [").append(truncateLogValue(desc)).append(']');
             }
             if (!viewId.isEmpty()) {
                 String shortId = viewId.contains("/") ? viewId.substring(viewId.indexOf('/') + 1) : viewId;
@@ -1111,7 +1113,6 @@ public class SelectToSpeakService extends AccessibilityService {
             dao = db.transactionDao();
             // 已移除常驻通知，改为可选的AI记账通知
             // startForegroundNotification();
-            setupKeepAliveWindow();
         } catch (Exception e) {
             Log.e(TAG, "Service init failed", e);
         }
@@ -3054,23 +3055,6 @@ public class SelectToSpeakService extends AccessibilityService {
             this.symbol = symbol;
         }
     }
-    private void setupKeepAliveWindow() {
-        if (!Settings.canDrawOverlays(this) || keepAliveView != null) return;
-        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        keepAliveView = new View(this);
-        keepAliveView.setBackgroundColor(Color.TRANSPARENT);
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams();
-        params.width = 1; params.height = 1;
-        params.type = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ?
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
-        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-        params.format = PixelFormat.TRANSLUCENT;
-        params.gravity = Gravity.TOP | Gravity.START;
-        try { wm.addView(keepAliveView, params); } catch (Exception e) {}
-    }
-
     private void startForegroundNotification() {
         try {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -6858,27 +6842,13 @@ public class SelectToSpeakService extends AccessibilityService {
         scanPending = false;
     }
 
-    private void removeKeepAliveWindow() {
-        View view = keepAliveView;
-        keepAliveView = null;
-        if (view != null) {
-            try {
-                WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                if (wm != null) wm.removeViewImmediate(view);
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
     @Override public boolean onUnbind(Intent intent) {
-        removeKeepAliveWindow();
         resetRuntimeState();
         return super.onUnbind(intent);
     }
 
     @Override public void onDestroy() {
         sInstance = null;
-        removeKeepAliveWindow();
         try {
             maybeFlushRate(true);
             com.example.budgetapp.metrics.AutoTrackDiagnostics.flushNow(this);

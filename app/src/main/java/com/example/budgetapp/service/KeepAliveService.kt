@@ -46,6 +46,10 @@ class KeepAliveService : Service() {
     private var channelReady = false
     private var currentNotificationId = NOTIFICATION_ID
     private var quietNotification = false
+    private var isForegroundStarted = false
+    private var lastRenderedSignature: String? = null
+    private var cachedA11yRunning = true
+    private var lastA11yCheckElapsedMs = 0L
 
     private val expenseObserver = Observer<Double?> { value ->
         todayExpense = value ?: 0.0
@@ -59,11 +63,29 @@ class KeepAliveService : Service() {
 
     private val notificationUpdateRunnable = Runnable {
         try {
+            val signature = computeRenderSignature(quietNotification)
+            if (signature == lastRenderedSignature) {
+                return@Runnable
+            }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(currentNotificationId, buildNotification(quietNotification))
+            lastRenderedSignature = signature
         } catch (t: Throwable) {
             Log.w(TAG, "update notification failed", t)
         }
+    }
+
+    private val periodicStatusCheckRunnable: Runnable = Runnable {
+        if (!running) return@Runnable
+        try {
+            val previous = cachedA11yRunning
+            val current = queryA11yRunning(forceRefresh = true)
+            if (current != previous) {
+                scheduleNotificationUpdate()
+            }
+        } catch (_: Throwable) {
+        }
+        mainHandler.postDelayed(periodicStatusCheckRunnable, PERIODIC_STATUS_CHECK_MS)
     }
 
     private val midnightRunnable = Runnable {
@@ -87,7 +109,7 @@ class KeepAliveService : Service() {
         running = true
         instance = this
         try {
-            startInForeground()
+            startInForeground(force = true)
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
             running = false
@@ -107,13 +129,15 @@ class KeepAliveService : Service() {
             com.example.budgetapp.capture.ScreenshotBubbleWatcher.sync(this)
         } catch (_: Throwable) {
         }
+        mainHandler.postDelayed(periodicStatusCheckRunnable, PERIODIC_STATUS_CHECK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 无论开关状态如何，由 startForegroundService() 触发后都必须先完成 startForeground()，
         // 否则系统会在超时后抛出 ForegroundServiceDidNotStartInTimeException。
         try {
-            startInForeground()
+            // 首次（或外部截图服务显式拉起时）强制确保前台状态；普通重复启动不再反复 startForeground 重建通知。
+            startInForeground(force = !isForegroundStarted || intent?.action == ACTION_TRIGGER_SCREENSHOT)
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed in onStartCommand", t)
             stopSelf()
@@ -161,8 +185,15 @@ class KeepAliveService : Service() {
         }
     }
 
-    private fun startInForeground() {
-        quietNotification = shouldUseQuietNotification()
+    private fun startInForeground(force: Boolean) {
+        val targetQuiet = shouldUseQuietNotification()
+        val modeChanged = targetQuiet != quietNotification
+        if (!force && isForegroundStarted && !modeChanged) {
+            // 已处于前台且通知模式未变：仅走合并防抖后的 NotificationManager.notify 刷新
+            scheduleNotificationUpdate()
+            return
+        }
+        quietNotification = targetQuiet
         val notificationId = if (quietNotification) NOTIFICATION_ID_QUIET else NOTIFICATION_ID
         currentNotificationId = notificationId
         try {
@@ -171,6 +202,8 @@ class KeepAliveService : Service() {
             val staleId = if (quietNotification) NOTIFICATION_ID else NOTIFICATION_ID_QUIET
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(staleId)
             startForegroundCompat(notificationId, buildNotification(quietNotification))
+            isForegroundStarted = true
+            lastRenderedSignature = computeRenderSignature(quietNotification)
         } catch (t: Throwable) {
             // 通知构建在个别机型/ROM 上可能失败；退回到极简通知再试一次，
             // 保证 startForeground() 在系统时限内成功调用。
@@ -180,7 +213,43 @@ class KeepAliveService : Service() {
             } catch (_: Throwable) {
             }
             startForegroundCompat(notificationId, buildMinimalNotification(quietNotification))
+            isForegroundStarted = true
+            lastRenderedSignature = null
         }
+    }
+
+    private fun queryA11yRunning(forceRefresh: Boolean = false): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!forceRefresh && lastA11yCheckElapsedMs > 0L && now - lastA11yCheckElapsedMs < A11Y_STATUS_CACHE_MS) {
+            return cachedA11yRunning
+        }
+        lastA11yCheckElapsedMs = now
+        cachedA11yRunning = try {
+            com.example.budgetapp.util.ShizukuManager.isAccessibilityRunning(this)
+        } catch (_: Throwable) {
+            true
+        }
+        return cachedA11yRunning
+    }
+
+    private fun computeRenderSignature(quiet: Boolean): String {
+        val a11yRunning = queryA11yRunning()
+        val symbol = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .getString("default_currency_symbol", "¥") ?: "¥"
+        val showExpense = KeepAliveSettings.isNotificationShowExpense(this)
+        val showIncome = KeepAliveSettings.isNotificationShowIncome(this)
+        val leftAction = KeepAliveSettings.getNotificationLeftAction(this)
+        val rightAction = KeepAliveSettings.getNotificationRightAction(this)
+        val accentColor = try {
+            com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(this).primary
+        } catch (_: Throwable) {
+            0
+        }
+        return listOf(
+            quiet, a11yRunning, symbol, todayExpense, todayIncome,
+            showExpense, showIncome, leftAction, rightAction, accentColor,
+            KeepAliveSettings.isEnabled(this)
+        ).joinToString("|")
     }
 
     private fun shouldUseQuietNotification(): Boolean =
@@ -192,7 +261,7 @@ class KeepAliveService : Service() {
         mainHandler.post {
             if (!running) return@post
             try {
-                startInForeground()
+                startInForeground(force = false)
             } catch (t: Throwable) {
                 Log.w(TAG, "applyUiState failed", t)
             }
@@ -279,7 +348,7 @@ class KeepAliveService : Service() {
 
     private fun scheduleNotificationUpdate() {
         mainHandler.removeCallbacks(notificationUpdateRunnable)
-        mainHandler.postDelayed(notificationUpdateRunnable, 80L)
+        mainHandler.postDelayed(notificationUpdateRunnable, 300L)
     }
 
     private fun scheduleMidnightRefresh() {
@@ -320,11 +389,7 @@ class KeepAliveService : Service() {
         ensureChannel()
         val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val a11yRunning = try {
-            com.example.budgetapp.util.ShizukuManager.isAccessibilityRunning(this)
-        } catch (_: Throwable) {
-            true
-        }
+        val a11yRunning = queryA11yRunning()
         if (!a11yRunning) {
             com.example.budgetapp.keepalive.AccessibilityExitTracker.recordDisconnected(this, "无障碍服务已断开")
         } else {
@@ -463,6 +528,8 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         running = false
+        isForegroundStarted = false
+        lastRenderedSignature = null
         if (instance === this) instance = null
         mainHandler.removeCallbacksAndMessages(null)
         expenseLive?.removeObserver(expenseObserver)
@@ -491,6 +558,8 @@ class KeepAliveService : Service() {
         private const val REQUEST_CODE_LEFT_ACTION = 1002
         private const val REQUEST_CODE_RIGHT_ACTION = 1003
         const val ACTION_TRIGGER_SCREENSHOT = "com.example.budgetapp.action.TRIGGER_SCREENSHOT"
+        private const val A11Y_STATUS_CACHE_MS = 2500L
+        private const val PERIODIC_STATUS_CHECK_MS = 30_000L
 
         @Volatile
         private var running = false

@@ -1450,12 +1450,15 @@ public class FinanceViewModel extends AndroidViewModel {
      */
     // 修改方法签名，增加 Float minAmount, Float maxAmount 参数
     public LiveData<List<Transaction>> getFilteredTransactions(long start, long end, Integer type, Float minAmount, Float maxAmount, String keyword, String assetName) {
-        return Transformations.switchMap(effectiveLedgerId, ledgerId ->
-                transactionDao.getFilteredTransactionsByLedger(
-                        start, end, type, minAmount, maxAmount, keyword, assetName,
-                        ledgerId != null ? ledgerId : LedgerManager.TOTAL_LEDGER_ID
-                )
-        );
+        return Transformations.switchMap(effectiveLedgerId, ledgerId -> {
+            long effectiveId = ledgerId != null ? ledgerId : LedgerManager.TOTAL_LEDGER_ID;
+            if (assetName == null) {
+                return transactionDao.getFilteredTransactionsByLedgerNoJoin(
+                        start, end, type, minAmount, maxAmount, keyword, effectiveId);
+            }
+            return transactionDao.getFilteredTransactionsByLedger(
+                    start, end, type, minAmount, maxAmount, keyword, assetName, effectiveId);
+        });
     }
 
     // ================= 多账本管理 API =================

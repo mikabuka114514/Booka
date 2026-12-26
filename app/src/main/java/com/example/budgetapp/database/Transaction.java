@@ -9,15 +9,12 @@ import androidx.room.PrimaryKey;
 @Entity(tableName = "transactions",
         indices = {
                 @Index("date"),
-                @Index("type"),
                 @Index("category"),
-                @Index("isSettled"),
                 @Index("recurringRuleId"),
                 @Index("scheduledExecuteTime"),
                 @Index(value = {"isSettled", "date"}, name = "index_transactions_isSettled_date"),
                 @Index(value = {"isSettled", "type", "date"}, name = "index_transactions_isSettled_type_date"),
                 @Index(value = {"assetId", "date"}, name = "index_transactions_assetId_date"),
-                @Index("ledgerId"),
                 @Index(value = {"ledgerId", "date"}, name = "index_transactions_ledgerId_date"),
                 @Index(value = {"reimburseStatus"}, name = "index_transactions_reimburseStatus")
         })

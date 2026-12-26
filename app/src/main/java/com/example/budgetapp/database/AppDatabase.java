@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
         ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class,
         AutoTrackFingerprintEntity.class},
-        version = 48, exportSchema = true)
+        version = 49, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
@@ -671,6 +671,18 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_48_49 = new Migration(48, 49) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // 仅删除经隔离 SQLite 5 万条数据 EXPLAIN QUERY PLAN 验证冗余的单列索引：
+            // ledgerId 由 (ledgerId,date) 最左前缀覆盖；isSettled 由 (isSettled,date)/(isSettled,type,date) 覆盖；type 由 (isSettled,type,date) 覆盖。
+            // 不修改表结构、不触碰任何账单数据；保留单列 date 索引供范围过滤与排序使用。
+            database.execSQL("DROP INDEX IF EXISTS `index_transactions_ledgerId`");
+            database.execSQL("DROP INDEX IF EXISTS `index_transactions_isSettled`");
+            database.execSQL("DROP INDEX IF EXISTS `index_transactions_type`");
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -725,10 +737,10 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                                     MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
-                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48
+                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
-                            // 2→48 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            // 2→49 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
                             .fallbackToDestructiveMigrationOnDowngrade()
                             .fallbackToDestructiveMigrationFrom(1)
                             .build();
