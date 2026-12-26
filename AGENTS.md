@@ -87,7 +87,9 @@ app/app/src/main/java/com/example/budgetapp/
 - 资产快照按 `(accountId, snapshotDay)` 唯一，只记录真实采样；历史日不因后续调账而重写，多币种不混算。
 - 批量编辑只允许安全文本/标记字段；批量删除必须经过 `BulkTransactionManager` 白名单并在同一事务回退资产，复杂账单跳过，禁止直接循环调用不更新余额的 `deleteTransaction`。
 - 数据库 v40 的报销单（`reimbursement_claims/items/payouts/allocations`）只聚合已经存在于 `Transaction.reimbursedAmount` 的报销；整单到账及撤销必须走 `ReimbursementClaimManager` 单事务 FIFO 路径，不能重复记收入或重复加资产。已有账单的报销单禁止改币种；存在整单分摊的账单禁止直接移出。
-- 数据库 v41 新增导入批次表 `import_batches/import_batch_items`；v42 为 `transactions` 增加独立统计排除位 `excludeFromStats`（默认 0）。新增迁移必须保留旧数据，导出架构到 `app/schemas/`。
+- 数据库 v41 新增导入批次表 `import_batches/import_batch_items`；v42 为 `transactions` 增加独立统计排除位 `excludeFromStats`（默认 0）；v50 新增理财买卖台账 `investment_trades`（只新建表，不动既有数据）。新增迁移必须保留旧数据，导出架构到 `app/schemas/`。
+- 理财买卖台账唯一入口 `InvestmentTradeManager`：台账插入/删除、移动加权成本（`InvestmentCostEngine`）、`investmentHoldingJson` 与账户金额回写必须在同一事务；卖出不得超过持仓；账户删除时一并清理台账。台账只影响该理财账户自身，不联动其他账户余额。
+- 退款与原单只做「候选提示 + 手动抵扣」：候选匹配集中在 `refund/RefundMatchEngine`（近 90 天、剩余可抵扣金额容差 5%、商户相似度 + 时间权重，低于 45 分不提示），匹配结果不得自动入账；抵扣统一走 `FinanceViewModel.offsetRefundToOriginal`，只写原单 `reimbursedAmount/reimburseStatus`，**绝不再动资产余额**（退款流水入账时已同步过），并把 type=1 的退款收入置为 `excludeFromStats` 防止双重计提。
 - 导入预演只在解析阶段展示、不写库；确认后必须通过 `BackupManager.importBackupDataToDb(context, data, deduplicate, sourceInfo)` 在同一事务内写账单与批次。按批次撤销走 `ImportBatchManager.undoBatchSync`：只删除指纹未变化且通过 `BulkDeletePolicy` 等关联校验的账单；导入路径不改账户余额，撤销也不得反向加减资产。覆盖式恢复（WebDAV 整库覆盖/同步）必须清空导入批次。
 - `excludeFromStats`（不计收支统计）与 `excludeFromBudget`（不计预算）必须独立：统计查询/循环与报表排除前者，`BudgetMath`、`MonthlyBudget` 与 `TodayBudgetWidget` 的预算查询只看后者；两者都不影响资产余额。复制交易、分期生成、撤销恢复和导入指纹都要保留这两个字段。
 - 预算对比/年度视图的预算读取统一走 `MonthlyBudget.resolve`，实际支出口径走 `BudgetMath.spentInMonth`；沿用上月预算只写所选月份独立预算（仅总额模式），设为默认月预算只写 `monthly_budget`，详细分类预算不做按月沿用。
