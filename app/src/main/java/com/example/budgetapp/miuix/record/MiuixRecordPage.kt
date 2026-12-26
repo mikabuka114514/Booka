@@ -362,13 +362,19 @@ class MiuixRecordPage(
                     contentDescription = "跳转到日期",
                     onClick = { openDatePicker(hostView) }
                 )
-                MiuixTopBarCircleButton(
-                    symbol = MiuixIcons.Symbol.Add,
-                    contentDescription = "记一笔",
-                    onClick = { quickRecord.accept(view) },
-                    onLongClickLabel = "AI 记账",
-                    onLongClick = { quickAi.asBoolean }
-                )
+                val quickAddFabEnabled = remember {
+                    context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                        .getBoolean("quick_add_fab_enabled", false)
+                }
+                if (!quickAddFabEnabled) {
+                    MiuixTopBarCircleButton(
+                        symbol = MiuixIcons.Symbol.Add,
+                        contentDescription = "记一笔",
+                        onClick = { quickRecord.accept(view) },
+                        onLongClickLabel = "AI 记账",
+                        onLongClick = { quickAi.asBoolean }
+                    )
+                }
                 var showMoreMenu by remember { mutableStateOf(false) }
                 val moreAnchor = rememberGlassPopupAnchor()
                 val moreBackdrop = rememberLayerBackdrop(backgroundColor = titleBackground)
@@ -1069,18 +1075,24 @@ fun MiuixRecordTabScreen(
                         )
                     }
                 }
-                MiuixTopBarCircleButton(
-                    symbol = MiuixIcons.Symbol.Add,
-                    contentDescription = "记一笔",
-                    onClick = {
-                        HapticUtils.tap(hostView)
-                        quickRecordInitialDate = selectedDate
-                        quickRecordSession++
-                        showQuickRecord = true
-                    },
-                    onLongClickLabel = "AI 记账",
-                    onLongClick = { openLongPressAction() }
-                )
+                val quickAddFabEnabled = remember {
+                    context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                        .getBoolean("quick_add_fab_enabled", false)
+                }
+                if (!quickAddFabEnabled) {
+                    MiuixTopBarCircleButton(
+                        symbol = MiuixIcons.Symbol.Add,
+                        contentDescription = "记一笔",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            quickRecordInitialDate = selectedDate
+                            quickRecordSession++
+                            showQuickRecord = true
+                        },
+                        onLongClickLabel = "AI 记账",
+                        onLongClick = { openLongPressAction() }
+                    )
+                }
                 MiuixTopBarCircleButton(
                     symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多",

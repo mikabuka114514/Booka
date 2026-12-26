@@ -22,8 +22,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -512,15 +514,40 @@ private fun MiuixMainShell(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomEnd
                 ) {
+                    val fabHostView = LocalView.current
+                    @OptIn(ExperimentalFoundationApi::class)
                     Box(
                         modifier = Modifier
                             .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
                             .size(52.dp)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)
-                            .clickable {
-                                MiuixRecordEditorActivity.startForNew(context, java.time.LocalDate.now())
-                            },
+                            .combinedClickable(
+                                onClick = {
+                                    MiuixRecordEditorActivity.startForNew(context, java.time.LocalDate.now())
+                                },
+                                onLongClickLabel = "快捷记一笔",
+                                onLongClick = {
+                                    when (com.example.budgetapp.util.RecordEntryGesturePrefs.get(context)) {
+                                        com.example.budgetapp.util.RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
+                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
+                                            if (com.example.budgetapp.util.AiConfig.isReady(context)) {
+                                                MiuixAiChatActivity.start(context)
+                                            } else {
+                                                MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
+                                            }
+                                        }
+                                        com.example.budgetapp.util.RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
+                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
+                                            MiuixEntryTemplateManagerActivity.start(context)
+                                        }
+                                        else -> {
+                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
+                                            MiuixVoiceBookkeepingActivity.start(context)
+                                        }
+                                    }
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
