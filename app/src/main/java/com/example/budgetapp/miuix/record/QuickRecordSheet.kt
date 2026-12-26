@@ -59,6 +59,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -95,6 +96,7 @@ import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.BigItem
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
+import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
@@ -321,6 +323,7 @@ private fun QuickRecordSheetBody(
     val context = LocalContext.current
     val hostView = LocalView.current
     val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+    val uiPrefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
     val assistantConfig = remember { AssistantConfig(context) }
 
     val allAssets by viewModel.allAssets.observeAsState(emptyList())
@@ -370,6 +373,7 @@ private fun QuickRecordSheetBody(
         mutableStateOf(prefs.getString("default_currency_symbol", "¥") ?: "¥")
     }
     var selectedAssetIndex by remember { mutableIntStateOf(0) }
+    var assetMemoryInitialized by remember { mutableStateOf(false) }
     var selectedLedgerId by remember { mutableLongStateOf(LedgerManager.DEFAULT_LEDGER_ID) }
     var ledgerInitialized by remember { mutableStateOf(false) }
     var timestampMillis by remember {
@@ -397,6 +401,33 @@ private fun QuickRecordSheetBody(
         selectableLedgers.firstOrNull { it.id == selectedLedgerId }
     }
     val isAaLedgerSelected = isMultiLedgerEnabled && (selectedLedgerEntity?.isAaMode == true)
+
+    // 每个支出/收入分类各自记住上次使用的账户，下次选中该分类时自动带出
+    fun resolveAssetIndex(type: Int, category: String): Int {
+        if (!isAssetEnabled || selectableAssets.size <= 1) return 0
+        val rememberedId = readRememberedAssetId(uiPrefs, type, category)
+        if (rememberedId >= 0) {
+            // 0 表示用户上次明确选了「不关联资产」，应原样恢复
+            if (rememberedId == 0) return 0
+            val rememberedIndex = selectableAssets.indexOfFirst { it.id == rememberedId }
+            if (rememberedIndex > 0) return rememberedIndex
+        }
+        val defaultIndex = selectableAssets.indexOfFirst { it.id == assistantConfig.defaultAssetId }
+        return if (defaultIndex > 0) defaultIndex else 0
+    }
+
+    fun applyAssetForCategory(type: Int, category: String) {
+        if (!isAssetEnabled || isAaLedgerSelected || type > 1) return
+        selectedAssetIndex = resolveAssetIndex(type, category)
+    }
+
+    fun selectCategory(category: String) {
+        if (selectedCategory == category) return
+        selectedCategory = category
+        selectedSubCategory = ""
+        applyAssetForCategory(typeTabIndex, category)
+    }
+
     LaunchedEffect(isAaLedgerSelected) {
         if (isAaLedgerSelected && typeTabIndex != 0) {
             typeTabIndex = 0
@@ -414,12 +445,11 @@ private fun QuickRecordSheetBody(
             ledgerInitialized = true
         }
     }
-    // 默认资产
+    // 首次资产列表就绪时，按当前分类带出上次使用的账户（无记忆时回退到默认资产）
     LaunchedEffect(selectableAssets) {
-        if (selectedAssetIndex == 0 && selectableAssets.size > 1) {
-            val idx = selectableAssets.indexOfFirst { it.id == assistantConfig.defaultAssetId }
-            if (idx > 0) selectedAssetIndex = idx
-        }
+        if (assetMemoryInitialized || selectableAssets.size <= 1) return@LaunchedEffect
+        selectedAssetIndex = resolveAssetIndex(typeTabIndex, selectedCategory)
+        assetMemoryInitialized = true
     }
 
     val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
@@ -511,6 +541,10 @@ private fun QuickRecordSheetBody(
         val assetId = if (isAssetEnabled && selectedAssetIndex in selectableAssets.indices) {
             selectableAssets[selectedAssetIndex].id
         } else 0
+        // 记住「该分类 + 该账户」的组合，下次选中同一分类时自动带出（0 = 明确不关联）
+        if (isAssetEnabled && (txType == 0 || txType == 1) && !isAaLedgerSelected) {
+            writeRememberedAssetId(uiPrefs, txType, finalCategory, assetId)
+        }
 
         // AA 账本快捷入账分流：默认自己买单 + 全员均摊，不写入个人 transactions 与资产余额
         val liveTargetLedger = selectableLedgers.firstOrNull { it.id == selectedLedgerId }
@@ -683,6 +717,7 @@ private fun QuickRecordSheetBody(
                     } else if (idx == 1 && !incomeCategories.contains(selectedCategory)) {
                         selectedCategory = incomeCategories.firstOrNull() ?: "工资"
                     }
+                    applyAssetForCategory(idx, selectedCategory)
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
@@ -708,17 +743,31 @@ private fun QuickRecordSheetBody(
         Spacer(Modifier.height(4.dp))
 
         // 2) 分类区域（粉彩圆底 + 线性图标；支持网格 / 两行横滑 / 一行横滑切换）
-        val layoutPrefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
         var categoryLayoutMode by remember {
-            mutableStateOf(layoutPrefs.getInt("quick_record_category_layout", 0).coerceIn(0, 2))
+            mutableStateOf(uiPrefs.getInt("quick_record_category_layout", 0).coerceIn(0, 2))
         }
         val categoryScroll = rememberScrollState()
+        // 切换标签页后分类列表回到顶部，避免沿用上一个类型滚动到一半的位置
+        LaunchedEffect(typeTabIndex) {
+            if (categoryScroll.value != 0) categoryScroll.scrollTo(0)
+        }
+        // 只有网格模式需要纵向滚动；两行/一行横滑交给 LazyRow 横向滑动。
+        // 叠加纵向滚动会把第二行图标裁掉，还会让面板在横滑时跟着上下抖（issue #13）。
+        val categoryVerticalScrollable = categoryLayoutMode == 0
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .heightIn(max = 290.dp)
-                .verticalScroll(categoryScroll)
+                .animateContentSize(
+                    animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing)
+                )
+                .then(
+                    if (categoryVerticalScrollable) {
+                        Modifier.heightIn(max = 290.dp).verticalScroll(categoryScroll)
+                    } else {
+                        Modifier.clipToBounds()
+                    }
+                )
                 .padding(horizontal = 8.dp)
         ) {
             // 支出/收入 ↔ 负债/借出 切换时用带尺寸过渡的 AnimatedContent，
@@ -802,7 +851,7 @@ private fun QuickRecordSheetBody(
                                     HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
                                     val next = (categoryLayoutMode + 1) % 3
                                     categoryLayoutMode = next
-                                    layoutPrefs.edit().putInt("quick_record_category_layout", next).apply()
+                                    uiPrefs.edit().putInt("quick_record_category_layout", next).apply()
                                 }
                                 .padding(horizontal = 10.dp, vertical = 3.dp)
                         )
@@ -846,10 +895,7 @@ private fun QuickRecordSheetBody(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 HapticUtils.tap(hostView)
-                                                if (selectedCategory != cat) {
-                                                    selectedCategory = cat
-                                                    selectedSubCategory = ""
-                                                }
+                                                selectCategory(cat)
                                             }
                                         }
                                     }
@@ -872,10 +918,7 @@ private fun QuickRecordSheetBody(
                                         modifier = Modifier.width(74.dp)
                                     ) {
                                         HapticUtils.tap(hostView)
-                                        if (selectedCategory != cat) {
-                                            selectedCategory = cat
-                                            selectedSubCategory = ""
-                                        }
+                                        selectCategory(cat)
                                     }
                                 }
                             }
@@ -901,10 +944,7 @@ private fun QuickRecordSheetBody(
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 HapticUtils.tap(hostView)
-                                                if (selectedCategory != cat) {
-                                                    selectedCategory = cat
-                                                    selectedSubCategory = ""
-                                                }
+                                                selectCategory(cat)
                                             }
                                         }
                                         repeat(4 - rowCats.size) { Spacer(Modifier.weight(1f)) }
@@ -1644,12 +1684,16 @@ private fun QuickTypeTabs(
     modifier: Modifier = Modifier
 ) {
     val tabs = remember { listOf("支出", "收入", "负债", "借出") }
-    com.example.budgetapp.miuix.MiuixSlidingTabRow(
-        tabs = tabs,
-        selectedTabIndex = selectedIndex,
-        onTabSelected = onSelected,
-        modifier = modifier
-    )
+    // 弹窗本体已经是玻璃容器：这里再采样宿主 backdrop 会形成嵌套离屏录制，
+    // 分类列表上滑后再切标签页会让顶栏玻璃残留异常模糊且无法恢复（issue #13）。
+    CompositionLocalProvider(LocalMiuixBackdrop provides null) {
+        com.example.budgetapp.miuix.MiuixSlidingTabRow(
+            tabs = tabs,
+            selectedTabIndex = selectedIndex,
+            onTabSelected = onSelected,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -1914,9 +1958,10 @@ private fun QuickNumberPad(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            QuickPadKey(".", Modifier.weight(0.8f), keyBg, keyBorder) { onDot() }
+            // 「再记」使用频率低于小数点，放到最左的次要位置，把靠右的黄金位留给小数点
+            QuickPadKey("再记", Modifier.weight(0.95f), keyBg, keyBorder, small = true) { onAgain() }
             QuickPadKey("0", Modifier.weight(1f), keyBg, keyBorder) { onDigit("0") }
-            QuickPadKey("再记", Modifier.weight(1f), keyBg, keyBorder, small = true) { onAgain() }
+            QuickPadKey(".", Modifier.weight(1f), keyBg, keyBorder) { onDot() }
             QuickPadSaveKey("保存", Modifier.weight(1.55f), colors.primary) { onDone() }
         }
     }
@@ -2092,4 +2137,28 @@ private object MiuixDatePickerHelperProxy {
             context, hour, minute
         ) { h, m -> onPicked(h, m) }
     }
+}
+
+/** 「分类 → 上次使用的资产账户」记忆键：按收支类型隔离，避免支出/收入同名分类互相串账户。 */
+private fun quickAssetMemoryKey(type: Int, category: String): String =
+    "quick_record_asset_${type}_${category.trim()}"
+
+private fun readRememberedAssetId(
+    prefs: android.content.SharedPreferences,
+    type: Int,
+    category: String
+): Int {
+    if (category.isBlank() || category == "自定义") return -1
+    val key = quickAssetMemoryKey(type, category)
+    return if (prefs.contains(key)) prefs.getInt(key, 0) else -1
+}
+
+private fun writeRememberedAssetId(
+    prefs: android.content.SharedPreferences,
+    type: Int,
+    category: String,
+    assetId: Int
+) {
+    if (category.isBlank() || assetId < 0) return
+    prefs.edit().putInt(quickAssetMemoryKey(type, category), assetId).apply()
 }
