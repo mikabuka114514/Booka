@@ -81,9 +81,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.pack.FeaturePackScreen
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MotionPolicy
+import com.example.budgetapp.util.ReleaseHighlight
+import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.ShizukuManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.TopBarIconPrefs
+import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
@@ -92,6 +95,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -192,8 +196,32 @@ fun MiuixSettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
-    // 设置页顶部「新版本新功能」卡片：关闭后按公告 id 记住，下一期新功能公告再出现
-    val whatsNewAnnouncement = remember { SettingsWhatsNewStore.latest() }
+    // 设置页顶部「新版本新功能」卡片：内容自动来自当前版本更新日志（release_highlights.json / 缓存），
+    // 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时签名变化自动重新出现。
+    val whatsNewVersion = remember { UpdateChecker.localVersionName(context) }
+    var whatsNewHighlight by remember(whatsNewVersion) {
+        mutableStateOf<ReleaseHighlight?>(
+            if (whatsNewVersion.isBlank()) null
+            else ReleaseHighlightsManager.loadLocalOrCached(context, whatsNewVersion)
+        )
+    }
+    LaunchedEffect(whatsNewVersion) {
+        if (whatsNewHighlight == null && whatsNewVersion.isNotBlank()) {
+            val details = try {
+                UpdateChecker.fetchReleaseDetails(whatsNewVersion)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+            if (details != null) {
+                whatsNewHighlight = ReleaseHighlightsManager.cacheFromReleaseDetails(context, details)
+            }
+        }
+    }
+    val whatsNewAnnouncement = remember(whatsNewHighlight) {
+        whatsNewHighlight?.let { SettingsWhatsNewStore.buildAnnouncement(it) }
+    }
     val whatsNewInitialVisible = remember(whatsNewAnnouncement?.id) {
         whatsNewAnnouncement != null &&
             !SettingsWhatsNewStore.isDismissed(context, whatsNewAnnouncement.id)
