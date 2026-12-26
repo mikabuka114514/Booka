@@ -187,6 +187,19 @@ class MiuixRecordTabState(context: Context) {
     var renewalItems by mutableStateOf(AssistantConfig(context).renewalList.toList())
     var budgetRevision by mutableIntStateOf(0)
     var yearDataRevision by mutableIntStateOf(0)
+    internal var quickRecordShow by mutableStateOf(false)
+    internal var quickRecordSession by mutableIntStateOf(0)
+    internal var quickRecordInitialDate by mutableStateOf(dateSelection.date)
+
+    internal fun openQuickRecord(date: LocalDate) {
+        quickRecordInitialDate = date
+        quickRecordSession++
+        quickRecordShow = true
+    }
+
+    internal fun dismissQuickRecord() {
+        quickRecordShow = false
+    }
 
     fun refresh(context: Context) {
         today = LocalDate.now()
@@ -227,9 +240,6 @@ fun MiuixRecordTabScreen(
     var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
-    var showQuickRecord by remember { mutableStateOf(false) }
-    var quickRecordSession by remember { mutableIntStateOf(0) }
-    var quickRecordInitialDate by remember { mutableStateOf(state.dateSelection.date) }
 
     val openQuickAi: () -> Boolean = {
         if (AiConfig.load(context).isEnabledAndReady) {
@@ -505,9 +515,7 @@ fun MiuixRecordTabScreen(
                         contentDescription = "记一笔",
                         onClick = {
                             HapticUtils.tap(hostView)
-                            quickRecordInitialDate = selectedDate
-                            quickRecordSession++
-                            showQuickRecord = true
+                            state.openQuickRecord(selectedDate)
                         },
                         onLongClickLabel = "AI 记账",
                         onLongClick = { openLongPressAction() }
@@ -628,9 +636,7 @@ fun MiuixRecordTabScreen(
                         billActions = { detailBillId = it.id },
                         onAddBill = {
                             HapticUtils.tap(hostView)
-                            quickRecordInitialDate = selectedDate
-                            quickRecordSession++
-                            showQuickRecord = true
+                            state.openQuickRecord(selectedDate)
                         }
                     )
                     Box(Modifier.fillMaxSize()) {
@@ -723,13 +729,6 @@ fun MiuixRecordTabScreen(
         }
     )
 
-    QuickRecordSheet(
-        show = showQuickRecord,
-        viewModel = viewModel,
-        sessionKey = quickRecordSession,
-        initialDate = quickRecordInitialDate,
-        onDismiss = { showQuickRecord = false }
-    )
     }
 
     // 点击账单后的「账单详情」弹窗（编辑、复制、待报销、不计收支、当日明细、删除均在此完成）

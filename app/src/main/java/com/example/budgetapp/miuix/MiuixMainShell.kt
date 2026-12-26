@@ -84,6 +84,7 @@ import com.example.budgetapp.miuix.details.DetailsTabState
 import com.example.budgetapp.miuix.details.MiuixDetailsPage
 import com.example.budgetapp.miuix.record.MiuixRecordTabScreen
 import com.example.budgetapp.miuix.record.MiuixRecordTabState
+import com.example.budgetapp.miuix.record.QuickRecordSheet
 import com.example.budgetapp.miuix.stats.MiuixStatsPage
 import com.example.budgetapp.miuix.stats.StatsTabState
 import com.example.budgetapp.ui.AiChatDialogActivity
@@ -103,6 +104,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -213,30 +216,8 @@ private fun MiuixMainShell(
     val density = LocalDensity.current
     val hostView = LocalView.current
     val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
-    val quickAddOnClick: () -> Unit = {
-        HapticUtils.tap(hostView)
-        MiuixRecordEditorActivity.startForNew(context, java.time.LocalDate.now())
-    }
-    val quickAddOnLongClick: () -> Unit = {
-        when (RecordEntryGesturePrefs.get(context)) {
-            RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
-                HapticUtils.longPress(hostView)
-                if (AiConfig.load(context).isEnabledAndReady) {
-                    AiChatDialogActivity.launch(context)
-                } else {
-                    MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
-                }
-            }
-            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
-                HapticUtils.longPress(hostView)
-                MiuixEntryTemplateManagerActivity.start(context)
-            }
-            else -> {
-                HapticUtils.longPress(hostView)
-                MiuixVoiceBookkeepingActivity.start(context)
-            }
-        }
-    }
+    val quickAddAnchor = rememberGlassPopupAnchor()
+    val useAnchoredQuickRecord = quickAddPlacement != QuickAddButtonPlacement.TOP_BAR
 
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
     val multiLedgerEnabled by viewModel.multiLedgerEnabled.observeAsState(false)
@@ -260,6 +241,35 @@ private fun MiuixMainShell(
     }
 
     val recordState = remember { MiuixRecordTabState(context) }
+    val quickAddOnClick: () -> Unit = {
+        HapticUtils.tap(hostView)
+        val initialDate = if (controller.currentTabId == R.id.nav_record) {
+            recordState.dateSelection.date
+        } else {
+            java.time.LocalDate.now()
+        }
+        recordState.openQuickRecord(initialDate)
+    }
+    val quickAddOnLongClick: () -> Unit = {
+        when (RecordEntryGesturePrefs.get(context)) {
+            RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
+                HapticUtils.longPress(hostView)
+                if (AiConfig.load(context).isEnabledAndReady) {
+                    AiChatDialogActivity.launch(context)
+                } else {
+                    MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
+                }
+            }
+            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
+                HapticUtils.longPress(hostView)
+                MiuixEntryTemplateManagerActivity.start(context)
+            }
+            else -> {
+                HapticUtils.longPress(hostView)
+                MiuixVoiceBookkeepingActivity.start(context)
+            }
+        }
+    }
     val assetsState = remember { AssetsTabState() }
     val detailsState = remember {
         val initialMode = context.getSharedPreferences("details_prefs", Context.MODE_PRIVATE)
@@ -553,6 +563,11 @@ private fun MiuixMainShell(
                             .navigationBarsPadding()
                             .padding(end = 20.dp, bottom = 10.dp)
                             .size(GlassNavigationBarDefaults.Height)
+                            .glassPopupAnchor(
+                                quickAddAnchor,
+                                cornerRadius = GlassNavigationBarDefaults.Height / 2,
+                                floating = true
+                            )
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
                             .border(
@@ -572,11 +587,32 @@ private fun MiuixMainShell(
                         MiuixSymbolIcon(
                             symbol = MiuixIcons.Symbol.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(MiuixTopBarActionIconSize),
                             tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
                 }
+
+                QuickRecordSheet(
+                    show = recordState.quickRecordShow,
+                    viewModel = viewModel,
+                    sessionKey = recordState.quickRecordSession,
+                    initialDate = recordState.quickRecordInitialDate,
+                    onDismiss = { recordState.dismissQuickRecord() },
+                    anchor = if (useAnchoredQuickRecord) quickAddAnchor else null,
+                    anchorContent = if (useAnchoredQuickRecord) {
+                        {
+                            MiuixSymbolIcon(
+                                symbol = MiuixIcons.Symbol.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(MiuixTopBarActionIconSize),
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
             }
 
             if (quickAddPlacement == QuickAddButtonPlacement.FLOATING) {
@@ -588,6 +624,11 @@ private fun MiuixMainShell(
                         modifier = Modifier
                             .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
                             .size(52.dp)
+                            .glassPopupAnchor(
+                                quickAddAnchor,
+                                cornerRadius = 26.dp,
+                                floating = true
+                            )
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)
                             .combinedClickable(
