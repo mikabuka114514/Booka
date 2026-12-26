@@ -129,6 +129,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -319,14 +321,27 @@ fun MiuixStatsPage(
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
                             MiuixTopBarCircleButton(
-                                imageVector = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
-                                contentDescription = "统计板块管理",
+                                symbol = MiuixIcons.Symbol.More,
+                                contentDescription = "更多",
                                 onClick = {
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
                                 modifier = Modifier.glassPopupAnchor(sectionAnchor, cornerRadius = 21.dp),
                                 iconModifier = Modifier.glassPopupAnchorContent(sectionAnchor)
+                            )
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Settings,
+                                contentDescription = "设置",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            context,
+                                            com.example.budgetapp.ui.SettingsActivity::class.java
+                                        )
+                                    )
+                                }
                             )
                         }
                     }

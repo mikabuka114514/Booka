@@ -102,6 +102,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Filter
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -379,6 +380,19 @@ fun MiuixDetailsPage(
                                     )
                                 }
                             }
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Settings,
+                                contentDescription = "设置",
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            context,
+                                            com.example.budgetapp.ui.SettingsActivity::class.java
+                                        )
+                                    )
+                                }
+                            )
                         }
                     }
                 )

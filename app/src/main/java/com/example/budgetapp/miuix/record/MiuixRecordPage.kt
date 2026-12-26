@@ -1046,6 +1046,14 @@ fun MiuixRecordTabScreen(
                     onClick = { showDisplayMenu = true },
                     modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp, floating = true)
                 )
+                MiuixTopBarCircleButton(
+                    symbol = MiuixIcons.Symbol.Settings,
+                    contentDescription = "设置",
+                    onClick = {
+                        HapticUtils.tap(hostView)
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    }
+                )
             }
         }
 
