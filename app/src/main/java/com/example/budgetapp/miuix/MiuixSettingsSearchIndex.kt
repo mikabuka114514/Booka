@@ -226,7 +226,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "自动记账",
             path = "记账与 AI",
-            keywords = "无障碍 监听 支付 自动入账 autotrack 附加功能 早中晚餐 自动定位 自动关联账户 自动记忆类别 自动截图账单 疑似重复账单提示 自动添加标签 大额消费强制确认 静默入账轻提示 去除备注单号 低置信度弹窗确认 自动静默入账",
+            keywords = "无障碍 监听 支付 自动入账 autotrack 附加功能 早中晚餐 自动定位 自动关联账户 自动记忆类别 自动截图账单 疑似重复账单提示 自动添加标签 大额消费强制确认 静默入账轻提示 去除备注单号 低置信度弹窗确认 自动静默入账 银行短信 短信记账 通知栏 弹出式通知 实况通知 超级岛 灵动胶囊 弹窗核对 短信核对方式",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrack)
         ),
 

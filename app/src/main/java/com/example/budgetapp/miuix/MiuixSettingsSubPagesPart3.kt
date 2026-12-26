@@ -72,6 +72,7 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.RecurringTransactionManager
 import com.example.budgetapp.util.ScreenshotAutoSaveManager
 import com.example.budgetapp.util.ShizukuManager
+import com.example.budgetapp.util.SuperIslandNotifier
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.autotrack.SmsBillParser
 import com.example.budgetapp.vector.VectorConfig
@@ -945,6 +946,7 @@ internal fun MiuixAssistantManagerScreen(
 
     var autoTrack by remember { mutableStateOf(config.isEnabled) }
     var smsBillEnabled by remember { mutableStateOf(SmsBillParser.isEnabled(context)) }
+    var smsDeliveryMode by remember { mutableIntStateOf(SmsBillParser.getDeliveryMode(context)) }
     var assetsEnabled by remember { mutableStateOf(config.isAssetsEnabled) }
     var detailsEnabled by remember { mutableStateOf(config.isDetailsEnabled) }
     var vectorEnabled by remember { mutableStateOf(VectorConfig.isEnabled(context)) }
@@ -1052,7 +1054,7 @@ internal fun MiuixAssistantManagerScreen(
                         )
                         SwitchPreference(
                             title = "银行短信自动记账",
-                            summary = "读取银行短信并自动记账，需授予短信权限",
+                            summary = "读取银行动账短信并提示核对记账，需授予短信权限；可选通知栏、弹出式、实况通知或弹窗核对",
                             checked = smsBillEnabled,
                             onCheckedChange = { checked ->
                                 if (checked) {
@@ -1066,12 +1068,14 @@ internal fun MiuixAssistantManagerScreen(
                                         MiuixToastHelper.showShort(context, "已开启银行短信自动记账")
                                     } else {
                                         smsBillEnabled = false
-                                        smsPermissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.RECEIVE_SMS,
-                                                Manifest.permission.READ_SMS
-                                            )
+                                        val permissions = mutableListOf(
+                                            Manifest.permission.RECEIVE_SMS,
+                                            Manifest.permission.READ_SMS
                                         )
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        smsPermissionLauncher.launch(permissions.toTypedArray())
                                     }
                                 } else {
                                     SmsBillParser.setEnabled(context, false)
@@ -1080,6 +1084,55 @@ internal fun MiuixAssistantManagerScreen(
                                 }
                             }
                         )
+                        if (smsBillEnabled) {
+                            val smsModeOrder = listOf(
+                                SmsBillParser.DELIVERY_NOTIFICATION,
+                                SmsBillParser.DELIVERY_HEADS_UP,
+                                SmsBillParser.DELIVERY_LIVE,
+                                SmsBillParser.DELIVERY_POPUP
+                            )
+                            val liveIslandAvailable = remember { SuperIslandNotifier.isIslandAvailable(context) }
+                            GlassDropdownPreference(
+                                backdrop = LocalMiuixBackdrop.current,
+                                title = "短信核对方式",
+                                summary = when (smsDeliveryMode) {
+                                    SmsBillParser.DELIVERY_POPUP ->
+                                        "识别到动账短信后直接弹出记账确认窗"
+                                    SmsBillParser.DELIVERY_HEADS_UP ->
+                                        "以横幅弹出「待记账 · 金额」，稍后自动收起，不打断当前操作"
+                                    SmsBillParser.DELIVERY_LIVE ->
+                                        if (liveIslandAvailable) {
+                                            "以实况通知（超级岛 / 灵动胶囊）常驻展示，点击即可核对入账"
+                                        } else {
+                                            "当前设备不支持实况通知，将以弹出式通知展示"
+                                        }
+                                    else ->
+                                        "通知栏提示「待记账 · 点击核对入账」，可一键忽略，不打断当前操作"
+                                },
+                                items = listOf("通知栏核对", "弹出式通知", "实况通知", "直接弹窗核对"),
+                                selectedIndex = smsModeOrder.indexOf(smsDeliveryMode).coerceAtLeast(0),
+                                onSelectedIndexChange = { idx ->
+                                    val normalized = smsModeOrder.getOrElse(idx) {
+                                        SmsBillParser.DELIVERY_NOTIFICATION
+                                    }
+                                    SmsBillParser.setDeliveryMode(context, normalized)
+                                    smsDeliveryMode = normalized
+                                    if (normalized != SmsBillParser.DELIVERY_POPUP
+                                        && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                                        && ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        MiuixToastHelper.showShort(context, "尚未授予通知权限，核对时将退回直接弹窗")
+                                    } else if (normalized == SmsBillParser.DELIVERY_LIVE
+                                        && !SuperIslandNotifier.isIslandAvailable(context)
+                                    ) {
+                                        MiuixToastHelper.showShort(context, "当前设备不支持实况通知，将以弹出式通知展示")
+                                    }
+                                }
+                            )
+                        }
                         SwitchPreference(
                             title = "显示资产模块",
                             summary = "在底部导航栏显示资产管理页",

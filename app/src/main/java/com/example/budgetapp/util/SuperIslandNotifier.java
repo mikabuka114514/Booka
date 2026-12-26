@@ -343,14 +343,53 @@ public final class SuperIslandNotifier {
                                            String amountText,
                                            String categoryText,
                                            String title) {
-        try {
-            String categoryDisplay = categoryText.isEmpty() ? "未分类" : categoryText;
+        String categoryDisplay = categoryText.isEmpty() ? "未分类" : categoryText;
+        // 大岛 A 区（摘要态）：大字为「支出 ¥23.80」，后置小字显示分类；
+        // 只保留两段文本，避免系统截断分类。
+        // 展开态：标题为「已记账 · 类型」，副文本为分类，金额放到下方 hintInfo，避免重复。
+        return attachLiveIslandExtras(
+                context,
+                builder,
+                contentIntent,
+                "查看",
+                typeLabel + " " + amountText,
+                categoryDisplay,
+                title,
+                categoryDisplay,
+                amountText,
+                5,
+                false);
+    }
 
-            // 大岛 A 区（摘要态）：大字为「支出 ¥23.80」，后置小字显示分类；
-            // 只保留两段文本，避免系统截断分类。
+    /**
+     * 为任意通知附加小米焦点通知 / 超级岛参数（实况通知）。
+     *
+     * @param actionLabel  岛上操作按钮文案
+     * @param islandTitle  大岛摘要态主文本
+     * @param islandContent 大岛摘要态副文本
+     * @param baseTitle    展开态标题
+     * @param baseContent  展开态副文本
+     * @param hintAmount   展开态下方金额提示，空表示不展示
+     * @param islandTimeoutSec 岛上停留秒数，&lt;=0 表示不写超时
+     * @param updatable    是否允许后续更新同一条实况通知
+     * @return true 表示已附加岛参数（调用方可据此判定实况通知可用）
+     */
+    public static boolean attachLiveIslandExtras(Context context,
+                                                 Notification.Builder builder,
+                                                 PendingIntent actionIntent,
+                                                 String actionLabel,
+                                                 String islandTitle,
+                                                 String islandContent,
+                                                 String baseTitle,
+                                                 String baseContent,
+                                                 String hintAmount,
+                                                 int islandTimeoutSec,
+                                                 boolean updatable) {
+        if (context == null || builder == null) return false;
+        try {
             JSONObject textInfo = new JSONObject()
-                    .put("title", typeLabel + " " + amountText)
-                    .put("content", categoryDisplay)
+                    .put("title", islandTitle == null ? "" : islandTitle)
+                    .put("content", islandContent == null ? "" : islandContent)
                     .put("showHighlightColor", false);
 
             JSONObject logoPic = new JSONObject()
@@ -366,37 +405,42 @@ public final class SuperIslandNotifier {
 
             JSONObject paramIsland = new JSONObject()
                     .put("islandProperty", 1)
-                    // 超级岛展示 5 秒后自动消失（单位：秒）
-                    .put("islandTimeout", 5)
                     .put("bigIslandArea", bigIslandArea)
                     .put("smallIslandArea", new JSONObject().put("picInfo", logoPic));
+            if (islandTimeoutSec > 0) {
+                paramIsland.put("islandTimeout", islandTimeoutSec);
+            }
 
+            String ticker = baseTitle == null ? "" : baseTitle;
             JSONObject paramV2 = new JSONObject()
                     .put("protocol", 1)
                     .put("business", "ledger")
-                    .put("enableFloat", true)
-                    .put("updatable", false)
+                    .put("enableFloat", !updatable)
+                    .put("updatable", updatable)
                     .put("timeout", 1)
-                    .put("ticker", title)
-                    .put("aodTitle", title)
+                    .put("ticker", ticker)
+                    .put("aodTitle", ticker)
                     .put("param_island", paramIsland)
-                    // 展开态：标题为「已记账 · 类型」，副文本为分类，金额放到下方 hintInfo，避免重复
                     .put("baseInfo", new JSONObject()
-                            .put("title", title)
-                            .put("content", categoryDisplay)
+                            .put("title", ticker)
+                            .put("content", baseContent == null ? "" : baseContent)
                             .put("colorTitle", "#006EFF")
-                            .put("type", 2))
-                    .put("hintInfo", new JSONObject()
-                            .put("type", 1)
-                            .put("title", amountText)
-                            .put("actionInfo", new JSONObject().put("action", ACTION_KEY)));
+                            .put("type", 2));
+            if (hintAmount != null && !hintAmount.isEmpty()) {
+                paramV2.put("hintInfo", new JSONObject()
+                        .put("type", 1)
+                        .put("title", hintAmount)
+                        .put("actionInfo", new JSONObject().put("action", ACTION_KEY)));
+            }
 
             Bundle pics = new Bundle();
             pics.putParcelable(PIC_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher));
-
             Bundle actions = new Bundle();
             actions.putParcelable(ACTION_KEY, new Notification.Action
-                    .Builder(Icon.createWithResource(context, R.drawable.ic_stat_booka), "查看", contentIntent)
+                    .Builder(
+                            Icon.createWithResource(context, R.drawable.ic_stat_booka),
+                            actionLabel == null || actionLabel.isEmpty() ? "查看" : actionLabel,
+                            actionIntent)
                     .build());
 
             Bundle extras = new Bundle();

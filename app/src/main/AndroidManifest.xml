@@ -737,6 +737,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- 短信记账通知栏的「核对入账 / 忽略」动作接收器（仅接收本应用 PendingIntent 的显式广播） -->
+        <receiver
+            android:name=".service.SmsBillActionReceiver"
+            android:exported="false" />
+
         <!-- 自动记账分类规则（AutoTag）管理页。
              规则模型依据：apk_analysis/work/base4_report.md B4-0f。 -->
         <activity

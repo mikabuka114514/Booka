@@ -78,9 +78,29 @@ public class SmsBillReceiver extends BroadcastReceiver {
                                         + ("AUTO_POSTED".equals(r.action) ? " / " + r.category : ""));
                                 final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                                 if (confirmItem != null) {
-                                    new android.os.Handler(android.os.Looper.getMainLooper()).post(
-                                            () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                                    .openConfirmPopup(appContext, confirmItem));
+                                    final int deliveryMode = SmsBillParser.getDeliveryMode(appContext);
+                                    boolean notificationPosted = false;
+                                    if (SmsBillParser.isNotificationDelivery(deliveryMode)) {
+                                        notificationPosted = com.example.budgetapp.util.autotrack.SmsBookkeepingNotifier
+                                                .postPendingConfirm(appContext, confirmItem, deliveryMode);
+                                        if (notificationPosted) {
+                                            log(appContext, "短信已推送"
+                                                    + deliveryModeLabel(deliveryMode) + "待核对："
+                                                    + String.format(java.util.Locale.CHINA, "%.2f", confirmItem.amount));
+                                        }
+                                    }
+                                    if (!notificationPosted) {
+                                        // 选择了「直接弹窗核对」，或通知不可用（无权限/实况不支持）时退回直接弹窗
+                                        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                                                () -> com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                                        .openConfirmPopup(appContext, confirmItem));
+                                    }
+                                } else if ("DUPLICATE".equals(r.action)) {
+                                    String summary = duplicateSummary(normalized);
+                                    boolean posted = com.example.budgetapp.util.autotrack.SmsBookkeepingNotifier
+                                            .postAlreadyBooked(appContext, summary);
+                                    log(appContext, "短信对应账单已入账，已提示「该笔已记账」"
+                                            + (posted ? "" : "（通知不可用）"));
                                 }
                             }
                         }
@@ -93,6 +113,49 @@ public class SmsBillReceiver extends BroadcastReceiver {
                 try { pending.finish(); } catch (Throwable ignored) {}
             }
         });
+    }
+
+    /** 已入账重复提示的摘要：金额 + 商户/摘要。 */
+    private static String duplicateSummary(NormalizedTransaction normalized) {
+        if (normalized == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try {
+            NormalizedTransaction.Money money = normalized.suggestedSettlementAmount();
+            if (money != null) {
+                sb.append("¥").append(money.toMajorString());
+            }
+        } catch (Throwable ignored) {
+        }
+        String merchant = "";
+        if (normalized.merchant != null) {
+            if (normalized.merchant.shortName != null && !normalized.merchant.shortName.trim().isEmpty()) {
+                merchant = normalized.merchant.shortName.trim();
+            } else if (normalized.merchant.displayName != null
+                    && !normalized.merchant.displayName.trim().isEmpty()) {
+                merchant = normalized.merchant.displayName.trim();
+            } else if (normalized.merchant.raw != null) {
+                merchant = normalized.merchant.raw.trim();
+            }
+        }
+        if (!merchant.isEmpty()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(merchant);
+        }
+        return sb.toString();
+    }
+
+    /** 短信核对方式的日志文案。 */
+    private static String deliveryModeLabel(int mode) {
+        switch (SmsBillParser.normalizeDeliveryMode(mode)) {
+            case SmsBillParser.DELIVERY_HEADS_UP:
+                return "弹出式通知";
+            case SmsBillParser.DELIVERY_LIVE:
+                return "实况通知";
+            case SmsBillParser.DELIVERY_POPUP:
+                return "弹窗";
+            default:
+                return "通知栏";
+        }
     }
 
     private static String typeLabel(int type) {

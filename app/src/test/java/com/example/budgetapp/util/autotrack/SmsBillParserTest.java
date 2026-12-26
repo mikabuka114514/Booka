@@ -8,6 +8,28 @@ import static org.junit.Assert.assertTrue;
 public class SmsBillParserTest {
 
     @Test
+    public void deliveryModeNormalizationKeepsKnownModesAndFallsBackToNotification() {
+        assertEquals(SmsBillParser.DELIVERY_NOTIFICATION,
+                SmsBillParser.normalizeDeliveryMode(SmsBillParser.DELIVERY_NOTIFICATION));
+        assertEquals(SmsBillParser.DELIVERY_POPUP,
+                SmsBillParser.normalizeDeliveryMode(SmsBillParser.DELIVERY_POPUP));
+        assertEquals(SmsBillParser.DELIVERY_HEADS_UP,
+                SmsBillParser.normalizeDeliveryMode(SmsBillParser.DELIVERY_HEADS_UP));
+        assertEquals(SmsBillParser.DELIVERY_LIVE,
+                SmsBillParser.normalizeDeliveryMode(SmsBillParser.DELIVERY_LIVE));
+        assertEquals(SmsBillParser.DELIVERY_NOTIFICATION, SmsBillParser.normalizeDeliveryMode(9));
+        assertEquals(SmsBillParser.DELIVERY_NOTIFICATION, SmsBillParser.normalizeDeliveryMode(-1));
+    }
+
+    @Test
+    public void popupModeIsNotTreatedAsNotificationDelivery() {
+        assertTrue(SmsBillParser.isNotificationDelivery(SmsBillParser.DELIVERY_NOTIFICATION));
+        assertTrue(SmsBillParser.isNotificationDelivery(SmsBillParser.DELIVERY_HEADS_UP));
+        assertTrue(SmsBillParser.isNotificationDelivery(SmsBillParser.DELIVERY_LIVE));
+        assertTrue(!SmsBillParser.isNotificationDelivery(SmsBillParser.DELIVERY_POPUP));
+    }
+
+    @Test
     public void bankInstitutionIsNotInventedAsMerchantOrAccount() {
         SmsRuleEngine.Rule rule = new SmsRuleEngine.Rule();
         rule.bank = "中国银行";

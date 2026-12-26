@@ -25,7 +25,17 @@ public final class SmsBillParser {
     private static final String PREF_NAME = "auto_track_sms_prefs";
     private static final String KEY_FILTER_WORDS = "sms_filter_words";
     private static final String KEY_ENABLE = "sms_enable";
+    private static final String KEY_DELIVERY_MODE = "sms_delivery_mode";
     private static final int MAX_SMS_LENGTH = 2000;
+
+    /** 识别到银行/支付动账短信后：通知栏提示「点击核对入账」（默认，不打断当前操作）。 */
+    public static final int DELIVERY_NOTIFICATION = 0;
+    /** 识别到银行/支付动账短信后：直接弹出记账确认窗。 */
+    public static final int DELIVERY_POPUP = 1;
+    /** 识别到银行/支付动账短信后：以高优先级弹出式通知（横幅）提示核对。 */
+    public static final int DELIVERY_HEADS_UP = 2;
+    /** 识别到银行/支付动账短信后：以实况通知（小米超级岛等）提示核对，不支持时退回弹出式通知。 */
+    public static final int DELIVERY_LIVE = 3;
 
     private static final Object FILTER_LOCK = new Object();
     private static final WeakHashMap<SharedPreferences, Set<String>> FILTER_CACHE = new WeakHashMap<>();
@@ -44,6 +54,33 @@ public final class SmsBillParser {
         if (ctx == null) return;
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_ENABLE, enabled).apply();
+    }
+
+    /**
+     * 短信核对方式：默认通知栏提示，可切换为弹出式通知、实况通知或直接弹窗核对。
+     */
+    public static int getDeliveryMode(Context ctx) {
+        if (ctx == null) return DELIVERY_NOTIFICATION;
+        int mode = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_DELIVERY_MODE, DELIVERY_NOTIFICATION);
+        return normalizeDeliveryMode(mode);
+    }
+
+    public static void setDeliveryMode(Context ctx, int mode) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_DELIVERY_MODE, normalizeDeliveryMode(mode)).apply();
+    }
+
+    /** 非法/历史值统一回落到通知栏核对，保证升级后行为不变。 */
+    public static int normalizeDeliveryMode(int mode) {
+        if (mode == DELIVERY_POPUP || mode == DELIVERY_HEADS_UP || mode == DELIVERY_LIVE) return mode;
+        return DELIVERY_NOTIFICATION;
+    }
+
+    /** 是否可以走通知（含弹出式与实况通知）而非直接弹窗。 */
+    public static boolean isNotificationDelivery(int mode) {
+        return normalizeDeliveryMode(mode) != DELIVERY_POPUP;
     }
 
     /** 用户自定义过滤关键字（带内存缓存与只读副本）。出处：附件2 R9「短信过滤」。 */
