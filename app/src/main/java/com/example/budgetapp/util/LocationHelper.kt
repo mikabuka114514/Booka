@@ -14,9 +14,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
 
 /**
  * 基于系统 LocationManager + Geocoder 的轻量定位工具。
@@ -141,23 +146,107 @@ object LocationHelper {
         onResult: (address: String?, error: String?) -> Unit
     ) {
         executor.execute {
-            val formatted = try {
-                if (Geocoder.isPresent()) {
-                    val geocoder = Geocoder(context, Locale.CHINA)
-                    @Suppress("DEPRECATION")
-                    val list = geocoder.getFromLocation(location.latitude, location.longitude, 1)
-                    list?.firstOrNull()?.let { formatAddress(it) }
-                } else {
-                    null
-                }
-            } catch (_: Exception) {
-                null
-            }
+            val formatted = resolveWithSystemGeocoder(context, location.latitude, location.longitude)
+                ?: resolveWithNominatim(location.latitude, location.longitude)
+                ?: resolveWithBigDataCloud(location.latitude, location.longitude)
 
             val finalAddress = formatted?.takeIf { it.isNotBlank() }
-                ?: String.format(Locale.US, "%.5f, %.5f", location.latitude, location.longitude)
+            if (finalAddress != null) {
+                mainHandler.post { onResult(finalAddress, null) }
+            } else {
+                mainHandler.post { onResult(null, "未能解析当前地址，请检查网络或手动输入") }
+            }
+        }
+    }
 
-            mainHandler.post { onResult(finalAddress, null) }
+    private fun resolveWithSystemGeocoder(context: Context, lat: Double, lon: Double): String? {
+        return try {
+            if (!Geocoder.isPresent()) return null
+            val geocoder = Geocoder(context, Locale.CHINA)
+            @Suppress("DEPRECATION")
+            val list = geocoder.getFromLocation(lat, lon, 1)
+            list?.firstOrNull()?.let { formatAddress(it) }?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveWithNominatim(lat: Double, lon: Double): String? {
+        return try {
+            val urlStr = String.format(
+                Locale.US,
+                "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.6f&lon=%.6f&zoom=18&addressdetails=1&accept-language=zh-CN",
+                lat,
+                lon
+            )
+            val body = httpGet(urlStr, "BudgetApp/1.0 (Android reverse geocoding)") ?: return null
+            val json = JSONObject(body)
+            val name = json.optString("name").trim()
+            val addr = json.optJSONObject("address")
+            if (addr != null) {
+                val city = addr.optString("city").ifBlank { addr.optString("town") }.ifBlank { addr.optString("county") }
+                val district = addr.optString("city_district").ifBlank { addr.optString("suburb") }.ifBlank { addr.optString("district") }
+                val road = addr.optString("road")
+                val houseNumber = addr.optString("house_number")
+                val parts = listOf(city, district, road, houseNumber)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                val joined = parts.joinToString("")
+                if (joined.isNotBlank()) {
+                    return if (name.isNotBlank() && !joined.contains(name)) "$joined $name" else joined
+                }
+            }
+            val displayName = json.optString("display_name").trim()
+            if (displayName.isNotBlank()) {
+                displayName.split(",").map { it.trim() }.filter { it.isNotBlank() && it != "中国" }
+                    .take(3).reversed().joinToString("")
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveWithBigDataCloud(lat: Double, lon: Double): String? {
+        return try {
+            val urlStr = String.format(
+                Locale.US,
+                "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.6f&longitude=%.6f&localityLanguage=zh",
+                lat,
+                lon
+            )
+            val body = httpGet(urlStr, "BudgetApp/1.0") ?: return null
+            val json = JSONObject(body)
+            val city = json.optString("city").trim()
+            val locality = json.optString("locality").trim()
+            val subdivision = json.optString("principalSubdivision").trim()
+            val parts = listOf(subdivision, city, locality)
+                .filter { it.isNotBlank() }
+                .distinct()
+            parts.joinToString("").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun httpGet(urlStr: String, userAgent: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5_000
+                readTimeout = 5_000
+                setRequestProperty("User-Agent", userAgent)
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode !in 200..299) return null
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
         }
     }
 
