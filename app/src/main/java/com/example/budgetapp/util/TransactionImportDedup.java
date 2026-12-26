@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  *       （即使分类/备注被改过或时间差几毫秒）；单号不同则直接判为两笔不同交易，不再被字段“碰巧相同”误吞；</li>
  *   <li>没有单号可比时：date（精确毫秒）+ type + 金额（±0.01）+ category + subCategory + note
  *       + 剥离单号后的 remark + assetId 全部一致才判为重复；同毫秒同额但账户不同不再误判；</li>
- *   <li>索引按 date|type 分桶、按单号单独建表，避免大账本导入时 O(M×N) 全表扫描与重复正则剥离。</li>
+ *   <li>索引按 date|type 分桶、按单号单独建表，避免大账本导入时 O(M×N) 全表扫描与重复正则剥离；
+ *       桶内 Entry 只保存必要散字段而不强引用完整 Transaction 实体，显著降低 5 万级账本查重驻留内存。</li>
  * </ul>
  */
 public final class TransactionImportDedup {
@@ -46,6 +47,39 @@ public final class TransactionImportDedup {
         return "";
     }
 
+    /** 按主键游标分页提供既有账单的数据源（不绑定具体 DAO，便于纯 JVM 测试与流式喂入）。 */
+    public interface TransactionPageSource {
+        List<Transaction> fetchPage(long afterId, int limit);
+    }
+
+    /**
+     * 分批构建查重索引：每页查询后立即抽取散字段并释放整页实体引用，堆内同一时刻最多驻留 pageSize 条实体。
+     * 单号规则、字段比对结果与一次性构造 {@link Index#Index(List)} 完全一致。
+     */
+    public static Index buildBatched(TransactionPageSource source, int pageSize) {
+        Index index = new Index();
+        if (source == null) return index;
+        int effectiveLimit = Math.max(1, pageSize);
+        long lastId = 0L;
+        while (true) {
+            List<Transaction> page = source.fetchPage(lastId, effectiveLimit);
+            if (page == null || page.isEmpty()) break;
+            long maxIdInPage = lastId;
+            for (Transaction t : page) {
+                if (t == null) continue;
+                index.add(t);
+                if (t.id > maxIdInPage) maxIdInPage = t.id;
+            }
+            if (maxIdInPage <= lastId) {
+                // 防御：数据源未按 id 递增返回或 lastId 边界异常时停止翻页，避免死循环
+                break;
+            }
+            lastId = maxIdInPage;
+            if (page.size() < effectiveLimit) break;
+        }
+        return index;
+    }
+
     /** 预构建的查重索引：构建一次 O(N)，之后每条待导入账单平均 O(1) 查询。 */
     public static final class Index {
         private final Map<String, List<Entry>> byDateType = new HashMap<>();
@@ -62,7 +96,12 @@ public final class TransactionImportDedup {
 
         public void add(Transaction tx) {
             if (tx == null) return;
-            Entry e = new Entry(tx);
+            addFields(tx.date, tx.type, tx.amount, tx.assetId, tx.category, tx.subCategory, tx.note, tx.remark);
+        }
+
+        public void addFields(long date, int type, double amount, int assetId,
+                              String category, String subCategory, String note, String remark) {
+            Entry e = new Entry(date, type, amount, assetId, category, subCategory, note, remark);
             addTo(byDateType, e.bucketKey, e);
             if (!e.orderNo.isEmpty()) {
                 addTo(byOrderNo, e.orderNo.toUpperCase(Locale.ROOT), e);
@@ -71,14 +110,20 @@ public final class TransactionImportDedup {
 
         public boolean isDuplicate(Transaction newTx) {
             if (newTx == null) return false;
-            Entry in = new Entry(newTx);
+            return isDuplicateFields(newTx.date, newTx.type, newTx.amount, newTx.assetId,
+                    newTx.category, newTx.subCategory, newTx.note, newTx.remark);
+        }
+
+        public boolean isDuplicateFields(long date, int type, double amount, int assetId,
+                                         String category, String subCategory, String note, String remark) {
+            Entry in = new Entry(date, type, amount, assetId, category, subCategory, note, remark);
             // 1) 单号优先：双方都有单号时，只信单号
             if (!in.orderNo.isEmpty()) {
                 List<Entry> sameOrder = byOrderNo.get(in.orderNo.toUpperCase(Locale.ROOT));
                 if (sameOrder != null) {
                     for (Entry ext : sameOrder) {
-                        if (ext.tx.type == in.tx.type
-                                && Math.abs(ext.tx.amount - in.tx.amount) < 0.01) {
+                        if (ext.type == in.type
+                                && Math.abs(ext.amount - in.amount) < 0.01) {
                             return true;
                         }
                     }
@@ -97,13 +142,13 @@ public final class TransactionImportDedup {
         }
 
         private static boolean matchesFields(Entry ext, Entry in) {
-            return ext.tx.date == in.tx.date
-                    && ext.tx.type == in.tx.type
-                    && Math.abs(ext.tx.amount - in.tx.amount) < 0.01
-                    && ext.tx.assetId == in.tx.assetId
-                    && Objects.equals(ext.tx.category, in.tx.category)
-                    && Objects.equals(ext.tx.subCategory, in.tx.subCategory)
-                    && Objects.equals(ext.tx.note, in.tx.note)
+            return ext.date == in.date
+                    && ext.type == in.type
+                    && Math.abs(ext.amount - in.amount) < 0.01
+                    && ext.assetId == in.assetId
+                    && Objects.equals(ext.category, in.category)
+                    && Objects.equals(ext.subCategory, in.subCategory)
+                    && Objects.equals(ext.note, in.note)
                     && Objects.equals(ext.strippedRemark, in.strippedRemark);
         }
 
@@ -118,20 +163,33 @@ public final class TransactionImportDedup {
     }
 
     private static final class Entry {
-        final Transaction tx;
+        final long date;
+        final int type;
+        final double amount;
+        final int assetId;
+        final String category;
+        final String subCategory;
+        final String note;
         final String strippedRemark;
         final String orderNo;
         final String bucketKey;
 
-        Entry(Transaction tx) {
-            this.tx = tx;
-            this.strippedRemark = RemarkText.stripOrderNo(tx.remark);
-            this.orderNo = extractOrderNo(tx.remark);
-            this.bucketKey = tx.date + "|" + tx.type;
+        Entry(long date, int type, double amount, int assetId,
+              String category, String subCategory, String note, String remark) {
+            this.date = date;
+            this.type = type;
+            this.amount = amount;
+            this.assetId = assetId;
+            this.category = category;
+            this.subCategory = subCategory;
+            this.note = note;
+            this.strippedRemark = RemarkText.stripOrderNo(remark);
+            this.orderNo = extractOrderNo(remark);
+            this.bucketKey = date + "|" + type;
         }
     }
 
-    /** 一次性查重（内部临时建索引）；批量导入请复用 {@link Index}。 */
+    /** 一次性查重（内部临时建紧凑散字段索引）；批量导入请复用 {@link Index}。 */
     public static boolean isDuplicate(Transaction newTx, List<Transaction> existingList) {
         if (newTx == null || existingList == null || existingList.isEmpty()) return false;
         return new Index(existingList).isDuplicate(newTx);

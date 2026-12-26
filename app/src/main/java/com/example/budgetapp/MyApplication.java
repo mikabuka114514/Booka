@@ -68,9 +68,15 @@ public class MyApplication extends Application {
         }
         // 统一强制切换至 Miuix 主题（兼容旧版本升级迁移）
         com.example.budgetapp.util.ThemeConfig.ensureMiuixMode(this);
-        // 截图后 AI 识别悬浮窗：无通知观察者随进程启动恢复；同时清掉旧版前台服务的常驻通知与通知渠道。
+        // 截图后 AI 识别悬浮窗：无通知观察者随进程启动恢复；旧版常驻通知与渠道删除 IPC 放后台线程避免拖慢 onCreate 主线程。
         try {
-            com.example.budgetapp.capture.ScreenshotBubbleWatcher.cleanupLegacyNotification(this);
+            final android.content.Context appCtx = getApplicationContext();
+            com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+                try {
+                    com.example.budgetapp.capture.ScreenshotBubbleWatcher.cleanupLegacyNotification(appCtx);
+                } catch (Throwable ignored) {
+                }
+            });
             com.example.budgetapp.capture.ScreenshotBubbleWatcher.sync(this);
         } catch (Throwable ignored) {
         }
@@ -158,11 +164,18 @@ public class MyApplication extends Application {
     }
 
     private void runDeferredBackgroundInit() {
-        // 启动守护 Worker
-        AccessibilityGuardWorker.startPeriodicWork(this);
+        // 启动守护 Worker 与周期任务排期（WorkManager 内部写库/Binder 均放后台线程执行，不占主线程）
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                AccessibilityGuardWorker.startPeriodicWork(this);
+            } catch (Throwable ignored) {
+            }
+            scheduleRecurringTransactionWorker();
+            scheduleAssetReminderWorker();
+        });
 
         // 【向量分类】模型预热 + 消费上次遗留的学习队列（失败静默，放后台线程避免占用主线程）
-        new Thread(() -> {
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
                 if (com.example.budgetapp.vector.VectorConfig.isEnabled(this)) {
                     com.example.budgetapp.vector.BgeEmbedder.get(this).warmUpAsync();
@@ -170,7 +183,7 @@ public class MyApplication extends Application {
                 }
             } catch (Throwable ignored) {
             }
-        }, "vector-warmup").start();
+        });
 
         // 检查是否有活期理财资产，自动安排每日计息闹钟
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
@@ -189,47 +202,79 @@ public class MyApplication extends Application {
             }
         });
 
-        // 【周期记账】初始化WorkManager定时任务
-        scheduleRecurringTransactionWorker();
-
-        // 【资产提醒】每日检查余额不足与定期存款到期
-        scheduleAssetReminderWorker();
     }
 
+    private static final String WORKER_SCHEDULE_SP = "worker_schedule_prefs";
+    private static final String KEY_WORKER_POLICY_V2_DONE = "keepalive_worker_policy_v2_done";
+
     /**
-     * 初始化周期记账后台任务
-     * 需要先在 build.gradle 添加 WorkManager 依赖
+     * 供周期规则创建/启用/停用/删除后调用：立即按业务存在性在后台刷新周期 Worker 门控，无需重启生效。
      */
+    public static void refreshRecurringTransactionWorker(Context context) {
+        if (context == null) return;
+        final Context app = context.getApplicationContext();
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+            scheduleRecurringTransactionWorkerInternal(app);
+        });
+    }
 
     private void scheduleRecurringTransactionWorker() {
+        scheduleRecurringTransactionWorkerInternal(getApplicationContext());
+    }
+
+    private void scheduleAssetReminderWorker() {
+        scheduleAssetReminderWorkerInternal(getApplicationContext());
+    }
+
+    private static void scheduleRecurringTransactionWorkerInternal(Context app) {
         try {
+            android.content.SharedPreferences sp = app.getSharedPreferences(WORKER_SCHEDULE_SP, Context.MODE_PRIVATE);
+            boolean migrationDone = sp.getBoolean(KEY_WORKER_POLICY_V2_DONE, false);
+            boolean policyUpdate = com.example.budgetapp.util.SchedulingGate.shouldUseUpdatePolicy(migrationDone);
+
+            com.example.budgetapp.database.AppDatabase db =
+                    com.example.budgetapp.database.AppDatabase.getDatabase(app);
+            java.util.List<com.example.budgetapp.database.RecurringRule> enabledRules =
+                    db.recurringRuleDao().getEnabledRulesSync();
+            java.util.List<com.example.budgetapp.database.Transaction> pendingTxs =
+                    db.transactionDao().getPendingActivationTransactionsSync(System.currentTimeMillis());
+            boolean hasEnabledRules = enabledRules != null && !enabledRules.isEmpty();
+            boolean hasPendingBills = pendingTxs != null && !pendingTxs.isEmpty();
+
+            androidx.work.WorkManager wm = androidx.work.WorkManager.getInstance(app);
             androidx.work.Constraints constraints = new androidx.work.Constraints.Builder()
                     .setRequiresBatteryNotLow(false)
                     .build();
 
-            androidx.work.PeriodicWorkRequest workRequest =
-                    new androidx.work.PeriodicWorkRequest.Builder(
-                            com.example.budgetapp.service.RecurringTransactionWorker.class,
-                            1, java.util.concurrent.TimeUnit.HOURS) // 每小时检查一次
-                            .setConstraints(constraints)
-                            .build();
-
-            androidx.work.WorkManager.getInstance(this)
-                    .enqueueUniquePeriodicWork(
-                            "RecurringTransactionWorker",
-                            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
-                            workRequest);
-        } catch (Exception e) {
+            if (com.example.budgetapp.util.SchedulingGate.shouldKeepRecurringWorker(hasEnabledRules, hasPendingBills)) {
+                androidx.work.PeriodicWorkRequest workRequest =
+                        new androidx.work.PeriodicWorkRequest.Builder(
+                                com.example.budgetapp.service.RecurringTransactionWorker.class,
+                                1, java.util.concurrent.TimeUnit.HOURS)
+                                .setConstraints(constraints)
+                                .build();
+                wm.enqueueUniquePeriodicWork(
+                        "RecurringTransactionWorker",
+                        policyUpdate ? androidx.work.ExistingPeriodicWorkPolicy.UPDATE
+                                : androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                        workRequest);
+            } else {
+                wm.cancelUniqueWork("RecurringTransactionWorker");
+            }
+        } catch (Throwable e) {
             e.printStackTrace();
         }
     }
 
-    private void scheduleAssetReminderWorker() {
+    private void scheduleAssetReminderWorkerInternal(Context app) {
         try {
+            android.content.SharedPreferences sp = app.getSharedPreferences(WORKER_SCHEDULE_SP, Context.MODE_PRIVATE);
+            boolean migrationDone = sp.getBoolean(KEY_WORKER_POLICY_V2_DONE, false);
+            boolean policyUpdate = com.example.budgetapp.util.SchedulingGate.shouldUseUpdatePolicy(migrationDone);
+
             androidx.work.Constraints constraints = new androidx.work.Constraints.Builder()
                     .setRequiresBatteryNotLow(false)
                     .build();
-
             androidx.work.PeriodicWorkRequest workRequest =
                     new androidx.work.PeriodicWorkRequest.Builder(
                             com.example.budgetapp.service.AssetReminderWorker.class,
@@ -237,12 +282,13 @@ public class MyApplication extends Application {
                             .setConstraints(constraints)
                             .build();
 
-            androidx.work.WorkManager.getInstance(this)
-                    .enqueueUniquePeriodicWork(
-                            com.example.budgetapp.service.AssetReminderWorker.UNIQUE_WORK_NAME,
-                            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
-                            workRequest);
-        } catch (Exception e) {
+            androidx.work.WorkManager.getInstance(app).enqueueUniquePeriodicWork(
+                    com.example.budgetapp.service.AssetReminderWorker.UNIQUE_WORK_NAME,
+                    policyUpdate ? androidx.work.ExistingPeriodicWorkPolicy.UPDATE
+                            : androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                    workRequest);
+            sp.edit().putBoolean(KEY_WORKER_POLICY_V2_DONE, true).apply();
+        } catch (Throwable e) {
             e.printStackTrace();
         }
     }

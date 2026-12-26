@@ -3056,6 +3056,7 @@ public class BackupManager {
 
         // 解析自动资产规则
         List<String> restoredRules = new ArrayList<>();
+        List<AutoAssetManager.AssetRule> rulesToBatchAdd = new ArrayList<>();
         for (List<String> row : ruleRows) {
             if (row.size() < 3) continue;
             String pkg = row.get(0);
@@ -3063,12 +3064,13 @@ public class BackupManager {
             try {
                 int id = Integer.parseInt(row.get(2));
                 AutoAssetManager.AssetRule rule = new AutoAssetManager.AssetRule(pkg, kw, id);
-                AutoAssetManager.addRule(context, rule);
+                rulesToBatchAdd.add(rule);
                 restoredRules.add(rule.toString());
             } catch (Exception e) {
                 Log.e("BackupManager", "解析规则行失败", e);
             }
         }
+        AutoAssetManager.addRulesBatch(context, rulesToBatchAdd);
 
         // 【新增】解析自动续费设置并存入
         List<RenewalItem> restoredRenewals = new ArrayList<>();
@@ -3490,12 +3492,14 @@ public class BackupManager {
                     CategoryManager.saveIncomeCategories(appContext, data.incomeCategories);
                 }
                 if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
+                    List<AutoAssetManager.AssetRule> parsedRules = new ArrayList<>();
                     for (String ruleStr : data.autoAssetRules) {
                         AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
                         if (rule != null) {
-                            AutoAssetManager.addRule(appContext, rule);
+                            parsedRules.add(rule);
                         }
                     }
+                    AutoAssetManager.addRulesBatch(appContext, parsedRules);
                 }
                 if (data.assistantConfig != null) {
                     restoreAssistantConfig(appContext, data.assistantConfig);
@@ -3963,16 +3967,18 @@ public class BackupManager {
                 // 账本、规则与配置统一在用户确认后的同一事务里恢复（importFromZip 已改为纯解析，不再提前写库/写偏好）
                 restoreLedgersAndNormalizeRecords(appContext, data, false);
             if (data.autoAssetRules != null && !data.autoAssetRules.isEmpty()) {
+                List<AutoAssetManager.AssetRule> parsedRules = new ArrayList<>();
                 for (String ruleStr : data.autoAssetRules) {
                     try {
                         AutoAssetManager.AssetRule rule = AutoAssetManager.AssetRule.fromString(ruleStr);
                         if (rule != null) {
-                            AutoAssetManager.addRule(appContext, rule);
+                            parsedRules.add(rule);
                         }
                     } catch (Throwable t) {
                         Log.e("BackupManager", "恢复自动资产规则失败", t);
                     }
                 }
+                AutoAssetManager.addRulesBatch(appContext, parsedRules);
             }
             if (data.assistantConfig != null) {
                 restoreAssistantConfig(appContext, data.assistantConfig);
@@ -4049,11 +4055,11 @@ public class BackupManager {
                 }
             }
 
-            List<Transaction> existingTxs = deduplicate ? db.transactionDao().getAllTransactionsSync() : new ArrayList<>();
-            if (existingTxs == null) existingTxs = new ArrayList<>();
-            // 预建查重索引（按 date|type 分桶 + 单号表），避免 O(M×N) 全表扫描与重复正则剥离。
+            // 按主键游标分批预建紧凑查重索引（按 date|type 分桶 + 单号表）：避免 O(M×N) 全表扫描、重复正则剥离与全量实体驻留。
             TransactionImportDedup.Index dedupIndex = deduplicate
-                    ? new TransactionImportDedup.Index(existingTxs) : null;
+                    ? TransactionImportDedup.buildBatched(
+                            (lastId, limit) -> db.transactionDao().getTransactionsPageAfterId(lastId, limit), 2000)
+                    : null;
             Map<Integer, Integer> restoredTxIds = new HashMap<>();
 
             if (data.records != null && !data.records.isEmpty()) {

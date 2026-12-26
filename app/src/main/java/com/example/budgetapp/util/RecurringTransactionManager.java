@@ -196,6 +196,12 @@ public class RecurringTransactionManager {
         AppDatabase db = AppDatabase.getDatabase(appContext);
         final int[] activatedCount = new int[]{0};
 
+        // 先做一次只读预查：无到期候选账单直接返回，避免每小时 Worker 或 onResume 空开 SQLite 写事务。
+        List<Transaction> precheck = db.transactionDao().getPendingActivationTransactionsSync(System.currentTimeMillis());
+        if (SchedulingGate.shouldSkipActivationWrite(precheck == null ? 0 : precheck.size())) {
+            return 0;
+        }
+
         synchronized (ACTIVATION_LOCK) {
             db.runInTransaction(() -> {
                 long currentTime = System.currentTimeMillis();

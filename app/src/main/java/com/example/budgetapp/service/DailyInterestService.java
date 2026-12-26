@@ -33,6 +33,9 @@ public class DailyInterestService extends BroadcastReceiver {
     private static final String KEY_LAST_DATE_PREFIX = "last_interest_date_";
     private static final String KEY_ALARM_SCHEDULED = "daily_interest_alarm_scheduled";
     private static final String KEY_ENABLED = "daily_interest_enabled";
+    // 仅进程内幂等标记：同一进程内目标时刻未变化不重复 setRepeating；手机重启后进程重建标志归零必重设，防止重启后闹钟丢失。
+    private static volatile String processAlarmSignature = null;
+    private static volatile boolean processAlarmScheduled = false;
 
     /** 每日活期计息开关，默认开启（保持老用户行为不变）。 */
     public static boolean isEnabled(Context context) {
@@ -210,7 +213,7 @@ public class DailyInterestService extends BroadcastReceiver {
     /**
      * 安排每日计息闹钟（凌晨 1 点执行）
      */
-    public static void scheduleAlarm(Context context) {
+    public static synchronized void scheduleAlarm(Context context) {
         if (!isEnabled(context)) return;
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
@@ -232,6 +235,12 @@ public class DailyInterestService extends BroadcastReceiver {
             calendar.add(Calendar.DAY_OF_MONTH, 1);
         }
 
+        String targetSignature = calendar.getTimeInMillis() + "@01:00";
+        if (!com.example.budgetapp.util.SchedulingGate.shouldScheduleInterestAlarm(
+                true, processAlarmScheduled, processAlarmSignature, targetSignature)) {
+            return;
+        }
+
         alarmManager.setRepeating(
                 AlarmManager.RTC_WAKEUP,
                 calendar.getTimeInMillis(),
@@ -243,6 +252,8 @@ public class DailyInterestService extends BroadcastReceiver {
                 .edit()
                 .putBoolean(KEY_ALARM_SCHEDULED, true)
                 .apply();
+        processAlarmSignature = targetSignature;
+        processAlarmScheduled = true;
     }
 
     /**
@@ -256,7 +267,9 @@ public class DailyInterestService extends BroadcastReceiver {
     /**
      * 取消每日计息闹钟
      */
-    public static void cancelAlarm(Context context) {
+    public static synchronized void cancelAlarm(Context context) {
+        processAlarmSignature = null;
+        processAlarmScheduled = false;
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager != null) {
             Intent intent = new Intent(context, DailyInterestService.class);

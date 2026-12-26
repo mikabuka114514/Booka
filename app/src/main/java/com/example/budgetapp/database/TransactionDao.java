@@ -26,6 +26,18 @@ public interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY date DESC")
     LiveData<List<Transaction>> getAllTransactions();
 
+    /** 与 getAllTransactions() 完全同序的同步查询（供设置页导出时后台按需获取，替代常驻全表 LiveData）。 */
+    @Query("SELECT * FROM transactions ORDER BY date DESC")
+    List<Transaction> getAllTransactionsOrderByDateDescSync();
+
+    /** 报销单页专用：报销单关联账单与候选筛选均仅限 type=0 支出（ReimbursementClaimCalculator 强制校验），仅订阅支出子集。 */
+    @Query("SELECT * FROM transactions WHERE type = 0 ORDER BY date DESC")
+    LiveData<List<Transaction>> getExpenseTransactionsLive();
+
+    /** 预算历史页专用：只查 type=0 支出的 date/amount 两列做日聚合，不订阅全字段全类型账单表。 */
+    @Query("SELECT date, amount FROM transactions WHERE type = 0 ORDER BY date DESC")
+    LiveData<java.util.List<com.example.budgetapp.database.ExpenseDayAmount>> getExpenseDayAmountsLive();
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     Transaction getByIdSync(int id);
 
@@ -34,6 +46,10 @@ public interface TransactionDao {
 
     @Query("SELECT * FROM transactions")
     List<Transaction> getAllTransactionsSync();
+
+    /** 按主键游标分页查询账单（供导入查重分批喂入紧凑索引，避免一次性全量实体驻留内存）。 */
+    @Query("SELECT * FROM transactions WHERE id > :lastId ORDER BY id ASC LIMIT :limit")
+    List<Transaction> getTransactionsPageAfterId(long lastId, int limit);
 
     @Insert
     void insertAll(List<Transaction> transactions);
@@ -126,8 +142,9 @@ public interface TransactionDao {
     Double getBudgetAmountByTypeSync(long start, long end, int type);
 
 
-    // 3. 聚合查询：直接让数据库计算指定时间段的收入或支出总和（支出按净支出计算）
-    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0")
+    // 3. 聚合查询：直接让数据库计算指定时间段的收入或支出总和（支出按净支出计算）；
+    // 与小组件 getTotalAmountByTypeSync 及首页总账本口径一致，排除不计入总资产的账本。
+    @Query("SELECT SUM(CASE WHEN type = 0 THEN MAX(0.0, amount - reimbursedAmount) ELSE amount END) FROM transactions WHERE date >= :start AND date <= :end AND type = :type AND category != '资产互转' AND isSettled = 1 AND excludeFromStats = 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)")
     LiveData<Double> getTotalAmountByTypeLive(long start, long end, int type);
 
     // 4. 聚合查询：直接计算加班总收入
@@ -240,6 +257,19 @@ public interface TransactionDao {
             "AND (:assetName IS NULL OR a.name LIKE '%' || :assetName || '%' OR t.remark LIKE '%' || :assetName || '%') " +
             "ORDER BY t.date DESC")
     LiveData<List<Transaction>> getFilteredTransactionsByLedger(long startDate, long endDate, Integer type, Float minAmount, Float maxAmount, String keyword, String assetName, long ledgerId);
+
+    /** assetName 为 null 的普通浏览专用：去掉 1:1 LEFT JOIN asset_accounts（返回 t.* 与排序完全等价），且 Room 不再监听资产表避免余额变动连带重查账单。 */
+    @Query("SELECT t.* FROM transactions t " +
+            "WHERE t.date BETWEEN :startDate AND :endDate " +
+            "AND t.isSettled = 1 " +
+            "AND ((:ledgerId <= 0 AND t.ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)) " +
+            "OR (:ledgerId > 0 AND t.ledgerId = :ledgerId)) " +
+            "AND (:type IS NULL OR t.type = :type) " +
+            "AND (:minAmount IS NULL OR t.amount >= :minAmount) " +
+            "AND (:maxAmount IS NULL OR t.amount <= :maxAmount) " +
+            "AND (:keyword IS NULL OR t.category LIKE '%' || :keyword || '%' OR t.subCategory LIKE '%' || :keyword || '%' OR t.note LIKE '%' || :keyword || '%') " +
+            "ORDER BY t.date DESC")
+    LiveData<List<Transaction>> getFilteredTransactionsByLedgerNoJoin(long startDate, long endDate, Integer type, Float minAmount, Float maxAmount, String keyword, long ledgerId);
 
     @Query("SELECT t.* FROM transactions t " +
             "LEFT JOIN asset_accounts a ON t.assetId = a.id " +

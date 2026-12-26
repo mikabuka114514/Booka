@@ -97,10 +97,30 @@ public class AutoAssetManager {
     }
 
     public static void addRule(Context context, AssetRule rule) {
+        if (rule == null) return;
+        addRulesBatch(context, java.util.Collections.singletonList(rule));
+    }
+
+    /**
+     * 批量新增资产规则：一次合并写入 SharedPreferences（仅 1 次 apply），避免导入/恢复时 O(N²) Set 拷贝与 N 次写盘。
+     * 忽略 null 规则与空字符串；合并后集合无变化时不写盘。
+     */
+    public static synchronized void addRulesBatch(Context context, java.util.Collection<AssetRule> rules) {
+        if (context == null || rules == null || rules.isEmpty()) return;
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<String>()));
-        set.add(rule.toString());
-        prefs.edit().putStringSet(KEY_RULES, set).apply();
+        Set<String> existing = prefs.getStringSet(KEY_RULES, null);
+        Set<String> merged = existing == null ? new HashSet<String>() : new HashSet<>(existing);
+        boolean changed = false;
+        for (AssetRule rule : rules) {
+            if (rule == null) continue;
+            String encoded = rule.toString();
+            if (encoded != null && !encoded.isEmpty()) {
+                if (merged.add(encoded)) changed = true;
+            }
+        }
+        if (changed || (existing == null && !merged.isEmpty())) {
+            prefs.edit().putStringSet(KEY_RULES, merged).apply();
+        }
     }
 
     public static void removeRule(Context context, AssetRule rule) {

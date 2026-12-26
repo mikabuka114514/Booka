@@ -156,6 +156,7 @@ public class AutoTrackLogManager {
 
     private static final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor();
     private static ScheduledFuture<?> pendingSaveTask;
+    private static final AtomicLogFileWriter logFileWriter = new AtomicLogFileWriter();
 
     private static final ThreadLocal<SimpleDateFormat> TIME_FORMAT = new ThreadLocal<SimpleDateFormat>() {
         @Override
@@ -212,7 +213,9 @@ public class AutoTrackLogManager {
         // 仅准备上下文；历史日志在用户主动进入日志页时才加载（loadLogsIfNeeded），
         // 运行日志与崩溃采集默认关闭，只有用户在设置中手动开启后才启动。
         if (isAppLogEnabled(appContext)) {
-            loadLogsIfNeeded(appContext);
+            final Context ctx = appContext;
+            // 历史日志读取放到后台单线程，避免 Application.onCreate 主线程同步读盘解析 JSON
+            saveExecutor.execute(() -> loadLogsIfNeeded(ctx));
             installCrashHandler(appContext);
             startAppLogCapture();
         }
@@ -542,6 +545,9 @@ public class AutoTrackLogManager {
         isLoaded = true;
         appContext = context.getApplicationContext();
 
+        // 先把磁盘旧日志读入临时列表；若在加载完成前已有新日志进入内存，旧日志必须放在前部以保持时间先后序
+        List<LogEntry> diskEntries = new ArrayList<>();
+        Set<String> diskPackages = new LinkedHashSet<>();
         File logFile = new File(appContext.getFilesDir(), LOG_FILE_NAME);
         if (logFile.exists()) {
             try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(logFile), StandardCharsets.UTF_8))) {
@@ -557,15 +563,23 @@ public class AutoTrackLogManager {
                         String tag = obj.optString("g", p);
                         String mod = obj.optString("mod", inferModuleFromPackageOrTag(p, tag, m));
                         int count = obj.optInt("c", 1);
-                        logs.add(new LogEntry(t, p, m, l, mod, tag, count));
+                        diskEntries.add(new LogEntry(t, p, m, l, mod, tag, count));
                         if (MODULE_A11Y.equals(mod) && !p.isEmpty()) {
-                            packages.add(p);
+                            diskPackages.add(p);
                         }
                     } catch (Exception ignored) {
                     }
                 }
             } catch (Exception ignored) {
             }
+        }
+        if (!diskEntries.isEmpty()) {
+            List<LogEntry> merged = new ArrayList<>(diskEntries.size() + logs.size());
+            merged.addAll(diskEntries);
+            merged.addAll(logs);
+            logs.clear();
+            logs.addAll(merged);
+            packages.addAll(diskPackages);
         }
 
         // 一次性迁移旧 SharedPreferences 中的历史无障碍日志
@@ -603,35 +617,31 @@ public class AutoTrackLogManager {
 
     private static void saveLogsToDiskNow(Context context) {
         if (context == null) return;
-        List<LogEntry> snapshot;
+        List<String> jsonLines = new ArrayList<>();
         synchronized (AutoTrackLogManager.class) {
             int start = Math.max(0, logs.size() - MAX_LOGS);
-            snapshot = new ArrayList<>(logs.subList(start, logs.size()));
+            for (int i = start; i < logs.size(); i++) {
+                LogEntry e = logs.get(i);
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("t", e.time);
+                    obj.put("p", e.packageName);
+                    obj.put("m", e.message);
+                    obj.put("l", e.level);
+                    obj.put("mod", e.module);
+                    obj.put("g", e.tag);
+                    if (e.repeatCount > 1) {
+                        obj.put("c", e.repeatCount);
+                    }
+                    jsonLines.add(obj.toString());
+                } catch (Exception ignored) {
+                }
+            }
         }
         File file = new File(context.getFilesDir(), LOG_FILE_NAME);
-        File tmp = new File(context.getFilesDir(), LOG_FILE_NAME + ".tmp");
-        try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
-            for (LogEntry e : snapshot) {
-                JSONObject obj = new JSONObject();
-                obj.put("t", e.time);
-                obj.put("p", e.packageName);
-                obj.put("m", e.message);
-                obj.put("l", e.level);
-                obj.put("mod", e.module);
-                obj.put("g", e.tag);
-                if (e.repeatCount > 1) {
-                    obj.put("c", e.repeatCount);
-                }
-                bw.write(obj.toString());
-                bw.newLine();
-            }
-            bw.flush();
-            if (file.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                file.delete();
-            }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.renameTo(file);
+        try {
+            // 原子替换 + 内容未变化跳过磁盘写入（由后台单线程执行，绝不先删目标再改名）
+            logFileWriter.writeIfChanged(file, jsonLines);
         } catch (Exception ignored) {
         }
     }
@@ -770,16 +780,28 @@ public class AutoTrackLogManager {
         return list;
     }
 
-    public static synchronized void clearLogs(Context context) {
-        logs.clear();
-        packages.clear();
+    public static void clearLogs(Context context) {
         Context ctx = context != null ? context.getApplicationContext() : appContext;
-        if (ctx != null) {
-            File file = new File(ctx.getFilesDir(), LOG_FILE_NAME);
-            if (file.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                file.delete();
+        synchronized (AutoTrackLogManager.class) {
+            logs.clear();
+            packages.clear();
+        }
+        synchronized (logFileWriter) {
+            logFileWriter.reset();
+            if (ctx != null) {
+                File file = new File(ctx.getFilesDir(), LOG_FILE_NAME);
+                if (file.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+                }
+                File tmp = new File(ctx.getFilesDir(), LOG_FILE_NAME + ".tmp");
+                if (tmp.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                }
             }
+        }
+        if (ctx != null) {
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit().remove(LEGACY_LOGS_KEY).apply();
         }

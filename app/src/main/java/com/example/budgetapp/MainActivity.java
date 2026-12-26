@@ -321,18 +321,29 @@ public class MainActivity extends AppCompatActivity {
         // 若上次 WebDAV 自动同步因断网或后台被杀未完成，回到前台后自动补传
         BackupManager.flushPendingAutoUploadIfNeeded(getApplicationContext());
 
-        new Thread(() -> {
-            try {
-                RecurringTransactionManager.activatePendingTransactions(this);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }).start();
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        long todayDay = System.currentTimeMillis() / 86_400_000L;
+        if (!com.example.budgetapp.util.SchedulingGate.shouldThrottleActivationCheck(
+                lastActivationCheckElapsedMs, nowElapsed, lastActivationCheckDay, todayDay, false)) {
+            lastActivationCheckElapsedMs = nowElapsed;
+            lastActivationCheckDay = todayDay;
+            final android.content.Context appContext = getApplicationContext();
+            com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+                try {
+                    RecurringTransactionManager.activatePendingTransactions(appContext);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+        }
 
         if (shellController != null) {
             shellController.refreshFromPrefs(this);
         }
     }
+
+    private long lastActivationCheckElapsedMs = 0L;
+    private long lastActivationCheckDay = -1L;
 
     public void switchToRecordPage() {
         if (shellController != null) {

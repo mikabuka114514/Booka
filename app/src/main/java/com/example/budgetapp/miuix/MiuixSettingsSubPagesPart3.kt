@@ -1621,6 +1621,7 @@ internal fun MiuixRecurringTransactionScreen(
                                             } else {
                                                 db.transactionDao().deleteUnsettledTransactionsByRule(rule.id)
                                             }
+                                            com.example.budgetapp.MyApplication.refreshRecurringTransactionWorker(context)
                                         }
                                     }
                                 )
@@ -1646,6 +1647,7 @@ internal fun MiuixRecurringTransactionScreen(
                                                     db.transactionDao().deleteUnsettledTransactionsByRule(rule.id)
                                                     db.recurringRuleDao().delete(rule)
                                                 }
+                                                com.example.budgetapp.MyApplication.refreshRecurringTransactionWorker(context)
                                             }
                                             MiuixToastHelper.showShort(context, "已删除规则")
                                         }
@@ -1828,6 +1830,7 @@ internal fun MiuixRecurringTransactionScreen(
                                                 context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)
                                             )
                                         }
+                                        com.example.budgetapp.MyApplication.refreshRecurringTransactionWorker(context)
                                     }
                                     showDialog = false
                                     MiuixToastHelper.showShort(context, "周期规则已保存")
