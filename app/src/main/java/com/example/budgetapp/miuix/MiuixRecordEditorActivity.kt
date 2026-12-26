@@ -11,7 +11,9 @@ import android.os.Looper
 import android.os.ResultReceiver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -70,6 +72,7 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.ui.PhotoActionActivity
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.CategoryManager
+import com.example.budgetapp.util.LocationHelper
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -788,6 +791,36 @@ private fun MiuixRecordEditorScreen(
                             )
                         }
 
+                        var isLocating by remember { mutableStateOf(false) }
+                        val runLocate = {
+                            isLocating = true
+                            LocationHelper.fetchCurrentAddress(context) { address, error ->
+                                isLocating = false
+                                if (!address.isNullOrBlank()) {
+                                    locationText = address
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        error ?: "定位失败",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                        val locationPermissionLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestMultiplePermissions()
+                        ) { results ->
+                            if (results.values.any { it }) {
+                                runLocate()
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "未授予定位权限，可手动输入",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -822,6 +855,21 @@ private fun MiuixRecordEditorScreen(
                                         innerTextField()
                                     }
                                 }
+                            )
+                            Text(
+                                text = if (isLocating) "定位中..." else "定位",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !isLocating) {
+                                        if (LocationHelper.hasLocationPermission(context)) {
+                                            runLocate()
+                                        } else {
+                                            locationPermissionLauncher.launch(LocationHelper.REQUIRED_PERMISSIONS)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
 

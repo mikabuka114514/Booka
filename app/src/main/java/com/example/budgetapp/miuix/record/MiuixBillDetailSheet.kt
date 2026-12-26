@@ -332,7 +332,7 @@ private fun BillDetailBody(
             val excluded = tx.excludeFromStats
             add(
                 BillDetailAction(
-                    label = if (excluded) "计入收支" else "不计收支",
+                    label = if (excluded) "恢复计入" else "设为不计",
                     symbol = if (excluded) MiuixIcons.Symbol.Show else MiuixIcons.Symbol.Hide,
                     style = BillActionStyle.NORMAL,
                     onClick = onToggleStats

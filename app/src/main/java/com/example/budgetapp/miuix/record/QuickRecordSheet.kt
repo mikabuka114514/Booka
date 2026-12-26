@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,6 +85,7 @@ import com.example.budgetapp.util.BookkeepingToastHelper
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
+import com.example.budgetapp.util.LocationHelper
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -964,20 +967,68 @@ val displayCategories = remember(currentCategories, searchActive, searchQuery) {
 
     if (showLocationDialog) {
         var draftLocation by remember(locationText) { mutableStateOf(locationText) }
+        var isLocating by remember { mutableStateOf(false) }
+        var locationError by remember { mutableStateOf<String?>(null) }
+
+        val runLocate = {
+            isLocating = true
+            locationError = null
+            LocationHelper.fetchCurrentAddress(context) { address, error ->
+                isLocating = false
+                if (!address.isNullOrBlank()) {
+                    draftLocation = address
+                } else {
+                    locationError = error ?: "定位失败"
+                }
+            }
+        }
+
+        val permissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { results ->
+            if (results.values.any { it }) {
+                runLocate()
+            } else {
+                locationError = "未授予定位权限，可手动输入"
+            }
+        }
+
         WindowDialog(
             show = true,
             title = "位置",
-            summary = "填写地址或门店位置（可选）",
+            summary = "可自动定位当前地址，也可手动修改（可选）",
             onDismissRequest = { showLocationDialog = false }
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextField(
                     value = draftLocation,
-                    onValueChange = { draftLocation = it },
+                    onValueChange = {
+                        draftLocation = it
+                        locationError = null
+                    },
                     label = "地址 / 门店位置",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(
+                    text = if (isLocating) "定位中..." else "自动定位当前地址",
+                    enabled = !isLocating,
+                    onClick = {
+                        if (LocationHelper.hasLocationPermission(context)) {
+                            runLocate()
+                        } else {
+                            permissionLauncher.launch(LocationHelper.REQUIRED_PERMISSIONS)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!locationError.isNullOrBlank()) {
+                    Text(
+                        text = locationError.orEmpty(),
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.error
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
