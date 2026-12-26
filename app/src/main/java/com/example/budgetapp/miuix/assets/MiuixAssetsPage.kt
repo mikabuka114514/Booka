@@ -1,6 +1,5 @@
 package com.example.budgetapp.miuix.assets
 
-import com.example.budgetapp.miuix.miuixScrollReveal
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -587,22 +586,20 @@ fun MiuixAssetsPage(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Box(modifier = Modifier.miuixScrollReveal()) {
-                                AssetsSummaryHeroCard(
-                                    summary = summaryDisplay,
-                                    onSelectAssets = { state.currentType = 0 },
-                                    onSelectLiability = { state.currentType = 1 },
-                                    onOpenLiabilityDetail = { bounds ->
-                                        HapticUtils.longPress(hostView)
-                                        MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LIABILITY, bounds)
-                                    },
-                                    onSelectLent = { state.currentType = 2 },
-                                    onOpenLentDetail = { bounds ->
-                                        HapticUtils.longPress(hostView)
-                                        MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LENT, bounds)
-                                    }
-                                )
-                            }
+                            AssetsSummaryHeroCard(
+                                summary = summaryDisplay,
+                                onSelectAssets = { state.currentType = 0 },
+                                onSelectLiability = { state.currentType = 1 },
+                                onOpenLiabilityDetail = { bounds ->
+                                    HapticUtils.longPress(hostView)
+                                    MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LIABILITY, bounds)
+                                },
+                                onSelectLent = { state.currentType = 2 },
+                                onOpenLentDetail = { bounds ->
+                                    HapticUtils.longPress(hostView)
+                                    MiuixDebtLentActivity.startFromBounds(context, MiuixDebtLentActivity.MODE_LENT, bounds)
+                                }
+                            )
                         }
 
                         item {
@@ -666,35 +663,33 @@ fun MiuixAssetsPage(
                             }
                         } else {
                             items(filteredAccounts, key = { it.id }) { account ->
-                                Box(modifier = Modifier.miuixScrollReveal()) {
-                                    AssetAccountCard(
-                                        account = account,
-                                        isDefault = account.id == defaultAssetId,
-                                        isCurrencyEnabled = isCurrencyEnabled,
-                                        onClick = {
-                                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                            if (account.type == 4) {
-                                                val intent = Intent(context, InstallmentDetailActivity::class.java)
-                                                intent.putExtra("account_id", account.id)
-                                                context.startActivity(intent)
-                                            } else {
-                                                MiuixAssetEditorActivity.startForEdit(context, account.id)
-                                            }
-                                        },
-                                        onFundLogClick = {
-                                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                            MiuixAccountFundLogActivity.start(context, account.id)
-                                        },
-                                        onManageClick = {
-                                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                            openManageActions(account)
-                                        },
-                                        onLongClick = {
-                                            HapticUtils.longPress(hostView)
-                                            openManageActions(account)
+                                AssetAccountCard(
+                                    account = account,
+                                    isDefault = account.id == defaultAssetId,
+                                    isCurrencyEnabled = isCurrencyEnabled,
+                                    onClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        if (account.type == 4) {
+                                            val intent = Intent(context, InstallmentDetailActivity::class.java)
+                                            intent.putExtra("account_id", account.id)
+                                            context.startActivity(intent)
+                                        } else {
+                                            MiuixAssetEditorActivity.startForEdit(context, account.id)
                                         }
-                                    )
-                                }
+                                    },
+                                    onFundLogClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        MiuixAccountFundLogActivity.start(context, account.id)
+                                    },
+                                    onManageClick = {
+                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                        openManageActions(account)
+                                    },
+                                    onLongClick = {
+                                        HapticUtils.longPress(hostView)
+                                        openManageActions(account)
+                                    }
+                                )
                             }
                         }
                     }

@@ -1,6 +1,5 @@
 package com.example.budgetapp.miuix.stats
 
-import com.example.budgetapp.miuix.miuixScrollReveal
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.GradientDrawable
@@ -764,104 +763,82 @@ private fun StatsPageSections(
 
         if (hasOverview) {
             item(key = "sec_overview") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsOverviewCard(
-                        overview = snapshot.overview,
-                        showAmortizeToggle = snapshot.mode != 2,
-                        amortizeEnabled = amortizeEnabled,
-                        onToggleAmortize = onToggleAmortize
-                    )
-                }
+                StatsOverviewCard(
+                    overview = snapshot.overview,
+                    showAmortizeToggle = snapshot.mode != 2,
+                    amortizeEnabled = amortizeEnabled,
+                    onToggleAmortize = onToggleAmortize
+                )
             }
         }
         if (hasAiInsight) {
             item(key = "sec_ai_insight") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsAiInsightCard(snapshot = snapshot)
-                }
+                StatsAiInsightCard(snapshot = snapshot)
             }
         }
         if (hasTrend) {
             item(key = "sec_trend") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsTrendCard(snapshot = snapshot)
-                }
+                StatsTrendCard(snapshot = snapshot)
             }
         }
         if (hasExpensePie) {
             item(key = "sec_exp_pie") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsPieCard(
-                        title = "支出构成",
-                        slices = snapshot.expensePieSlices,
-                        type = 0,
-                        onSliceClick = { cat -> onPieSliceClick(cat, 0) }
-                    )
-                }
+                StatsPieCard(
+                    title = "支出构成",
+                    slices = snapshot.expensePieSlices,
+                    type = 0,
+                    onSliceClick = { cat -> onPieSliceClick(cat, 0) }
+                )
             }
         }
         if (hasIncomePie) {
             item(key = "sec_inc_pie") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsPieCard(
-                        title = "收入构成",
-                        slices = snapshot.incomePieSlices,
-                        type = 1,
-                        onSliceClick = { cat -> onPieSliceClick(cat, 1) }
-                    )
-                }
+                StatsPieCard(
+                    title = "收入构成",
+                    slices = snapshot.incomePieSlices,
+                    type = 1,
+                    onSliceClick = { cat -> onPieSliceClick(cat, 1) }
+                )
             }
         }
         if (hasRoles) {
             item(key = "sec_roles") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsRoleCard(
-                        roles = snapshot.roleSummaries,
-                        totalExpense = snapshot.totalExpense,
-                        onRoleClick = onRoleClick
-                    )
-                }
+                StatsRoleCard(
+                    roles = snapshot.roleSummaries,
+                    totalExpense = snapshot.totalExpense,
+                    onRoleClick = onRoleClick
+                )
             }
         }
         if (hasTop) {
             item(key = "sec_top_exp") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsTopExpensesCard(
-                        expenses = snapshot.topExpenses,
-                        onExpenseClick = onExpenseClick
-                    )
-                }
+                StatsTopExpensesCard(
+                    expenses = snapshot.topExpenses,
+                    onExpenseClick = onExpenseClick
+                )
             }
         }
         if (hasPlaces) {
             item(key = "sec_places") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsFrequentPlacesCard(places = snapshot.frequentPlaces)
-                }
+                StatsFrequentPlacesCard(places = snapshot.frequentPlaces)
             }
         }
         if (hasHabits) {
             item(key = "sec_habits") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsHabitsCard(snapshot = snapshot)
-                }
+                StatsHabitsCard(snapshot = snapshot)
             }
         }
         if (hasSummary) {
             item(key = "sec_summary") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsSummaryCard(
-                        snapshot = snapshot,
-                        onCategoryClick = { category, type -> onPieSliceClick(category, type) }
-                    )
-                }
+                StatsSummaryCard(
+                    snapshot = snapshot,
+                    onCategoryClick = { category, type -> onPieSliceClick(category, type) }
+                )
             }
         }
         if (hasRecurring) {
             item(key = "sec_recurring") {
-                Box(modifier = Modifier.miuixScrollReveal()) {
-                    StatsRecurringSubscriptionsCard(candidates = recurringCandidates)
-                }
+                StatsRecurringSubscriptionsCard(candidates = recurringCandidates)
             }
         }
     }
