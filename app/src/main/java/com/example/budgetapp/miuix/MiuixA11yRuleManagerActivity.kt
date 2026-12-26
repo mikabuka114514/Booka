@@ -164,13 +164,13 @@ internal fun MiuixA11yRuleManagerRoot(
             },
             onSave = { saved ->
                 rules = A11yRuleRepository.upsertRule(context, saved)
-                Toast.makeText(context, "已保存规则「${saved.name}」", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "已保存规则「${saved.name}」")
                 editingRule = null
                 editorSnapshotId = null
             },
             onDelete = { ruleId ->
                 rules = A11yRuleRepository.deleteRule(context, ruleId)
-                Toast.makeText(context, "已删除规则", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "已删除规则")
                 editingRule = null
                 editorSnapshotId = null
             }
@@ -201,9 +201,9 @@ internal fun MiuixA11yRuleManagerRoot(
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
                 }
-                Toast.makeText(context, "规则集已导出为 JSON 文件", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "规则集已导出为 JSON 文件")
             } catch (e: Throwable) {
-                Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "导出失败：${e.message}")
             }
         }
     }
@@ -218,9 +218,9 @@ internal fun MiuixA11yRuleManagerRoot(
                 if (res.success) {
                     rules = A11yRuleRepository.loadRules(context)
                 }
-                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, res.message)
             } catch (e: Throwable) {
-                Toast.makeText(context, "读取文件失败：${e.message}", Toast.LENGTH_SHORT).show()
+                MiuixToastHelper.showShort(context, "读取文件失败：${e.message}")
             }
         }
     }
@@ -406,7 +406,7 @@ internal fun MiuixA11yRuleManagerRoot(
                     val json = A11yRuleRepository.exportRuleSetJson(context)
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_无障碍规则集", json))
-                    Toast.makeText(context, "已复制 ${rules.size} 条规则到剪贴板", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已复制 ${rules.size} 条规则到剪贴板")
                 },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -493,7 +493,7 @@ internal fun MiuixA11yRuleManagerRoot(
                         rules = A11yRuleRepository.loadRules(context)
                         hasRulePackOverride = false
                         showHotUpdateDialog = false
-                        Toast.makeText(context, "已清除远端规则覆盖包", Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, "已清除远端规则覆盖包")
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -513,7 +513,7 @@ internal fun MiuixA11yRuleManagerRoot(
                     onClick = {
                         val url = hotUpdateUrl.trim()
                         if (url.isEmpty()) {
-                            Toast.makeText(context, "请输入规则包 URL", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请输入规则包 URL")
                             return@TextButton
                         }
                         showHotUpdateDialog = false
@@ -524,10 +524,10 @@ internal fun MiuixA11yRuleManagerRoot(
                                 override fun onSuccess(version: Int, file: java.io.File) {
                                     hasRulePackOverride = true
                                     rules = A11yRuleRepository.loadRules(context)
-                                    Toast.makeText(context, "规则包已更新（v$version）", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "规则包已更新（v$version）")
                                 }
                                 override fun onError(message: String) {
-                                    Toast.makeText(context, "更新失败：$message", Toast.LENGTH_SHORT).show()
+                                    MiuixToastHelper.showShort(context, "更新失败：$message")
                                 }
                             }
                         )
@@ -570,7 +570,7 @@ internal fun MiuixA11yRuleManagerRoot(
                             rules = A11yRuleRepository.loadRules(context)
                             showPasteImportDialog = false
                         }
-                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                        MiuixToastHelper.showShort(context, res.message)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -600,7 +600,7 @@ internal fun MiuixA11yRuleManagerRoot(
                 onClick = {
                     showResetConfirm = false
                     rules = A11yRuleRepository.resetToDefaults(context)
-                    Toast.makeText(context, "已恢复默认规则集", Toast.LENGTH_SHORT).show()
+                    MiuixToastHelper.showShort(context, "已恢复默认规则集")
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -949,9 +949,9 @@ private fun MiuixA11yRuleEditorScreen(
                     onClick = {
                         val built = buildCurrentRule()
                         if (built.packageName.isBlank()) {
-                            Toast.makeText(context, "请填写应用包名", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请填写应用包名")
                         } else if (!built.amountSelector.isConfigured()) {
-                            Toast.makeText(context, "请配置金额节点的定位方式", Toast.LENGTH_SHORT).show()
+                            MiuixToastHelper.showShort(context, "请配置金额节点的定位方式")
                         } else {
                             onSave(built)
                         }
@@ -1063,7 +1063,7 @@ private fun MiuixA11yRuleEditorScreen(
                                     if (node.viewId.isNotBlank()) {
                                         currentSel.copy(value = node.viewId)
                                     } else {
-                                        Toast.makeText(context, "该节点无 ViewId，请换节点或改用其他方式", Toast.LENGTH_SHORT).show()
+                                        MiuixToastHelper.showShort(context, "该节点无 ViewId，请换节点或改用其他方式")
                                         null
                                     }
                                 }

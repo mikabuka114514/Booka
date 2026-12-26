@@ -18,7 +18,7 @@ class ScreenshotQuickScanActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (AppLock.isPasswordSet(this) && !MyApplication.isUnlocked) {
-            Toast.makeText(this, "请先解锁布卡记账后再截图识别", Toast.LENGTH_SHORT).show()
+            MiuixToastHelper.showShort(this, "请先解锁布卡记账后再截图识别")
             startActivity(Intent(this, AuthActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })

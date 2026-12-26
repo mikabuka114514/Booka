@@ -365,17 +365,17 @@ private fun WidgetPreviewCard(
 
 private fun requestPinWidget(context: Context, item: PinWidgetItem) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-        Toast.makeText(context, "系统不支持一键添加，请在桌面小部件中手动添加", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "系统不支持一键添加，请在桌面小部件中手动添加")
         return
     }
     val manager = AppWidgetManager.getInstance(context)
     if (!manager.isRequestPinAppWidgetSupported) {
-        Toast.makeText(context, "桌面不支持一键添加，请在「安卓小部件」中手动添加", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "桌面不支持一键添加，请在「安卓小部件」中手动添加")
         return
     }
     val provider = ComponentName(context, item.providerClass)
     val accepted = manager.requestPinAppWidget(provider, null, null)
     if (!accepted) {
-        Toast.makeText(context, "添加失败，请在桌面小部件中手动添加", Toast.LENGTH_SHORT).show()
+        MiuixToastHelper.showShort(context, "添加失败，请在桌面小部件中手动添加")
     }
 }

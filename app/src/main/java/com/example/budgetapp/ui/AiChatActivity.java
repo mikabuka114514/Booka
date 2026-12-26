@@ -182,7 +182,7 @@ public class AiChatActivity extends AppCompatActivity {
                 chatState.setRecordingVoice(false);
                 chatState.setCancelingVoice(false);
                 if (canceling) {
-                    Toast.makeText(AiChatActivity.this, "已取消发送", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "已取消发送");
                 }
                 stopInternalRecording(canceling);
             }
@@ -232,7 +232,7 @@ public class AiChatActivity extends AppCompatActivity {
                 if (AiConfig.isShowPresetQuestionsEnabled(AiChatActivity.this)) {
                     addMessage(ChatMessage.aiPresets(PRESET_QUESTIONS), false);
                 }
-                Toast.makeText(AiChatActivity.this, "已清空历史记录", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "已清空历史记录");
             }
 
             @Override
@@ -289,7 +289,7 @@ public class AiChatActivity extends AppCompatActivity {
             android.util.Log.d("AiChatActivity", "Recording started, file: " + currentAudioFile.getAbsolutePath());
         } catch (Exception e) {
             android.util.Log.e("AiChatActivity", "Failed to start recording", e);
-            Toast.makeText(this, "麦克风被占用或无法录音", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "麦克风被占用或无法录音");
             stopInternalRecording(true);
         }
     }
@@ -308,7 +308,7 @@ public class AiChatActivity extends AppCompatActivity {
             if (!isCancel && currentAudioFile != null && currentAudioFile.exists()) {
                 long duration = System.currentTimeMillis() - recordStartTime;
                 if (duration < 1000) {
-                    Toast.makeText(this, "说话时间太短", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "说话时间太短");
                     currentAudioFile.delete();
                 } else {
                     // 开始调用 AI 大模型进行转写
@@ -333,18 +333,18 @@ public class AiChatActivity extends AppCompatActivity {
         android.content.ComponentName component =
                 com.example.budgetapp.util.SystemSpeechRecognitionHelper.resolveRecognitionComponent(this);
         if (component == null) {
-            Toast.makeText(this, "当前设备没有可用的系统语音识别服务", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "当前设备没有可用的系统语音识别服务");
             return;
         }
         final android.speech.SpeechRecognizer r;
         try {
             r = android.speech.SpeechRecognizer.createSpeechRecognizer(this, component);
         } catch (Throwable t) {
-            Toast.makeText(this, "系统语音识别服务启动失败", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "系统语音识别服务启动失败");
             return;
         }
         if (r == null) {
-            Toast.makeText(this, "系统语音识别服务启动失败", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "系统语音识别服务启动失败");
             return;
         }
         systemSpeechRecognizer = r;
@@ -378,14 +378,12 @@ public class AiChatActivity extends AppCompatActivity {
                         addMessage(ChatMessage.mine(partial, null));
                         processTextAccounting(partial);
                     } else {
-                        Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "没有听清，请重试");
                     }
                 } else if (aiConfig.isAudioReady()) {
                     startAudioFallback("系统语音识别失败。");
                 } else {
-                    Toast.makeText(AiChatActivity.this,
-                            com.example.budgetapp.util.SystemSpeechRecognitionHelper.describeError(error),
-                            Toast.LENGTH_LONG).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showLong(AiChatActivity.this, com.example.budgetapp.util.SystemSpeechRecognitionHelper.describeError(error));
                 }
             }
             @Override public void onResults(android.os.Bundle results) {
@@ -396,7 +394,7 @@ public class AiChatActivity extends AppCompatActivity {
                     addMessage(ChatMessage.mine(text, null));
                     processTextAccounting(text);
                 } else {
-                    Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "没有听清，请重试");
                 }
             }
             @Override public void onPartialResults(android.os.Bundle partialResults) {
@@ -420,7 +418,7 @@ public class AiChatActivity extends AppCompatActivity {
             r.startListening(intent);
         } catch (Throwable t) {
             dismissSystemSpeechSheet();
-            Toast.makeText(this, "语音识别启动失败", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "语音识别启动失败");
         }
     }
 
@@ -543,7 +541,7 @@ public class AiChatActivity extends AppCompatActivity {
                         if (uri != null) {
                             transcribeAudioUri(uri);
                         } else {
-                            Toast.makeText(this, "没有拿到录音文件。", Toast.LENGTH_SHORT).show();
+                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "没有拿到录音文件。");
                         }
                     }
                 }
@@ -613,17 +611,15 @@ public class AiChatActivity extends AppCompatActivity {
             return;
         }
         if (!aiConfig.isAudioReady()) {
-            Toast.makeText(this,
-                    message + " 未配置音频模型；请确认系统语音输入已启用，或改用文本输入。",
-                    Toast.LENGTH_LONG).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showLong(this, message + " 未配置音频模型；请确认系统语音输入已启用，或改用文本输入。");
             return;
         }
-        Toast.makeText(this, message + " 将改为录音转写。", Toast.LENGTH_SHORT).show();
+        com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, message + " 将改为录音转写。");
         Intent intent = new Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION);
         try {
             audioRecorderLauncher.launch(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "当前设备无法录音，请改用文本输入。", Toast.LENGTH_LONG).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showLong(this, "当前设备无法录音，请改用文本输入。");
         }
     }
 
@@ -655,7 +651,7 @@ public class AiChatActivity extends AppCompatActivity {
         try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
             Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
             if (bitmap == null) {
-                Toast.makeText(this, "无法读取图片。", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "无法读取图片。");
                 return;
             }
 
@@ -672,7 +668,7 @@ public class AiChatActivity extends AppCompatActivity {
             
             processImageAccounting(scaledBitmap, outputStream.toByteArray(), "image/jpeg");
         } catch (Exception e) {
-            Toast.makeText(this, "图片处理失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "图片处理失败：" + e.getMessage());
         }
     }
 
@@ -1106,7 +1102,7 @@ public class AiChatActivity extends AppCompatActivity {
         if (aiConfig.isEnabledAndReady()) {
             return true;
         }
-        Toast.makeText(this, "请先在设置里启用 AI，并至少配置 Base URL、API Key、文本模型。", Toast.LENGTH_LONG).show();
+        com.example.budgetapp.miuix.MiuixToastHelper.showLong(this, "请先在设置里启用 AI，并至少配置 Base URL、API Key、文本模型。");
         return false;
     }
 
@@ -1119,7 +1115,7 @@ public class AiChatActivity extends AppCompatActivity {
         if (aiConfig.enabled && aiConfig.hasAnyScreenshotSupport()) {
             return true;
         }
-        Toast.makeText(this, "在线识别需要先启用 AI 并配置模型；可在「设置 → 识别方式」中切换为离线识别。", Toast.LENGTH_LONG).show();
+        com.example.budgetapp.miuix.MiuixToastHelper.showLong(this, "在线识别需要先启用 AI 并配置模型；可在「设置 → 识别方式」中切换为离线识别。");
         return false;
     }
 
@@ -1377,7 +1373,7 @@ public class AiChatActivity extends AppCompatActivity {
             } finally {
                 isRestoringHistory = false;
             }
-            Toast.makeText(this, "已删除对话历史记录", Toast.LENGTH_SHORT).show();
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "已删除对话历史记录");
         };
 
                     com.example.budgetapp.miuix.MiuixDialogHelper.showConfirmDialog(
@@ -1940,7 +1936,7 @@ public class AiChatActivity extends AppCompatActivity {
         private void showSubCategoryDialog(String primaryCategory) {
             List<String> savedSubCategories = CategoryManager.getSubCategories(AiChatActivity.this, primaryCategory);
             if (savedSubCategories == null || savedSubCategories.isEmpty()) {
-                Toast.makeText(AiChatActivity.this, "【" + primaryCategory + "】无二级分类", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "【" + primaryCategory + "】无二级分类");
                 return;
             }
 
@@ -2085,12 +2081,12 @@ public class AiChatActivity extends AppCompatActivity {
             if (updatedDraft.isTransfer || updatedDraft.type == 2) {
                 // 转账逻辑：调用 transferAsset
                 if (updatedDraft.discount > 0 && !TransferDiscountRules.canApplyDiscount(updatedDraft.amount, updatedDraft.discount)) {
-                    Toast.makeText(AiChatActivity.this, "优惠金额不能大于或等于转账金额", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "优惠金额不能大于或等于转账金额");
                     model.saved = false;
                     return;
                 }
                 if (updatedDraft.fromAssetId <= 0 || updatedDraft.toAssetId <= 0 || updatedDraft.fromAssetId == updatedDraft.toAssetId) {
-                    Toast.makeText(AiChatActivity.this, "请指定两个不同的转出和转入资产账户。", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "请指定两个不同的转出和转入资产账户。");
                     model.saved = false;
                     return;
                 }
@@ -2108,19 +2104,19 @@ public class AiChatActivity extends AppCompatActivity {
                 }
                 
                 if (fromAccount == null || toAccount == null) {
-                    Toast.makeText(AiChatActivity.this, "找不到对应的资产账户。", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "找不到对应的资产账户。");
                     model.saved = false;
                     return;
                 }
                 
                 // 执行转账
                 financeViewModel.transferAsset(fromAccount, toAccount, updatedDraft.amount, updatedDraft.discount, updatedDraft.note);
-                Toast.makeText(AiChatActivity.this, "转账已完成。", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "转账已完成。");
             } else {
                 // 普通记账逻辑：若选中 AA 账本则分流至 AA 快捷入账（默认自己买单 + 全员均摊）
                 boolean isAaSelected = ledgerBinding != null && ledgerBinding.isSelectedAaLedger();
                 if (isAaSelected && updatedDraft.type != 0) {
-                    Toast.makeText(AiChatActivity.this, "AA 账本仅支持记录支出，请切换为支出或普通账本。", Toast.LENGTH_SHORT).show();
+                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "AA 账本仅支持记录支出，请切换为支出或普通账本。");
                     model.saved = false;
                     return;
                 }
@@ -2144,7 +2140,7 @@ public class AiChatActivity extends AppCompatActivity {
                                         "[AA·%s] 已记入 %.2f（%s买单·%d人均摊）",
                                         res.getLedgerName(), aaAmount, res.getPayerName(), res.getMemberCount()
                                 );
-                                Toast.makeText(AiChatActivity.this, tip, Toast.LENGTH_SHORT).show();
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, tip);
                             }
                         });
                     });
@@ -2186,11 +2182,11 @@ public class AiChatActivity extends AppCompatActivity {
             try {
                 amount = Double.parseDouble(etAmount.getText().toString().trim());
             } catch (Exception e) {
-                Toast.makeText(AiChatActivity.this, "请输入有效金额。", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "请输入有效金额。");
                 return null;
             }
             if (amount <= 0d) {
-                Toast.makeText(AiChatActivity.this, "金额需要大于 0。", Toast.LENGTH_SHORT).show();
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "金额需要大于 0。");
                 return null;
             }
 
