@@ -72,6 +72,8 @@ public final class MerchantRules {
             "出行", "交通", "文旅", "书店", "驿站", "菜场", "菜市场"
     };
 
+    private static final java.util.regex.Pattern DIGIT_ANY = java.util.regex.Pattern.compile("\\d");
+
     /** 明显不是商户名的字段/按钮词（标题兜底时跳过或重罚）。 */
     private static final String[] TITLE_LABEL_BLOCKLIST = {
             "金额", "说明", "方式", "时间", "状态", "详情", "账单", "付款", "收款",
@@ -81,6 +83,17 @@ public final class MerchantRules {
             "成功", "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
             "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐",
             "森林能量", "蚂蚁森林"
+    };
+
+    /** 非商户类字段标签：这类标签下一行的值（备注内容、时间、账户名、单号等）不能当作页面标题商户。 */
+    private static final String[] VALUE_ONLY_LABELS = {
+            "转账备注", "备注", "付款备注", "收款备注", "订单备注", "交易附言", "附言", "交易摘要",
+            "转账说明", "收款理由", "转账附言", "付款附言", "收款方备注",
+            "创建时间", "交易时间", "支付时间", "付款时间", "收款时间", "到账时间", "退款时间", "完成时间",
+            "对方账户", "收款账户", "付款账户", "转出账户", "转入账户", "到账账户",
+            "付款方式", "支付方式", "收款方式", "交易方式", "提现到", "到账银行", "银行卡",
+            "交易单号", "商户单号", "订单号", "订单编号", "商家订单号", "交易订单号",
+            "转账单号", "业务流水号", "交易流水号", "流水号", "凭证号"
     };
 
     private MerchantRules() {
@@ -137,6 +150,7 @@ public final class MerchantRules {
         AmountRules.AmountCandidate cand = AmountRules.findPrimaryAmount(lines);
         if (cand == null) return "";
         int amountLineIndex = cand.lineIndex;
+        String remarkValue = LabelValueExtractor.extractRemark(lines);
 
         // 只向上回溯 3 行找紧邻金额的标题；不再全页打分，避免把顶部导航「下拉刷新」、
         // 视频标签「测评」等页面任意位置的文字当成商户名。
@@ -151,6 +165,7 @@ public final class MerchantRules {
         }
         int to = Math.max(0, amountLineIndex - 3);
         for (int i = from; i >= to; i--) {
+            if (isValueOfNonMerchantLabel(lines, i) || isSameRemark(lines.get(i), remarkValue)) continue;
             String cleaned = titleCandidate(lines.get(i));
             if (!cleaned.isEmpty()) return cleaned;
         }
@@ -159,6 +174,7 @@ public final class MerchantRules {
         // 支付宝支付成功页在实付大字与商户行之间夹着「获得森林能量 20g」等噪声，
         // 只多看一行会漏掉真正的商户，因此向下最多扫 4 行（噪声由 titleCandidate 过滤）。
         for (int i = next; i < lines.size() && i <= amountLineIndex + 4; i++) {
+            if (isValueOfNonMerchantLabel(lines, i) || isSameRemark(lines.get(i), remarkValue)) continue;
             String cleaned = titleCandidate(lines.get(i));
             if (!cleaned.isEmpty()) return cleaned;
         }
@@ -178,7 +194,7 @@ public final class MerchantRules {
         if (AMOUNT_LINE.matcher(cleaned).matches() || AMOUNT_SYMBOL.matcher(cleaned).find()) return "";
         if (cleaned.contains("¥") || cleaned.contains("￥")) return "";
         if (containsAny(cleaned, TITLE_LABEL_BLOCKLIST)) return "";
-        boolean hasDigit = cleaned.matches(".*\\d.*");
+        boolean hasDigit = DIGIT_ANY.matcher(cleaned).find();
         if (hasDigit && (cleaned.contains("元") || cleaned.contains(".")
                 || !containsAny(cleaned, MERCHANT_SUFFIX_HINTS))) {
             return "";
@@ -201,6 +217,28 @@ public final class MerchantRules {
         }
         if (cjkCount == 0 && !(letterCount >= 2 && lettersOnly)) return "";
         return cleaned;
+    }
+
+    /** 当前行是否紧跟在备注/时间/账户/单号等非商户字段标签之后（属于字段的值而非商户名）。 */
+    private static boolean isValueOfNonMerchantLabel(List<String> lines, int index) {
+        if (lines == null || index <= 0 || index >= lines.size()) return false;
+        String prev = lines.get(index - 1);
+        if (prev == null) return false;
+        String label = prev.trim();
+        while (label.endsWith(":") || label.endsWith("：")) {
+            label = label.substring(0, label.length() - 1).trim();
+        }
+        if (label.isEmpty() || label.length() > 8) return false;
+        for (String l : VALUE_ONLY_LABELS) {
+            if (l.equals(label)) return true;
+        }
+        return false;
+    }
+
+    /** 当前行是否恰好等于页面备注的值（备注属于摘要信息，不应覆盖商户名）。 */
+    private static boolean isSameRemark(String line, String remark) {
+        if (line == null || remark == null || remark.isEmpty()) return false;
+        return remark.equals(line.trim()) || remark.equals(MerchantNameFilter.sanitize(line));
     }
 
     private static boolean containsAny(String text, String[] words) {

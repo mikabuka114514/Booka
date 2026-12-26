@@ -299,7 +299,7 @@ public final class LocalAutoTrackRulePack {
     /** 转入/充值到钱包：余额宝-单次转入、余额宝自动转入、笔笔攒、转入余额宝、零钱充值、银行卡转出到余额宝 … */
     private static final Pattern WALLET_IN_PATTERN = Pattern.compile(
             WALLET_TERM + WALLET_SEP + "(?:单次转入|自动转入|定时转入|工资转入|心愿转入|笔笔攒|转入|买入|充值|存入)"
-                    + "|(?:转入|充值到?|充入|存入|转出到|提现到)" + WALLET_SEP + WALLET_TERM);
+                    + "|(?:转入|充值到?|充入|(?<!已)存入|转出到|提现到)" + WALLET_SEP + WALLET_TERM);
 
     /** 从钱包转出/提现：余额宝-快速转出、余额宝提现、零钱提现、余额宝转出到银行卡、转出余额宝 … */
     private static final Pattern WALLET_OUT_PATTERN = Pattern.compile(
@@ -827,6 +827,9 @@ public final class LocalAutoTrackRulePack {
     public static Result matchFlow(String text) {
         if (text == null || text.trim().isEmpty()) return null;
         String normalized = normalize(text);
+        // 「已存入零钱/零钱通」是收款到账完成状态（外部资金入账），不是银行卡向钱包充值互转；
+        // 中性化处理可避免其中的「存入零钱」子串被误判为 L2-WALLET-IN 内部转账。
+        normalized = normalized.replace("已存入零钱通", "已到账").replace("已存入零钱", "已到账");
         String[] variants = variantsFromNormalized(normalized);
         String joined = combinedText(variants);
 

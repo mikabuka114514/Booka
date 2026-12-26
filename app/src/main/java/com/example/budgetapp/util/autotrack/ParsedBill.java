@@ -355,7 +355,10 @@ public final class ParsedBill {
             bill.transferEvidence = looksLikeInternalTransfer(extractLines);
             if (bill.transferEvidence) {
                 String st = bill.matchedState == null ? "" : bill.matchedState;
-                if (st.isEmpty() || st.contains("转") || st.contains("提现")) {
+                // 金额带显式「+」号且已判定为收入时，用户资金明确增加（如红包/收款入账），
+                // 不得被兜底互转规则翻成内部转账（type = 2）。
+                boolean explicitPositiveIncome = bill.type == 1 && cand != null && cand.positiveSign;
+                if (!explicitPositiveIncome && (st.isEmpty() || st.contains("转") || st.contains("提现"))) {
                     bill.type = 2;
                 }
             }
@@ -471,6 +474,22 @@ public final class ParsedBill {
             } else {
                 bill.merchant = "";
                 bill.matchedLabel = "仅识别到商品标题";
+            }
+
+            // 4.01 仅 text 行未提取到商户时（部分节点只暴露 desc），回退到含 desc 的全量行提取标题商户
+            //      （MerchantRules 已过滤备注值/时间值/账户值等非商户标签值，不会把备注当商户）。
+            if ((bill.merchant == null || bill.merchant.isEmpty()) && extractLines != normLines && !normLines.isEmpty()) {
+                String fallbackTitle = MerchantRules.extractFromLines(normLines);
+                if (isSameFieldValue(fallbackTitle, acquirerName) || isSameFieldValue(fallbackTitle, paymentInstrument)
+                        || MerchantNameFilter.isChannelName(fallbackTitle)) {
+                    fallbackTitle = "";
+                }
+                if (fallbackTitle != null && !fallbackTitle.isEmpty()
+                        && (productTitle.isEmpty() || (!productTitle.equals(fallbackTitle)
+                            && !productTitle.contains(fallbackTitle) && !fallbackTitle.contains(productTitle)))) {
+                    bill.merchant = fallbackTitle;
+                    bill.matchedLabel = "全量行标题兜底";
+                }
             }
 
             // 4.0 提现详情页的目标银行卡属于支付工具，不是商户。
@@ -731,12 +750,30 @@ public final class ParsedBill {
                 if (isWalletWithdrawalLine(compact)) {
                     return true;
                 }
-                if (compact.contains("转账")) hasTransferWord = true;
+                if (containsTransferActionWord(compact)) hasTransferWord = true;
                 for (String label : accountLabels) {
                     if (ChannelRule.lineHasLabel(raw, label)) hasAccountLabel = true;
                 }
             }
             return hasTransferWord && hasAccountLabel;
+        }
+
+        private static final String[] TRANSFER_LABEL_PREFIXES = {
+                "转账备注", "转账说明", "转账附言", "转账单号", "转账编号",
+                "转账限额", "转账手续费", "转账方式", "转账渠道", "转账银行"
+        };
+
+        /**
+         * 判断当前行是否包含「转账」动作语义，而不是「转账备注/转账单号/转账手续费」等字段标签。
+         * 避免红包、收款页里的「转账备注」标签被当成互转动词，与「对方账户」等标签叠加误判为内部转账。
+         */
+        private static boolean containsTransferActionWord(String compact) {
+            if (compact == null || !compact.contains("转账")) return false;
+            String cleaned = compact;
+            for (String tag : TRANSFER_LABEL_PREFIXES) {
+                cleaned = cleaned.replace(tag, "");
+            }
+            return cleaned.contains("转账");
         }
 
         private static final String[] WITHDRAWAL_INFO_WORDS = {
