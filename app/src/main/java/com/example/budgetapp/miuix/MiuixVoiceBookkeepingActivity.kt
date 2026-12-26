@@ -1,16 +1,13 @@
 package com.example.budgetapp.miuix
 
 import android.Manifest
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognitionListener
-import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.setContent
@@ -145,7 +142,8 @@ class MiuixVoiceBookkeepingActivity : AppCompatActivity() {
 
     private fun startListening() {
         destroyRecognizer()
-        val component = resolveRecognitionComponent()
+        val component = com.example.budgetapp.util.SystemSpeechRecognitionHelper
+            .resolveRecognitionComponent(this)
         if (component == null) {
             showError(
                 title = "系统语音识别不可用",
@@ -189,81 +187,6 @@ class MiuixVoiceBookkeepingActivity : AppCompatActivity() {
                 action = VoiceErrorAction.RETRY_LISTEN
             )
         }
-    }
-
-    /**
-     * 解析可用的系统语音识别服务组件。
-     *
-     * `SpeechRecognizer.isRecognitionAvailable()` 只检查系统里是否存在 RecognitionService，
-     * 不会检查系统是否选中了默认服务。HyperOS / 部分国产 ROM 上默认服务未配置
-     * （Settings.Secure.VOICE_RECOGNITION_SERVICE 为空），此时直接用系统默认创建识别器
-     * 会在 startListening 时打印 “no selected voice recognition service” 并回调 ERROR_CLIENT。
-     * 因此优先使用系统默认服务；默认服务缺失或不在可查询列表里时，从 PackageManager
-     * 查询到的服务中挑选系统预装 / 常见语音服务显式传入。
-     */
-    private fun resolveRecognitionComponent(): ComponentName? {
-        val resolved = try {
-            packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        val candidates = ArrayList<ComponentName>()
-        for (info in resolved) {
-            val si = info?.serviceInfo ?: continue
-            if (si.packageName == packageName) continue
-            if (!si.exported) continue
-            candidates.add(ComponentName(si.packageName, si.name))
-        }
-        if (candidates.isEmpty()) return null
-
-        val selected = try {
-            Settings.Secure.getString(contentResolver, "voice_recognition_service")
-        } catch (_: Throwable) {
-            null
-        }
-        val selectedComponent = selected
-            ?.takeIf { it.isNotBlank() }
-            ?.let { ComponentName.unflattenFromString(it) }
-        if (selectedComponent != null && candidates.contains(selectedComponent)) {
-            return selectedComponent
-        }
-        return pickBestRecognitionComponent(candidates)
-    }
-
-    private fun pickBestRecognitionComponent(candidates: List<ComponentName>): ComponentName {
-        var best = candidates[0]
-        var bestScore = scoreRecognitionComponent(best)
-        for (i in 1 until candidates.size) {
-            val candidate = candidates[i]
-            val score = scoreRecognitionComponent(candidate)
-            if (score > bestScore) {
-                best = candidate
-                bestScore = score
-            }
-        }
-        return best
-    }
-
-    private fun scoreRecognitionComponent(component: ComponentName): Int {
-        var score = 0
-        try {
-            val si = packageManager.getServiceInfo(component, 0)
-            if (si.enabled) score += 5
-            val appInfo = si.applicationInfo
-            if (appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0) {
-                score += 10
-            }
-        } catch (_: Throwable) {
-        }
-        val pkg = component.packageName.lowercase(Locale.ROOT)
-        when {
-            pkg == "com.miui.voiceassist" || pkg.startsWith("com.xiaomi.") -> score += 20
-            pkg == "com.google.android.googlequicksearchbox" || pkg == "com.google.android.tts" -> score += 15
-            pkg.startsWith("com.huawei.vassistant") || pkg.startsWith("com.hihonor.") -> score += 15
-            pkg.contains("iflytek") || pkg.contains("speech") || pkg.contains("voice") -> score += 3
-        }
-        if (component.className.contains("RecognitionService")) score += 2
-        return score
     }
 
     private fun createRecognitionListener(r: SpeechRecognizer): RecognitionListener {

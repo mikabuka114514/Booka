@@ -330,7 +330,8 @@ public class AiChatActivity extends AppCompatActivity {
             return;
         }
         dismissSystemSpeechSheet();
-        android.content.ComponentName component = resolveRecognitionComponent();
+        android.content.ComponentName component =
+                com.example.budgetapp.util.SystemSpeechRecognitionHelper.resolveRecognitionComponent(this);
         if (component == null) {
             Toast.makeText(this, "当前设备没有可用的系统语音识别服务", Toast.LENGTH_SHORT).show();
             return;
@@ -369,12 +370,22 @@ public class AiChatActivity extends AppCompatActivity {
             }
             @Override public void onError(int error) {
                 if (systemSpeechRecognizer != r) return;
+                String partial = chatState.getVoicePartialText().trim();
                 dismissSystemSpeechSheet();
                 if (error == android.speech.SpeechRecognizer.ERROR_NO_MATCH
                         || error == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
-                } else {
+                    if (!partial.isEmpty()) {
+                        addMessage(ChatMessage.mine(partial, null));
+                        processTextAccounting(partial);
+                    } else {
+                        Toast.makeText(AiChatActivity.this, "没有听清，请重试", Toast.LENGTH_SHORT).show();
+                    }
+                } else if (aiConfig.isAudioReady()) {
                     startAudioFallback("系统语音识别失败。");
+                } else {
+                    Toast.makeText(AiChatActivity.this,
+                            com.example.budgetapp.util.SystemSpeechRecognitionHelper.describeError(error),
+                            Toast.LENGTH_LONG).show();
                 }
             }
             @Override public void onResults(android.os.Bundle results) {
@@ -432,38 +443,6 @@ public class AiChatActivity extends AppCompatActivity {
                 r.destroy();
             } catch (Throwable ignored) {}
         }
-    }
-
-    private android.content.ComponentName resolveRecognitionComponent() {
-        java.util.List<android.content.pm.ResolveInfo> resolved;
-        try {
-            resolved = getPackageManager().queryIntentServices(
-                    new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0);
-        } catch (Throwable t) {
-            return null;
-        }
-        if (resolved == null) return null;
-        ArrayList<android.content.ComponentName> candidates = new ArrayList<>();
-        String selfPkg = getPackageName();
-        for (android.content.pm.ResolveInfo info : resolved) {
-            if (info == null || info.serviceInfo == null) continue;
-            if (selfPkg.equals(info.serviceInfo.packageName)) continue;
-            if (!info.serviceInfo.exported) continue;
-            candidates.add(new android.content.ComponentName(
-                    info.serviceInfo.packageName, info.serviceInfo.name));
-        }
-        if (candidates.isEmpty()) return null;
-        try {
-            String selected = android.provider.Settings.Secure.getString(
-                    getContentResolver(), "voice_recognition_service");
-            if (selected != null && !selected.trim().isEmpty()) {
-                android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(selected);
-                if (cn != null && candidates.contains(cn)) {
-                    return cn;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return candidates.get(0);
     }
 
     private void transcribeInternalAudio(java.io.File file) {
@@ -634,7 +613,9 @@ public class AiChatActivity extends AppCompatActivity {
             return;
         }
         if (!aiConfig.isAudioReady()) {
-            Toast.makeText(this, message + " 未配置音频模型，请改用文本输入。", Toast.LENGTH_LONG).show();
+            Toast.makeText(this,
+                    message + " 未配置音频模型；请确认系统语音输入已启用，或改用文本输入。",
+                    Toast.LENGTH_LONG).show();
             return;
         }
         Toast.makeText(this, message + " 将改为录音转写。", Toast.LENGTH_SHORT).show();
