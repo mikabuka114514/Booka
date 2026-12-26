@@ -13,7 +13,6 @@ import android.os.Build;
 
 import androidx.core.content.ContextCompat;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.assets.AssetReminderRules;
 import com.example.budgetapp.database.AssetAccount;
@@ -172,7 +171,7 @@ public final class AssetReminderManager {
                         "资产余额提醒",
                         lines.get(0) + (lines.size() > 1 ? String.format(Locale.CHINA, " 等 %d 个账户", lines.size()) : ""),
                         joinLines(lines),
-                        new Intent(app, MainActivity.class)
+                        AppIconManager.createLaunchIntent(app)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                         REQUEST_CODE_BALANCE
                 );
@@ -273,6 +272,7 @@ public final class AssetReminderManager {
             );
             Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_booka)
+                    .setLargeIcon(AppIconManager.getNotificationLargeIcon(context))
                     .setContentTitle(title)
                     .setContentText(contentText)
                     .setStyle(new Notification.BigTextStyle().bigText(bigText))

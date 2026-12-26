@@ -17,7 +17,6 @@ import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.Transaction;
 
@@ -179,7 +178,7 @@ public final class SuperIslandNotifier {
         channel.setDescription("记账成功后的提醒通知");
         manager.createNotificationChannel(channel);
 
-        Intent openIntent = new Intent(context, MainActivity.class)
+        Intent openIntent = AppIconManager.createLaunchIntent(context)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 context, 0, openIntent,
@@ -187,6 +186,7 @@ public final class SuperIslandNotifier {
 
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(context))
                 .setContentTitle(title)
                 .setContentText(content)
                 .setAutoCancel(!ongoing)
@@ -236,7 +236,7 @@ public final class SuperIslandNotifier {
             }
 
             Bundle pics = new Bundle();
-            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher));
+            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, AppIconManager.getCurrentIconRes(context)));
             Bundle actions = new Bundle();
             actions.putParcelable(ACTION_KEY, new Notification.Action
                     .Builder(Icon.createWithResource(context, R.drawable.ic_stat_booka), "查看", contentIntent)
@@ -283,7 +283,7 @@ public final class SuperIslandNotifier {
         String title = "已记账 · " + typeLabel;
         String content = categoryText.isEmpty() ? amountText : amountText + " · " + categoryText;
 
-        Intent openIntent = new Intent(context, MainActivity.class)
+        Intent openIntent = AppIconManager.createLaunchIntent(context)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 context, 0, openIntent,
@@ -291,6 +291,7 @@ public final class SuperIslandNotifier {
 
         Notification.Builder builder = new Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(context))
                 .setContentTitle(title)
                 .setContentText(content)
                 .setAutoCancel(true)
@@ -434,7 +435,7 @@ public final class SuperIslandNotifier {
             }
 
             Bundle pics = new Bundle();
-            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher));
+            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, AppIconManager.getCurrentIconRes(context)));
             Bundle actions = new Bundle();
             actions.putParcelable(ACTION_KEY, new Notification.Action
                     .Builder(

@@ -19,11 +19,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
-import com.example.budgetapp.MainActivity
 import com.example.budgetapp.R
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
+import com.example.budgetapp.util.AppIconManager
 import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
@@ -246,7 +246,7 @@ class KeepAliveService : Service() {
             0
         }
         return listOf(
-            quiet, a11yRunning, symbol, todayExpense, todayIncome,
+            quiet, AppIconManager.getCurrentIcon(this).key, a11yRunning, symbol, todayExpense, todayIncome,
             showExpense, showIncome, leftAction, rightAction, accentColor,
             KeepAliveSettings.isEnabled(this)
         ).joinToString("|")
@@ -300,7 +300,7 @@ class KeepAliveService : Service() {
 
     private fun buildMinimalNotification(quiet: Boolean): Notification {
         val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
-        return NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_booka)
             .setContentTitle("后台保活运行中")
             .setOngoing(true)
@@ -309,7 +309,8 @@ class KeepAliveService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        AppIconManager.getNotificationLargeIcon(this)?.let { builder.setLargeIcon(it) }
+        return builder.build()
     }
 
     /** 按当前日期重新绑定今日收支查询；跨天后重新绑定以刷新日期区间。 */
@@ -401,7 +402,7 @@ class KeepAliveService : Service() {
             }
             PendingIntent.getActivity(this, 0, settingsIntent, flags)
         } else {
-            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
+            PendingIntent.getActivity(this, 0, AppIconManager.createLaunchIntent(this), flags)
         }
         // 展开通知后的「记一笔」快捷操作，直接进入记账编辑页（与悬浮交易窗/小组件同一入口）。
         val quickAddIntent = Intent(this, MiuixRecordEditorActivity::class.java).apply {
@@ -460,6 +461,7 @@ class KeepAliveService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentIntent)
+        AppIconManager.getNotificationLargeIcon(this)?.let { builder.setLargeIcon(it) }
         if (accentColor != 0) builder.setColor(accentColor)
         return builder.build()
     }

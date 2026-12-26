@@ -158,6 +158,7 @@ public final class ImportProgressNotifier {
 
         Notification.Builder builder = new Notification.Builder(app, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(app))
                 .setContentTitle(title)
                 .setContentText(content)
                 .setOngoing(ongoing)
@@ -249,7 +250,7 @@ public final class ImportProgressNotifier {
                             .put("type", 2));
 
             Bundle pics = new Bundle();
-            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher));
+            pics.putParcelable(PIC_KEY, Icon.createWithResource(context, AppIconManager.getCurrentIconRes(context)));
 
             Bundle extras = new Bundle();
             extras.putString("miui.focus.param",

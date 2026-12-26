@@ -28,7 +28,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
@@ -36,6 +35,7 @@ import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
 import com.example.budgetapp.recognition.RecognitionRulePack;
 import com.example.budgetapp.util.AssistantConfig;
+import com.example.budgetapp.util.AppIconManager;
 import com.example.budgetapp.util.AutoAssetManager;
 import com.example.budgetapp.util.autotrack.AutoTrackConfirmQueue;
 import com.example.budgetapp.util.KeywordManager;
@@ -3063,12 +3063,13 @@ public class SelectToSpeakService extends AccessibilityService {
                         CHANNEL_ID, "自动记账服务监控", NotificationManager.IMPORTANCE_LOW);
                 if (manager != null) manager.createNotificationChannel(channel);
             }
-            Intent intent = new Intent(this, MainActivity.class);
+            Intent intent = AppIconManager.createLaunchIntent(this);
             PendingIntent pendingIntent = PendingIntent.getActivity(
                     this, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ?
                     new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
             Notification notification = builder.setSmallIcon(R.drawable.ic_stat_booka)
+                    .setLargeIcon(AppIconManager.getNotificationLargeIcon(this))
                     .setContentTitle("布卡记账").setContentText("招财进宝 财源广进").setContentIntent(pendingIntent).setOngoing(true).build();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);

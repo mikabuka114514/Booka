@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat;
 
 import com.example.budgetapp.BuildConfig;
 import com.example.budgetapp.R;
+import com.example.budgetapp.util.AppIconManager;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -869,6 +870,7 @@ public final class FeaturePackManager {
             boolean ongoing = status.isBusy();
             NotificationCompat.Builder builder = new NotificationCompat.Builder(app, NOTIFY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_miuix_refresh)
+                    .setLargeIcon(AppIconManager.getNotificationLargeIcon(app))
                     .setContentTitle(pack.displayName)
                     .setContentText(status.message)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(status.message))

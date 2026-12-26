@@ -278,6 +278,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                                     .clickable {
                                         if (!isSelected && AppIconManager.switchIcon(context, icon)) {
                                             currentAppIcon = icon
+                                            com.example.budgetapp.service.KeepAliveService.refreshNotification(context)
                                             MiuixToastHelper.showShort(
                                                 context,
                                                 "已切换应用图标，部分桌面需返回桌面等待几秒刷新"

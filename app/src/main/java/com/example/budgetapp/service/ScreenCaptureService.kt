@@ -18,10 +18,10 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
-import com.example.budgetapp.MainActivity
 import com.example.budgetapp.R
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.RootHelper
+import com.example.budgetapp.util.AppIconManager
 import com.example.budgetapp.util.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,17 +155,18 @@ class ScreenCaptureService : Service() {
             manager.createNotificationChannel(channel)
         }
         val contentIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, AppIconManager.createLaunchIntent(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_booka)
             .setContentTitle("布卡记账正在截图")
             .setContentText("正在截取当前屏幕并准备识别账单…")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentIntent)
-            .build()
+        AppIconManager.getNotificationLargeIcon(this)?.let { builder.setLargeIcon(it) }
+        return builder.build()
     }
 
     private fun toast(message: String) {

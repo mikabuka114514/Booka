@@ -13,9 +13,9 @@ import android.os.Build;
 
 import androidx.core.content.ContextCompat;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.service.SmsBillActionReceiver;
+import com.example.budgetapp.util.AppIconManager;
 import com.example.budgetapp.util.SuperIslandNotifier;
 import com.google.gson.Gson;
 
@@ -138,6 +138,7 @@ public final class SmsBookkeepingNotifier {
 
         Notification.Builder builder = new Notification.Builder(appContext, channelId)
                 .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(appContext))
                 .setContentTitle(title)
                 .setContentText(contentText)
                 .setStyle(new Notification.BigTextStyle().bigText(bigText))
@@ -185,7 +186,7 @@ public final class SmsBookkeepingNotifier {
         String content = clean.isEmpty()
                 ? "这条短信对应的交易已经记过账，未重复入账"
                 : clean + " · 已入账，未重复记录";
-        Intent openIntent = new Intent(appContext, MainActivity.class)
+        Intent openIntent = AppIconManager.createLaunchIntent(appContext)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentPi = PendingIntent.getActivity(
                 appContext,
@@ -194,6 +195,7 @@ public final class SmsBookkeepingNotifier {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(appContext, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(appContext))
                 .setContentTitle("该笔已记账")
                 .setContentText(content)
                 .setStyle(new Notification.BigTextStyle().bigText(content))
