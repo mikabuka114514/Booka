@@ -1,5 +1,7 @@
 package com.example.budgetapp.miuix
 
+import com.example.budgetapp.pack.FeaturePackManager
+
 sealed class SettingsSearchAction {
     data class Route(val route: MiuixSettingsRoute) : SettingsSearchAction()
     data object ClearSearch : SettingsSearchAction()
@@ -18,7 +20,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "主题设置",
             path = "外观与交互",
-            keywords = "暗色 深色 浅色 配色 颜色 莫奈 壁纸 theme dark color os4 cmf",
+            keywords = "暗色 深色 浅色 配色 颜色 莫奈 壁纸 theme dark color os4 cmf 深浅色 配色来源 顶栏样式 调色板 种子色 液态玻璃 动态边缘高光",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.ThemeSettings)
         ),
         SettingsSearchItem(
@@ -32,6 +34,12 @@ object MiuixSettingsSearchIndex {
             path = "外观与交互",
             keywords = "启动页 首页 默认 tab 账单 记账 资产 预算 统计",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.DefaultPage)
+        ),
+        SettingsSearchItem(
+            title = "顶栏图标",
+            path = "外观与交互",
+            keywords = "顶栏 图标 按钮 自定义 显示 隐藏 收起 更多 菜单 顺序 排序 上移 下移 板块 底栏 记账 首页 overflow topbar 资产 明细 预算",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.TopBarIcons)
         ),
         SettingsSearchItem(
             title = "振动反馈",
@@ -63,18 +71,78 @@ object MiuixSettingsSearchIndex {
             keywords = "备注 单行 省略 列表 显示",
             action = SettingsSearchAction.ClearSearch
         ),
+        SettingsSearchItem(
+            title = "记账加号按钮位置",
+            path = "外观与交互",
+            keywords = "加号 记账按钮 悬浮按钮 圆钮 底栏 fab 位置 底部 placement",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
+            title = "记账模板",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "模板 快速记账 预设 分类 账户 标签 金额 template",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.EntryTemplateManager)
+        ),
+        SettingsSearchItem(
+            title = "批量编辑账单",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "批量 多选 批量修改 改分类 改标签 改备注 批量删除 撤销",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.BatchEdit)
+        ),
+        SettingsSearchItem(
+            title = "报销单",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "报销 垫付 归集 分摊 到账 撤销 报销单归集",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.ReimbursementClaims)
+        ),
+        SettingsSearchItem(
+            title = "财务体检报告",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "月报 年报 月度 年度 储蓄率 消费结构 消费习惯 报告 report",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.FinancialReport)
+        ),
+        SettingsSearchItem(
+            title = "净资产趋势",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "资产走势 资产趋势 快照 净资产 负债 趋势图 trend",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AssetTrend)
+        ),
+        SettingsSearchItem(
+            title = "理财台账",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "基金 股票 买入 卖出 浮盈 已实现盈亏 持仓 移动加权成本 投资 investment",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.FeatureCenter)
+        ),
+        SettingsSearchItem(
+            title = "存钱计划",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "365天 52周 存单法 攒钱 储蓄 目标 存钱 计划 saving",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.SavingPlan)
+        ),
+        SettingsSearchItem(
+            title = "预算对比与年度视图",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "年度预算 预算对比 月度对比 上月 沿用上月预算 年度视图 汇总 overview",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.BudgetOverview)
+        ),
+        SettingsSearchItem(
+            title = "信用卡免息期速查",
+            path = "外观与交互 › 效率工具箱",
+            keywords = "免息 免息期 账单日 还款日 免息天数 信用卡 速查 interest free",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.InterestFree)
+        ),
 
         // 记账管理（常藏在较深入口）
         SettingsSearchItem(
             title = "分类设置",
             path = "记账管理",
-            keywords = "支出分类 收入分类 二级分类 分类管理 图标",
+            keywords = "支出分类 收入分类 二级分类 分类管理 图标 分类预设 预设分类 启用二级分类 详细分类 自定义分类 分类图标",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.CategorySettings)
         ),
         SettingsSearchItem(
             title = "预算管理",
             path = "记账管理",
-            keywords = "月预算 分类预算 超支 结转 budget",
+            keywords = "月预算 分类预算 超支 结转 budget 启用预算模块 详细预算 日历预算底色 预算卡片",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.BudgetManagement)
         ),
         SettingsSearchItem(
@@ -90,16 +158,46 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.RecordManagement)
         ),
         SettingsSearchItem(
+            title = "多账本",
+            path = "记账管理",
+            keywords = "多账本 开关 切换账本 长按 记账 账本",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.RecordManagement)
+        ),
+        SettingsSearchItem(
+            title = "账本管理",
+            path = "记账管理",
+            keywords = "多账本 账本 切换账本 新建账本 归档 账本列表 AA 多人记账 ledger",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.LedgerManager)
+        ),
+        SettingsSearchItem(
+            title = "AA 同步服务器",
+            path = "记账管理",
+            keywords = "AA 多人 同步 服务器 地址 建房 口令 cloudflare worker 多人记账",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.RecordManagement)
+        ),
+        SettingsSearchItem(
             title = "资产分类设置",
             path = "记账管理",
-            keywords = "账户 资产类型 银行卡 现金 信用卡 负债",
+            keywords = "账户 资产类型 银行卡 现金 信用卡 负债 开启资产分类 资产分类 分类 添加分类",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AssetCategorySettings)
         ),
         SettingsSearchItem(
-            title = "自动资产识别",
-            path = "记账管理",
-            keywords = "账户识别 支付方式 支付宝 微信 银行卡 尾号",
+            title = "资产设置",
+            path = "记账管理 › 资产设置",
+            keywords = "自动资产 自动资产识别 自动资产关联 关联规则 来源应用 目标账户 默认资产账户 默认资产 总资产显示所有类型 每日活期计息 利息 账户识别 支付方式 支付宝 微信 银行卡 尾号",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoAsset)
+        ),
+        SettingsSearchItem(
+            title = "按分类记忆关联资产",
+            path = "记账管理 › 资产设置",
+            keywords = "类别 分类 自动绑定 绑定资产 绑定账户 资产账户 记住 上次账户 上次使用 记一笔 自动带出 记忆 开关",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoAsset)
+        ),
+        SettingsSearchItem(
+            title = "关联资产记忆",
+            path = "记账管理 › 资产设置",
+            keywords = "按分类记忆 记住的上次账户 分类账户记忆 查看 删除 清理 移除 记忆列表",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.QuickAssetMemory)
         ),
         SettingsSearchItem(
             title = "周期记账",
@@ -120,9 +218,9 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AssetReminder)
         ),
         SettingsSearchItem(
-            title = "统计模块设置",
+            title = "管理统计板块",
             path = "记账管理",
-            keywords = "报表 卡片 隐藏 排序 统计页",
+            keywords = "统计模块设置 统计模块显示 统计页 统计模块 板块 卡片 显示 隐藏 排序 报表",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.StatsSections)
         ),
         SettingsSearchItem(
@@ -142,7 +240,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "AI 记账配置",
             path = "记账与 AI",
-            keywords = "大模型 api key openai deepseek gemini 模型 mobiinfer 本地模型 端侧 ollama lmstudio",
+            keywords = "大模型 api key openai deepseek gemini 模型 mobiinfer 本地模型 端侧 ollama lmstudio 启用 AI 记账 截图自动保存 照片备注 对话历史 预设问题 允许模型思考 展示思考过程 快速填充预设",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AiSetting)
         ),
         SettingsSearchItem(
@@ -172,13 +270,51 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "AI 使用指南",
             path = "记账与 AI › AI",
-            keywords = "教程 帮助 配置指南",
+            keywords = "教程 帮助 配置指南 使用指南 AI 记账使用指南 指南 apikey",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AiGuide)
+        ),
+        SettingsSearchItem(
+            title = "AI 识别提示词编辑",
+            path = "记账与 AI › AI 记账配置",
+            keywords = "提示词 prompt 编辑器 自定义 导入 导出 恢复默认 清空",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AiPromptEditor)
         ),
         SettingsSearchItem(
             title = "记账助手设置",
             path = "记账与 AI",
-            keywords = "无障碍 识别 截图 通道 支付宝 微信 美团 京东 短信 小爱 自动记账",
+            keywords = "无障碍 识别 截图 通道 支付宝 微信 美团 京东 短信 小爱 自动记账 无障碍自动记账 银行短信自动记账 短信核对方式 显示资产模块 显示明细模块 本地向量智能分类 向量学习 离线识别组件 小爱 AI 记账劫持 接管小爱 三指上滑 澎湃 AI 系统识图 Shizuku 保活 收支关键字管理 系统无障碍服务设置 支付通知监听授权 系统悬浮窗权限设置",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AssistantManager)
+        ),
+        SettingsSearchItem(
+            title = "分类规则",
+            path = "记账与 AI › 记账助手设置",
+            keywords = "自动标签 自动归类 关键词 金额区间 自动分类 分类规则 备注关键词",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTagSettings)
+        ),
+        SettingsSearchItem(
+            title = "向量学习与样本管理",
+            path = "记账与 AI › 记账助手设置",
+            keywords = "本地智能分类学习 本地向量智能分类 向量 向量库 模型 样本 学习 训练 BGE 离线语义",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.VectorLearning)
+        ),
+        SettingsSearchItem(
+            title = "离线识别组件",
+            path = "记账与 AI › 记账助手设置",
+            keywords = "OCR 向量模型 组件 离线包 下载 更新 导入 组件管理",
+            action = SettingsSearchAction.Route(
+                MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, false)
+            )
+        ),
+        SettingsSearchItem(
+            title = "短信记账",
+            path = "记账与 AI › 记账助手设置",
+            keywords = "银行短信自动记账 动账短信 短信 核对方式 通知栏 弹出式 实况 弹窗",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.AssistantManager)
+        ),
+        SettingsSearchItem(
+            title = "小爱 AI 记账劫持",
+            path = "记账与 AI › 记账助手设置",
+            keywords = "澎湃 OS 小爱 劫持 LSPosed 接管 三指上滑 系统框架 钱包 未触发 内置 AI",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AssistantManager)
         ),
         SettingsSearchItem(
@@ -220,7 +356,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "记账成功提醒",
             path = "记账与 AI",
-            keywords = "提醒 通知 超级岛 小米超级岛 island",
+            keywords = "提醒 通知 超级岛 小米超级岛 island 提醒样式 弹出悬浮通知 OPPO 流体云 vivo 原子岛 荣耀灵动胶囊 实况通知",
             action = SettingsSearchAction.ClearSearch
         ),
         SettingsSearchItem(
@@ -235,6 +371,24 @@ object MiuixSettingsSearchIndex {
             title = "数据备份与恢复",
             path = "数据与安全",
             keywords = "导出 导入 zip csv 本地备份 恢复 迁移",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.BackupRestore)
+        ),
+        SettingsSearchItem(
+            title = "导入批次管理",
+            path = "数据与安全 › 数据备份与恢复",
+            keywords = "导入批次 撤销导入 整批撤销 导入记录 回滚",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.BackupRestore)
+        ),
+        SettingsSearchItem(
+            title = "银行流水导入 (PDF)",
+            path = "数据与安全 › 数据备份与恢复",
+            keywords = "pdf 银行流水 账单导入 流水 解析",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.BackupRestore)
+        ),
+        SettingsSearchItem(
+            title = "通用智能导入",
+            path = "数据与安全 › 数据备份与恢复",
+            keywords = "csv excel json zip 智能导入 模板 导出模板 导入账单",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.BackupRestore)
         ),
         SettingsSearchItem(
@@ -284,7 +438,13 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "MCP 服务",
             path = "高级与诊断",
-            keywords = "mcp 本地服务 127.0.0.1 ai 客户端",
+            keywords = "mcp 本地服务 127.0.0.1 ai 客户端 启用本地 mcp 允许 ai 修改账单 写入 增删改 账单",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.McpSettings)
+        ),
+        SettingsSearchItem(
+            title = "允许 AI 修改账单",
+            path = "高级与诊断 › MCP 服务",
+            keywords = "mcp 写入 修改 删除 新增 账单 授权 权限 ai 客户端",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.McpSettings)
         ),
         SettingsSearchItem(
@@ -296,7 +456,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "日志",
             path = "高级与诊断",
-            keywords = "自动记账日志 调试 log 排查",
+            keywords = "自动记账日志 调试 log 排查 应用运行日志 无障碍文本抓取 按模块筛选 按应用筛选",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrackLog)
         ),
 
@@ -304,13 +464,25 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "版本更新",
             path = "关于",
-            keywords = "版本 更新 亮点 更新日志 自动检测 新版本 update release",
+            keywords = "版本 更新 亮点 更新日志 自动检测 检查更新 新版本 update release",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.ReleaseHighlights)
         ),
         SettingsSearchItem(
             title = "关于",
             path = "关于",
             keywords = "版本 更新 开源 协议 隐私政策",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.About)
+        ),
+        SettingsSearchItem(
+            title = "新手引导",
+            path = "关于",
+            keywords = "功能指南 引导 教程 手势 onboarding",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.About)
+        ),
+        SettingsSearchItem(
+            title = "GitHub 开源地址",
+            path = "关于",
+            keywords = "github 开源 仓库 源码 地址 booka",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.About)
         ),
         SettingsSearchItem(
