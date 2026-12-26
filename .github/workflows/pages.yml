@@ -5,7 +5,6 @@ on:
     branches: ["dev/main", "main"]
     paths:
       - "website/**"
-      - "app/build.gradle.kts"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -27,13 +26,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Sync version from Gradle
-        run: |
-          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)
-          echo "Syncing website version to $VER"
-          if [ -n "$VER" ]; then
-            sed -i -E "s/v[0-9]+\.[0-9]+\.[0-9]+/v${VER}/g; s/VERSION [0-9]+\.[0-9]+\.[0-9]+/VERSION ${VER}/g" website/index.html
-          fi
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
