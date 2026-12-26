@@ -371,7 +371,7 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TopBarIcons, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "顶栏图标",
                                         summary = if (topBarHiddenIconCount == 0) {
-                                            "自定义各页面顶栏直接显示的图标"
+                                            "自定义顶栏按钮显示与顺序，可跨板块拖动"
                                         } else {
                                             "已收起 $topBarHiddenIconCount 个图标，点击自定义"
                                         },
