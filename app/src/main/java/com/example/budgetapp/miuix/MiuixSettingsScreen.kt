@@ -399,22 +399,21 @@ fun MiuixSettingsScreen(
                                             MiuixToastHelper.showShort(context, "已设置为: ${quickItems[idx]}")
                                         }
                                     )
-                                    val fabItems = listOf("顶栏右上角", "右下角悬浮按钮")
-                                    var quickAddFabEnabled by remember {
-                                        mutableStateOf(appPrefs.getBoolean("quick_add_fab_enabled", false))
+                                    val fabItems = com.example.budgetapp.util.QuickAddButtonPlacement.labels
+                                    var quickAddPlacement by remember {
+                                        mutableIntStateOf(com.example.budgetapp.util.QuickAddButtonPlacement.get(context))
                                     }
                                     GlassDropdownPreference(
                                         backdrop = LocalMiuixBackdrop.current,
                                         title = "记账加号按钮位置",
-                                        summary = if (quickAddFabEnabled) fabItems[1] else fabItems[0],
+                                        summary = fabItems[quickAddPlacement],
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreSettings, Color(0xFF24B54B)) },
                                         items = fabItems,
-                                        selectedIndex = if (quickAddFabEnabled) 1 else 0,
+                                        selectedIndex = quickAddPlacement,
                                         onSelectedIndexChange = { idx ->
                                             HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
-                                            val enabled = idx == 1
-                                            quickAddFabEnabled = enabled
-                                            appPrefs.edit().putBoolean("quick_add_fab_enabled", enabled).apply()
+                                            quickAddPlacement = idx
+                                            com.example.budgetapp.util.QuickAddButtonPlacement.set(context, idx)
                                             MiuixToastHelper.showShort(context, "已设置为: ${fabItems[idx]}（重启应用生效）")
                                         }
                                     )

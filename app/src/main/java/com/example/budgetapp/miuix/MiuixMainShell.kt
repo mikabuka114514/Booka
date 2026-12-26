@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,9 +37,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -74,6 +76,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.budgetapp.R
+import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.miuix.assets.AssetsTabState
 import com.example.budgetapp.miuix.assets.MiuixAssetsPage
 import com.example.budgetapp.miuix.budget.MiuixBudgetPage
@@ -83,8 +86,12 @@ import com.example.budgetapp.miuix.record.MiuixRecordTabScreen
 import com.example.budgetapp.miuix.record.MiuixRecordTabState
 import com.example.budgetapp.miuix.stats.MiuixStatsPage
 import com.example.budgetapp.miuix.stats.StatsTabState
+import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.util.AssistantConfig
+import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
+import com.example.budgetapp.util.QuickAddButtonPlacement
+import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateAutoCheck
 import com.example.budgetapp.util.UpdateChecker
@@ -95,6 +102,9 @@ import kotlinx.coroutines.awaitCancellation
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val TabSlideEasing = CubicBezierEasing(0.20f, 0.90f, 0.22f, 1.0f)
@@ -193,6 +203,7 @@ private fun tabOrderIndex(destId: Int): Int = when (destId) {
     else -> 0
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MiuixMainShell(
     viewModel: FinanceViewModel,
@@ -200,6 +211,32 @@ private fun MiuixMainShell(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val hostView = LocalView.current
+    val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
+    val quickAddOnClick: () -> Unit = {
+        HapticUtils.tap(hostView)
+        MiuixRecordEditorActivity.startForNew(context, java.time.LocalDate.now())
+    }
+    val quickAddOnLongClick: () -> Unit = {
+        when (RecordEntryGesturePrefs.get(context)) {
+            RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
+                HapticUtils.longPress(hostView)
+                if (AiConfig.load(context).isEnabledAndReady) {
+                    AiChatDialogActivity.launch(context)
+                } else {
+                    MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
+                }
+            }
+            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
+                HapticUtils.longPress(hostView)
+                MiuixEntryTemplateManagerActivity.start(context)
+            }
+            else -> {
+                HapticUtils.longPress(hostView)
+                MiuixVoiceBookkeepingActivity.start(context)
+            }
+        }
+    }
 
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
     val multiLedgerEnabled by viewModel.multiLedgerEnabled.observeAsState(false)
@@ -501,21 +538,52 @@ private fun MiuixMainShell(
                             showLedgerSwitcher = false
                             controller.selectTab(destId)
                         }
-                    }
+                    },
+                    reserveDockActionSpace = quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE
                 )
+
+                if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .graphicsLayer {
+                                alpha = navAlpha
+                                translationY = (1f - navProgress) * launchNavOffsetPx
+                            }
+                            .navigationBarsPadding()
+                            .padding(end = 20.dp, bottom = 10.dp)
+                            .size(GlassNavigationBarDefaults.Height)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .border(
+                                width = 1.dp,
+                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                shape = CircleShape
+                            )
+                            .combinedClickable(
+                                onClickLabel = "记一笔",
+                                role = Role.Button,
+                                onClick = quickAddOnClick,
+                                onLongClickLabel = "快捷记一笔",
+                                onLongClick = quickAddOnLongClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
 
-            val quickAddFabEnabled = remember {
-                context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                    .getBoolean("quick_add_fab_enabled", false)
-            }
-            if (quickAddFabEnabled) {
+            if (quickAddPlacement == QuickAddButtonPlacement.FLOATING) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomEnd
                 ) {
-                    val fabHostView = LocalView.current
-                    @OptIn(ExperimentalFoundationApi::class)
                     Box(
                         modifier = Modifier
                             .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
@@ -523,30 +591,11 @@ private fun MiuixMainShell(
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)
                             .combinedClickable(
-                                onClick = {
-                                    MiuixRecordEditorActivity.startForNew(context, java.time.LocalDate.now())
-                                },
+                                onClickLabel = "记一笔",
+                                role = Role.Button,
+                                onClick = quickAddOnClick,
                                 onLongClickLabel = "快捷记一笔",
-                                onLongClick = {
-                                    when (com.example.budgetapp.util.RecordEntryGesturePrefs.get(context)) {
-                                        com.example.budgetapp.util.RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
-                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
-                                            if (com.example.budgetapp.ai.AiConfig.load(context).isEnabledAndReady) {
-                                                com.example.budgetapp.ui.AiChatDialogActivity.launch(context)
-                                            } else {
-                                                MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
-                                            }
-                                        }
-                                        com.example.budgetapp.util.RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
-                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
-                                            MiuixEntryTemplateManagerActivity.start(context)
-                                        }
-                                        else -> {
-                                            com.example.budgetapp.util.HapticUtils.longPress(fabHostView)
-                                            MiuixVoiceBookkeepingActivity.start(context)
-                                        }
-                                    }
-                                }
+                                onLongClick = quickAddOnLongClick
                             ),
                         contentAlignment = Alignment.Center
                     ) {

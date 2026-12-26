@@ -38,3 +38,38 @@ object RecordEntryGesturePrefs {
 
     fun actionAt(index: Int): String = actions.getOrElse(index) { ACTION_AI_CHAT }
 }
+
+/**
+ * 「记一笔」入口按钮位置。
+ * 顶栏右上角 / 右下角悬浮按钮（底栏上方）/ 底栏右侧圆形按钮（与底栏同高并排）。
+ */
+object QuickAddButtonPlacement {
+    const val TOP_BAR = 0
+    const val FLOATING = 1
+    const val DOCK_SIDE = 2
+
+    private const val PREFS = "app_prefs"
+    private const val KEY_PLACEMENT = "quick_add_button_placement"
+    private const val LEGACY_KEY_FAB = "quick_add_fab_enabled"
+
+    val labels = listOf("顶栏右上角", "右下角悬浮按钮", "底栏右侧圆形按钮")
+
+    fun get(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_PLACEMENT)) {
+            return prefs.getInt(KEY_PLACEMENT, DOCK_SIDE).coerceIn(TOP_BAR, DOCK_SIDE)
+        }
+        // 兼容旧布尔开关：仅用户明确保存过旧值时沿用，未设置过时默认使用底栏右侧圆形按钮
+        if (prefs.contains(LEGACY_KEY_FAB)) {
+            return if (prefs.getBoolean(LEGACY_KEY_FAB, false)) FLOATING else TOP_BAR
+        }
+        return DOCK_SIDE
+    }
+
+    fun set(context: Context, placement: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_PLACEMENT, placement.coerceIn(TOP_BAR, DOCK_SIDE))
+            .apply()
+    }
+}

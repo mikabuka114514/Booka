@@ -261,7 +261,8 @@ fun MiuixOs4FloatingNavBar(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     onRecordLongPress: (() -> Unit)? = null,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    reserveDockActionSpace: Boolean = false
 ) {
     val hostView = LocalView.current
     val selectedIndex = tabs.indexOfFirst { it.destinationId == selectedDestinationId }
@@ -272,12 +273,17 @@ fun MiuixOs4FloatingNavBar(
             label = tab.label
         )
     }
+    val endPadding = if (reserveDockActionSpace) {
+        20.dp + GlassNavigationBarDefaults.Height + 12.dp
+    } else {
+        20.dp
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(start = 20.dp, end = endPadding, top = 10.dp, bottom = 10.dp)
             .pointerInput(tabs) {
                 val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                 coroutineScope {

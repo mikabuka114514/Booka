@@ -104,6 +104,7 @@ import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.MonthlyBudget
+import com.example.budgetapp.util.QuickAddButtonPlacement
 import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -497,11 +498,8 @@ fun MiuixRecordTabScreen(
                         )
                     }
                 }
-                val quickAddFabEnabled = remember {
-                    context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                        .getBoolean("quick_add_fab_enabled", false)
-                }
-                if (!quickAddFabEnabled) {
+                val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
+                if (quickAddPlacement == QuickAddButtonPlacement.TOP_BAR) {
                     MiuixTopBarCircleButton(
                         symbol = MiuixIcons.Symbol.Add,
                         contentDescription = "记一笔",
