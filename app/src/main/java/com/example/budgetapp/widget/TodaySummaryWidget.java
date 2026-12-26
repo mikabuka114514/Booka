@@ -23,6 +23,21 @@ public class TodaySummaryWidget extends AppWidgetProvider {
 
         WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
+                updateNow(context.getApplicationContext(), appWidgetManager, appWidgetIds);
+            } catch (Exception e) {
+                Log.e("WidgetError", "Widget update failed", e);
+            } finally {
+                // 【关键修复】任务完成后必须调用 finish()，通知系统释放资源
+                pendingResult.finish();
+            }
+        });
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的同步刷新入口（不重复走广播与 goAsync）。 */
+    public static void updateNow(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        try {
+
                 // 推荐使用 getApplicationContext() 防止内存泄漏
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
 
@@ -63,12 +78,9 @@ public class TodaySummaryWidget extends AppWidgetProvider {
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }
-            } catch (Exception e) {
-                Log.e("WidgetError", "Widget update failed", e);
-            } finally {
-                // 【关键修复】任务完成后必须调用 finish()，通知系统释放资源
-                pendingResult.finish();
-            }
-        });
+            
+        } catch (Throwable t) {
+            android.util.Log.e("WidgetError", "TodaySummaryWidget updateNow failed", t);
+        }
     }
 }

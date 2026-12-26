@@ -29,7 +29,20 @@ class MiuixTodayCompactWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
                 val incText = if (snap.todayIncome > 0.005) {
                     "收 ${MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.todayIncome)}"
@@ -52,11 +65,9 @@ class MiuixTodayCompactWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixTodayCompactWidget renderNow failed", t)
         }
     }
 }
@@ -79,7 +90,20 @@ class MiuixTodaySquareWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val today = LocalDate.now()
                 val dateText = "${today.monthValue}/${today.dayOfMonth}"
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
@@ -99,11 +123,9 @@ class MiuixTodaySquareWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixTodaySquareWidget renderNow failed", t)
         }
     }
 }
@@ -126,7 +148,20 @@ class MiuixTodayBarWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
                 val incText = MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.todayIncome)
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.todayBalance)
@@ -147,11 +182,9 @@ class MiuixTodayBarWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixTodayBarWidget renderNow failed", t)
         }
     }
 }
@@ -174,7 +207,20 @@ class MiuixTodayWideWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val today = LocalDate.now()
                 val badge = "${today.monthValue}月${today.dayOfMonth}日 · ${snap.todayCount}笔"
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
@@ -204,11 +250,9 @@ class MiuixTodayWideWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixTodayWideWidget renderNow failed", t)
         }
     }
 }
@@ -231,7 +275,20 @@ class MiuixMonthSquareWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val today = LocalDate.now()
                 val badge = "${today.monthValue}月"
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.monthBalance)
@@ -251,11 +308,9 @@ class MiuixMonthSquareWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixMonthSquareWidget renderNow failed", t)
         }
     }
 }
@@ -278,7 +333,20 @@ class MiuixMonthBarWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         SUMMARY_WIDGET_EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.TodaySummarySnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.monthExpense)
                 val incText = MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.monthIncome)
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.monthBalance)
@@ -299,11 +367,9 @@ class MiuixMonthBarWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixSummaryWidgets.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixMonthBarWidget renderNow failed", t)
         }
     }
 }

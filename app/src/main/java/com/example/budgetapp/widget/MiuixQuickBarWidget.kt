@@ -25,7 +25,20 @@ class MiuixQuickBarWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadBudgetSnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixQuickBarWidget.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.BudgetSnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadBudgetSnapshot(context)
                 val todayText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
 
                 for (id in appWidgetIds) {
@@ -51,11 +64,9 @@ class MiuixQuickBarWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixQuickBarWidget.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixQuickBarWidget renderNow failed", t)
         }
     }
 

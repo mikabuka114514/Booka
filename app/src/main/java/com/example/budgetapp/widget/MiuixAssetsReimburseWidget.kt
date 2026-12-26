@@ -25,6 +25,19 @@ class MiuixAssetsReimburseWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         EXECUTOR.execute {
             try {
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixAssetsReimburseWidget.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        if (appWidgetIds.isEmpty()) return
+        try {
                 val snap = MiuixWidgetEngine.loadAssetsReimburseSnapshot(context)
                 val breakdown = "资产 ${MiuixWidgetEngine.formatCompact(snap.symbol, snap.totalAssets)} · 负债 ${MiuixWidgetEngine.formatCompact(snap.symbol, snap.totalLiabilities)}"
                 val dailyText = "${MiuixWidgetEngine.formatMoney(snap.symbol, snap.activeBigItemDailyCost)}/天"
@@ -53,11 +66,9 @@ class MiuixAssetsReimburseWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixAssetsReimburseWidget.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixAssetsReimburseWidget renderNow failed", t)
         }
     }
 

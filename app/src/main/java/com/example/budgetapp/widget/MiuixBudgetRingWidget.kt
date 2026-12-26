@@ -28,7 +28,20 @@ class MiuixBudgetRingWidget : AppWidgetProvider() {
         val pendingResult = goAsync()
         EXECUTOR.execute {
             try {
-                val snap = MiuixWidgetEngine.loadBudgetSnapshot(context)
+                renderNow(context.applicationContext, appWidgetManager, appWidgetIds)
+            } catch (t: Throwable) {
+                android.util.Log.w("MiuixWidget", "MiuixBudgetRingWidget.kt update failed", t)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的内部渲染函数；参数 sharedSnap 非空时复用共享快照避免重复查询。 */
+    internal fun renderNow(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, sharedSnap: MiuixWidgetEngine.BudgetSnapshot? = null) {
+        if (appWidgetIds.isEmpty()) return
+        try {
+                val snap = sharedSnap ?: MiuixWidgetEngine.loadBudgetSnapshot(context)
                 val isDark = MiuixWidgetEngine.isDarkMode(context)
                 val ringBitmap = MiuixWidgetEngine.renderBudgetRingBitmap(
                     usedPercent = snap.monthUsedPercent,
@@ -65,11 +78,9 @@ class MiuixBudgetRingWidget : AppWidgetProvider() {
                     )
                     appWidgetManager.updateAppWidget(id, views)
                 }
-            } catch (t: Throwable) {
-                android.util.Log.w("MiuixWidget", "MiuixBudgetRingWidget.kt update failed", t)
-            } finally {
-                pendingResult.finish()
-            }
+            
+        } catch (t: Throwable) {
+            android.util.Log.w("MiuixWidget", "MiuixBudgetRingWidget renderNow failed", t)
         }
     }
 

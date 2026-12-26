@@ -19,28 +19,35 @@ public class WidgetUtils {
         return t;
     });
 
-    // 一键刷新全家桶（今日、本月、双拼组合组件）
+    /** 全部 18 个桌面小组件 Provider 目录（6 个经典 + 12 个 Miuix），供统一刷新与回归测试核对。 */
+    public static final Class<?>[] ALL_WIDGET_PROVIDER_CLASSES = {
+            TodaySummaryWidget.class,
+            MonthSummaryWidget.class,
+            CombinedSummaryWidget.class,
+            OvertimeSummaryWidget.class,
+            TodayBudgetWidget.class,
+            EntryTemplateWidget.class,
+            MiuixTodayCompactWidget.class,
+            MiuixTodaySquareWidget.class,
+            MiuixTodayBarWidget.class,
+            MiuixTodayWideWidget.class,
+            MiuixMonthSquareWidget.class,
+            MiuixMonthBarWidget.class,
+            MiuixBudgetRingWidget.class,
+            MiuixQuickSpendWidget.class,
+            MiuixQuickBarWidget.class,
+            MiuixPanoramaWidget.class,
+            MiuixAssetsReimburseWidget.class,
+            MiuixRepaymentRenewalWidget.class
+    };
+
+    /**
+     * 统一事件驱动刷新入口：委托 WidgetUpdateCoordinator 做 300ms 合并防抖、共享快照与全 18 组件直刷，
+     * 不再对每个组件单独发送 ACTION_APPWIDGET_UPDATE 广播或遗漏 Miuix 组件。
+     */
     public static void updateAllWidgets(Context context) {
         try {
-            Class<?>[] widgetClasses = {
-                    TodaySummaryWidget.class,
-                    MonthSummaryWidget.class,
-                    CombinedSummaryWidget.class,
-                    OvertimeSummaryWidget.class,
-                    TodayBudgetWidget.class,
-                    EntryTemplateWidget.class
-            };
-
-            for (Class<?> cls : widgetClasses) {
-                // 没有任何实例时跳过广播，避免每次记账都白跑一轮 onUpdate
-                int[] ids = AppWidgetManager.getInstance(context).getAppWidgetIds(
-                        new ComponentName(context, cls));
-                if (ids == null || ids.length == 0) continue;
-                Intent intent = new Intent(context, cls);
-                intent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-                intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
-                context.sendBroadcast(intent);
-            }
+            WidgetUpdateCoordinator.requestUpdate(context);
         } catch (Exception e) {
             e.printStackTrace();
         }

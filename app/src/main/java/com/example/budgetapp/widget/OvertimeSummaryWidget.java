@@ -24,6 +24,20 @@ public class OvertimeSummaryWidget extends AppWidgetProvider {
 
         WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
+                updateNow(context.getApplicationContext(), appWidgetManager, appWidgetIds);
+            } catch (Exception e) {
+                Log.e("OvertimeWidgetError", "Widget update failed", e);
+            } finally {
+                pendingResult.finish();
+            }
+        });
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的同步刷新入口（不重复走广播与 goAsync）。 */
+    public static void updateNow(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        try {
+
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
 
                 // 1. 获取本月第一天和最后一天的时间戳
@@ -84,11 +98,9 @@ public class OvertimeSummaryWidget extends AppWidgetProvider {
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }
-            } catch (Exception e) {
-                Log.e("OvertimeWidgetError", "Widget update failed", e);
-            } finally {
-                pendingResult.finish();
-            }
-        });
+            
+        } catch (Throwable t) {
+            android.util.Log.e("WidgetError", "OvertimeSummaryWidget updateNow failed", t);
+        }
     }
 }

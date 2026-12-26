@@ -24,6 +24,20 @@ public class TodayBudgetWidget extends AppWidgetProvider {
 
         WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
+                updateNow(context.getApplicationContext(), appWidgetManager, appWidgetIds);
+            } catch (Exception e) {
+                android.util.Log.e("TodayBudgetWidget", "Widget update failed", e);
+            } finally {
+                pendingResult.finish();
+            }
+        });
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的同步刷新入口（不重复走广播与 goAsync）。 */
+    public static void updateNow(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        try {
+
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
                 SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
                 boolean isDetailedEnabled = prefs.getBoolean("is_detailed_budget_enabled", false);
@@ -95,11 +109,9 @@ public class TodayBudgetWidget extends AppWidgetProvider {
                     views.setOnClickPendingIntent(R.id.widget_root, pi);
                     appWidgetManager.updateAppWidget(id, views);
                 }
-            } catch (Exception e) {
-                android.util.Log.e("TodayBudgetWidget", "Widget update failed", e);
-            } finally {
-                pendingResult.finish();
-            }
-        });
+            
+        } catch (Throwable t) {
+            android.util.Log.e("WidgetError", "TodayBudgetWidget updateNow failed", t);
+        }
     }
 }

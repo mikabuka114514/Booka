@@ -31,17 +31,30 @@ public class EntryTemplateWidget extends AppWidgetProvider {
         final Context appContext = context.getApplicationContext();
         WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
-                List<EntryTemplate> templates =
-                        AppDatabase.getDatabase(appContext).entryTemplateDao().getActiveTemplatesSync();
-                for (int widgetId : appWidgetIds) {
-                    render(appContext, manager, widgetId, templates);
-                }
+                updateNow(appContext, manager, appWidgetIds);
             } catch (Throwable ignored) {
                 // 桌面组件失败不能影响记账主流程；下次更新会自愈。
             } finally {
                 pending.finish();
             }
         });
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的同步刷新入口（不重复走广播与 goAsync）。 */
+    public static void updateNow(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        Context appContext = context.getApplicationContext();
+        try {
+
+                List<EntryTemplate> templates =
+                        AppDatabase.getDatabase(appContext).entryTemplateDao().getActiveTemplatesSync();
+                for (int widgetId : appWidgetIds) {
+                    render(appContext, appWidgetManager, widgetId, templates);
+                }
+            
+        } catch (Throwable t) {
+            android.util.Log.e("WidgetError", "EntryTemplateWidget updateNow failed", t);
+        }
     }
 
     @Override

@@ -22,6 +22,20 @@ public class CombinedSummaryWidget extends AppWidgetProvider {
         
         WidgetUtils.WIDGET_EXECUTOR.execute(() -> {
             try {
+                updateNow(context.getApplicationContext(), appWidgetManager, appWidgetIds);
+            } catch (Exception e) {
+                Log.e("CombinedWidget", "Update failed", e);
+            } finally {
+                pendingResult.finish();
+            }
+        });
+    }
+
+    /** 供 WidgetUpdateCoordinator 直接调用的同步刷新入口（不重复走广播与 goAsync）。 */
+    public static void updateNow(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        if (appWidgetIds == null || appWidgetIds.length == 0) return;
+        try {
+
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
 
                 // 1. 获取今日时间范围
@@ -65,19 +79,17 @@ public class CombinedSummaryWidget extends AppWidgetProvider {
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }
-            } catch (Exception e) {
-                Log.e("CombinedWidget", "Update failed", e);
-            } finally {
-                pendingResult.finish();
-            }
-        });
+            
+        } catch (Throwable t) {
+            android.util.Log.e("WidgetError", "CombinedSummaryWidget updateNow failed", t);
+        }
     }
 
-    private String format(Double val) {
+    private static String format(Double val) {
         return "¥" + String.format("%.2f", nvl(val));
     }
 
-    private double nvl(Double val) {
+    private static double nvl(Double val) {
         return val == null ? 0.0 : val;
     }
 }
