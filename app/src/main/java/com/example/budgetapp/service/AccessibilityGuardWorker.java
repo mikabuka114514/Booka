@@ -29,14 +29,13 @@ public class AccessibilityGuardWorker extends Worker {
         Context context = getApplicationContext();
 
         // 仅在无障碍确实掉线或需要修复保活时才调用 Shizuku，避免每 15 分钟无条件拉起 6 个 shell 进程
-        if (ShizukuManager.hasShizukuPermission()) {
-            if (!ShizukuManager.isAccessibilityRunning(context)) {
-                ShizukuManager.grantBackgroundKeepAlive(context);
-                ShizukuManager.enableAccessibilityService(context);
+        if (!ShizukuManager.isAccessibilityRunning(context)) {
+            ShizukuManager.waitForShizukuBinder(context, 1200L);
+            if (ShizukuManager.hasShizukuPermission()) {
+                PrivilegedKeepAliveHelper.grantViaShizuku(context);
+            } else if (KeepAliveSettings.isAutoHealAccessibilityEnabled(context)) {
+                PrivilegedKeepAliveHelper.selfHealAccessibilityIfNeeded(context);
             }
-        } else if (KeepAliveSettings.isAutoHealAccessibilityEnabled(context)
-                && !ShizukuManager.isAccessibilityRunning(context)) {
-            PrivilegedKeepAliveHelper.selfHealAccessibilityIfNeeded(context);
         }
         return Result.success();
     }

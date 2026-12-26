@@ -115,16 +115,12 @@ public class AssistantManagerActivity extends AppCompatActivity {
     };
 
     // 监听 Shizuku 服务绑定成功
-    private final Shizuku.OnBinderReceivedListener binderReceivedListener = () -> {
-        ShizukuManager.setBinderReady(true);
-        runOnUiThread(this::updateShizukuStatusDisplay);
-    };
+    private final Shizuku.OnBinderReceivedListener binderReceivedListener =
+            () -> runOnUiThread(this::updateShizukuStatusDisplay);
 
     // 监听 Shizuku 服务断开
-    private final Shizuku.OnBinderDeadListener binderDeadListener = () -> {
-        ShizukuManager.setBinderReady(false);
-        runOnUiThread(this::updateShizukuStatusDisplay);
-    };
+    private final Shizuku.OnBinderDeadListener binderDeadListener =
+            () -> runOnUiThread(this::updateShizukuStatusDisplay);
 
     private static class KeywordItem implements Comparable<KeywordItem> {
         String packageName;
@@ -397,8 +393,9 @@ public class AssistantManagerActivity extends AppCompatActivity {
 
     private void enableKeepAliveAndAccessibility() {
         new Thread(() -> {
-            ShizukuManager.grantBackgroundKeepAlive(this);
-            boolean success = ShizukuManager.enableAccessibilityService(this);
+            com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper.ActionResult result =
+                    com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper.grantViaShizuku(this);
+            boolean success = result.getOk();
 
             runOnUiThread(() -> {
                 if (success) {
@@ -412,7 +409,10 @@ public class AssistantManagerActivity extends AppCompatActivity {
                     config.setEnabled(true);
                     Toast.makeText(this, "后台保护与无障碍权限已静默激活！", Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "激活失败，请检查 Shizuku 权限及 ADB 权限", Toast.LENGTH_SHORT).show();
+                    String message = result.getMessage();
+                    Toast.makeText(this,
+                            message != null && !message.isEmpty() ? message : "激活失败，请检查 Shizuku 权限及 ADB 权限",
+                            Toast.LENGTH_SHORT).show();
                     if (switchShizukuKeepAlive != null) {
                         switchShizukuKeepAlive.setChecked(false);
                     }

@@ -1058,11 +1058,12 @@ private fun MiuixAssistantManagerHost(onBack: () -> Unit) {
             if (checked) {
                 if (ShizukuManager.hasShizukuPermission()) {
                     scope.launch {
-                        val success = withContext(Dispatchers.IO) {
-                            ShizukuManager.grantBackgroundKeepAlive(context.applicationContext)
-                            ShizukuManager.enableAccessibilityService(context.applicationContext)
+                        val result = withContext(Dispatchers.IO) {
+                            com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper.grantViaShizuku(
+                                context.applicationContext
+                            )
                         }
-                        if (success) {
+                        if (result.ok) {
                             context.getSharedPreferences("assistant_settings", Context.MODE_PRIVATE)
                                 .edit()
                                 .putBoolean("shizuku_keep_alive_enabled", true)
@@ -1070,7 +1071,10 @@ private fun MiuixAssistantManagerHost(onBack: () -> Unit) {
                             com.example.budgetapp.util.AssistantConfig(context).isEnabled = true
                             MiuixToastHelper.showShort(context.applicationContext, "后台保护与无障碍权限已静默激活！")
                         } else {
-                            MiuixToastHelper.showShort(context.applicationContext, "激活失败，请检查 Shizuku 权限及 ADB 权限")
+                            MiuixToastHelper.showShort(
+                                context.applicationContext,
+                                result.message.ifBlank { "激活失败，请检查 Shizuku 权限及 ADB 权限" }
+                            )
                         }
                     }
                 } else if (ShizukuManager.isShizukuAvailable()) {

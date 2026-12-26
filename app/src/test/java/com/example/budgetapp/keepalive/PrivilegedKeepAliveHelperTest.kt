@@ -41,4 +41,23 @@ class PrivilegedKeepAliveHelperTest {
         assertFalse(PrivilegedKeepAliveHelper.isValidComponent("$component; id"))
         assertFalse(PrivilegedKeepAliveHelper.isValidComponent("$component\$(whoami)"))
     }
+
+    @Test
+    fun rootHealCommand_propagatesPreviousStepFailure() {
+        val cmd = PrivilegedKeepAliveHelper.buildRootHealCommand(component)
+        assertTrue(cmd.contains("fi && settings put secure accessibility_enabled 1"))
+        assertFalse(cmd.contains("fi; settings put"))
+    }
+
+    @Test
+    fun rootGrantCommand_includesGrantFallbacksAndResultCode() {
+        val cmd = PrivilegedKeepAliveHelper.buildRootGrantCommand("com.example.budgetapp", component, "0")
+        assertTrue(cmd.contains("grant_rc=1;"))
+        assertTrue(cmd.contains("cmd package grant --user 0 com.example.budgetapp"))
+        assertTrue(cmd.contains("cmd package grant com.example.budgetapp"))
+        assertTrue(cmd.contains("cmd appops set --user 0 com.example.budgetapp RUN_IN_BACKGROUND allow"))
+        assertTrue(cmd.contains("am set-standby-bucket --user 0 com.example.budgetapp active"))
+        assertTrue(cmd.contains("a11y_rc=1;"))
+        assertTrue(cmd.endsWith("[ \"\$grant_rc\" -eq 0 ] || [ \"\$a11y_rc\" -eq 0 ]"))
+    }
 }

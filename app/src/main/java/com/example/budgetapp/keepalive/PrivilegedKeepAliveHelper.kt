@@ -21,6 +21,7 @@ object PrivilegedKeepAliveHelper {
 
     private val PACKAGE_REGEX = Regex("^[a-zA-Z0-9._]+$")
     private val COMPONENT_REGEX = Regex("^[a-zA-Z0-9._$/]+$")
+    private const val SHIZUKU_BINDER_WAIT_MS = 1200L
 
     private val SU_PATHS = listOf(
         "/data/adb/ksu/bin/su",
@@ -101,6 +102,7 @@ object PrivilegedKeepAliveHelper {
 
     @JvmStatic
     fun grantViaShizuku(context: Context): ActionResult {
+        ShizukuManager.waitForShizukuBinder(context, SHIZUKU_BINDER_WAIT_MS)
         if (!ShizukuManager.isShizukuAvailable()) {
             return ActionResult(false, "Shizuku 服务未运行，请先启动 Shizuku")
         }
@@ -113,12 +115,14 @@ object PrivilegedKeepAliveHelper {
         }
         val userId = (Process.myUid() / 100000).toString()
 
-        val secureSettingsOk = runFirstShizukuOk(
+        val secureSettingsOk = hasWriteSecureSettings(context) || runFirstShizukuOk(
             listOf(
                 arrayOf("pm", "grant", "--user", userId, pkg, Manifest.permission.WRITE_SECURE_SETTINGS),
                 arrayOf("pm", "grant", pkg, Manifest.permission.WRITE_SECURE_SETTINGS),
+                arrayOf("cmd", "package", "grant", "--user", userId, pkg, Manifest.permission.WRITE_SECURE_SETTINGS),
+                arrayOf("cmd", "package", "grant", pkg, Manifest.permission.WRITE_SECURE_SETTINGS),
             )
-        ) || hasWriteSecureSettings(context)
+        )
 
         ShizukuManager.execCommandOk(arrayOf("dumpsys", "deviceidle", "whitelist", "+$pkg"))
         runFirstShizukuOk(
@@ -137,6 +141,14 @@ object PrivilegedKeepAliveHelper {
             listOf(
                 arrayOf("am", "set-standby-bucket", "--user", userId, pkg, "active"),
                 arrayOf("am", "set-standby-bucket", pkg, "active"),
+            )
+        )
+        runFirstShizukuOk(
+            listOf(
+                arrayOf("pm", "grant", "--user", userId, pkg, Manifest.permission.SYSTEM_ALERT_WINDOW),
+                arrayOf("pm", "grant", pkg, Manifest.permission.SYSTEM_ALERT_WINDOW),
+                arrayOf("cmd", "appops", "set", "--user", userId, pkg, "SYSTEM_ALERT_WINDOW", "allow"),
+                arrayOf("cmd", "appops", "set", pkg, "SYSTEM_ALERT_WINDOW", "allow"),
             )
         )
 
@@ -175,13 +187,36 @@ object PrivilegedKeepAliveHelper {
         }
     }
 
-    private fun buildRootHealCommand(component: String): String {
+    internal fun buildRootHealCommand(component: String): String {
         return "cur=\$(settings get secure enabled_accessibility_services); " +
             "if [ -z \"\$cur\" ] || [ \"\$cur\" = \"null\" ]; then " +
             "settings put secure enabled_accessibility_services '$component'; " +
             "elif ! printf '%s' \"\$cur\" | grep -Fq '$component'; then " +
             "settings put secure enabled_accessibility_services \"\$cur:$component\"; " +
-            "fi; settings put secure accessibility_enabled 1"
+            "fi && settings put secure accessibility_enabled 1"
+    }
+
+    internal fun buildRootGrantCommand(pkg: String, component: String, userId: String): String {
+        val securePerm = Manifest.permission.WRITE_SECURE_SETTINGS
+        val overlayPerm = Manifest.permission.SYSTEM_ALERT_WINDOW
+        return "grant_rc=1; " +
+            "(pm grant --user $userId $pkg $securePerm >/dev/null 2>&1" +
+            " || pm grant $pkg $securePerm >/dev/null 2>&1" +
+            " || cmd package grant --user $userId $pkg $securePerm >/dev/null 2>&1" +
+            " || cmd package grant $pkg $securePerm >/dev/null 2>&1) && grant_rc=0; " +
+            "dumpsys deviceidle whitelist +$pkg >/dev/null 2>&1 ; " +
+            "(cmd appops set --user $userId $pkg RUN_IN_BACKGROUND allow >/dev/null 2>&1" +
+            " || cmd appops set $pkg RUN_IN_BACKGROUND allow >/dev/null 2>&1); " +
+            "(cmd appops set --user $userId $pkg RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1" +
+            " || cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1); " +
+            "(am set-standby-bucket --user $userId $pkg active >/dev/null 2>&1" +
+            " || am set-standby-bucket $pkg active >/dev/null 2>&1); " +
+            "(pm grant --user $userId $pkg $overlayPerm >/dev/null 2>&1" +
+            " || pm grant $pkg $overlayPerm >/dev/null 2>&1" +
+            " || cmd appops set --user $userId $pkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1" +
+            " || cmd appops set $pkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1); " +
+            "a11y_rc=1; (${buildRootHealCommand(component)}) && a11y_rc=0; " +
+            "[ \"\$grant_rc\" -eq 0 ] || [ \"\$a11y_rc\" -eq 0 ]"
     }
 
     @JvmStatic
@@ -202,19 +237,18 @@ object PrivilegedKeepAliveHelper {
         if (!isRootAvailable()) {
             return ActionResult(false, "未检测到 Root 环境")
         }
-        val cmd = "pm grant $pkg ${Manifest.permission.WRITE_SECURE_SETTINGS} ; " +
-            "dumpsys deviceidle whitelist +$pkg ; " +
-            "cmd appops set $pkg RUN_IN_BACKGROUND allow ; " +
-            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow ; " +
-            "am set-standby-bucket $pkg active ; " +
-            buildRootHealCommand(component)
-        val (ok, output) = execRoot(cmd)
-        return if (ok) {
-            KeepAliveSettings.setRootKeepAliveEnabled(context, true)
+        val userId = (Process.myUid() / 100000).toString()
+        val cmd = buildRootGrantCommand(pkg, component, userId)
+        val (ok, output) = execRoot(cmd, timeoutMs = 12000L)
+        if (!ok) {
+            val detail = if (output.isNotBlank()) "（$output）" else ""
+            return ActionResult(false, "Root 授权未通过$detail")
+        }
+        KeepAliveSettings.setRootKeepAliveEnabled(context, true)
+        return if (hasWriteSecureSettings(context)) {
             ActionResult(true, "已通过 Root 完成保活授权与无障碍恢复")
         } else {
-            val detail = if (output.isNotBlank()) "（$output）" else ""
-            ActionResult(false, "Root 授权未通过$detail")
+            ActionResult(true, "Root 保活与自愈已生效，但 WRITE_SECURE_SETTINGS 未生效，可改用 Shizuku 授权或通过 ADB 授予")
         }
     }
 
@@ -232,6 +266,7 @@ object PrivilegedKeepAliveHelper {
             AccessibilityExitTracker.recordRestored(context, "WRITE_SECURE_SETTINGS 自动恢复")
             return ActionResult(true, "已通过 WRITE_SECURE_SETTINGS 自动恢复无障碍服务")
         }
+        ShizukuManager.waitForShizukuBinder(context, SHIZUKU_BINDER_WAIT_MS)
         if (ShizukuManager.hasShizukuPermission()) {
             val ok = ShizukuManager.enableAccessibilityService(context)
             val msg = if (ok) "已通过 Shizuku 恢复无障碍服务" else "Shizuku 恢复无障碍服务失败"

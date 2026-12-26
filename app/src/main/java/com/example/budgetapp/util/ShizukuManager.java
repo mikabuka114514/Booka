@@ -5,9 +5,11 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.content.pm.PackageManager;
+import android.os.SystemClock;
 import android.view.accessibility.AccessibilityManager;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
@@ -15,32 +17,47 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import rikka.shizuku.Shizuku;
 
 public class ShizukuManager {
 
+    private static final long COMMAND_TIMEOUT_MS = 10_000L;
+
     private static String getAccessibilityServiceComponent(Context context) {
         return context.getPackageName() + "/com.google.android.accessibility.selecttospeak.SelectToSpeakService";
-    }
-
-    // 记录 Binder 是否已连接
-    private static volatile boolean isBinderReady = false;
-
-    public static void setBinderReady(boolean ready) {
-        isBinderReady = ready;
     }
 
     /**
      * 判断当前系统是否运行了 Shizuku 服务
      */
     public static boolean isShizukuAvailable() {
-        if (isBinderReady) return true;
         try {
             return Shizuku.pingBinder();
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /**
+     * 后台线程有限等待 Shizuku Binder 就绪；Shizuku 未安装时立即返回 false。
+     * 禁止在主线程调用。
+     */
+    public static boolean waitForShizukuBinder(Context context, long timeoutMs) {
+        if (isShizukuAvailable()) return true;
+        if (context == null || timeoutMs <= 0) return false;
+        try {
+            context.getPackageManager().getPackageInfo("moe.shizuku.privileged.api", 0);
+        } catch (Throwable t) {
+            return false;
+        }
+        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+        while (SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(50);
+            if (isShizukuAvailable()) return true;
+        }
+        return isShizukuAvailable();
     }
 
     /**
@@ -77,28 +94,73 @@ public class ShizukuManager {
         return execCommand(new String[]{"sh", "-c", command});
     }
 
-    /**
-     * 通过 Shizuku 执行命令并返回 stdout。命令失败时仍尽量返回已读取的输出。
-     */
-    public static String execCommand(String[] command) {
-        try {
-            Process process = newProcess(command);
-            if (process == null) return null;
+    private static final class ProcessResult {
+        final String output;
+        final int exitCode;
+        final boolean finished;
 
-            StringBuilder output = new StringBuilder();
+        ProcessResult(String output, int exitCode, boolean finished) {
+            this.output = output;
+            this.exitCode = exitCode;
+            this.finished = finished;
+        }
+    }
+
+    private static ProcessResult runProcess(String[] command, long timeoutMs) throws Exception {
+        Process process = newProcess(command);
+        if (process == null) return new ProcessResult(null, -1, false);
+
+        StringBuilder output = new StringBuilder();
+        Thread stdoutThread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    output.append(line).append("\n");
+                    synchronized (output) {
+                        output.append(line).append("\n");
+                    }
                 }
+            } catch (Throwable ignored) {
             }
-            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return null;
+        }, "shizuku-stdout");
+        Thread stderrThread = new Thread(() -> {
+            try (InputStream err = process.getErrorStream()) {
+                byte[] buf = new byte[1024];
+                while (err.read(buf) != -1) {
+                    // 排空 stderr，避免子进程写满缓冲区阻塞
+                }
+            } catch (Throwable ignored) {
             }
-            return output.toString().trim();
-        } catch (Exception e) {
-            e.printStackTrace();
+        }, "shizuku-stderr");
+        stdoutThread.setDaemon(true);
+        stderrThread.setDaemon(true);
+        stdoutThread.start();
+        stderrThread.start();
+
+        boolean finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+        if (!finished) process.destroyForcibly();
+        try {
+            stdoutThread.join(1000);
+            stderrThread.join(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (!finished) return new ProcessResult(null, -1, false);
+        String text;
+        synchronized (output) {
+            text = output.toString().trim();
+        }
+        return new ProcessResult(text, process.exitValue(), true);
+    }
+
+    /**
+     * 通过 Shizuku 执行命令并返回 stdout。命令超时或失败时返回 null。
+     */
+    public static String execCommand(String[] command) {
+        try {
+            ProcessResult result = runProcess(command, COMMAND_TIMEOUT_MS);
+            return result.finished ? result.output : null;
+        } catch (Throwable t) {
+            t.printStackTrace();
             return null;
         }
     }
@@ -108,20 +170,8 @@ public class ShizukuManager {
      */
     public static boolean execCommandOk(String[] command) {
         try {
-            Process process = newProcess(command);
-            if (process == null) return false;
-            StringBuilder output = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    output.append(line).append("\n");
-                }
-            }
-            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return false;
-            }
-            return process.exitValue() == 0;
+            ProcessResult result = runProcess(command, COMMAND_TIMEOUT_MS);
+            return result.finished && result.exitCode == 0;
         } catch (Throwable t) {
             t.printStackTrace();
             return false;
@@ -137,15 +187,43 @@ public class ShizukuManager {
         try {
             Process process = newProcess(new String[]{"screencap", "-p"});
             if (process == null) return null;
-            Bitmap bitmap;
-            try (InputStream inputStream = process.getInputStream()) {
-                bitmap = BitmapFactory.decodeStream(inputStream);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Thread stdoutThread = new Thread(() -> {
+                try (InputStream inputStream = process.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = inputStream.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }, "shizuku-screencap");
+            Thread stderrThread = new Thread(() -> {
+                try (InputStream err = process.getErrorStream()) {
+                    byte[] buf = new byte[1024];
+                    while (err.read(buf) != -1) {
+                        // 排空 stderr
+                    }
+                } catch (Throwable ignored) {
+                }
+            }, "shizuku-screencap-err");
+            stdoutThread.setDaemon(true);
+            stderrThread.setDaemon(true);
+            stdoutThread.start();
+            stderrThread.start();
+
+            boolean finished = process.waitFor(COMMAND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            if (!finished) process.destroyForcibly();
+            try {
+                stdoutThread.join(2000);
+                stderrThread.join(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
-            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return null;
-            }
-            return bitmap;
+            if (!finished) return null;
+            byte[] data = out.toByteArray();
+            if (data.length == 0) return null;
+            return BitmapFactory.decodeByteArray(data, 0, data.length);
         } catch (Throwable t) {
             t.printStackTrace();
             return null;
@@ -192,21 +270,9 @@ public class ShizukuManager {
         serviceSet.add(getAccessibilityServiceComponent(context));
         String updatedServices = String.join(":", serviceSet);
 
-        execCommandOk(new String[]{"settings", "put", "secure", "enabled_accessibility_services", updatedServices});
-        execCommandOk(new String[]{"settings", "put", "secure", "accessibility_enabled", "1"});
+        boolean servicesOk = execCommandOk(new String[]{"settings", "put", "secure", "enabled_accessibility_services", updatedServices});
+        boolean enabledOk = execCommandOk(new String[]{"settings", "put", "secure", "accessibility_enabled", "1"});
 
-        return true;
-    }
-
-    public static void grantBackgroundKeepAlive(Context context) {
-        if (!hasShizukuPermission()) return;
-
-        String pkgName = context.getPackageName();
-        execCommand("pm grant " + pkgName + " android.permission.WRITE_SECURE_SETTINGS");
-        execCommand("dumpsys deviceidle whitelist +" + pkgName);
-        execCommand("cmd appops set " + pkgName + " RUN_IN_BACKGROUND allow");
-        execCommand("cmd appops set " + pkgName + " RUN_ANY_IN_BACKGROUND allow");
-        execCommand("am set-standby-bucket " + pkgName + " active");
-        execCommand("pm grant " + pkgName + " android.permission.SYSTEM_ALERT_WINDOW");
+        return servicesOk && enabledOk;
     }
 }

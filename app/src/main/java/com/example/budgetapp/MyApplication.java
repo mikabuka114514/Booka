@@ -9,6 +9,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 
+import com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper;
 import com.example.budgetapp.service.AccessibilityGuardWorker;
 import com.example.budgetapp.ui.AuthActivity;
 import com.example.budgetapp.util.ShizukuManager;
@@ -25,20 +26,22 @@ public class MyApplication extends Application {
         // 粘性监听器在 Binder 已就绪时会在调用线程同步回调，内部是 Shizuku shell IPC，必须离开主线程。
         new Thread(() -> {
             if (ShizukuManager.hasShizukuPermission()) {
-                ShizukuManager.grantBackgroundKeepAlive(this);
-                if (!ShizukuManager.isAccessibilityRunning(this)) {
-                    ShizukuManager.enableAccessibilityService(this);
+                boolean hasWriteSettings = PrivilegedKeepAliveHelper.hasWriteSecureSettings(this);
+                boolean a11yRunning = ShizukuManager.isAccessibilityRunning(this);
+                if (hasWriteSettings && a11yRunning) {
+                    return;
                 }
+                if (hasWriteSettings && PrivilegedKeepAliveHelper.healAccessibilityViaSecureSettings(this)) {
+                    return;
+                }
+                PrivilegedKeepAliveHelper.grantViaShizuku(this);
             }
         }, "shizuku-self-heal").start();
     };
 
     private final Shizuku.OnRequestPermissionResultListener permissionResultListener = (requestCode, grantResult) -> {
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            new Thread(() -> {
-                ShizukuManager.grantBackgroundKeepAlive(this);
-                ShizukuManager.enableAccessibilityService(this);
-            }, "shizuku-grant").start();
+            new Thread(() -> PrivilegedKeepAliveHelper.grantViaShizuku(this), "shizuku-grant").start();
         }
     };
 
