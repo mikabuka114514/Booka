@@ -6,6 +6,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -162,6 +167,16 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/** 确认窗类型切换时中部区域形态：支出/收入为分类卡片，转账为账户卡片，负债/借出为对象输入。 */
+private sealed interface ConfirmTypeZone {
+    data class Categories(val isIncome: Boolean) : ConfirmTypeZone
+    object Transfer : ConfirmTypeZone
+    data class Target(val isDebt: Boolean) : ConfirmTypeZone
+}
+
+private const val CONFIRM_ZONE_ANIM_MS = 280
+private const val CONFIRM_ZONE_EXIT_MS = 130
 
 private val HyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
@@ -2066,6 +2081,8 @@ private fun AutoTrackMainPage(
     val context = LocalContext.current
     val hostView = LocalView.current
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_ANIM_MS)
+    val zoneExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_EXIT_MS)
     val isIncomeType = currentType == 1
     val isTransferType = currentType == 2
     val amountColor = when (currentType) {
@@ -2483,7 +2500,44 @@ private fun AutoTrackMainPage(
             }
 
             // ===== 分类卡片（单行横向胶囊 + 固定管理按钮，二级分类单行横向） / 转账账户卡片 / 负债借出对象输入 =====
-            if (currentType == 0 || currentType == 1) {
+            val confirmZone = when (currentType) {
+                0 -> ConfirmTypeZone.Categories(isIncome = false)
+                1 -> ConfirmTypeZone.Categories(isIncome = true)
+                2 -> ConfirmTypeZone.Transfer
+                3 -> ConfirmTypeZone.Target(isDebt = true)
+                else -> ConfirmTypeZone.Target(isDebt = false)
+            }
+            AnimatedContent(
+                targetState = confirmZone,
+                transitionSpec = {
+                    val structural = (initialState is ConfirmTypeZone.Categories) !=
+                        (targetState is ConfirmTypeZone.Categories)
+                    val content = if (structural) {
+                        val expanding = targetState is ConfirmTypeZone.Categories
+                        val rise = if (expanding) 1f else -1f
+                        (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs)) +
+                            slideInVertically(tween(zoneAnimMs, easing = HyperOsEase)) {
+                                (it * 0.06f * rise).toInt()
+                            })
+                            .togetherWith(
+                                fadeOut(tween(zoneExitMs)) +
+                                    slideOutVertically(tween(zoneExitMs)) {
+                                        (it * 0.04f * -rise).toInt()
+                                    }
+                            )
+                    } else {
+                        fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
+                    }
+                    content.using(
+                        SizeTransform(clip = true) { _, _ ->
+                            tween(zoneAnimMs, easing = HyperOsEase)
+                        }
+                    )
+                },
+                label = "confirmTypeZone"
+            ) { zoneState ->
+                when (zoneState) {
+                    is ConfirmTypeZone.Categories -> {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(
                         modifier = Modifier
@@ -2631,7 +2685,8 @@ private fun AutoTrackMainPage(
                         }
                     }
                 }
-            } else if (currentType == 2) {
+                    }
+                    ConfirmTypeZone.Transfer -> {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Row(
                         modifier = Modifier
@@ -2666,7 +2721,8 @@ private fun AutoTrackMainPage(
                         )
                     }
                 }
-            } else {
+                    }
+                    is ConfirmTypeZone.Target -> {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Box(modifier = Modifier.padding(12.dp)) {
                         MiuixGlassTextField(
@@ -2676,6 +2732,8 @@ private fun AutoTrackMainPage(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
                     }
                 }
             }
@@ -2801,11 +2859,17 @@ private fun AutoTrackMainPage(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
+                    .padding(horizontal = 2.dp)
+                    .clipToBounds()
+                    .animateContentSize(animationSpec = tween(zoneAnimMs, easing = HyperOsEase)),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (currentType == 0 || currentType == 1) {
+                AnimatedVisibility(
+                    visible = currentType == 0 || currentType == 1,
+                    enter = fadeIn(tween(zoneAnimMs, easing = HyperOsEase)),
+                    exit = fadeOut(tween(zoneExitMs))
+                ) {
                     TagChip(
                         text = "不计收支",
                         active = excludeFromStats,
@@ -2816,7 +2880,11 @@ private fun AutoTrackMainPage(
                         }
                     )
                 }
-                if (currentType == 0) {
+                AnimatedVisibility(
+                    visible = currentType == 0,
+                    enter = fadeIn(tween(zoneAnimMs, easing = HyperOsEase)),
+                    exit = fadeOut(tween(zoneExitMs))
+                ) {
                     TagChip(
                         text = "不计预算",
                         active = excludeFromBudget,

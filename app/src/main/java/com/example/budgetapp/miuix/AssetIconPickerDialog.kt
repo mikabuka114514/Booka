@@ -1,5 +1,12 @@
 package com.example.budgetapp.miuix
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +52,8 @@ import com.example.budgetapp.util.HapticUtils
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val IconPickerTabEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+
 /**
  * 资产账户图标选择弹窗（Miuix 玻璃风格）。
  *
@@ -79,6 +88,8 @@ fun AssetIconPickerDialog(
 
     val currentKey = remember(currentIcon) { AssetIconHelper.presetKeyOf(currentIcon) }
     val hasAnyIcon = remember(currentIcon) { AssetIconHelper.hasSvgIcon(currentIcon) }
+    val tabAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(hostView.context, 260)
+    val tabExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(hostView.context, 120)
 
     WindowDialog(
         show = show,
@@ -99,24 +110,37 @@ fun AssetIconPickerDialog(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            if (selectedTab == 0) {
-                CategoryIconGrid(
-                    currentKey = currentKey,
-                    onPick = { option ->
-                        HapticUtils.confirm(hostView)
-                        onSelected(AssetIconHelper.encodePresetIcon(option.key))
-                    }
-                )
-            } else {
-                BankIconPicker(
-                    currentKey = currentKey,
-                    query = bankQuery,
-                    onQueryChange = { bankQuery = it },
-                    onPick = { option ->
-                        HapticUtils.confirm(hostView)
-                        onSelected(AssetIconHelper.encodePresetIcon(option.key))
-                    }
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(tween(tabAnimMs, delayMillis = tabExitMs)) togetherWith fadeOut(tween(tabExitMs)))
+                        .using(
+                            SizeTransform(clip = true) { _, _ ->
+                                tween(tabAnimMs, easing = IconPickerTabEasing)
+                            }
+                        )
+                },
+                label = "assetIconPickerTab"
+            ) { tab ->
+                if (tab == 0) {
+                    CategoryIconGrid(
+                        currentKey = currentKey,
+                        onPick = { option ->
+                            HapticUtils.confirm(hostView)
+                            onSelected(AssetIconHelper.encodePresetIcon(option.key))
+                        }
+                    )
+                } else {
+                    BankIconPicker(
+                        currentKey = currentKey,
+                        query = bankQuery,
+                        onQueryChange = { bankQuery = it },
+                        onPick = { option ->
+                            HapticUtils.confirm(hostView)
+                            onSelected(AssetIconHelper.encodePresetIcon(option.key))
+                        }
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -14,6 +14,19 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -89,6 +102,25 @@ import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+/** 「编辑账单」类型切换时中部区域形态：支出/收入为分类卡片，负债/借出为对象输入卡片。 */
+private sealed interface RecordEditorTypeZone {
+    data class Categories(val isIncome: Boolean) : RecordEditorTypeZone
+    data class Target(val isDebt: Boolean) : RecordEditorTypeZone
+}
+
+private val EditorZoneEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+private const val EDITOR_ZONE_ANIM_MS = 280
+private const val EDITOR_ZONE_EXIT_MS = 130
+
+private fun editorRowEnter(animMs: Int): EnterTransition =
+    expandVertically(tween(animMs, easing = EditorZoneEasing), expandFrom = Alignment.Top) +
+        fadeIn(tween(animMs, easing = EditorZoneEasing))
+
+private fun editorRowExit(exitMs: Int): ExitTransition =
+    shrinkVertically(tween(exitMs, easing = EditorZoneEasing), shrinkTowards = Alignment.Top) +
+        fadeOut(tween(exitMs))
+
 
 /**
  * Full-screen Miuix page for creating or editing a transaction ("记一笔" / "编辑账单").
@@ -348,7 +380,8 @@ private fun MiuixRecordEditorScreen(
         }
     }
 
-    val currentCategories = if (typeTabIndex == 1) incomeCategories else expenseCategories
+    val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, EDITOR_ZONE_ANIM_MS)
+    val zoneExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, EDITOR_ZONE_EXIT_MS)
     val formattedDateTime = remember(timestampMillis) {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(timestampMillis))
     }
@@ -976,8 +1009,47 @@ private fun MiuixRecordEditorScreen(
             }
 
             // 3. Collapsible Category Picker (Expense / Income) OR Counterparty (Liability / Lend)
-            if (typeTabIndex == 0 || typeTabIndex == 1) {
-                item {
+            // 支出/收入 ↔ 负债/借出 切换时用带尺寸过渡的 AnimatedContent，让卡片高度与内容平滑衔接。
+            item {
+                val editorZone = when (typeTabIndex) {
+                    0 -> RecordEditorTypeZone.Categories(isIncome = false)
+                    1 -> RecordEditorTypeZone.Categories(isIncome = true)
+                    2 -> RecordEditorTypeZone.Target(isDebt = true)
+                    else -> RecordEditorTypeZone.Target(isDebt = false)
+                }
+                AnimatedContent(
+                    targetState = editorZone,
+                    transitionSpec = {
+                        val structural = (initialState is RecordEditorTypeZone.Categories) !=
+                            (targetState is RecordEditorTypeZone.Categories)
+                        val content = if (structural) {
+                            val expanding = targetState is RecordEditorTypeZone.Categories
+                            val rise = if (expanding) 1f else -1f
+                            (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs)) +
+                                slideInVertically(tween(zoneAnimMs, easing = EditorZoneEasing)) {
+                                    (it * 0.05f * rise).toInt()
+                                })
+                                .togetherWith(
+                                    fadeOut(tween(zoneExitMs)) +
+                                        slideOutVertically(tween(zoneExitMs)) {
+                                            (it * 0.03f * -rise).toInt()
+                                        }
+                                )
+                        } else {
+                            fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
+                        }
+                        content.using(
+                            SizeTransform(clip = true) { _, _ ->
+                                tween(zoneAnimMs, easing = EditorZoneEasing)
+                            }
+                        )
+                    },
+                    label = "recordEditorTypeZone"
+                ) { zoneState ->
+                    if (zoneState is RecordEditorTypeZone.Categories) {
+                        val zoneCategories = remember(zoneState.isIncome) {
+                            if (zoneState.isIncome) incomeCategories else expenseCategories
+                        }
                     val chipUnselectedBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
                     val dividerColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.55f)
                     var categoryExpanded by remember { mutableStateOf(true) }
@@ -1059,7 +1131,7 @@ private fun MiuixRecordEditorScreen(
                                         thickness = 0.5.dp,
                                         color = dividerColor
                                     )
-                                    val rows = currentCategories.chunked(4)
+                                    val rows = zoneCategories.chunked(4)
                                     rows.forEachIndexed { rowIdx, rowCats ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1237,18 +1309,18 @@ private fun MiuixRecordEditorScreen(
                             }
                         }
                     }
-                }
-            } else {
-                item {
+                    } else {
+                        val targetZone = zoneState as RecordEditorTypeZone.Target
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         Box(modifier = Modifier.padding(14.dp)) {
                             MiuixGlassTextField(
                                 value = targetObjectText,
                                 onValueChange = { targetObjectText = it },
-                                label = if (typeTabIndex == 2) "输入负债对象（必填）" else "输入借出对象（必填）",
+                                label = if (targetZone.isDebt) "输入负债对象（必填）" else "输入借出对象（必填）",
                                 singleLine = true
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1414,32 +1486,49 @@ private fun MiuixRecordEditorScreen(
                             }
                         }
                     }
-                    if (isBudgetFeatureEnabled && typeTabIndex == 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.5.dp,
-                            color = dividerColor
-                        )
-                        SwitchPreference(
-                            title = "不计入本月预算",
-                            checked = excludeFromBudget,
-                            onCheckedChange = { excludeFromBudget = it }
-                        )
+                    AnimatedVisibility(
+                        visible = isBudgetFeatureEnabled && typeTabIndex == 0,
+                        enter = editorRowEnter(zoneAnimMs),
+                        exit = editorRowExit(zoneExitMs)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = dividerColor
+                            )
+                            SwitchPreference(
+                                title = "不计入本月预算",
+                                checked = excludeFromBudget,
+                                onCheckedChange = { excludeFromBudget = it }
+                            )
+                        }
                     }
-                    if (typeTabIndex == 0 || typeTabIndex == 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.5.dp,
-                            color = dividerColor
-                        )
-                        MiuixSwitchPreference(
-                            title = "不计入收支统计",
-                            summary = "代收代付、过账资金可开启；不影响资产余额，也与预算标记相互独立",
-                            checked = excludeFromStats,
-                            onCheckedChange = { excludeFromStats = it }
-                        )
+                    AnimatedVisibility(
+                        visible = typeTabIndex == 0 || typeTabIndex == 1,
+                        enter = editorRowEnter(zoneAnimMs),
+                        exit = editorRowExit(zoneExitMs)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = dividerColor
+                            )
+                            MiuixSwitchPreference(
+                                title = "不计入收支统计",
+                                summary = "代收代付、过账资金可开启；不影响资产余额，也与预算标记相互独立",
+                                checked = excludeFromStats,
+                                onCheckedChange = { excludeFromStats = it }
+                            )
+                        }
                     }
-                    if (typeTabIndex == 0 && !isAaLedgerSelected) {
+                    AnimatedVisibility(
+                        visible = typeTabIndex == 0 && !isAaLedgerSelected,
+                        enter = editorRowEnter(zoneAnimMs),
+                        exit = editorRowExit(zoneExitMs)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
                         val isFullyReimbursed = existingTx != null && existingTx.hasReimbursement() && existingTx.remainingReimbursableAmount <= 0.004
                         if (!isFullyReimbursed) {
                             HorizontalDivider(
@@ -1588,7 +1677,8 @@ private fun MiuixRecordEditorScreen(
                             }
                         }
                     }
-                }
+                        }
+                    }
             }
 
             // 5. Save / Delete / Revoke Actions
