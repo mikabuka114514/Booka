@@ -2435,80 +2435,7 @@ private fun AutoTrackMainPage(
                             cursorColor = amountColor,
                             modifier = Modifier.weight(1f)
                         )
-                        if (aiRecognizing || aiRefining) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                InfiniteProgressIndicator(
-                                    size = 12.dp,
-                                    color = primary
-                                )
-                                Text(
-                                    text = "AI 识别中…",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = primary
-                                )
-                            }
-                        } else if (showAiRefine) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (showAiCorrection) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(primary.copy(alpha = if (isDark) 0.14f else 0.08f))
-                                            .clickable {
-                                                HapticUtils.tap(hostView)
-                                                onAiCorrection()
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "修正",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = primary
-                                        )
-                                    }
-                                }
-                                AiThinkingProcessButton()
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
-                                        .clickable {
-                                            HapticUtils.tap(hostView)
-                                            onAiRefine()
-                                        }
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    MiuixSymbolIcon(
-                                        symbol = MiuixIcons.Symbol.Search,
-                                        contentDescription = "AI 精确识别",
-                                        tint = primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = "AI 精确识别",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        } else if (isCurrencyEnabled) {
+                        if (!aiRecognizing && !aiRefining && !showAiRefine && isCurrencyEnabled) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
@@ -2524,6 +2451,84 @@ private fun AutoTrackMainPage(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = primary
+                                )
+                            }
+                        }
+                    }
+                    if (aiRecognizing || aiRefining) {
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            InfiniteProgressIndicator(
+                                size = 12.dp,
+                                color = primary
+                            )
+                            Text(
+                                text = "AI 识别中…",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = primary
+                            )
+                        }
+                    } else if (showAiRefine) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (showAiCorrection) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(primary.copy(alpha = if (isDark) 0.14f else 0.08f))
+                                        .clickable {
+                                            HapticUtils.tap(hostView)
+                                            onAiCorrection()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "修正",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = primary
+                                    )
+                                }
+                            }
+                            AiThinkingProcessButton()
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(primary.copy(alpha = if (isDark) 0.18f else 0.10f))
+                                    .clickable {
+                                        HapticUtils.tap(hostView)
+                                        onAiRefine()
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Search,
+                                    contentDescription = "AI 精确识别",
+                                    tint = primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "AI 精确识别",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primary,
+                                    maxLines = 1
                                 )
                             }
                         }

@@ -421,13 +421,19 @@ public final class LocalLedgerContextBuilder {
             }
         }
 
+        sb.append("【本月预算】\n");
+        if (monthlyBudget <= 0f) {
+            sb.append(String.format(Locale.US,
+                    "未设置本月预算金额（已记录支出: ¥%.2f；请勿判定为已超支）\n\n",
+                    spentForBudget));
+            return;
+        }
         double remaining = monthlyBudget - spentForBudget;
         int remainDays = Math.max(1, today.lengthOfMonth() - today.getDayOfMonth() + 1);
         double dailyAvail = remaining > 0 ? (remaining / remainDays) : 0.0;
 
-        sb.append("【本月预算】\n");
         sb.append(String.format(Locale.US,
-                "总预算: ¥%.2f | 已用: ¥%.2f | 剩余: ¥%.2f | 本月剩余%d天日均可用: ¥%.2f\n",
+                "总预算: ¥%.2f | 已用: ¥%.2f | 剩余: ¥%.2f | 本月剩余%d天(含今天)日均可用: ¥%.2f\n",
                 monthlyBudget, spentForBudget, remaining, remainDays, dailyAvail));
 
         if (!catBudgets.isEmpty()) {
