@@ -1,14 +1,11 @@
 package com.example.budgetapp.widget;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 import android.util.Log;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
 
@@ -72,10 +69,8 @@ public class CombinedSummaryWidget extends AppWidgetProvider {
                     views.setTextViewText(R.id.tv_widget_month_expense, format(mExp));
                     views.setTextViewText(R.id.tv_widget_month_balance, format(nvl(mInc) - nvl(mExp)));
 
-                    // 点击跳转
-                    Intent intent = new Intent(context, MainActivity.class);
-                    PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+                    // 点击跳转（整块可点，含卡片外留白）
+                    WidgetUtils.bindMainTabClick(context, views, R.id.nav_record, 13005);
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }

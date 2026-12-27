@@ -1,14 +1,11 @@
 package com.example.budgetapp.widget;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 import android.util.Log;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.Transaction;
@@ -91,10 +88,8 @@ public class OvertimeSummaryWidget extends AppWidgetProvider {
                     views.setTextViewText(R.id.tv_widget_overtime_salary, salaryStr);
                     views.setTextViewText(R.id.tv_widget_overtime_hours, hoursStr);
 
-                    // 点击跳转
-                    Intent intent = new Intent(context, MainActivity.class);
-                    PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+                    // 点击跳转（整块可点，含卡片外留白）
+                    WidgetUtils.bindMainTabClick(context, views, R.id.nav_record, 13003);
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }

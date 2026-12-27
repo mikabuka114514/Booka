@@ -33,6 +33,7 @@ import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.RecurringTransactionManager;
 import com.example.budgetapp.util.ThemeConfig;
 import com.example.budgetapp.viewmodel.FinanceViewModel;
+import com.example.budgetapp.widget.MiuixWidgetEngine;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
 import java.util.ArrayList;
@@ -173,6 +174,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (savedInstanceState != null) {
             targetNavId = savedInstanceState.getInt("current_tab_id", targetNavId);
+        } else {
+            // 桌面小组件点击（含卡片外留白区域）带来的目标 Tab：优先于默认页设置
+            targetNavId = resolveWidgetTargetTab(getIntent(), targetNavId);
         }
 
         shellController = MiuixMainShellController.attach(this, financeViewModel, targetNavId);
@@ -187,6 +191,31 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleXiaoAiDeepLink(intent);
+        applyWidgetTargetTab(intent);
+    }
+
+    /** 桌面小组件点击传入的目标 Tab（MiuixWidgetEngine.EXTRA_WIDGET_TARGET_TAB），非法值返回 fallback。 */
+    private static int resolveWidgetTargetTab(Intent intent, int fallback) {
+        if (intent == null) return fallback;
+        int tab = intent.getIntExtra(MiuixWidgetEngine.EXTRA_WIDGET_TARGET_TAB, 0);
+        return isKnownNavTab(tab) ? tab : fallback;
+    }
+
+    private static boolean isKnownNavTab(int tabId) {
+        return tabId == R.id.nav_record
+                || tabId == R.id.nav_budget
+                || tabId == R.id.nav_assets
+                || tabId == R.id.nav_details
+                || tabId == R.id.nav_stats;
+    }
+
+    /** 应用已存在时再次点击小组件：CLEAR_TOP|SINGLE_TOP 复用本实例并走 onNewIntent，直接切到小组件对应 Tab。 */
+    private void applyWidgetTargetTab(Intent intent) {
+        if (intent == null || shellController == null) return;
+        int tab = intent.getIntExtra(MiuixWidgetEngine.EXTRA_WIDGET_TARGET_TAB, 0);
+        if (isKnownNavTab(tab)) {
+            shellController.selectTab(tab);
+        }
     }
 
     private void handleXiaoAiDeepLink(Intent intent) {

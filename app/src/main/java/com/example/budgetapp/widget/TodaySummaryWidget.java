@@ -1,14 +1,11 @@
 package com.example.budgetapp.widget;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 import android.util.Log;
 
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
 
@@ -71,10 +68,7 @@ public class TodaySummaryWidget extends AppWidgetProvider {
                     views.setTextViewText(R.id.tv_widget_expense, expenseStr);
                     views.setTextViewText(R.id.tv_widget_balance, balanceStr);
 
-                    Intent intent = new Intent(context, MainActivity.class);
-                    int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-                    PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, intent, flags);
-                    views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+                    WidgetUtils.bindMainTabClick(context, views, R.id.nav_record, 13001);
 
                     appWidgetManager.updateAppWidget(appWidgetId, views);
                 }

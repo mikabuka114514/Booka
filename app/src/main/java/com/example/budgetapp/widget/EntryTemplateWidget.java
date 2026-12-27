@@ -92,6 +92,8 @@ public class EntryTemplateWidget extends AppWidgetProvider {
         }
         views.setOnClickPendingIntent(R.id.widget_template_manage,
                 managerIntent(context, widgetId, 9, flags));
+        // 外层留白/卡片空白区域：点击进入记账首页，避免空白区没有点击事件落到桌面默认行为
+        WidgetUtils.bindMainTabClick(context, views, R.id.nav_record, widgetId * 10 + 8);
         manager.updateAppWidget(widgetId, views);
     }
 

@@ -5,6 +5,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 
+import com.example.budgetapp.R;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,5 +53,15 @@ public class WidgetUtils {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * 把整个小组件（含外圈透明留白区域，id 统一为 widget_root）绑定为「打开 MainActivity 指定 Tab」。
+     * 统一复用 MiuixWidgetEngine.openMainTabIntent：带 NEW_TASK|CLEAR_TOP|SINGLE_TOP 与目标 Tab extra，
+     * 点击任意位置（包括卡片外留白）都会落到同一个 PendingIntent，避免留白区域没有点击事件被桌面默认处理。
+     */
+    public static void bindMainTabClick(Context context, android.widget.RemoteViews views, int tabResId, int reqCode) {
+        views.setOnClickPendingIntent(R.id.widget_root,
+                MiuixWidgetEngine.INSTANCE.openMainTabIntent(context, tabResId, reqCode));
     }
 }
