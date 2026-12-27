@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:paddingTop="3dp"
     android:paddingBottom="5dp">
 
     <LinearLayout
-        android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/bg_miuix_widget_card"
@@ -65,6 +65,7 @@
 
         <!-- 预算进度条（Miuix 胶囊进度） -->
         <FrameLayout
+            android:id="@+id/layout_widget_budget_progress"
             android:layout_width="match_parent"
             android:layout_height="5dp"
             android:layout_marginTop="4dp">

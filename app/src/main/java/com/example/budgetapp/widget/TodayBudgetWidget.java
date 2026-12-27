@@ -1,20 +1,17 @@
 package com.example.budgetapp.widget;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.RemoteViews;
 import androidx.core.content.ContextCompat;
-import com.example.budgetapp.MainActivity;
 import com.example.budgetapp.R;
 import com.example.budgetapp.database.AppDatabase;
-import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.util.MonthlyBudget;
+import java.time.YearMonth;
 import java.util.Calendar;
-import java.util.List;
+import java.util.Locale;
 
 public class TodayBudgetWidget extends AppWidgetProvider {
 
@@ -39,29 +36,16 @@ public class TodayBudgetWidget extends AppWidgetProvider {
         try {
 
                 AppDatabase db = AppDatabase.getDatabase(context.getApplicationContext());
-                SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-                boolean isDetailedEnabled = prefs.getBoolean("is_detailed_budget_enabled", false);
 
                 Calendar cal = Calendar.getInstance();
                 int daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
-                int year = cal.get(Calendar.YEAR);
-                int month = cal.get(Calendar.MONTH) + 1;
 
-                float monthlyBudget = 0f;
-                // 🌟 核心修复：同步应用内的预算汇总逻辑
-                // 不再盲目遍历 Prefs，而是只统计当前有效的分类预算
-                if (isDetailedEnabled) {
-                    List<String> expenseCategories = CategoryManager.getExpenseCategories(context);
-                    for (String cat : expenseCategories) {
-                        monthlyBudget += prefs.getFloat("budget_cat_" + cat, 0f);
-                    }
-                } else {
-                    float defaultBudget = prefs.getFloat("monthly_budget", 0f);
-                    String monthKey = "budget_" + year + "_" + month;
-                    monthlyBudget = prefs.getFloat(monthKey, defaultBudget);
-                }
+                // 预算口径统一走 MonthlyBudget.resolve：包含预算总开关、预算生效起始月与详细分类预算，
+                // 与应用内预算页保持完全一致，不再绕过总开关直接读 prefs。
+                float monthlyBudget = MonthlyBudget.resolve(context, YearMonth.now());
+                boolean hasBudget = monthlyBudget > 0.01f;
 
-                // 🌟 静态计算：今日预算限额 = 总预算 / 月总天数
+                // 静态计算：今日预算限额 = 月预算 / 月总天数
                 double staticDailyLimit = (daysInMonth > 0) ? (monthlyBudget / daysInMonth) : 0;
 
                 cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
@@ -69,47 +53,58 @@ public class TodayBudgetWidget extends AppWidgetProvider {
                 cal.set(Calendar.HOUR_OF_DAY, 23); cal.set(Calendar.MINUTE, 59); cal.set(Calendar.SECOND, 59); cal.set(Calendar.MILLISECOND, 999);
                 long endOfToday = cal.getTimeInMillis();
 
-                // 查询今日支出（数据库已自动排除“资产互转”）
+                // 查询今日支出（数据库已自动排除“资产互转”与不计入预算的账单）
                 Double todayExpRaw = db.transactionDao().getBudgetAmountByTypeSync(startOfToday, endOfToday, 0);
                 double tExp = (todayExpRaw == null) ? 0.0 : todayExpRaw;
 
-                // 判断是否超支并计算进度
-                boolean isExceeded = tExp > staticDailyLimit;
-                int progress = (staticDailyLimit > 0) ? (int) ((tExp / staticDailyLimit) * 100) : 0;
+                // 判断是否超支并计算进度（未设置预算时不再判超支，避免「未设预算却标红」）
+                boolean isExceeded = hasBudget && tExp > staticDailyLimit;
+                int progress = (hasBudget && staticDailyLimit > 0) ? (int) ((tExp / staticDailyLimit) * 100) : 0;
                 if (progress > 100) progress = 100;
 
                 // 颜色资源适配
                 int colorGreen = ContextCompat.getColor(context, R.color.widget_expense);
                 int colorRed = ContextCompat.getColor(context, R.color.widget_danger);
+                int colorTertiary = ContextCompat.getColor(context, R.color.widget_text_tertiary);
                 int themeColor = isExceeded ? colorRed : colorGreen;
 
                 for (int id : appWidgetIds) { // <--- 修正这一行
                     RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_budget);
 
-                    // 中间大字：显示今日固定额度 (例如 40.00)
-                    views.setTextViewText(R.id.tv_widget_budget_amount, String.format("¥%.2f", staticDailyLimit));
+                    if (hasBudget) {
+                        // 中间大字：显示今日固定额度 (例如 40.00)
+                        views.setTextViewText(R.id.tv_widget_budget_amount, String.format(Locale.CHINA, "¥%.2f", staticDailyLimit));
 
-                    // 右上角小字：仅显示金额数字，颜色随状态变
-                    views.setTextViewText(R.id.tv_widget_budget_status, String.format("¥%.2f", tExp));
-                    views.setTextColor(R.id.tv_widget_budget_status, themeColor);
+                        // 右上角小字：仅显示金额数字，颜色随状态变
+                        views.setTextViewText(R.id.tv_widget_budget_status, String.format(Locale.CHINA, "¥%.2f", tExp));
+                        views.setTextColor(R.id.tv_widget_budget_status, themeColor);
+                        views.setViewVisibility(R.id.layout_widget_budget_progress, View.VISIBLE);
 
-                    // 根据状态切换显示对应的进度条
-                    if (isExceeded) {
-                        views.setViewVisibility(R.id.pb_widget_budget_safe, View.GONE);
-                        views.setViewVisibility(R.id.pb_widget_budget_exceed, View.VISIBLE);
-                        views.setProgressBar(R.id.pb_widget_budget_exceed, 100, progress, false);
+                        // 根据状态切换显示对应的进度条
+                        if (isExceeded) {
+                            views.setViewVisibility(R.id.pb_widget_budget_safe, View.GONE);
+                            views.setViewVisibility(R.id.pb_widget_budget_exceed, View.VISIBLE);
+                            views.setProgressBar(R.id.pb_widget_budget_exceed, 100, progress, false);
+                        } else {
+                            views.setViewVisibility(R.id.pb_widget_budget_safe, View.VISIBLE);
+                            views.setViewVisibility(R.id.pb_widget_budget_exceed, View.GONE);
+                            views.setProgressBar(R.id.pb_widget_budget_safe, 100, progress, false);
+                        }
                     } else {
-                        views.setViewVisibility(R.id.pb_widget_budget_safe, View.VISIBLE);
-                        views.setViewVisibility(R.id.pb_widget_budget_exceed, View.GONE);
-                        views.setProgressBar(R.id.pb_widget_budget_safe, 100, progress, false);
+                        // 未开启预算或尚未设置预算：不再展示「¥0.00 + 红色超支金额 + 空进度条」的错误状态，
+                        // 改为明确提示「未设置预算」，并隐藏进度条，引导点击进入预算页设置。
+                        views.setTextViewText(R.id.tv_widget_budget_amount, "未设置预算");
+                        views.setTextViewText(R.id.tv_widget_budget_status, "点此设置");
+                        views.setTextColor(R.id.tv_widget_budget_status, colorTertiary);
+                        views.setViewVisibility(R.id.layout_widget_budget_progress, View.GONE);
                     }
 
-                    Intent intent = new Intent(context, MainActivity.class);
-                    PendingIntent pi = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    views.setOnClickPendingIntent(R.id.widget_root, pi);
+                    // 整块（含外圈留白）统一打开预算页；Tab extra 由 MainActivity 消费
+                    views.setOnClickPendingIntent(R.id.widget_root,
+                            MiuixWidgetEngine.INSTANCE.openMainTabIntent(context, R.id.nav_budget, 13002));
                     appWidgetManager.updateAppWidget(id, views);
                 }
-            
+
         } catch (Throwable t) {
             android.util.Log.e("WidgetError", "TodayBudgetWidget updateNow failed", t);
         }
