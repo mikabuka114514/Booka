@@ -92,6 +92,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -195,12 +196,13 @@ internal fun BoxScope.QuickRecordSheet(
 
     if (anchor != null && anchorContent != null) {
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
         val popupSafeMargin = 0.dp
         val verticalContentPadding = 0.dp
         val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val windowContainerSize = LocalWindowInfo.current.containerSize
         // 全屏安全尺寸：铺满状态栏下沿至底部手势/导航栏上沿之间的整块区域
-        val fullWidthPx = (windowContainerSize.width - safeInsets.getLeft(density) - safeInsets.getRight(density)).coerceAtLeast(1)
+        val fullWidthPx = (windowContainerSize.width - safeInsets.getLeft(density, layoutDirection) - safeInsets.getRight(density, layoutDirection)).coerceAtLeast(1)
         val fullHeightPx = (windowContainerSize.height - safeInsets.getTop(density) - safeInsets.getBottom(density)).coerceAtLeast(1)
         val panelWidth = with(density) { fullWidthPx.toDp() }
         val panelContentHeight = with(density) { fullHeightPx.toDp() }

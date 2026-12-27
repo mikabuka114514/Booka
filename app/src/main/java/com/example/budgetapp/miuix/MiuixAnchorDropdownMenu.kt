@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -44,6 +45,7 @@ import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 /**
  * 下拉菜单条目：默认点击后关闭菜单并执行 [onClick]；子菜单触发项可设 closeOnClick = false。
@@ -101,11 +103,12 @@ fun MiuixAnchorDropdownMenu(
     if (!renderPopup) return
 
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val safeTopPx = safeInsets.getTop(density)
     val safeBottomPx = safeInsets.getBottom(density)
-    val safeLeftPx = safeInsets.getLeft(density)
-    val safeRightPx = safeInsets.getRight(density)
+    val safeLeftPx = safeInsets.getLeft(density, layoutDirection)
+    val safeRightPx = safeInsets.getRight(density, layoutDirection)
 
     val anchorRect = anchorBounds
     val positionProvider = remember(anchorRect, safeTopPx, safeBottomPx, safeLeftPx, safeRightPx, density) {
@@ -120,14 +123,17 @@ fun MiuixAnchorDropdownMenu(
                 val gapPx = with(density) { 6.dp.roundToPx() }
                 val leftMin = safeLeftPx + marginPx
                 val leftMax = (windowSize.width - safeRightPx - marginPx - popupContentSize.width).coerceAtLeast(leftMin)
-                val rawX = anchorRect.right - popupContentSize.width
+                val anchorRight = anchorRect.right.roundToInt()
+                val anchorTop = anchorRect.top.roundToInt()
+                val anchorBottom = anchorRect.bottom.roundToInt()
+                val rawX = anchorRight - popupContentSize.width
                 val x = rawX.coerceIn(leftMin, leftMax)
 
                 val safeBottomY = windowSize.height - safeBottomPx - marginPx
                 val safeTopY = safeTopPx + marginPx
-                var y = anchorRect.bottom + gapPx
+                var y = anchorBottom + gapPx
                 if (y + popupContentSize.height > safeBottomY) {
-                    val aboveY = anchorRect.top - gapPx - popupContentSize.height
+                    val aboveY = anchorTop - gapPx - popupContentSize.height
                     y = if (aboveY >= safeTopY) {
                         aboveY
                     } else {

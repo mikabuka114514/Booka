@@ -76,7 +76,9 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
+import com.example.budgetapp.miuix.MiuixAnchorDropdownMenu
 import com.example.budgetapp.miuix.MiuixCategoryListActivity
+import com.example.budgetapp.miuix.MiuixMenuEntry
 import com.example.budgetapp.miuix.MiuixDatePickerHelper
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
@@ -605,6 +607,7 @@ fun MiuixStatsPage(
                     )
                 )
             }
+        )
         }
     }
 }
