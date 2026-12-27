@@ -103,6 +103,7 @@ import kotlinx.coroutines.awaitCancellation
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -563,7 +564,8 @@ private fun MiuixMainShell(
                 )
 
                 if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
-                    Box(
+                    GlassIconButton(
+                        onClick = quickAddOnClick,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .graphicsLayer {
@@ -572,34 +574,35 @@ private fun MiuixMainShell(
                             }
                             .navigationBarsPadding()
                             .padding(end = 20.dp, bottom = 10.dp)
-                            .size(GlassNavigationBarDefaults.Height)
                             .glassPopupAnchor(
                                 quickAddAnchor,
                                 cornerRadius = GlassNavigationBarDefaults.Height / 2,
                                 floating = true
-                            )
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .border(
-                                width = 1.dp,
-                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                shape = CircleShape
-                            )
-                            .combinedClickable(
-                                onClickLabel = "记一笔",
-                                role = Role.Button,
-                                onClick = quickAddOnClick,
-                                onLongClickLabel = "快捷记一笔",
-                                onLongClick = quickAddOnLongClick
                             ),
-                        contentAlignment = Alignment.Center
+                        size = GlassNavigationBarDefaults.Height,
+                        backdrop = LocalMiuixBackdrop.current,
+                        shape = CircleShape,
+                        stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke())
                     ) {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(MiuixTopBarActionIconSize),
-                            tint = MiuixTheme.colorScheme.onSurface
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .combinedClickable(
+                                    onClickLabel = "记一笔",
+                                    role = Role.Button,
+                                    onClick = quickAddOnClick,
+                                    onLongClickLabel = "快捷记一笔",
+                                    onLongClick = quickAddOnLongClick
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MiuixSymbolIcon(
+                                symbol = MiuixIcons.Symbol.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(MiuixTopBarActionIconSize),
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
 

@@ -98,14 +98,17 @@ internal fun BoxScope.RecordDisplayMenu(
                     onOpenRecordManagement()
                 }
             )
-            GlassPopupItem(
-                text = "更多设置",
-                icon = settingsIcon,
-                onClick = {
-                    onDismissRequest()
-                    onOpenSettings()
-                }
-            )
+            val hasOverflowSettings = overflowItems.any { it.label == "设置" }
+            if (!hasOverflowSettings) {
+                GlassPopupItem(
+                    text = "更多设置",
+                    icon = settingsIcon,
+                    onClick = {
+                        onDismissRequest()
+                        onOpenSettings()
+                    }
+                )
+            }
         } else {
             GlassPopupItem(
                 text = "返回",
