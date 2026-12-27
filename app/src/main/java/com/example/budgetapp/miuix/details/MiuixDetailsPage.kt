@@ -548,6 +548,7 @@ fun MiuixDetailsPage(
             onDismissRequest = { showOverflowMenu = false },
             anchor = overflowAnchor,
             entries = buildList {
+                val overflowIds = detailsOverflowItems.map { it.id }.toSet()
                 detailsOverflowItems.forEach { item ->
                     if (item.id == TopBarIconPrefs.DETAILS_FILTER) {
                         add(
@@ -593,19 +594,23 @@ fun MiuixDetailsPage(
                         )
                     }
                 }
-                add(
-                    MiuixMenuEntry(
-                        label = "效率工具箱",
-                        icon = detailsToolsIcon,
-                        onClick = { MiuixFeatureCenterActivity.start(context) }
+                if (TopBarIconPrefs.STATS_TOOLS !in overflowIds) {
+                    add(
+                        MiuixMenuEntry(
+                            label = "效率工具箱",
+                            icon = detailsToolsIcon,
+                            onClick = { MiuixFeatureCenterActivity.start(context) }
+                        )
                     )
-                )
-                add(
-                    MiuixMenuEntry(
-                        label = "设置",
-                        onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+                }
+                if (TopBarIconPrefs.RECORD_SETTINGS !in overflowIds) {
+                    add(
+                        MiuixMenuEntry(
+                            label = "设置",
+                            onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+                        )
                     )
-                )
+                }
             }
         )
         }

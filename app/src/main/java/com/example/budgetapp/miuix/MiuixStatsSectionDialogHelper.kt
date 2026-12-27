@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 object MiuixStatsSectionDialogHelper {
 
     private const val PREFS = "stats_section_prefs"
+
+    private val revisionState = mutableIntStateOf(0)
+
+    /** 任意位置（包括被拖到其他板块的顶栏图标）修改统计板块后递增，统计页据此刷新。 */
+    val revision: Int get() = revisionState.intValue
 
     private data class SectionMeta(
         val key: String,
@@ -121,7 +127,10 @@ object MiuixStatsSectionDialogHelper {
                     StatsSectionBottomSheetContent(
                         show = show,
                         context = activity,
-                        onChanged = { onChanged.run() },
+                        onChanged = {
+                            revisionState.intValue++
+                            onChanged.run()
+                        },
                         onDismiss = { dismissAndRemove() },
                     )
                 }

@@ -78,6 +78,10 @@ object TopBarIconPrefs {
     const val BUDGET_HISTORY = "budget_history"
     const val BUDGET_ADD_GOAL = "budget_add_goal"
 
+    // 统计
+    const val STATS_SECTIONS = "stats_sections"
+    const val STATS_TOOLS = "stats_tools"
+
     val pageItems: Map<TopBarIconPage, List<TopBarIconItem>> = linkedMapOf(
         TopBarIconPage.RECORD to listOf(
             TopBarIconItem(RECORD_DATE_JUMP, TopBarIconPage.RECORD, "跳转到日期", "快速跳转到指定日期"),
@@ -101,7 +105,10 @@ object TopBarIconPrefs {
             TopBarIconItem(DETAILS_FILTER, TopBarIconPage.DETAILS, "筛选", "筛选明细的类型、分类、金额与时间范围"),
             TopBarIconItem(DETAILS_QUICK_RECORD, TopBarIconPage.DETAILS, "快捷记账", "仅在开启「明细模块快捷记账按钮」时显示")
         ),
-        TopBarIconPage.STATS to emptyList()
+        TopBarIconPage.STATS to listOf(
+            TopBarIconItem(STATS_SECTIONS, TopBarIconPage.STATS, "管理统计板块", "自定义统计页展示的模块与顺序"),
+            TopBarIconItem(STATS_TOOLS, TopBarIconPage.STATS, "效率工具箱", "记账模板、批量编辑、报销单、财务体检报告等实用工具")
+        )
     )
 
     val allItems: List<TopBarIconItem> = buildList {

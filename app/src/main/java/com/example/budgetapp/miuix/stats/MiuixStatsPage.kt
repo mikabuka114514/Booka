@@ -102,6 +102,7 @@ import com.example.budgetapp.ui.CustomMarkerView
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TopBarIconPage
+import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -203,7 +204,7 @@ fun MiuixStatsPage(
     val scope = rememberCoroutineScope()
 
     val statsPrefs = remember(context) { context.getSharedPreferences("stats_section_prefs", Context.MODE_PRIVATE) }
-    var sectionRevision by remember { mutableIntStateOf(0) }
+    val sectionRevision = MiuixStatsSectionDialogHelper.revision
 
     val showOverview = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_overview", true) }
     val showTrend = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_trend", true) }
@@ -567,38 +568,43 @@ fun MiuixStatsPage(
             onDismissRequest = { showSectionMenu = false },
             anchor = sectionAnchor,
             entries = buildList {
+                val overflowIds = statsOverflowItems.map { it.id }.toSet()
                 statsOverflowItems.forEach { item ->
                     add(MiuixMenuEntry(label = item.label, icon = item.icon, onClick = item.onClick))
                 }
-                add(
-                    MiuixMenuEntry(
-                        label = "管理统计板块",
-                        icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
-                        onClick = {
-                            MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
-                        }
+                if (TopBarIconPrefs.STATS_SECTIONS !in overflowIds) {
+                    add(
+                        MiuixMenuEntry(
+                            label = "管理统计板块",
+                            icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                            onClick = { MiuixStatsSectionDialogHelper.show(context) { } }
+                        )
                     )
-                )
-                add(
-                    MiuixMenuEntry(
-                        label = "效率工具箱",
-                        icon = toolsIcon,
-                        onClick = { com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context) }
+                }
+                if (TopBarIconPrefs.STATS_TOOLS !in overflowIds) {
+                    add(
+                        MiuixMenuEntry(
+                            label = "效率工具箱",
+                            icon = toolsIcon,
+                            onClick = { com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context) }
+                        )
                     )
-                )
-                add(
-                    MiuixMenuEntry(
-                        label = "设置",
-                        onClick = {
-                            context.startActivity(
-                                android.content.Intent(
-                                    context,
-                                    com.example.budgetapp.ui.SettingsActivity::class.java
+                }
+                if (TopBarIconPrefs.RECORD_SETTINGS !in overflowIds) {
+                    add(
+                        MiuixMenuEntry(
+                            label = "设置",
+                            onClick = {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        context,
+                                        com.example.budgetapp.ui.SettingsActivity::class.java
+                                    )
                                 )
-                            )
-                        }
+                            }
+                        )
                     )
-                )
+                }
             }
         )
         }

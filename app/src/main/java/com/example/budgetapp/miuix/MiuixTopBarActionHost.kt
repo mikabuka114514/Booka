@@ -66,6 +66,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
 import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -247,6 +248,9 @@ class MiuixTopBarActionHost internal constructor(
                 filterMenuFromOverflow = fromOverflow
             }
             TopBarIconPrefs.DETAILS_QUICK_RECORD -> openDetailsQuickRecord(bounds)
+
+            TopBarIconPrefs.STATS_SECTIONS -> MiuixStatsSectionDialogHelper.show(context) { }
+            TopBarIconPrefs.STATS_TOOLS -> MiuixFeatureCenterActivity.start(context)
         }
     }
 
@@ -453,6 +457,8 @@ fun rememberTopBarItemIcon(itemId: String): ImageVector {
         TopBarIconPrefs.ASSETS_ADD -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)
         TopBarIconPrefs.DETAILS_FILTER -> rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
         TopBarIconPrefs.DETAILS_QUICK_RECORD -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)
+        TopBarIconPrefs.STATS_SECTIONS -> MiuixStatsSectionDialogHelper.StatsSectionsIcon
+        TopBarIconPrefs.STATS_TOOLS -> rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
         else -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)
     }
 }
