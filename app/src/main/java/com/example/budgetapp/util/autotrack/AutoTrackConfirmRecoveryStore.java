@@ -249,6 +249,7 @@ public final class AutoTrackConfirmRecoveryStore {
         public String customCategory = "";
         public String note = "";
         public String remark = "";
+        public String location = "";
         public String targetObject = "";
         public int matchedAssetId;
         public int selectedAssetId = -1;
@@ -286,6 +287,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.customCategory = safe(state.customCategory);
             out.note = safe(state.note);
             out.remark = safe(state.remark);
+            out.location = safe(state.location);
             out.targetObject = safe(state.targetObject);
             out.matchedAssetId = state.matchedAssetId;
             out.selectedAssetId = state.selectedAssetId;
@@ -320,6 +322,7 @@ public final class AutoTrackConfirmRecoveryStore {
             customCategory = safe(customCategory);
             note = safe(note);
             remark = safe(remark);
+            location = safe(location);
             targetObject = safe(targetObject);
             currencySymbol = safeOr(currencySymbol, "¥");
             tags = safe(tags);
@@ -348,6 +351,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.customCategory = safe(customCategory);
             state.note = safe(note);
             state.remark = safe(remark);
+            state.location = safe(location);
             state.targetObject = safe(targetObject);
             state.matchedAssetId = matchedAssetId;
             state.selectedAssetId = selectedAssetId;

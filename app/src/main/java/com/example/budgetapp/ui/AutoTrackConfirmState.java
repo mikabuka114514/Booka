@@ -17,6 +17,8 @@ public class AutoTrackConfirmState {
     public String customCategory = "";
     public String note = "";
     public String remark = "";
+    /** 独立位置栏（自动定位/手动填写），写入 Transaction.location，不再混入备注。 */
+    public String location = "";
     public String targetObject = "";
     public int matchedAssetId = 0;
     public int selectedAssetId = -1; // -1 表示尚未手动选择，使用 matched/default
@@ -105,6 +107,7 @@ public class AutoTrackConfirmState {
         this.customCategory = "";
         this.note = note != null ? note : "";
         this.remark = "";
+        this.location = "";
         this.targetObject = "";
         this.matchedAssetId = matchedAssetId;
         this.selectedAssetId = -1;
@@ -160,6 +163,7 @@ public class AutoTrackConfirmState {
         this.disableFingerprint = false;
         this.batchIndex = -1;
         this.photoPath = null;
+        this.location = "";
         this.subCategory = null;
         this.selectedAssetId = -1;
         this.transferToAssetId = -1;
