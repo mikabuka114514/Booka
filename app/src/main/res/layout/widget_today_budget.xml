@@ -2,30 +2,36 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp">
+    android:paddingTop="3dp"
+    android:paddingBottom="5dp">
 
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_widget_card"
+        android:background="@drawable/bg_miuix_widget_card"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="8dp">
+        android:paddingStart="14dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
+
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:includeFontPadding="false"
                 android:text="今日预算"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
-                android:textColor="@color/text_secondary" />
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_widget_budget_status"
@@ -33,6 +39,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:text="¥0.00"
+                android:textColor="@color/widget_expense"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -43,22 +50,23 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="2dp"
+            android:autoSizeMaxTextSize="18sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:ellipsize="end"
             android:gravity="center_vertical"
             android:includeFontPadding="false"
-            android:text="¥0.00"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold"
             android:maxLines="1"
-            android:ellipsize="end"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="18sp"
-            android:autoSizeStepGranularity="1sp" />
+            android:text="¥0.00"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
+        <!-- 预算进度条（Miuix 胶囊进度） -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="4dp"
+            android:layout_height="5dp"
             android:layout_marginTop="4dp">
 
             <ProgressBar
@@ -66,19 +74,19 @@
                 style="@android:style/Widget.ProgressBar.Horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:progressDrawable="@drawable/layer_budget_progress"
-                android:progressTint="@color/expense_green"
-                android:max="100" />
+                android:max="100"
+                android:progressDrawable="@drawable/bg_miuix_widget_progress"
+                android:progressTint="@color/widget_expense" />
 
             <ProgressBar
                 android:id="@+id/pb_widget_budget_exceed"
                 style="@android:style/Widget.ProgressBar.Horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:progressDrawable="@drawable/layer_budget_progress"
-                android:progressTint="@color/income_red"
-                android:visibility="gone"
-                android:max="100" />
+                android:max="100"
+                android:progressDrawable="@drawable/bg_miuix_widget_progress"
+                android:progressTint="@color/widget_danger"
+                android:visibility="gone" />
         </FrameLayout>
 
     </LinearLayout>

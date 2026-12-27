@@ -79,8 +79,8 @@ public class TodayBudgetWidget extends AppWidgetProvider {
                 if (progress > 100) progress = 100;
 
                 // 颜色资源适配
-                int colorGreen = ContextCompat.getColor(context, R.color.expense_green);
-                int colorRed = ContextCompat.getColor(context, R.color.income_red);
+                int colorGreen = ContextCompat.getColor(context, R.color.widget_expense);
+                int colorRed = ContextCompat.getColor(context, R.color.widget_danger);
                 int themeColor = isExceeded ? colorRed : colorGreen;
 
                 for (int id : appWidgetIds) { // <--- 修正这一行

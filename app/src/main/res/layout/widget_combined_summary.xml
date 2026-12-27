@@ -2,31 +2,40 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="8dp">
+    android:paddingTop="3dp"
+    android:paddingBottom="5dp">
 
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_widget_card"
+        android:background="@drawable/bg_miuix_widget_card"
+        android:baselineAligned="false"
         android:orientation="horizontal"
-        android:padding="16dp"
-        android:baselineAligned="false">
+        android:paddingStart="10dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="10dp">
 
+        <!-- 今日面板 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:background="@drawable/bg_miuix_widget_pill"
             android:orientation="vertical"
-            android:paddingEnd="12dp">
+            android:paddingStart="11dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="11dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="今日"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -34,89 +43,104 @@
                 android:layout_weight="1"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="结余"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
+                    android:textColor="@color/widget_text_tertiary"
+                    android:textSize="9sp" />
+
                 <TextView
                     android:id="@+id/tv_widget_today_balance"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="¥0.00"
-                    android:textColor="@color/bottom_selected"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
+                    android:textColor="@color/widget_accent"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="收入"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
-                <TextView
-                    android:id="@+id/tv_widget_today_income"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="¥0.00"
-                    android:textColor="@color/income_red"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
-            </LinearLayout>
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="支出"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
-                <TextView
-                    android:id="@+id/tv_widget_today_expense"
-                    android:layout_width="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="收入"
+                        android:textColor="@color/widget_text_tertiary"
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/tv_widget_today_income"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="¥0.00"
+                        android:textColor="@color/widget_income"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="¥0.00"
-                    android:textColor="@color/expense_green"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="支出"
+                        android:textColor="@color/widget_text_tertiary"
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/tv_widget_today_expense"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="¥0.00"
+                        android:textColor="@color/widget_expense"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <ImageView
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="@color/input_bg" />
-
+        <!-- 本月面板 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:background="@drawable/bg_miuix_widget_pill"
             android:orientation="vertical"
-            android:paddingStart="12dp">
+            android:paddingStart="11dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="11dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="本月"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -124,67 +148,81 @@
                 android:layout_weight="1"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="结余"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
+                    android:textColor="@color/widget_text_tertiary"
+                    android:textSize="9sp" />
+
                 <TextView
                     android:id="@+id/tv_widget_month_balance"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="¥0.00"
-                    android:textColor="@color/bottom_selected"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
+                    android:textColor="@color/widget_accent"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="收入"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
-                <TextView
-                    android:id="@+id/tv_widget_month_income"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="¥0.00"
-                    android:textColor="@color/income_red"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
-            </LinearLayout>
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="支出"
-                    android:textSize="10sp"
-                    android:textColor="@color/text_secondary" />
-                <TextView
-                    android:id="@+id/tv_widget_month_expense"
-                    android:layout_width="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="收入"
+                        android:textColor="@color/widget_text_tertiary"
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/tv_widget_month_income"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="¥0.00"
+                        android:textColor="@color/widget_income"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="¥0.00"
-                    android:textColor="@color/expense_green"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:maxLines="1" />
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="支出"
+                        android:textColor="@color/widget_text_tertiary"
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/tv_widget_month_expense"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="¥0.00"
+                        android:textColor="@color/widget_expense"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
