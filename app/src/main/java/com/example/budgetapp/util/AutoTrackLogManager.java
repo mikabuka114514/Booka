@@ -186,7 +186,7 @@ public class AutoTrackLogManager {
             "OplusScrollToTopManager", "MiuiMultiWindowUtils", "HandWritingStubImpl",
             "ForceDarkHelperStubImpl", "Looper", "FramePredict", "FrameInsert", "ScrollerOptimizationManager",
             "AppScoutStateMachine", "SchedBoost", "ActivityThread", "ResourcesManager", "LoadedApk",
-            "SKIA", "InterceptorProxy", "InterceptorProxy-Helper", "ContentCatcher",
+            "SKIA", "SkJpegCodec", "JpegXmCodec", "InterceptorProxy", "InterceptorProxy-Helper", "ContentCatcher",
             "ContentCatcher_TaplusBlackListHelper", "Interceptor_Catcher", "ViewContentFactory",
             "DragSharePoC", "DecorViewStubImpl", "DecorViewImmersiveImpl", "backgroundBlur",
             "WmSystemUiDebug", "BufferQueueConsumer", "ComputilityLevel", "SnapAlloc",
@@ -365,6 +365,11 @@ public class AutoTrackLogManager {
                 || m.contains("CreateGraphicsPipeline pipeline cache missed"))) {
             return true;
         }
+        // Android 17 HWUI 管线信息上传服务在当前 ROM 不存在：仅遥测数据被丢弃，不影响渲染
+        if ("HWUI".equals(t) && (m.startsWith("PipelineInfosUploaderService not found")
+                || m.startsWith("flushPendingUploads: service unavailable"))) {
+            return true;
+        }
         if ("InputTransport".equals(t) && m.startsWith("PerfMonitor:")) return true;
         // Jetpack Compose 无障碍代理在系统无障碍先取子节点再取父节点时的已知无害告警
         if ("AccessibilityDelegate".equals(t) && m.startsWith("Drawing order is not available")) return true;
@@ -416,7 +421,8 @@ public class AutoTrackLogManager {
                 || msg.startsWith("Reducing the number of considered missed Gc histogram windows");
     }
 
-    private static boolean isNoisySystemTag(String tag) {
+    /** 包内可见便于单元测试直接校验系统噪声 tag 名单。 */
+    static boolean isNoisySystemTag(String tag) {
         if (tag == null || tag.isEmpty()) return true;
         if (NOISY_SYSTEM_TAGS.contains(tag)) return true;
         return tag.startsWith("VRI[")

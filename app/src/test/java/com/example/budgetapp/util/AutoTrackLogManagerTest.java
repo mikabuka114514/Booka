@@ -69,6 +69,23 @@ public class AutoTrackLogManagerTest {
     }
 
     @Test
+    public void vendorNoise_dropsAndroid17HwuiPipelineUploaderLogs() {
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "HWUI", "PipelineInfosUploaderService not found!"));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "HWUI", "flushPendingUploads: service unavailable, data lost"));
+        assertFalse(AutoTrackLogManager.isVendorNoiseLine(
+                "HWUI", "OpenGLRenderer: some real rendering failure"));
+    }
+
+    @Test
+    public void noisySystemTags_dropsSkiaJpegCodecInfoLogs() {
+        assertTrue(AutoTrackLogManager.isNoisySystemTag("SkJpegCodec"));
+        assertTrue(AutoTrackLogManager.isNoisySystemTag("JpegXmCodec"));
+        assertFalse(AutoTrackLogManager.isNoisySystemTag("BookaUpdate"));
+    }
+
+    @Test
     public void vendorNoise_keepsRealSpeechRecognizerFailure() {
         assertFalse(AutoTrackLogManager.isVendorNoiseLine(
                 "SpeechRecognizer", "no selected voice recognition service"));
