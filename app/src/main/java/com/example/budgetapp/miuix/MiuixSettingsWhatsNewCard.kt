@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MotionPolicy
 import com.example.budgetapp.util.ReleaseHighlight
+import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.util.UpdateChecker
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -52,15 +54,16 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 设置页顶部「新版本新功能」卡片里的一条新功能（来自当前版本更新日志）。 */
+/** 设置页顶部「新版本新功能」卡片里的一条新功能（来自 v5.0.0 及之后版本的更新日志）。 */
 internal data class SettingsWhatsNewFeature(
     val text: String,
+    val version: String,
     val route: MiuixSettingsRoute?,
     val destinationTitle: String?,
     val accent: Color
 )
 
-/** 根据当前版本更新日志自动生成的一期「新版本新功能」；[id] 由版本号与新功能内容共同决定。 */
+/** 汇总基线版本以来更新日志自动生成的一期「新版本新功能」；[id] 由版本号与新功能内容共同决定。 */
 internal data class SettingsWhatsNewAnnouncement(
     val id: String,
     val version: String,
@@ -71,17 +74,20 @@ internal data class SettingsWhatsNewAnnouncement(
 
 /**
  * 设置页顶部新功能卡片的内容来源与关闭状态：
- * - 内容自动取当前版本更新日志（release_highlights.json / 缓存）里的新功能条目
- *   （按「新增 / 支持」等措辞筛选并排除修复清理条目），无需在代码中手动维护功能清单；
- *   新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
+ * - 内容自动汇总自 v5.0.0（[SettingsWhatsNewStore.BASELINE_VERSION]，含）到当前版本更新日志
+ *   （release_highlights.json / 缓存）里的新功能条目（按「新增 / 支持」等措辞筛选并排除修复清理条目），
+ *   无需在代码中手动维护功能清单；新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
  * - 每条新功能借助设置搜索索引 [MiuixSettingsSearchIndex] 自动匹配对应的设置子页路由；
  * - 点 ❌ 关闭后记住当次 id，同一份内容不再出现，下一次有新功能时自动重新出现。
  */
 internal object SettingsWhatsNewStore {
 
+    /** 新功能汇总基线版本：从该版本（含）开始累计后续版本的更新日志新功能。 */
+    const val BASELINE_VERSION = "5.0.0"
+
     private const val PREFS_NAME = "settings_whats_new_prefs"
     private const val KEY_DISMISSED_ID = "dismissed_announcement_id"
-    private const val MAX_FEATURES = 8
+    private const val MAX_FEATURES = 12
     private const val MIN_MATCH_SCORE = 12
 
     // 新功能判定：含「移除 / 删除 / 回滚」的修复清理条目一律不算（如「移除新增菜单里…」）；
@@ -112,29 +118,47 @@ internal object SettingsWhatsNewStore {
         return false
     }
 
-    /** 由当前版本的更新日志自动生成卡片内容；没有符合条件的新功能时返回 null（不展示卡片）。 */
-    fun buildAnnouncement(highlight: ReleaseHighlight): SettingsWhatsNewAnnouncement? {
-        val version = highlight.version.trim()
-        val featureTexts = highlight.items
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && isNewFeatureItem(it) }
-            .distinct()
-        if (featureTexts.isEmpty()) return null
-        val features = featureTexts.take(MAX_FEATURES).mapIndexed { index, text ->
-            val destination = resolveDestination(text)
-            SettingsWhatsNewFeature(
-                text = text,
-                route = destination?.route,
-                destinationTitle = destination?.title,
-                accent = accentPalette[index % accentPalette.size]
-            )
+    /**
+     * 汇总 [BASELINE_VERSION]（含）到 [currentVersion] 之间各版本更新日志里的新功能，新版本排在前面；
+     * 没有符合条件的新功能时返回 null（不展示卡片）。
+     */
+    fun buildAnnouncement(
+        highlights: List<ReleaseHighlight>,
+        currentVersion: String
+    ): SettingsWhatsNewAnnouncement? {
+        val version = ReleaseHighlightRules.normalizeVersion(currentVersion)
+        if (version.isEmpty()) return null
+        val releases = highlights
+            .filter { UpdateChecker.compareVersion(it.version.trim(), BASELINE_VERSION) >= 0 }
+            .sortedWith { a, b -> UpdateChecker.compareVersion(b.version.trim(), a.version.trim()) }
+        val features = ArrayList<SettingsWhatsNewFeature>()
+        val seenTexts = HashSet<String>()
+        for (release in releases) {
+            val releaseVersion = ReleaseHighlightRules.normalizeVersion(release.version)
+            for (raw in release.items) {
+                val text = raw.trim()
+                if (text.isEmpty() || !isNewFeatureItem(text) || !seenTexts.add(text)) continue
+                val destination = resolveDestination(text)
+                features += SettingsWhatsNewFeature(
+                    text = text,
+                    version = releaseVersion,
+                    route = destination?.route,
+                    destinationTitle = destination?.title,
+                    accent = accentPalette[features.size % accentPalette.size]
+                )
+                if (features.size >= MAX_FEATURES) break
+            }
+            if (features.size >= MAX_FEATURES) break
         }
-        val contentHash = Integer.toHexString(featureTexts.joinToString("\n").hashCode())
+        if (features.isEmpty()) return null
+        val contentHash = Integer.toHexString(
+            features.joinToString("\n") { "${it.version}|${it.text}" }.hashCode()
+        )
         return SettingsWhatsNewAnnouncement(
             id = "v$version-$contentHash",
             version = version,
             title = "新版本新功能",
-            subtitle = "来自 v$version 更新日志的新功能，可直达对应设置页",
+            subtitle = "汇总 v$BASELINE_VERSION 以来的新功能，可直达对应设置页",
             features = features
         )
     }
@@ -191,7 +215,7 @@ internal object SettingsWhatsNewStore {
 
 /**
  * 设置页顶部的新版本新功能卡片：
- * - 内容自动来自当前版本更新日志（release_highlights.json / 缓存）里的「新增」新功能；
+ * - 内容自动汇总自 v5.0.0（含）到当前版本更新日志（release_highlights.json / 缓存）里的「新增」新功能；
  * - MIUIX OS4 风格的流动渐变光斑背景（系统开启「移除动画」时保持静止）；
  * - 匹配到设置子页的新功能可直接展开跳转，沿用设置树的页内展开 NavTransitions 动画；
  * - 右上角 ❌ 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时自动重新出现。
@@ -443,9 +467,16 @@ internal fun SettingsWhatsNewCard(
                                 color = rowTitleColor
                             )
                             val destination = feature.destinationTitle
-                            if (route != null && !destination.isNullOrBlank()) {
+                            val metaText = buildString {
+                                if (feature.version.isNotBlank()) append("v${feature.version}")
+                                if (route != null && !destination.isNullOrBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("直达设置 · $destination")
+                                }
+                            }
+                            if (metaText.isNotEmpty()) {
                                 Text(
-                                    text = "直达设置 · $destination",
+                                    text = metaText,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,
                                     color = pillTint

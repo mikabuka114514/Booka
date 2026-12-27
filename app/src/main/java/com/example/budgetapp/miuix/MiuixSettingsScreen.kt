@@ -81,7 +81,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.pack.FeaturePackScreen
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.MotionPolicy
-import com.example.budgetapp.util.ReleaseHighlight
+import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.ShizukuManager
 import com.example.budgetapp.util.ThemeConfig
@@ -196,17 +196,24 @@ fun MiuixSettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
-    // 设置页顶部「新版本新功能」卡片：内容自动来自当前版本更新日志（release_highlights.json / 缓存），
+    // 设置页顶部「新版本新功能」卡片：汇总 v5.0.0（含）到当前版本更新日志里的新功能（release_highlights.json / 缓存），
     // 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时签名变化自动重新出现。
     val whatsNewVersion = remember { UpdateChecker.localVersionName(context) }
-    var whatsNewHighlight by remember(whatsNewVersion) {
-        mutableStateOf<ReleaseHighlight?>(
-            if (whatsNewVersion.isBlank()) null
-            else ReleaseHighlightsManager.loadLocalOrCached(context, whatsNewVersion)
+    var whatsNewHighlights by remember(whatsNewVersion) {
+        mutableStateOf(
+            if (whatsNewVersion.isBlank()) emptyList()
+            else ReleaseHighlightsManager.loadFromBaseline(
+                context,
+                SettingsWhatsNewStore.BASELINE_VERSION,
+                whatsNewVersion
+            )
         )
     }
     LaunchedEffect(whatsNewVersion) {
-        if (whatsNewHighlight == null && whatsNewVersion.isNotBlank()) {
+        val currentMissing = whatsNewHighlights.none {
+            it.version == ReleaseHighlightRules.normalizeVersion(whatsNewVersion)
+        }
+        if (whatsNewVersion.isNotBlank() && currentMissing) {
             val details = try {
                 UpdateChecker.fetchReleaseDetails(whatsNewVersion)
             } catch (ce: CancellationException) {
@@ -215,12 +222,17 @@ fun MiuixSettingsScreen(
                 null
             }
             if (details != null) {
-                whatsNewHighlight = ReleaseHighlightsManager.cacheFromReleaseDetails(context, details)
+                ReleaseHighlightsManager.cacheFromReleaseDetails(context, details)
+                whatsNewHighlights = ReleaseHighlightsManager.loadFromBaseline(
+                    context,
+                    SettingsWhatsNewStore.BASELINE_VERSION,
+                    whatsNewVersion
+                )
             }
         }
     }
-    val whatsNewAnnouncement = remember(whatsNewHighlight) {
-        whatsNewHighlight?.let { SettingsWhatsNewStore.buildAnnouncement(it) }
+    val whatsNewAnnouncement = remember(whatsNewHighlights, whatsNewVersion) {
+        SettingsWhatsNewStore.buildAnnouncement(whatsNewHighlights, whatsNewVersion)
     }
     val whatsNewInitialVisible = remember(whatsNewAnnouncement?.id) {
         whatsNewAnnouncement != null &&

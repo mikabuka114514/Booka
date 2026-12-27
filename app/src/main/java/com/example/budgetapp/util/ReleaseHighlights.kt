@@ -99,6 +99,30 @@ object ReleaseHighlightRules {
             .sortedWith { a, b -> UpdateChecker.compareVersion(b.version, a.version) }
     }
 
+    /** 返回 baselineVersion <= v <= currentVersion 的所有版本（含基线版本，按版本号降序）。 */
+    fun findFromBaseline(
+        releases: List<ReleaseHighlight>,
+        baselineVersion: String,
+        currentVersion: String,
+        platform: String = "android"
+    ): List<ReleaseHighlight> {
+        val current = normalizeVersion(currentVersion)
+        val baseline = normalizeVersion(baselineVersion)
+        if (current.isEmpty() || baseline.isEmpty()) return emptyList()
+        val normalizedPlatform = platform.trim().lowercase()
+        return releases
+            .filter { release ->
+                val matchesPlatform = release.platform.isEmpty() ||
+                    release.platform == "all" ||
+                    release.platform == normalizedPlatform
+                matchesPlatform &&
+                    UpdateChecker.compareVersion(release.version, baseline) >= 0 &&
+                    UpdateChecker.compareVersion(release.version, current) <= 0
+            }
+            .distinctBy { it.version }
+            .sortedWith { a, b -> UpdateChecker.compareVersion(b.version, a.version) }
+    }
+
     /** 将跨版本升级的多个版本亮点合并为一个可展示的弹窗对象（降序）。 */
     fun mergeForUpgrade(
         highlights: List<ReleaseHighlight>,
@@ -232,6 +256,32 @@ object ReleaseHighlightsManager {
             currentVersion,
             platform = "android"
         )
+
+    /**
+     * 读取 baselineVersion <= v <= currentVersion 之间的版本亮点（含基线版本，降序）：
+     * 以应用内置 release_highlights.json 为主，当前版本缺失内置条目时用本地缓存的 GitHub Release 说明兜底。
+     */
+    fun loadFromBaseline(
+        context: Context,
+        baselineVersion: String,
+        currentVersion: String
+    ): List<ReleaseHighlight> {
+        val bundled = ReleaseHighlightRules.findFromBaseline(
+            loadAll(context),
+            baselineVersion,
+            currentVersion,
+            platform = "android"
+        )
+        val normalizedCurrent = ReleaseHighlightRules.normalizeVersion(currentVersion)
+        if (bundled.any { it.version == normalizedCurrent }) return bundled
+        val cached = loadCached(context, currentVersion) ?: return bundled
+        return ReleaseHighlightRules.findFromBaseline(
+            bundled + cached,
+            baselineVersion,
+            currentVersion,
+            platform = "android"
+        )
+    }
 
     /** 只读取应用内置 release_highlights.json。 */
     fun loadCurrent(context: Context, version: String): ReleaseHighlight? {
