@@ -89,6 +89,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.PhotoBackup> { content(it as T) }
         entry<MiuixSettingsRoute.SecuritySettings> { content(it as T) }
         entry<MiuixSettingsRoute.About> { content(it as T) }
+        entry<MiuixSettingsRoute.Onboarding> { content(it as T) }
         entry<MiuixSettingsRoute.ReleaseHighlights> { content(it as T) }
         entry<MiuixSettingsRoute.UserNotice> { content(it as T) }
         entry<MiuixSettingsRoute.PrivacyPolicy> { content(it as T) }
@@ -112,6 +113,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.ReimbursementClaims> { content(it as T) }
         entry<MiuixSettingsRoute.FinancialReport> { content(it as T) }
         entry<MiuixSettingsRoute.AssetTrend> { content(it as T) }
+        entry<MiuixSettingsRoute.Investment> { content(it as T) }
         entry<MiuixSettingsRoute.SavingPlan> { content(it as T) }
         entry<MiuixSettingsRoute.BudgetOverview> { content(it as T) }
         entry<MiuixSettingsRoute.InterestFree> { content(it as T) }
@@ -157,6 +159,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object PhotoBackup : MiuixSettingsRoute
     data object SecuritySettings : MiuixSettingsRoute
     data object About : MiuixSettingsRoute
+    data object Onboarding : MiuixSettingsRoute
     data object ReleaseHighlights : MiuixSettingsRoute
     data object UserNotice : MiuixSettingsRoute
     data object PrivacyPolicy : MiuixSettingsRoute
@@ -180,6 +183,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object ReimbursementClaims : MiuixSettingsRoute
     data object FinancialReport : MiuixSettingsRoute
     data object AssetTrend : MiuixSettingsRoute
+    data object Investment : MiuixSettingsRoute
     data object SavingPlan : MiuixSettingsRoute
     data object BudgetOverview : MiuixSettingsRoute
     data object InterestFree : MiuixSettingsRoute

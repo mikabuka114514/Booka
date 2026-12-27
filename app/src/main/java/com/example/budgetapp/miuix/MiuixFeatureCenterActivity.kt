@@ -160,9 +160,13 @@ internal fun FeatureCenterScreen(onBack: () -> Unit) {
                             }
                         )
                         MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSourceIf(hasNavigator, MiuixSettingsRoute.Investment),
                             title = "理财台账",
                             summary = "记录基金、股票等买入卖出，按移动加权成本统计浮盈与已实现盈亏",
-                            onClick = { MiuixInvestmentActivity.start(context) }
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.Investment)
+                                    ?: MiuixInvestmentActivity.start(context)
+                            }
                         )
                         MiuixArrowPreference(
                             modifier = Modifier.navTransitionSourceIf(hasNavigator, MiuixSettingsRoute.SavingPlan),

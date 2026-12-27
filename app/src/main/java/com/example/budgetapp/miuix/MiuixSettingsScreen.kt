@@ -880,6 +880,15 @@ fun MiuixSettingsScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+                MiuixSettingsRoute.Onboarding -> OnboardingRootScreen(
+                    fromSettings = true,
+                    pageCount = MiuixOnboardingActivity.PAGE_COUNT,
+                    onFinish = {
+                        MiuixOnboardingActivity.markCompleted(context)
+                        MiuixCoachMarkHelper.resetAll(context)
+                        popPage()
+                    }
+                )
                 MiuixSettingsRoute.ReleaseHighlights -> MiuixReleaseHighlightsScreen(onBack = popPage)
                 MiuixSettingsRoute.UserNotice -> MiuixUserNoticeScreen(onBack = popPage)
                 MiuixSettingsRoute.PrivacyPolicy -> MiuixPrivacyPolicyScreen(onBack = popPage)
@@ -923,6 +932,11 @@ fun MiuixSettingsScreen(
                     )
                 }
                 MiuixSettingsRoute.AssetTrend -> MiuixAssetTrendScreen(onBack = popPage)
+                MiuixSettingsRoute.Investment -> MiuixInvestmentScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage,
+                    onExport = { accounts, trades -> exportInvestmentTrades(activity, accounts, trades) }
+                )
                 MiuixSettingsRoute.SavingPlan -> MiuixSavingPlanScreen(
                     focusPlanId = 0,
                     onBack = popPage

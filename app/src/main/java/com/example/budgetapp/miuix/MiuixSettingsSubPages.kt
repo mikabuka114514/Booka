@@ -624,10 +624,12 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
                         ArrowPreference(
+                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.Onboarding),
                             title = "新手引导",
                             summary = "重新查看功能指南与快捷手势提示",
                             onClick = {
-                                MiuixOnboardingActivity.start(context, true)
+                                navigator?.invoke(MiuixSettingsRoute.Onboarding)
+                                    ?: MiuixOnboardingActivity.start(context, true)
                             }
                         )
                         ArrowPreference(

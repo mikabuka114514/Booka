@@ -62,6 +62,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -100,13 +103,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
-import top.yukonga.miuix.kmp.glass.GlassFloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -218,8 +216,9 @@ private fun MiuixMainShell(
     val density = LocalDensity.current
     val hostView = LocalView.current
     val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
-    val quickAddAnchor = rememberGlassPopupAnchor()
-    val useAnchoredQuickRecord = quickAddPlacement != QuickAddButtonPlacement.TOP_BAR
+    // 页内记一笔从 + 按钮位置原样展开成整屏，这里记录按钮在窗口中的位置用于展开动画
+    var quickAddBounds by remember { mutableStateOf<Rect?>(null) }
+    val useFullscreenQuickRecord = quickAddPlacement != QuickAddButtonPlacement.TOP_BAR
 
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
     val multiLedgerEnabled by viewModel.multiLedgerEnabled.observeAsState(false)
@@ -250,7 +249,7 @@ private fun MiuixMainShell(
         } else {
             java.time.LocalDate.now()
         }
-        // 走页内 QuickRecordSheet（GlassTransformPopup）原位无缝展开，而不是跨 Activity 窗口平移跳转
+        // 走页内 QuickRecordSheet 原位展开成整屏，而不是跨 Activity 窗口平移跳转
         recordState.openQuickRecord(initialDate)
     }
     val quickAddOnLongClick: () -> Unit = {
@@ -562,39 +561,17 @@ private fun MiuixMainShell(
                             controller.selectTab(destId)
                         }
                     },
-                    trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
+trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                         {
                             MiuixDockQuickAddButton(
-                                anchor = quickAddAnchor,
                                 backdrop = rootBackdrop,
                                 onClick = quickAddOnClick,
-                                onLongClick = quickAddOnLongClick
+                                onLongClick = quickAddOnLongClick,
+                                onBounds = { quickAddBounds = it }
                             )
                         }
                     } else null
                 )
-
-                QuickRecordSheet(
-                    show = recordState.quickRecordShow,
-                    viewModel = viewModel,
-                    sessionKey = recordState.quickRecordSession,
-                    initialDate = recordState.quickRecordInitialDate,
-                    onDismiss = { recordState.dismissQuickRecord() },
-                    anchor = if (useAnchoredQuickRecord) quickAddAnchor else null,
-                    anchorContent = if (useAnchoredQuickRecord) {
-                        {
-                            MiuixSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(MiuixTopBarActionIconSize),
-                                tint = MiuixTheme.colorScheme.onSurface
-                            )
-                        }
-                    } else {
-                        null
-                    }
-                )
-            }
 
             if (quickAddPlacement == QuickAddButtonPlacement.FLOATING) {
                 Box(
@@ -605,11 +582,7 @@ private fun MiuixMainShell(
                         onClick = quickAddOnClick,
                         modifier = Modifier
                             .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
-                            .glassPopupAnchor(
-                                quickAddAnchor,
-                                cornerRadius = GlassFloatingActionButtonDefaults.Size / 2,
-                                floating = true
-                            )
+                            .onGloballyPositioned { quickAddBounds = it.boundsInWindow() }
                             .miuixLongPressAction(
                                 onClickLabel = "记一笔",
                                 onLongClickLabel = "快捷记一笔",
@@ -620,14 +593,23 @@ private fun MiuixMainShell(
                         MiuixSymbolIcon(
                             symbol = MiuixIcons.Symbol.Add,
                             contentDescription = null,
-                            modifier = Modifier
-                                .size(MiuixTopBarActionIconSize)
-                                .glassPopupAnchorContent(quickAddAnchor),
+                            modifier = Modifier.size(MiuixTopBarActionIconSize),
                             tint = LocalContentColor.current
                         )
                     }
                 }
             }
+
+            QuickRecordSheet(
+                show = recordState.quickRecordShow,
+                viewModel = viewModel,
+                sessionKey = recordState.quickRecordSession,
+                initialDate = recordState.quickRecordInitialDate,
+                onDismiss = { recordState.dismissQuickRecord() },
+                fullscreen = useFullscreenQuickRecord,
+                anchorBounds = quickAddBounds
+            )
+                }
 
             // 弹窗必须放在 Scaffold 的内容 lambda 内：Miuix 的 OverlayDialog 依赖 Scaffold
             // 提供的 LocalRootDialogStates / LocalDialogStates 与 MiuixPopupHost 才能渲染。
@@ -749,24 +731,20 @@ private fun LedgerQuickSwitcherItem(
 
 /**
  * 底栏右侧「记一笔」圆形按钮：作为 GlassNavigationBar 的 trailingAction 使用 Miuix 官方 GlassIconButton，
- * 与底栏共用同一套玻璃材质、高度和弹出锚点（GlassTransformPopup 从按钮原位展开）；
+ * 与底栏共用同一套玻璃材质与高度；[onBounds] 上报按钮窗口位置，供页内记一笔展开动画从按钮原位展开。
  * 长按只在 Initial 阶段旁路监听，普通点击与按压缩放/高亮继续由官方组件负责。
  */
 @Composable
 private fun MiuixDockQuickAddButton(
-    anchor: GlassPopupAnchor,
     backdrop: Backdrop?,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onBounds: (Rect) -> Unit
 ) {
     GlassIconButton(
         onClick = onClick,
         modifier = Modifier
-            .glassPopupAnchor(
-                anchor,
-                cornerRadius = GlassNavigationBarDefaults.Height / 2,
-                floating = true
-            )
+            .onGloballyPositioned { onBounds(it.boundsInWindow()) }
             .miuixLongPressAction(
                 onClickLabel = "记一笔",
                 onLongClickLabel = "快捷记一笔",
@@ -778,9 +756,7 @@ private fun MiuixDockQuickAddButton(
         MiuixSymbolIcon(
             symbol = MiuixIcons.Symbol.Add,
             contentDescription = null,
-            modifier = Modifier
-                .size(MiuixTopBarActionIconSize)
-                .glassPopupAnchorContent(anchor),
+            modifier = Modifier.size(MiuixTopBarActionIconSize),
             tint = MiuixTheme.colorScheme.onSurface
         )
     }
