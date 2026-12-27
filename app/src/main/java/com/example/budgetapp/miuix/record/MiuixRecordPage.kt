@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -76,6 +77,7 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.BudgetMiuixTheme
 import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
+import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_SIZE_SP
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_WEIGHT
 import com.example.budgetapp.miuix.MiuixAaLedgerActivity
@@ -96,6 +98,8 @@ import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -414,274 +418,297 @@ fun MiuixRecordTabScreen(
     val density = LocalDensity.current
     val recordOverflowItems = rememberTopBarOverflowItems(recordTopBarHost)
 
-    // 直接由外层 MiuixMainShell 的 rootBackdrop 负责模糊捕获，不再叠加内层 layerBackdrop 造成嵌套离屏录制污染
-    Box(Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().background(drawerBackground)) {
-        val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"
-        val relativeDate = relativeCalendarDateLabel(state.today, selectedDate)
-        // 官方 GlassTopAppBar：自带大标题/副标题排版、背景带与按钮的玻璃材质继承；
-        // 原过渡中月标题先淡出（进度 0→0.42）、年标题再淡入（0.42→0.90），两段不重叠，
-        // 因此以年标题透明度是否已启动来切换官方标题文本：切换瞬间透明度为 0，不会跳变。
-        val isYearTitle = stage == YearStage.YEAR ||
-            (stage != YearStage.MONTH && state.yearTransition.yearTitleAlpha > 0f)
-        val topBarTitle = if (isYearTitle) state.yearTransition.year.toString() else title
-        // 副标题始终保留占位：今天显示「今天」，年视图用空格占位。副标题一旦变空，
-        // 官方 GlassTopAppBar 会少掉副标题行与底部间距，滑到当月（选中今天）或进出年视图时
-        // 顶栏突然变矮，整页内容跟着上下位移一截。
-        GlassTopAppBar(
-            title = topBarTitle,
-            largeTitle = topBarTitle,
-            subtitle = if (isYearTitle) " " else relativeDate,
-            backdrop = LocalMiuixBackdrop.current,
-            scrollBehavior = null,
-            bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
-            titleAlpha = {
-                if (isYearTitle) state.yearTransition.yearTitleAlpha else state.yearTransition.monthTitleAlpha
-            },
-            stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
-            actions = {
-                Row(
-                    modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
-                ) {
-                    MiuixTopBarActionItems(recordTopBarHost)
-                    MiuixTopBarCircleButton(
-                        symbol = currentView.symbol,
-                        contentDescription = "切换视图",
-                        onClick = { showViewMenu = true },
-                        modifier = Modifier.glassPopupAnchor(
-                            viewMenuAnchor,
-                            cornerRadius = 21.dp,
-                            floating = true
-                        )
-                    )
-                    MiuixTopBarCircleButton(
-                        symbol = MiuixIcons.Symbol.More,
-                        contentDescription = "更多",
-                        onClick = { showDisplayMenu = true },
-                        modifier = Modifier.glassPopupAnchor(
-                            displayMenuAnchor,
-                            cornerRadius = 21.dp,
-                            floating = true
-                        )
-                    )
-                }
-            }
-        )
-
-        BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().background(drawerBackground).clipToBounds()
-        ) {
-            val yearContentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = MiuixModuleContentTopSpacing,
-                bottom = bottomClearance
-            )
-            val defaultWeekHeaderHeightPx = with(density) { (MiuixModuleContentTopSpacing + 32.dp).roundToPx() }
-            var weekHeaderHeightPx by remember(defaultWeekHeaderHeightPx) {
-                mutableIntStateOf(defaultWeekHeaderHeightPx)
-            }
-            val transitionGeometry = with(density) {
-                yearTransitionGeometry(
-                    contentWidth = constraints.maxWidth.toFloat(),
-                    contentHeight = constraints.maxHeight.toFloat(),
-                    weekHeaderHeight = weekHeaderHeightPx.toFloat(),
-                    yearPaddingLeft = 12.dp.toPx(),
-                    yearPaddingRight = 12.dp.toPx(),
-                    yearPaddingTop = MiuixModuleContentTopSpacing.toPx(),
-                    yearPaddingBottom = bottomClearance.toPx(),
-                    tileHorizontalPadding = 10.dp.toPx(),
-                    monthHorizontalPadding = 16.dp.toPx(),
-                    anchorMonth = state.yearTransition.anchorMonth,
-                )
-            }
-            Layout(
-                modifier = Modifier.fillMaxSize(),
-                content = {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = recordCalendarSurfaceCorner,
-                                    topEnd = recordCalendarSurfaceCorner
+    // 记账页使用独立的页面级 backdrop 作为弹层玻璃的采样源，与资产/明细/统计页保持一致：
+    // 若复用外层 MiuixMainShell 的 rootBackdrop，弹层节点本身位于祖先 layerBackdrop 的录制子树内，
+    // Miuix 会跳过该次采样，导致菜单完全没有背景（透明直接叠在日历上）。
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = drawerBackground)
+    CompositionLocalProvider(
+        LocalMiuixBackdrop provides pageBackdrop,
+        LocalMiuixInRootScaffold provides true
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"
+            val relativeDate = relativeCalendarDateLabel(state.today, selectedDate)
+            // 官方 GlassTopAppBar：自带大标题/副标题排版、背景带与按钮的玻璃材质继承；
+            // 原过渡中月标题先淡出（进度 0→0.42）、年标题再淡入（0.42→0.90），两段不重叠，
+            // 因此以年标题透明度是否已启动来切换官方标题文本：切换瞬间透明度为 0，不会跳变。
+            val isYearTitle = stage == YearStage.YEAR ||
+                (stage != YearStage.MONTH && state.yearTransition.yearTitleAlpha > 0f)
+            val topBarTitle = if (isYearTitle) state.yearTransition.year.toString() else title
+            // 副标题始终保留占位：今天显示「今天」，年视图用空格占位。副标题一旦变空，
+            // 官方 GlassTopAppBar 会少掉副标题行与底部间距，滑到当月（选中今天）或进出年视图时
+            // 顶栏突然变矮，整页内容跟着上下位移一截。
+            Scaffold(
+                containerColor = drawerBackground,
+                topBar = {
+                    GlassTopAppBar(
+                        title = topBarTitle,
+                        largeTitle = topBarTitle,
+                        subtitle = if (isYearTitle) " " else relativeDate,
+                        backdrop = pageBackdrop,
+                        scrollBehavior = null,
+                        bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
+                        titleAlpha = {
+                            if (isYearTitle) state.yearTransition.yearTitleAlpha else state.yearTransition.monthTitleAlpha
+                        },
+                        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                        actions = {
+                            Row(
+                                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
+                            ) {
+                                MiuixTopBarActionItems(recordTopBarHost)
+                                MiuixTopBarCircleButton(
+                                    symbol = currentView.symbol,
+                                    contentDescription = "切换视图",
+                                    onClick = { showViewMenu = true },
+                                    modifier = Modifier.glassPopupAnchor(
+                                        viewMenuAnchor,
+                                        cornerRadius = 21.dp,
+                                        floating = true
+                                    )
                                 )
-                            )
-                            .background(calendarBackground)
-                    ) {}
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.yearTransition.yearAlpha }) {
-                        if (stage != YearStage.MONTH) {
-                            Box(Modifier.matchParentSize().background(calendarBackground))
-                        }
-                    }
-                    ThreeStateCalendar(
-                        modifier = Modifier.fillMaxSize()
-                            .then(if (stage == YearStage.MONTH) Modifier else Modifier.blockCalendarInput()),
-                        selection = state.dateSelection,
-                        today = state.today,
-                        mode = state.mode,
-                        yearTransition = state.yearTransition,
-                        yearTransitionGeometry = transitionGeometry,
-                        onMode = { state.mode = it },
-                        onPageDate = {
-                            if (state.yearTransition.stage == YearStage.MONTH) {
-                                state.dateSelection = CalendarDateSelection(it)
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.More,
+                                    contentDescription = "更多",
+                                    onClick = { showDisplayMenu = true },
+                                    modifier = Modifier.glassPopupAnchor(
+                                        displayMenuAnchor,
+                                        cornerRadius = 21.dp,
+                                        floating = true
+                                    )
+                                )
                             }
-                        },
-                        onSelectDate = { date ->
-                            if (date != selectedDate) {
-                                state.dateSelection = CalendarDateSelection(date, animateOutline = date != state.today)
-                            } else if (date != state.today) {
-                                MiuixDateDetailActivity.start(context, date)
-                            }
-                        },
-                        summaries = ledger.dailyTotals,
-                        dailyBudgets = dailyBudgets,
-                        showBudgetDates = showBudgetDates,
-                        showBudgetCard = showBudgetCard,
-                        budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
-                        heatmapEnabled = state.heatmapEnabled,
-                        heatmapMetric = state.heatmapMetric,
-                        dayAmountMode = state.dayAmountMode,
-                        lunar = lunar,
-                        monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
-                        filter = state.filter,
-                        hideOvertime = state.hideOvertime,
-                        onFilter = { value ->
-                            if (!(value == 3 && state.hideOvertime)) {
-                                if (value != 3) {
-                                    // 0 结余 / 1 收入 / 2 支出：同时作为热力图指标
-                                    state.heatmapMetric = value
-                                    state.filter = value
-                                    prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, value).apply()
-                                } else {
-                                    val next = when (state.filter) {
-                                        3 -> 4
-                                        4 -> 3
-                                        else -> prefs.getInt("overtime_display_mode", 3)
-                                    }
-                                    if (state.filter in 3..4) prefs.edit().putInt("overtime_display_mode", next).apply()
-                                    state.filter = next
-                                }
-                            }
-                        },
-                        renewalItems = state.renewalItems,
-                        bills = dayBills,
-                        assets = assetsById,
-                        bottomClearance = bottomClearance,
-                        calendarBackground = calendarBackground,
-                        drawerBackground = drawerBackground,
-                        summaryBackground = summaryBackground,
-                        openBill = openBill,
-                        billActions = { detailBillId = it.id },
-                        onAddBill = {
-                            HapticUtils.tap(hostView)
-                            MiuixRecordEditorActivity.startForNew(context, selectedDate)
                         }
                     )
-                    Box(Modifier.fillMaxSize()) {
-                        if (stage != YearStage.MONTH) {
-                            RecordYearOverview(
+                }
+            ) { innerPadding ->
+                val backdropHostView = LocalView.current
+                DisposableEffect(backdropHostView) {
+                    CardSourceBounds.markBlurHost(backdropHostView)
+                    onDispose { }
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(pageBackdrop)
+                        .background(drawerBackground)
+                        .clipToBounds()
+                        .padding(top = innerPadding.calculateTopPadding())
+                ) {
+                    CompositionLocalProvider(LocalMiuixBackdrop provides null) {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val yearContentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = MiuixModuleContentTopSpacing,
+                                bottom = bottomClearance
+                            )
+                            val defaultWeekHeaderHeightPx = with(density) { (MiuixModuleContentTopSpacing + 32.dp).roundToPx() }
+                            var weekHeaderHeightPx by remember(defaultWeekHeaderHeightPx) {
+                                mutableIntStateOf(defaultWeekHeaderHeightPx)
+                            }
+                            val transitionGeometry = with(density) {
+                                yearTransitionGeometry(
+                                    contentWidth = constraints.maxWidth.toFloat(),
+                                    contentHeight = constraints.maxHeight.toFloat(),
+                                    weekHeaderHeight = weekHeaderHeightPx.toFloat(),
+                                    yearPaddingLeft = 12.dp.toPx(),
+                                    yearPaddingRight = 12.dp.toPx(),
+                                    yearPaddingTop = MiuixModuleContentTopSpacing.toPx(),
+                                    yearPaddingBottom = bottomClearance.toPx(),
+                                    tileHorizontalPadding = 10.dp.toPx(),
+                                    monthHorizontalPadding = 16.dp.toPx(),
+                                    anchorMonth = state.yearTransition.anchorMonth,
+                                )
+                            }
+                            Layout(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = yearContentPadding,
-                                transition = state.yearTransition,
-                                geometry = transitionGeometry,
-                                today = state.today,
-                                dataRevision = state.yearDataRevision,
-                                onMonthSelected = { ym ->
-                                    if (state.yearTransition.stage == YearStage.YEAR) {
-                                        val target = ym.atDay(selectedDate.dayOfMonth.coerceAtMost(ym.lengthOfMonth()))
-                                        state.dateSelection = CalendarDateSelection(target)
-                                        state.yearTransition.anchorMonth = target.monthValue
-                                        state.mode = CalendarMode.MONTH
-                                        state.yearTransition.stage = YearStage.LEAVING
+                                content = {
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .clip(
+                                                RoundedCornerShape(
+                                                    topStart = recordCalendarSurfaceCorner,
+                                                    topEnd = recordCalendarSurfaceCorner
+                                                )
+                                            )
+                                            .background(calendarBackground)
+                                    ) {}
+                                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.yearTransition.yearAlpha }) {
+                                        if (stage != YearStage.MONTH) {
+                                            Box(Modifier.matchParentSize().background(calendarBackground))
+                                        }
+                                    }
+                                    ThreeStateCalendar(
+                                        modifier = Modifier.fillMaxSize()
+                                            .then(if (stage == YearStage.MONTH) Modifier else Modifier.blockCalendarInput()),
+                                        selection = state.dateSelection,
+                                        today = state.today,
+                                        mode = state.mode,
+                                        yearTransition = state.yearTransition,
+                                        yearTransitionGeometry = transitionGeometry,
+                                        onMode = { state.mode = it },
+                                        onPageDate = {
+                                            if (state.yearTransition.stage == YearStage.MONTH) {
+                                                state.dateSelection = CalendarDateSelection(it)
+                                            }
+                                        },
+                                        onSelectDate = { date ->
+                                            if (date != selectedDate) {
+                                                state.dateSelection = CalendarDateSelection(date, animateOutline = date != state.today)
+                                            } else if (date != state.today) {
+                                                MiuixDateDetailActivity.start(context, date)
+                                            }
+                                        },
+                                        summaries = ledger.dailyTotals,
+                                        dailyBudgets = dailyBudgets,
+                                        showBudgetDates = showBudgetDates,
+                                        showBudgetCard = showBudgetCard,
+                                        budgetLoaded = loadedLedger?.first?.contains(selectedDate) == true,
+                                        heatmapEnabled = state.heatmapEnabled,
+                                        heatmapMetric = state.heatmapMetric,
+                                        dayAmountMode = state.dayAmountMode,
+                                        lunar = lunar,
+                                        monthly = ledger.monthlyTotals[month] ?: RecordCalendarTotals(),
+                                        filter = state.filter,
+                                        hideOvertime = state.hideOvertime,
+                                        onFilter = { value ->
+                                            if (!(value == 3 && state.hideOvertime)) {
+                                                if (value != 3) {
+                                                    // 0 结余 / 1 收入 / 2 支出：同时作为热力图指标
+                                                    state.heatmapMetric = value
+                                                    state.filter = value
+                                                    prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, value).apply()
+                                                } else {
+                                                    val next = when (state.filter) {
+                                                        3 -> 4
+                                                        4 -> 3
+                                                        else -> prefs.getInt("overtime_display_mode", 3)
+                                                    }
+                                                    if (state.filter in 3..4) prefs.edit().putInt("overtime_display_mode", next).apply()
+                                                    state.filter = next
+                                                }
+                                            }
+                                        },
+                                        renewalItems = state.renewalItems,
+                                        bills = dayBills,
+                                        assets = assetsById,
+                                        bottomClearance = bottomClearance,
+                                        calendarBackground = calendarBackground,
+                                        drawerBackground = drawerBackground,
+                                        summaryBackground = summaryBackground,
+                                        openBill = openBill,
+                                        billActions = { detailBillId = it.id },
+                                        onAddBill = {
+                                            HapticUtils.tap(hostView)
+                                            MiuixRecordEditorActivity.startForNew(context, selectedDate)
+                                        }
+                                    )
+                                    Box(Modifier.fillMaxSize()) {
+                                        if (stage != YearStage.MONTH) {
+                                            RecordYearOverview(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentPadding = yearContentPadding,
+                                                transition = state.yearTransition,
+                                                geometry = transitionGeometry,
+                                                today = state.today,
+                                                dataRevision = state.yearDataRevision,
+                                                onMonthSelected = { ym ->
+                                                    if (state.yearTransition.stage == YearStage.YEAR) {
+                                                        val target = ym.atDay(selectedDate.dayOfMonth.coerceAtMost(ym.lengthOfMonth()))
+                                                        state.dateSelection = CalendarDateSelection(target)
+                                                        state.yearTransition.anchorMonth = target.monthValue
+                                                        state.mode = CalendarMode.MONTH
+                                                        state.yearTransition.stage = YearStage.LEAVING
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .padding(top = MiuixModuleContentTopSpacing)
+                                            .graphicsLayer { alpha = state.yearTransition.monthTitleAlpha }
+                                            .then(if (stage == YearStage.MONTH) Modifier else Modifier.clearAndSetSemantics { })
+                                    ) {
+                                        CalendarWeekHeader()
                                     }
                                 }
-                            )
+                            ) { measurables, bounds ->
+                                val weekHeader = measurables[4].measure(bounds.copy(minHeight = 0))
+                                if (weekHeaderHeightPx != weekHeader.height) weekHeaderHeightPx = weekHeader.height
+                                val weekHeaderBackdrop = measurables[0].measure(
+                                    bounds.copy(minHeight = weekHeader.height, maxHeight = weekHeader.height)
+                                )
+                                val yearBackdrop = measurables[1].measure(bounds)
+                                val calendarHeight = (bounds.maxHeight - weekHeader.height).coerceAtLeast(0)
+                                val calendar = measurables[2].measure(
+                                    bounds.copy(minHeight = calendarHeight, maxHeight = calendarHeight)
+                                )
+                                val yearOverview = measurables[3].measure(bounds)
+                                layout(bounds.maxWidth, bounds.maxHeight) {
+                                    weekHeaderBackdrop.placeRelative(0, 0)
+                                    yearBackdrop.placeRelative(0, 0)
+                                    calendar.placeRelative(0, weekHeader.height)
+                                    yearOverview.placeRelative(0, 0)
+                                    weekHeader.placeRelative(0, 0)
+                                }
+                            }
                         }
                     }
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .padding(top = MiuixModuleContentTopSpacing)
-                            .graphicsLayer { alpha = state.yearTransition.monthTitleAlpha }
-                            .then(if (stage == YearStage.MONTH) Modifier else Modifier.clearAndSetSemantics { })
-                    ) {
-                        CalendarWeekHeader()
+                }
+            }
+            MiuixTopBarActionOverlay(recordTopBarHost)
+
+            RecordDisplayMenu(
+                show = showDisplayMenu,
+                onDismissRequest = { showDisplayMenu = false },
+                anchor = displayMenuAnchor,
+                heatmapEnabled = state.heatmapEnabled,
+                heatmapMetric = state.heatmapMetric,
+                dayAmountMode = state.dayAmountMode,
+                onToggleHeatmap = {
+                    val next = !state.heatmapEnabled
+                    state.heatmapEnabled = next
+                    prefs.edit().putBoolean(RecordHeatmapPrefs.KEY_ENABLED, next).apply()
+                },
+                onSelectMetric = { metric ->
+                    state.heatmapMetric = metric
+                    state.filter = metric
+                    prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, metric).apply()
+                },
+                onToggleDayAmountMode = {
+                    val next = if (state.dayAmountMode == RecordHeatmapPrefs.DAY_AMOUNT_DUAL) {
+                        RecordHeatmapPrefs.DAY_AMOUNT_BALANCE
+                    } else {
+                        RecordHeatmapPrefs.DAY_AMOUNT_DUAL
                     }
-                }
-            ) { measurables, bounds ->
-                val weekHeader = measurables[4].measure(bounds.copy(minHeight = 0))
-                if (weekHeaderHeightPx != weekHeader.height) weekHeaderHeightPx = weekHeader.height
-                val weekHeaderBackdrop = measurables[0].measure(
-                    bounds.copy(minHeight = weekHeader.height, maxHeight = weekHeader.height)
-                )
-                val yearBackdrop = measurables[1].measure(bounds)
-                val calendarHeight = (bounds.maxHeight - weekHeader.height).coerceAtLeast(0)
-                val calendar = measurables[2].measure(
-                    bounds.copy(minHeight = calendarHeight, maxHeight = calendarHeight)
-                )
-                val yearOverview = measurables[3].measure(bounds)
-                layout(bounds.maxWidth, bounds.maxHeight) {
-                    weekHeaderBackdrop.placeRelative(0, 0)
-                    yearBackdrop.placeRelative(0, 0)
-                    calendar.placeRelative(0, weekHeader.height)
-                    yearOverview.placeRelative(0, 0)
-                    weekHeader.placeRelative(0, 0)
-                }
-            }
-        }
-    }
-
-    MiuixTopBarActionOverlay(recordTopBarHost)
-
-    RecordDisplayMenu(
-        show = showDisplayMenu,
-        onDismissRequest = { showDisplayMenu = false },
-        anchor = displayMenuAnchor,
-        heatmapEnabled = state.heatmapEnabled,
-        heatmapMetric = state.heatmapMetric,
-        dayAmountMode = state.dayAmountMode,
-        onToggleHeatmap = {
-            val next = !state.heatmapEnabled
-            state.heatmapEnabled = next
-            prefs.edit().putBoolean(RecordHeatmapPrefs.KEY_ENABLED, next).apply()
-        },
-        onSelectMetric = { metric ->
-            state.heatmapMetric = metric
-            state.filter = metric
-            prefs.edit().putInt(RecordHeatmapPrefs.KEY_METRIC, metric).apply()
-        },
-        onToggleDayAmountMode = {
-            val next = if (state.dayAmountMode == RecordHeatmapPrefs.DAY_AMOUNT_DUAL) {
-                RecordHeatmapPrefs.DAY_AMOUNT_BALANCE
-            } else {
-                RecordHeatmapPrefs.DAY_AMOUNT_DUAL
-            }
-            state.dayAmountMode = next
-            prefs.edit().putInt(RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE, next).apply()
-        },
-        onOpenRecordManagement = {
-            com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
-                context,
-                com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_RECORD_MANAGEMENT
+                    state.dayAmountMode = next
+                    prefs.edit().putInt(RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE, next).apply()
+                },
+                onOpenRecordManagement = {
+                    com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
+                        context,
+                        com.example.budgetapp.miuix.MiuixSettingsEntry.ROUTE_RECORD_MANAGEMENT
+                    )
+                },
+                onOpenSettings = {
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                },
+                overflowItems = recordOverflowItems
             )
-        },
-        onOpenSettings = {
-            context.startActivity(Intent(context, SettingsActivity::class.java))
-        },
-        overflowItems = recordOverflowItems
-    )
 
-    RecordViewSwitchMenu(
-        show = showViewMenu,
-        onDismissRequest = { showViewMenu = false },
-        anchor = viewMenuAnchor,
-        currentView = currentView,
-        onSelectView = selectView,
-        enabled = stage == YearStage.MONTH || stage == YearStage.YEAR
-    )
-
+            RecordViewSwitchMenu(
+                show = showViewMenu,
+                onDismissRequest = { showViewMenu = false },
+                anchor = viewMenuAnchor,
+                currentView = currentView,
+                onSelectView = selectView,
+                enabled = stage == YearStage.MONTH || stage == YearStage.YEAR
+            )
+        }
     }
 
     // 点击账单后的「账单详情」弹窗（编辑、复制、待报销、不计收支、当日明细、删除均在此完成）
