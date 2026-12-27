@@ -1259,6 +1259,7 @@ private fun MiuixSettingsSearchOverlay(
                                         when (val action = entry.action) {
                                             is SettingsSearchAction.Route -> {
                                                 onDismissRequest()
+                                                MiuixSettingsFocus.request(action.route, entry.title)
                                                 onOpenRoute(action.route)
                                             }
                                             SettingsSearchAction.ClearSearch -> onDismissRequest()

@@ -437,6 +437,7 @@ internal fun SettingsWhatsNewCard(
                         )
                         .clickable(role = Role.Button) {
                             HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
+                            MiuixSettingsFocus.request(route, feature.destinationTitle)
                             onOpenRoute(route)
                         }
                         .padding(horizontal = 12.dp, vertical = 9.dp)

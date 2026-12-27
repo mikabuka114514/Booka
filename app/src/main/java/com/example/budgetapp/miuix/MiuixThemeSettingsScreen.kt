@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,9 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         base + selectedDarkMode.coerceIn(ThemeConfig.MIUIX_DARK_SYSTEM, ThemeConfig.MIUIX_DARK_DARK)
     }
 
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    AutoClearFocusHighlight(focusedKey = focusedKey, onClear = { focusedKey = null })
+
     MiuixAdaptiveScaffold(
         title = "主题设置",
         onBack = onBack,
@@ -93,6 +97,18 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         monetUsePaletteOverride = monetUsePalette,
         tiltLightEnabledOverride = tiltLightEnabled
     ) { paddingValues, listState ->
+        LaunchedEffect(Unit) {
+            val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.ThemeSettings) ?: return@LaunchedEffect
+            focusedKey = target
+            val hasPaletteSection = selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
+            val sectionIndex = when {
+                target.contains("应用图标") -> if (hasPaletteSection) 2 else 1
+                target.contains("调色板") || target.contains("种子色") || target.contains("OS4") ->
+                    if (hasPaletteSection) 1 else 0
+                else -> 0
+            }
+            listState.animateScrollToItem(sectionIndex)
+        }
         val backdrop = LocalMiuixBackdrop.current
         LazyColumn(
             state = listState,
@@ -245,7 +261,11 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
 
             item {
                 SmallTitle(text = "应用图标")
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                MiuixSubPageCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingsFocusHighlight(focusedKey?.contains("应用图标") == true)
+                ) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()

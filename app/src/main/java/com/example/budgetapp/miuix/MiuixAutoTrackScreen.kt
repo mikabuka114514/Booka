@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,8 +95,27 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val listState = rememberLazyListState()
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    AutoClearFocusHighlight(focusedKey = focusedKey, onClear = { focusedKey = null })
+    LaunchedEffect(Unit) {
+        val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.AutoTrack) ?: return@LaunchedEffect
+        focusedKey = target
+        val sectionIndex = when {
+            target.contains("识别") || target.contains("截图") || target.contains("AI 兜底") -> 1
+            target.contains("智能补全") || target.contains("定位") || target.contains("关联账户") ||
+                target.contains("记忆类别") || target.contains("标签") || target.contains("单号") -> 2
+            target.contains("静默") || target.contains("重复") || target.contains("退款") ||
+                target.contains("大额") || target.contains("置信度") || target.contains("确认") -> 3
+            target.contains("快捷") || target.contains("识屏") -> 4
+            else -> 0
+        }
+        listState.animateScrollToItem(sectionIndex)
+    }
+
     MiuixAdaptiveScaffold(title = "自动记账", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -150,6 +171,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("AI 兜底") == true || focusedKey?.contains("无感") == true),
                         title = "无感 AI 兜底识别",
                         summary = "页面节点为空或本地 OCR 失败时自动截屏交 AI 识别并震动提示，未识别出账单则静默结束，仍需确认后入账",
                         checked = seamlessAiFallback,
@@ -252,6 +274,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("退款") == true),
                         title = "疑似退款原单提示",
                         summary = "收入类账单自动匹配近 90 天疑似原单，仅在详情/确认页提示，手动确认后抵扣",
                         checked = refundMatchHint,
