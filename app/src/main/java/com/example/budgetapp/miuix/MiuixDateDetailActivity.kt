@@ -32,11 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -193,7 +189,7 @@ private fun MiuixDateDetailScreen(
             ) {
                 if (!hideOvertime) {
                     MiuixTopBarCircleButton(
-                        imageVector = miuixOvertimeIcon,
+                        symbol = MiuixIcons.Symbol.Timer,
                         contentDescription = "记加班",
                         onClick = {
                             com.example.budgetapp.util.HapticUtils.tap(hostView)
@@ -712,57 +708,4 @@ private fun MiuixTransactionListRow(
             }
         }
     }
-}
-
-private val miuixOvertimeIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "MiuixOvertime",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        val stroke = SolidColor(Color.Black)
-        // Clock outer arc leaving clean space at bottom-right for the '+' badge
-        path(
-            stroke = stroke,
-            strokeLineWidth = 1.85f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round
-        ) {
-            moveTo(12.2f, 19.6f)
-            arcTo(
-                horizontalEllipseRadius = 7.8f,
-                verticalEllipseRadius = 7.8f,
-                theta = 0f,
-                isMoreThanHalf = true,
-                isPositiveArc = true,
-                x1 = 19.6f,
-                y1 = 12.2f
-            )
-        }
-        // Clock hands
-        path(
-            stroke = stroke,
-            strokeLineWidth = 1.85f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round
-        ) {
-            moveTo(11.8f, 7.6f)
-            lineTo(11.8f, 12.0f)
-            lineTo(14.9f, 13.6f)
-        }
-        // Bottom-right '+' badge (overtime / extra hours)
-        path(
-            stroke = stroke,
-            strokeLineWidth = 1.85f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round
-        ) {
-            moveTo(17.8f, 15.2f)
-            lineTo(17.8f, 20.4f)
-            moveTo(15.2f, 17.8f)
-            lineTo(20.4f, 17.8f)
-        }
-    }.build()
 }

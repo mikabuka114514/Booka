@@ -25,12 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -42,6 +37,10 @@ import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -71,120 +70,14 @@ object MiuixStatsSectionDialogHelper {
         SectionMeta("show_summary", "周期总结", "文字版收支、结余与加班汇总")
     )
 
-    /** 重绘的 HyperOS 风格 4 模块 Bento 板块管理图标（24dp，1.8dp 描边） */
+    /** 官方 MiuixOS 统计板块管理图标（Miuix Symbol GridView） */
     val StatsSectionsIcon: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "StatsSectionsBento",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            val stroke = SolidColor(ComposeColor.Black)
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(5f, 4f); lineTo(9f, 4f)
-                arcTo(2f, 2f, 0f, false, true, 11f, 6f)
-                lineTo(11f, 10f)
-                arcTo(2f, 2f, 0f, false, true, 9f, 12f)
-                lineTo(5f, 12f)
-                arcTo(2f, 2f, 0f, false, true, 3f, 10f)
-                lineTo(3f, 6f)
-                arcTo(2f, 2f, 0f, false, true, 5f, 4f)
-                close()
-            }
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(15f, 4f); lineTo(19f, 4f)
-                arcTo(2f, 2f, 0f, false, true, 21f, 6f)
-                lineTo(21f, 8f)
-                arcTo(2f, 2f, 0f, false, true, 19f, 10f)
-                lineTo(15f, 10f)
-                arcTo(2f, 2f, 0f, false, true, 13f, 8f)
-                lineTo(13f, 6f)
-                arcTo(2f, 2f, 0f, false, true, 15f, 4f)
-                close()
-            }
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(5f, 14f); lineTo(9f, 14f)
-                arcTo(2f, 2f, 0f, false, true, 11f, 16f)
-                lineTo(11f, 18f)
-                arcTo(2f, 2f, 0f, false, true, 9f, 20f)
-                lineTo(5f, 20f)
-                arcTo(2f, 2f, 0f, false, true, 3f, 18f)
-                lineTo(3f, 16f)
-                arcTo(2f, 2f, 0f, false, true, 5f, 14f)
-                close()
-            }
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(15f, 12f); lineTo(19f, 12f)
-                arcTo(2f, 2f, 0f, false, true, 21f, 14f)
-                lineTo(21f, 18f)
-                arcTo(2f, 2f, 0f, false, true, 19f, 20f)
-                lineTo(15f, 20f)
-                arcTo(2f, 2f, 0f, false, true, 13f, 18f)
-                lineTo(13f, 14f)
-                arcTo(2f, 2f, 0f, false, true, 15f, 12f)
-                close()
-            }
-        }.build()
+        MiuixIcons.Symbol.GridView.toImageVector()
     }
 
-    /** 财务体检报告图标（24dp 极简报告卡片 + 折线，与 4 宫格图标同款 1.8dp 描边） */
+    /** 官方 MiuixOS 财务体检报告图标（Miuix Symbol Report） */
     val FinancialReportIcon: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "MiuixFinancialReport",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            val stroke = SolidColor(ComposeColor.Black)
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6f, 3.5f); lineTo(18f, 3.5f)
-                arcTo(2f, 2f, 0f, false, true, 20f, 5.5f)
-                lineTo(20f, 18.5f)
-                arcTo(2f, 2f, 0f, false, true, 18f, 20.5f)
-                lineTo(6f, 20.5f)
-                arcTo(2f, 2f, 0f, false, true, 4f, 18.5f)
-                lineTo(4f, 5.5f)
-                arcTo(2f, 2f, 0f, false, true, 6f, 3.5f)
-                close()
-            }
-            path(
-                stroke = stroke,
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(8f, 9f); lineTo(16f, 9f)
-                moveTo(8f, 13f); lineTo(13f, 13f)
-                moveTo(8f, 16.5f); lineTo(11f, 16.5f)
-            }
-        }.build()
+        MiuixIcons.Symbol.Report.toImageVector()
     }
 
     private fun findActivity(context: Context): Activity? {
