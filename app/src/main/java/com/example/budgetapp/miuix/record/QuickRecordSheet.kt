@@ -226,20 +226,27 @@ internal fun QuickRecordSheet(
                 .graphicsLayer {
                     val p = progressState.value.coerceIn(0f, 1f)
                     val b = bounds
-                    if (b != null && b.width > 0f && b.height > 0f && p < 0.999f) {
-                        // 从 + 按钮的位置和圆角顺势展开成整屏，背景铺到状态栏与手势条后面
-                        val localLeft = b.left - panelOrigin.x
-                        val localTop = b.top - panelOrigin.y
-                        val left = localLeft * (1f - p)
-                        val top = localTop * (1f - p)
-                        val right = (localLeft + b.width) + (size.width - (localLeft + b.width)) * p
-                        val bottom = (localTop + b.height) + (size.height - (localTop + b.height)) * p
-                        val radius = 28.dp.toPx() * (1f - p)
-                        clip = true
-                        shape = QuickRecordRevealShape(Rect(left, top, right, bottom), radius)
+                    if (b != null && b.width > 0f && b.height > 0f) {
+                        // 收起末段让面板随透明度淡出：缓动尾声 p 接近 0 时会停在 + 按钮大小的白色圆片，
+                        // 这里保证形状缩回按钮时已经淡掉，不遮挡下方真正的玻璃 + 按钮
+                        alpha = (p / 0.08f).coerceIn(0f, 1f)
+                        if (p < 0.999f) {
+                            // 从 + 按钮的位置和圆角顺势展开成整屏，背景铺到状态栏与手势条后面
+                            val localLeft = b.left - panelOrigin.x
+                            val localTop = b.top - panelOrigin.y
+                            val left = localLeft * (1f - p)
+                            val top = localTop * (1f - p)
+                            val right = (localLeft + b.width) + (size.width - (localLeft + b.width)) * p
+                            val bottom = (localTop + b.height) + (size.height - (localTop + b.height)) * p
+                            val radius = 28.dp.toPx() * (1f - p)
+                            clip = true
+                            shape = QuickRecordRevealShape(Rect(left, top, right, bottom), radius)
+                        } else {
+                            clip = false
+                        }
                     } else {
                         clip = false
-                        if (b == null) alpha = p
+                        alpha = p
                     }
                 }
                 .background(background)
