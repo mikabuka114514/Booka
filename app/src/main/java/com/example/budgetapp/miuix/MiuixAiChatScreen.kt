@@ -686,7 +686,8 @@ private fun AiChatDialogHeader(
             MiuixTopBarCircleButton(
                 symbol = MiuixIcons.Symbol.Delete,
                 contentDescription = "删除历史记录",
-                onClick = onClearHistory
+                onClick = onClearHistory,
+                modifier = Modifier.padding(end = 8.dp)
             )
         }
         MiuixTopBarCircleButton(

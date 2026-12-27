@@ -122,6 +122,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TreeMap
 import kotlin.coroutines.resume
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 
 @Stable
 class AssetsTabState {
@@ -481,6 +483,7 @@ fun MiuixAssetsPage(
 
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var overflowBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.ASSETS,
         viewModel = viewModel,
@@ -518,7 +521,11 @@ fun MiuixAssetsPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                    modifier = Modifier.onGloballyPositioned {
+                                        val r = it.boundsInWindow()
+                                        overflowBtnBounds = r
+                                        topBarHost.overflowAnchorBounds = r
+                                    }
                                 )
                             }
                         }
@@ -666,7 +673,7 @@ fun MiuixAssetsPage(
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            anchor = overflowAnchor,
+            anchorBounds = overflowBtnBounds,
             items = assetsOverflowItems
         )
         }

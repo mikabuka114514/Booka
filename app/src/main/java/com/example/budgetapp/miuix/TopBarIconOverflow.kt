@@ -1,13 +1,8 @@
 package com.example.budgetapp.miuix
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 
 /** 被收进顶栏「更多」菜单的图标动作。 */
 data class TopBarOverflowItem(
@@ -21,28 +16,20 @@ data class TopBarOverflowItem(
 internal fun TopBarOverflowPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    anchor: GlassPopupAnchor,
+    anchorBounds: Rect,
     items: List<TopBarOverflowItem>
 ) {
     if (items.isEmpty()) return
-    Box(modifier = Modifier.fillMaxSize()) {
-        GlassTransformPopup(
-            show = show,
-            onDismissRequest = onDismissRequest,
-            anchor = anchor,
-            backdrop = null,
-            anchorContent = {}
-        ) {
-            items.forEach { item ->
-                GlassPopupItem(
-                    text = item.label,
-                    icon = item.icon,
-                    onClick = {
-                        onDismissRequest()
-                        item.onClick()
-                    }
-                )
-            }
+    MiuixAnchorDropdownMenu(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        anchorBounds = anchorBounds,
+        entries = items.map { item ->
+            MiuixMenuEntry(
+                label = item.label,
+                icon = item.icon,
+                onClick = item.onClick
+            )
         }
-    }
+    )
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +59,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -213,7 +213,6 @@ fun MiuixTopBarCircleButton(
     iconModifier: Modifier = Modifier
 ) {
     val hostView = LocalView.current
-    val backdrop = LocalMiuixBackdrop.current
     val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Icon(
@@ -223,43 +222,30 @@ fun MiuixTopBarCircleButton(
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
-    GlassIconButton(
-        onClick = {
-            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-            onClick()
-        },
-        modifier = modifier,
-        size = MiuixTopBarActionSize,
-        backdrop = backdrop,
-        shape = remember { GlassShape(MiuixTopBarActionSize / 2) },
-        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
+    Box(
+        modifier = modifier
+            .size(MiuixTopBarActionSize)
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                    onClick()
+                },
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        HapticUtils.longPress(hostView)
+                        onLongClick()
+                    }
+                } else null
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+        iconContent()
     }
 }
 
@@ -274,7 +260,6 @@ fun MiuixTopBarCircleButton(
     iconModifier: Modifier = Modifier
 ) {
     val hostView = LocalView.current
-    val backdrop = LocalMiuixBackdrop.current
     val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Symbol(
@@ -284,43 +269,30 @@ fun MiuixTopBarCircleButton(
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
-    GlassIconButton(
-        onClick = {
-            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-            onClick()
-        },
-        modifier = modifier,
-        size = MiuixTopBarActionSize,
-        backdrop = backdrop,
-        shape = remember { GlassShape(MiuixTopBarActionSize / 2) },
-        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
+    Box(
+        modifier = modifier
+            .size(MiuixTopBarActionSize)
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                    onClick()
+                },
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        HapticUtils.longPress(hostView)
+                        onLongClick()
+                    }
+                } else null
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+        iconContent()
     }
 }
 

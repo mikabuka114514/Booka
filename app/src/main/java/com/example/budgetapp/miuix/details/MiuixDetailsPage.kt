@@ -124,6 +124,8 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 
 private val DETAILS_NOTE_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.CHINA)
 private val DETAILS_DAY_HEADER_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 EEEE", Locale.CHINA)
@@ -296,6 +298,7 @@ fun MiuixDetailsPage(
 
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var overflowBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.DETAILS,
         viewModel = viewModel,
@@ -333,7 +336,11 @@ fun MiuixDetailsPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                    modifier = Modifier.onGloballyPositioned {
+                                        val r = it.boundsInWindow()
+                                        overflowBtnBounds = r
+                                        topBarHost.overflowAnchorBounds = r
+                                    }
                                 )
                             }
                         }
@@ -551,7 +558,7 @@ fun MiuixDetailsPage(
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            anchor = overflowAnchor,
+            anchorBounds = overflowBtnBounds,
             items = detailsOverflowItems
         )
         }

@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource as officialNavTransitionSource
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
@@ -191,3 +193,35 @@ sealed interface MiuixSettingsRoute : NavKey {
 }
 
 internal val LocalMiuixSettingsNavigator = compositionLocalOf<((MiuixSettingsRoute) -> Unit)?> { null }
+
+
+/**
+ * 官方 [top.yukonga.miuix.kmp.nav.transition.navTransitionSource] 的安全包装。
+ *
+ * 官方实现在节点 attach 时执行 `checkNotNull(LocalNavExpansionState)` 与 `checkNotNull(LocalNavTransitionScope.entryKey)`，
+ * 一旦 Composable 被独立 Activity（如 AI 记账页齿轮 -> AiSettingActivity）直接 `attach` 而没有外层 `NavDisplay`，
+ * 首帧就会抛 `IllegalStateException: Route-bound navigation sources require a NavDisplay` 直接闪退。
+ *
+ * 同包同名函数配合移除各文件中的官方显式 import 生效：仅在设置流程 `NavDisplay` 上下文内
+ * （由 `LocalMiuixSettingsNavigator` 标识）绑定无缝展开来源；独立 Activity 中自动退化为无修饰，
+ * 对应页面内部跳转走 `navigator == null` 时的 `startActivity` 分支。
+ */
+@Composable
+fun Modifier.navTransitionSource(
+    route: NavKey,
+    cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
+    containerColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    corners: top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners = top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners(cornerRadius),
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    sourceKey: String? = null,
+): Modifier {
+    if (LocalMiuixSettingsNavigator.current == null) return this
+    return this.officialNavTransitionSource(
+        route = route,
+        cornerRadius = cornerRadius,
+        containerColor = containerColor,
+        corners = corners,
+        shape = shape,
+        sourceKey = sourceKey,
+    )
+}

@@ -7,11 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import com.example.budgetapp.miuix.MiuixAnchorDropdownMenu
+import com.example.budgetapp.miuix.MiuixMenuEntry
 import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberSymbolImageVector
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Date
 import top.yukonga.miuix.kmp.icon.symbol.GridView
@@ -19,16 +19,14 @@ import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 
 /**
- * 记账页右上角「更多」的 Miuix 玻璃变换菜单（GlassTransformPopup + GlassPopupItem）：
- * 从「更多」按钮原位变换展开，贴近按钮弹出。
- * 包含：热力背景开关、「热力图：指标」二级菜单（结余 / 支出 / 收入）、记账管理与更多设置入口，
- * 以及用户在「设置 → 顶栏图标」中收起、改为在「更多」菜单中显示的顶栏图标动作。
+ * 记账页右上角「更多」下拉菜单：按钮原地不动，标准 Miuix 下拉菜单贴近按钮弹出。
+ * 包含热力背景开关、热力图指标切换、日历金额、记账管理、更多设置与顶栏收纳项。
  */
 @Composable
 internal fun BoxScope.RecordDisplayMenu(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    anchor: GlassPopupAnchor,
+    anchorBounds: Rect,
     heatmapEnabled: Boolean,
     heatmapMetric: Int,
     dayAmountMode: Int = RecordHeatmapPrefs.DAY_AMOUNT_DUAL,
@@ -47,87 +45,60 @@ internal fun BoxScope.RecordDisplayMenu(
     val metricIcon = rememberSymbolImageVector(MiuixIcons.Symbol.GridView)
     val managementIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Notes)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
-    GlassTransformPopup(
-        show = show,
-        onDismissRequest = onDismissRequest,
-        anchor = anchor,
-        // 实色面板 + 面板全程不透明（锚点 floating=true）：不再采样嵌套模糊层，不绘制放大模糊的图标副本
-        backdrop = null,
-        anchorContent = {},
-    ) {
-        if (!choosingMetric) {
-            GlassPopupItem(
-                text = if (heatmapEnabled) "关闭热力背景" else "开启热力背景",
-                icon = heatmapIcon,
-                onClick = {
-                    onDismissRequest()
-                    onToggleHeatmap()
-                }
+
+    val entries: List<MiuixMenuEntry> = if (!choosingMetric) {
+        buildList {
+            add(
+                MiuixMenuEntry(
+                    label = if (heatmapEnabled) "关闭热力背景" else "开启热力背景",
+                    icon = heatmapIcon,
+                    onClick = onToggleHeatmap
+                )
             )
-            GlassPopupItem(
-                text = "热力图：${RecordHeatmapPrefs.label(heatmapMetric)}",
-                icon = metricIcon,
-                showArrow = true,
-                onClick = {
-                    choosingMetric = true
-                }
+            add(
+                MiuixMenuEntry(
+                    label = "热力图：${RecordHeatmapPrefs.label(heatmapMetric)}",
+                    icon = metricIcon,
+                    showArrow = true,
+                    closeOnClick = false,
+                    onClick = { choosingMetric = true }
+                )
             )
-            GlassPopupItem(
-                text = "日历金额：${RecordHeatmapPrefs.dayAmountLabel(dayAmountMode)}",
-                icon = heatmapIcon,
-                onClick = {
-                    onDismissRequest()
-                    onToggleDayAmountMode()
-                }
+            add(
+                MiuixMenuEntry(
+                    label = "日历金额：${RecordHeatmapPrefs.dayAmountLabel(dayAmountMode)}",
+                    icon = heatmapIcon,
+                    onClick = onToggleDayAmountMode
+                )
             )
             overflowItems.forEach { item ->
-                GlassPopupItem(
-                    text = item.label,
-                    icon = item.icon,
-                    onClick = {
-                        onDismissRequest()
-                        item.onClick()
-                    }
-                )
+                add(MiuixMenuEntry(label = item.label, icon = item.icon, onClick = item.onClick))
             }
-            GlassPopupItem(
-                text = "记账管理",
-                icon = managementIcon,
-                onClick = {
-                    onDismissRequest()
-                    onOpenRecordManagement()
-                }
-            )
+            add(MiuixMenuEntry(label = "记账管理", icon = managementIcon, onClick = onOpenRecordManagement))
             val hasOverflowSettings = overflowItems.any { it.label == "设置" }
             if (!hasOverflowSettings) {
-                GlassPopupItem(
-                    text = "更多设置",
-                    icon = settingsIcon,
-                    onClick = {
-                        onDismissRequest()
-                        onOpenSettings()
-                    }
-                )
+                add(MiuixMenuEntry(label = "更多设置", icon = settingsIcon, onClick = onOpenSettings))
             }
-        } else {
-            GlassPopupItem(
-                text = "返回",
-                onClick = {
-                    choosingMetric = false
-                }
-            )
+        }
+    } else {
+        buildList {
+            add(MiuixMenuEntry(label = "‹ 返回", closeOnClick = false, onClick = { choosingMetric = false }))
             listOf(0, 2, 1).forEach { metric ->
-                val label = RecordHeatmapPrefs.label(metric)
-                val selected = metric == heatmapMetric
-                GlassPopupItem(
-                    text = label,
-                    selected = selected,
-                    onClick = {
-                        onSelectMetric(metric)
-                        onDismissRequest()
-                    }
+                add(
+                    MiuixMenuEntry(
+                        label = RecordHeatmapPrefs.label(metric),
+                        selected = metric == heatmapMetric,
+                        onClick = { onSelectMetric(metric) }
+                    )
                 )
             }
         }
     }
+
+    MiuixAnchorDropdownMenu(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        anchorBounds = anchorBounds,
+        entries = entries
+    )
 }

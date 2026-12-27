@@ -105,6 +105,8 @@ import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 
 @Composable
 fun MiuixBudgetPage(
@@ -291,6 +293,7 @@ fun MiuixBudgetPage(
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var overflowBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val addGoalIconVisible = !isDetailedEnabled || pagerState.currentPage == 1
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.BUDGET,
@@ -330,7 +333,11 @@ fun MiuixBudgetPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                    modifier = Modifier.onGloballyPositioned {
+                                        val r = it.boundsInWindow()
+                                        overflowBtnBounds = r
+                                        topBarHost.overflowAnchorBounds = r
+                                    }
                                 )
                             }
                         }
@@ -501,7 +508,7 @@ fun MiuixBudgetPage(
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            anchor = overflowAnchor,
+            anchorBounds = overflowBtnBounds,
             items = budgetOverflowItems
         )
         }

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -49,6 +48,7 @@ class MiuixFeatureCenterActivity : ComponentActivity() {
     }
 }
 
+@Composable
 private fun Modifier.navTransitionSourceIf(enabled: Boolean, key: MiuixSettingsRoute): Modifier =
     if (enabled) this.navTransitionSource(key) else this
 

@@ -68,6 +68,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 
 /** 主壳持有的各 Tab 状态，供被拖到其他板块的顶栏按钮在原页面之外也能正常触发对应动作。 */
 class MiuixTopBarPeerStates(
@@ -119,6 +121,9 @@ class MiuixTopBarActionHost internal constructor(
         internal set
     var showAssetSortDialog by mutableStateOf(false)
         internal set
+    internal var overflowAnchorBounds by mutableStateOf(Rect.Zero)
+    internal var filterButtonBounds by mutableStateOf(Rect.Zero)
+    internal var budgetAddButtonBounds by mutableStateOf(Rect.Zero)
 
     internal fun bind(
         context: Context,
@@ -274,7 +279,7 @@ class MiuixTopBarActionHost internal constructor(
     }
 
     private fun openQuickRecordFromRecordPage() {
-        recordState.openQuickRecord(recordState.dateSelection.date)
+        MiuixRecordEditorActivity.startForNew(context, recordState.dateSelection.date)
     }
 
     internal fun openRecordEntryLongPressAction() {
@@ -504,7 +509,14 @@ private fun MiuixTopBarActionButton(host: MiuixTopBarActionHost, item: TopBarIco
         TopBarIconPrefs.DETAILS_QUICK_RECORD -> ({ host.openDetailsQuickAi() })
         else -> null
     }
-    Box(modifier = Modifier.onGloballyPositioned { coords = it }) {
+    Box(modifier = Modifier.onGloballyPositioned {
+        coords = it
+        val r = it.boundsInWindow()
+        when (item.id) {
+            TopBarIconPrefs.DETAILS_FILTER -> host.filterButtonBounds = r
+            TopBarIconPrefs.BUDGET_ADD_GOAL -> host.budgetAddButtonBounds = r
+        }
+    }) {
         MiuixTopBarCircleButton(
             imageVector = icon,
             contentDescription = description,
@@ -550,115 +562,68 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
 
     val useFallbackForFilter = host.filterMenuFromOverflow
-    Box(modifier = Modifier.fillMaxSize()) {
-    GlassTransformPopup(
+    MiuixAnchorDropdownMenu(
         show = host.showFilterMenu,
         onDismissRequest = { host.showFilterMenu = false },
-        anchor = if (useFallbackForFilter) host.fallbackOverflowAnchor else host.filterAnchor,
-        backdrop = host.backdrop,
-        anchorContent = if (useFallbackForFilter) {
-            {}
-        } else {
-            {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Filter,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MiuixTheme.colorScheme.onSurface
-                )
-            }
-        }
-    ) {
-        GlassPopupItem(
-            text = "全部",
-            selected = host.detailsState.filter.type == null,
-            onClick = {
-                host.applyDetailsType(null)
-                host.showFilterMenu = false
-            }
+        anchorBounds = if (useFallbackForFilter) host.overflowAnchorBounds else host.filterButtonBounds,
+        entries = listOf(
+            MiuixMenuEntry(
+                label = "全部",
+                selected = host.detailsState.filter.type == null,
+                onClick = { host.applyDetailsType(null) }
+            ),
+            MiuixMenuEntry(
+                label = "仅支出",
+                selected = host.detailsState.filter.type == 0,
+                onClick = { host.applyDetailsType(0) }
+            ),
+            MiuixMenuEntry(
+                label = "仅收入",
+                selected = host.detailsState.filter.type == 1,
+                onClick = { host.applyDetailsType(1) }
+            ),
+            MiuixMenuEntry(
+                label = "高级筛选…",
+                icon = filterIcon,
+                onClick = { host.openAdvancedDetailsFilter() }
+            ),
+            MiuixMenuEntry(
+                label = "重置筛选",
+                onClick = { host.resetDetailsFilter() }
+            ),
+            MiuixMenuEntry(
+                label = "效率工具箱",
+                onClick = { MiuixFeatureCenterActivity.start(host.context) }
+            ),
+            MiuixMenuEntry(
+                label = "设置",
+                onClick = { host.context.startActivity(Intent(host.context, SettingsActivity::class.java)) }
+            )
         )
-        GlassPopupItem(
-            text = "仅支出",
-            selected = host.detailsState.filter.type == 0,
-            onClick = {
-                host.applyDetailsType(0)
-                host.showFilterMenu = false
-            }
-        )
-        GlassPopupItem(
-            text = "仅收入",
-            selected = host.detailsState.filter.type == 1,
-            onClick = {
-                host.applyDetailsType(1)
-                host.showFilterMenu = false
-            }
-        )
-        GlassPopupItem(
-            text = "高级筛选…",
-            icon = filterIcon,
-            onClick = {
-                host.showFilterMenu = false
-                host.openAdvancedDetailsFilter()
-            }
-        )
-        GlassPopupItem(
-            text = "重置筛选",
-            onClick = {
-                host.resetDetailsFilter()
-                host.showFilterMenu = false
-            }
-        )
-        GlassPopupItem(
-            text = "效率工具箱",
-            onClick = {
-                host.showFilterMenu = false
-                MiuixFeatureCenterActivity.start(host.context)
-            }
-        )
-        GlassPopupItem(
-            text = "设置",
-            onClick = {
-                host.showFilterMenu = false
-                host.context.startActivity(Intent(host.context, SettingsActivity::class.java))
-            }
-        )
-    }
-    }
+    )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    GlassTransformPopup(
+    MiuixAnchorDropdownMenu(
         show = host.showBudgetAddMenu,
         onDismissRequest = { host.showBudgetAddMenu = false },
-        anchor = if (host.budgetAddMenuFromOverflow) host.fallbackOverflowAnchor else host.budgetAddAnchor,
-        backdrop = null,
-        anchorContent = {}
-    ) {
-        GlassPopupItem(
-            text = "添加目标",
-            icon = addIcon,
-            onClick = {
-                host.showBudgetAddMenu = false
-                host.openAddGoal()
-            }
+        anchorBounds = if (host.budgetAddMenuFromOverflow) host.overflowAnchorBounds else host.budgetAddButtonBounds,
+        entries = listOf(
+            MiuixMenuEntry(
+                label = "添加目标",
+                icon = addIcon,
+                onClick = { host.openAddGoal() }
+            ),
+            MiuixMenuEntry(
+                label = "预算历史",
+                icon = timerIcon,
+                onClick = { host.context.startActivity(Intent(host.context, BudgetHistoryActivity::class.java)) }
+            ),
+            MiuixMenuEntry(
+                label = "预算管理设置",
+                icon = settingsIcon,
+                onClick = { MiuixSettingsEntry.launch(host.context, MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT) }
+            )
         )
-        GlassPopupItem(
-            text = "预算历史",
-            icon = timerIcon,
-            onClick = {
-                host.showBudgetAddMenu = false
-                host.context.startActivity(Intent(host.context, BudgetHistoryActivity::class.java))
-            }
-        )
-        GlassPopupItem(
-            text = "预算管理设置",
-            icon = settingsIcon,
-            onClick = {
-                host.showBudgetAddMenu = false
-                MiuixSettingsEntry.launch(host.context, MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT)
-            }
-        )
-    }
-    }
+    )
 
     AssetSortDialog(
         show = host.showAssetSortDialog,

@@ -47,7 +47,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.Starred
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import kotlin.math.cos
 import kotlin.math.sin
@@ -83,6 +82,7 @@ internal object SettingsWhatsNewStore {
     private const val KEY_DISMISSED_ID = "dismissed_announcement_id"
     private const val MAX_FEATURES = 8
     private const val MIN_MATCH_SCORE = 12
+    private const val MIN_VERSION = "5.0.0"
 
     // 新功能判定：含「移除 / 删除 / 回滚」的修复清理条目一律不算（如「移除新增菜单里…」）；
     // 含「新增 / 上线」直接算新功能；含「支持」且没有修复、调整、重构等改进词才算新功能。
@@ -112,9 +112,10 @@ internal object SettingsWhatsNewStore {
         return false
     }
 
-    /** 由当前版本的更新日志自动生成卡片内容；没有符合条件的新功能时返回 null（不展示卡片）。 */
+    /** 由当前版本的更新日志自动生成卡片内容；低于 [MIN_VERSION] 或没有符合条件的新功能时返回 null（不展示卡片）。 */
     fun buildAnnouncement(highlight: ReleaseHighlight): SettingsWhatsNewAnnouncement? {
         val version = highlight.version.trim()
+        if (!isVersionAtLeast(version, MIN_VERSION)) return null
         val featureTexts = highlight.items
             .map { it.trim() }
             .filter { it.isNotEmpty() && isNewFeatureItem(it) }
@@ -137,6 +138,18 @@ internal object SettingsWhatsNewStore {
             subtitle = "来自 v$version 更新日志的新功能，可直达对应设置页",
             features = features
         )
+    }
+
+    private fun isVersionAtLeast(version: String, minVersion: String): Boolean {
+        val a = version.removePrefix("v").removePrefix("V").split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val b = minVersion.split(".").map { it.toIntOrNull() ?: 0 }
+        val len = maxOf(a.size, b.size)
+        for (i in 0 until len) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av != bv) return av > bv
+        }
+        return true
     }
 
     fun isDismissed(context: Context, announcementId: String): Boolean =

@@ -134,6 +134,8 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 
 internal fun relativeCalendarDateLabel(today: LocalDate, date: LocalDate): String? {
     val days = ChronoUnit.DAYS.between(today, date)
@@ -247,6 +249,7 @@ fun MiuixRecordTabScreen(
 
     var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
+    var displayMenuBounds by remember { mutableStateOf(Rect.Zero) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
     val recordTopBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.RECORD,
@@ -455,7 +458,11 @@ fun MiuixRecordTabScreen(
                     symbol = MiuixIcons.Symbol.More,
                     contentDescription = "更多",
                     onClick = { showDisplayMenu = true },
-                    modifier = Modifier.glassPopupAnchor(displayMenuAnchor, cornerRadius = 21.dp, floating = true)
+                    modifier = Modifier.onGloballyPositioned {
+                        val r = it.boundsInWindow()
+                        displayMenuBounds = r
+                        recordTopBarHost.overflowAnchorBounds = r
+                    }
                 )
             }
         }
@@ -558,7 +565,7 @@ fun MiuixRecordTabScreen(
                         billActions = { detailBillId = it.id },
                         onAddBill = {
                             HapticUtils.tap(hostView)
-                            state.openQuickRecord(selectedDate)
+                            MiuixRecordEditorActivity.startForNew(context, selectedDate)
                         }
                     )
                     Box(Modifier.fillMaxSize()) {
@@ -619,7 +626,7 @@ fun MiuixRecordTabScreen(
     RecordDisplayMenu(
         show = showDisplayMenu,
         onDismissRequest = { showDisplayMenu = false },
-        anchor = displayMenuAnchor,
+        anchorBounds = displayMenuBounds,
         heatmapEnabled = state.heatmapEnabled,
         heatmapMetric = state.heatmapMetric,
         dayAmountMode = state.dayAmountMode,

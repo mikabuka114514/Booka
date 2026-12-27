@@ -154,6 +154,9 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 
 private const val STATS_CENTER_POSITION = 5000
 private const val STATS_TOTAL_PAGES = 10000
@@ -310,6 +313,7 @@ fun MiuixStatsPage(
 
     val sectionAnchor = rememberGlassPopupAnchor()
     var showSectionMenu by remember { mutableStateOf(false) }
+    var sectionBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val toolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.STATS,
@@ -340,28 +344,19 @@ fun MiuixStatsPage(
                             modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
                         ) {
                             MiuixTopBarActionItems(topBarHost)
-                            GlassIconButton(
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.More,
+                                contentDescription = "更多",
                                 onClick = {
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(
-                                    sectionAnchor,
-                                    cornerRadius = MiuixTopBarActionSize / 2,
-                                    floating = true
-                                ),
-                                size = MiuixTopBarActionSize,
-                                shape = remember { GlassShape(MiuixTopBarActionSize / 2) }
-                            ) {
-                                MiuixSymbolIcon(
-                                    symbol = MiuixIcons.Symbol.More,
-                                    contentDescription = "更多",
-                                    modifier = Modifier
-                                        .size(MiuixTopBarActionIconSize)
-                                        .glassPopupAnchorContent(sectionAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface
-                                )
-                            }
+                                modifier = Modifier.onGloballyPositioned {
+                                    val r = it.boundsInWindow()
+                                    sectionBtnBounds = r
+                                    topBarHost.overflowAnchorBounds = r
+                                }
+                            )
                         }
                     }
                 )
@@ -572,60 +567,44 @@ fun MiuixStatsPage(
             }
         }
         MiuixTopBarActionOverlay(topBarHost)
-        GlassTransformPopup(
+        MiuixAnchorDropdownMenu(
             show = showSectionMenu,
             onDismissRequest = { showSectionMenu = false },
-            anchor = sectionAnchor,
-            backdrop = tabBackdrop,
-            simplified = true,
-            anchorContent = {
-                MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.More,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(MiuixTopBarActionIconSize)
-                )
-            }
-        ) {
-            statsOverflowItems.forEach { item ->
-                GlassPopupItem(
-                    text = item.label,
-                    icon = item.icon,
-                    onClick = {
-                        showSectionMenu = false
-                        item.onClick()
-                    }
-                )
-            }
-            GlassPopupItem(
-                text = "管理统计板块",
-                icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
-                onClick = {
-                    showSectionMenu = false
-                    MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
+            anchorBounds = sectionBtnBounds,
+            entries = buildList {
+                statsOverflowItems.forEach { item ->
+                    add(MiuixMenuEntry(label = item.label, icon = item.icon, onClick = item.onClick))
                 }
-            )
-            GlassPopupItem(
-                text = "效率工具箱",
-                icon = toolsIcon,
-                onClick = {
-                    showSectionMenu = false
-                    com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context)
-                }
-            )
-            GlassPopupItem(
-                text = "设置",
-                onClick = {
-                    showSectionMenu = false
-                    context.startActivity(
-                        android.content.Intent(
-                            context,
-                            com.example.budgetapp.ui.SettingsActivity::class.java
-                        )
+                add(
+                    MiuixMenuEntry(
+                        label = "管理统计板块",
+                        icon = MiuixStatsSectionDialogHelper.StatsSectionsIcon,
+                        onClick = {
+                            MiuixStatsSectionDialogHelper.show(context) { sectionRevision++ }
+                        }
                     )
-                }
-            )
-        }
+                )
+                add(
+                    MiuixMenuEntry(
+                        label = "效率工具箱",
+                        icon = toolsIcon,
+                        onClick = { com.example.budgetapp.miuix.MiuixFeatureCenterActivity.start(context) }
+                    )
+                )
+                add(
+                    MiuixMenuEntry(
+                        label = "设置",
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    context,
+                                    com.example.budgetapp.ui.SettingsActivity::class.java
+                                )
+                            )
+                        }
+                    )
+                )
+            }
         }
     }
 }

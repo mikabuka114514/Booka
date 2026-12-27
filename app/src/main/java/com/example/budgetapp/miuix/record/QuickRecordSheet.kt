@@ -42,13 +42,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -77,8 +82,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +103,7 @@ import com.example.budgetapp.miuix.MiuixSelectableChip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
@@ -122,6 +138,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.foundation.layout.BoxScope
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -177,65 +194,99 @@ internal fun BoxScope.QuickRecordSheet(
     var searchQuery by remember(sessionKey) { mutableStateOf("") }
 
     if (anchor != null && anchorContent != null) {
+        val density = LocalDensity.current
+        val popupSafeMargin = 0.dp
+        val verticalContentPadding = 0.dp
+        val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val windowContainerSize = LocalWindowInfo.current.containerSize
+        // 全屏安全尺寸：铺满状态栏下沿至底部手势/导航栏上沿之间的整块区域
+        val fullWidthPx = (windowContainerSize.width - safeInsets.getLeft(density) - safeInsets.getRight(density)).coerceAtLeast(1)
+        val fullHeightPx = (windowContainerSize.height - safeInsets.getTop(density) - safeInsets.getBottom(density)).coerceAtLeast(1)
+        val panelWidth = with(density) { fullWidthPx.toDp() }
+        val panelContentHeight = with(density) { fullHeightPx.toDp() }
+        val panelOuterHeight = panelContentHeight
+        val panelWidthPx = fullWidthPx
+        val panelContentHeightPx = fullHeightPx
+        val fixedPanelPolicy = remember(panelWidthPx, panelContentHeightPx) {
+            FixedPanelSizePolicy(panelWidthPx, panelContentHeightPx)
+        }
+
         GlassTransformPopup(
             show = show,
             onDismissRequest = onDismiss,
             anchor = anchor,
-            // 避免嵌套 backdrop 采样在滚动分类列表时引起顶栏异常模糊与掉帧
             backdrop = null,
-            anchorContent = anchorContent
+            anchorContent = anchorContent,
+            sizing = GlassPopupSizing(
+                minWidth = panelWidth,
+                maxWidth = panelWidth,
+                maxHeight = panelOuterHeight,
+                safeMargin = popupSafeMargin
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            cornerRadius = 0.dp,
+            contentPadding = PaddingValues(0.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    QuickSheetHeaderButton(
-                        symbol = MiuixIcons.Symbol.Close1,
-                        label = "关闭",
-                        tint = colors.onSurface
+            Layout(
+                content = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(if (isDark) Color.Black else colors.background)
+                            .padding(horizontal = 12.dp)
+                            .padding(top = 6.dp)
                     ) {
-                        HapticUtils.tap(hostView)
-                        onDismiss()
-                    }
-                    Text(
-                        text = "记一笔",
-                        style = MiuixTheme.textStyles.title4,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface
-                    )
-                    QuickSheetHeaderButton(
-                        symbol = MiuixIcons.Symbol.Search,
-                        label = if (searchActive) "关闭分类搜索" else "搜索分类",
-                        tint = if (searchActive) colors.primary else colors.onSurface
-                    ) {
-                        HapticUtils.tap(hostView)
-                        if (searchActive) {
-                            searchActive = false
-                            searchQuery = ""
-                        } else {
-                            searchActive = true
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            QuickSheetHeaderButton(
+                                symbol = MiuixIcons.Symbol.Close1,
+                                label = "关闭",
+                                tint = colors.onSurface
+                            ) {
+                                HapticUtils.tap(hostView)
+                                onDismiss()
+                            }
+                            Text(
+                                text = "记一笔",
+                                style = MiuixTheme.textStyles.title4,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface
+                            )
+                            QuickSheetHeaderButton(
+                                symbol = MiuixIcons.Symbol.Search,
+                                label = if (searchActive) "关闭分类搜索" else "搜索分类",
+                                tint = if (searchActive) colors.primary else colors.onSurface
+                            ) {
+                                HapticUtils.tap(hostView)
+                                if (searchActive) {
+                                    searchActive = false
+                                    searchQuery = ""
+                                } else {
+                                    searchActive = true
+                                }
+                            }
+                        }
+                        key(sessionKey) {
+                            QuickRecordSheetBody(
+                                viewModel = viewModel,
+                                initialDate = initialDate,
+                                searchActive = searchActive,
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
+                                onDismiss = onDismiss,
+                                applyNavigationBarsPadding = false,
+                                expandVertically = true
+                            )
                         }
                     }
-                }
-                key(sessionKey) {
-                    QuickRecordSheetBody(
-                        viewModel = viewModel,
-                        initialDate = initialDate,
-                        searchActive = searchActive,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onDismiss = onDismiss
-                    )
-                }
-            }
+                },
+                measurePolicy = fixedPanelPolicy
+            )
         }
         return
     }
@@ -284,6 +335,36 @@ internal fun BoxScope.QuickRecordSheet(
     }
 }
 
+/**
+ * 固定尺寸面板容器：向 GlassTransformPopup 的 intrinsic 测量直接报告固定宽高，
+ * 避免递归触发子组件（分段 Tab、横滑分类等）的 intrinsic 测量导致闪退或分类区高度塌陷；
+ * 内部子项在正常固定约束下测量，使分类区 weight(1f, fill = false) 正常分配剩余高度、键盘贴底。
+ */
+private class FixedPanelSizePolicy(
+    private val widthPx: Int,
+    private val heightPx: Int
+) : MeasurePolicy {
+    override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints
+    ): MeasureResult {
+        val w = widthPx.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = heightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val placeables = measurables.map { it.measure(Constraints.fixed(w, h)) }
+        return layout(w, h) {
+            placeables.forEach { it.placeRelative(0, 0) }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = widthPx
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = widthPx
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = heightPx
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = heightPx
+}
+
 @Composable
 private fun QuickSheetHeaderButton(
     symbol: VariableSymbol,
@@ -319,7 +400,9 @@ private fun QuickRecordSheetBody(
     searchActive: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    applyNavigationBarsPadding: Boolean = true,
+    expandVertically: Boolean = false
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -709,8 +792,13 @@ private fun QuickRecordSheetBody(
         QuickAmountExpression.evaluate(amountText)?.let { QuickAmountExpression.formatPreview(it) }
     } else null
 
-    // 底部加系统导航栏（小白条）避让，避免键盘被手势条挡住
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+    // 底部加系统导航栏（小白条）避让，避免键盘被手势条挡住；页内玻璃弹窗本身已避让安全区，无需重复叠加
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (expandVertically) Modifier.fillMaxHeight() else Modifier)
+            .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+    ) {
         // 1) 居中分段类型切换
         QuickTypeTabs(
             selectedIndex = typeTabIndex,
@@ -770,7 +858,7 @@ private fun QuickRecordSheetBody(
                 )
                 .then(
                     if (categoryVerticalScrollable) {
-                        Modifier.heightIn(max = 290.dp).verticalScroll(categoryScroll)
+                        Modifier.heightIn(max = if (expandVertically) 420.dp else 290.dp).verticalScroll(categoryScroll)
                     } else {
                         Modifier.clipToBounds()
                     }
@@ -882,13 +970,14 @@ private fun QuickRecordSheetBody(
                     when (mode) {
                         1 -> {
                             val columns = remember(displayCategories) { displayCategories.chunked(2) }
-                            LazyRow(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                items(columns, key = { it.joinToString("|") }) { colCats ->
+                                columns.forEach { colCats ->
                                     Column(
                                         modifier = Modifier.width(76.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -910,13 +999,14 @@ private fun QuickRecordSheetBody(
                             }
                         }
                         2 -> {
-                            LazyRow(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                items(displayCategories, key = { it }) { cat ->
+                                displayCategories.forEach { cat ->
                                     val catIndex = currentCategories.indexOf(cat).coerceAtLeast(0)
                                     QuickCategoryCell(
                                         name = cat,
@@ -1179,7 +1269,7 @@ private fun QuickRecordSheetBody(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        if (expandVertically) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(10.dp))
 
         // 5) 计算器键盘（1 2 3 ⌫ / 4 5 6 +− / 7 8 9 ×÷ / . 0 再记 保存）
         QuickNumberPad(

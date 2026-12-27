@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -106,11 +105,15 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.draw.shadow
 
 private val TabSlideEasing = CubicBezierEasing(0.20f, 0.90f, 0.22f, 1.0f)
 
@@ -250,6 +253,7 @@ private fun MiuixMainShell(
         } else {
             java.time.LocalDate.now()
         }
+        // 走页内 QuickRecordSheet（GlassTransformPopup）原位无缝展开，而不是跨 Activity 窗口平移跳转
         recordState.openQuickRecord(initialDate)
     }
     val quickAddOnLongClick: () -> Unit = {
@@ -565,8 +569,7 @@ private fun MiuixMainShell(
                 )
 
                 if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
-                    GlassIconButton(
-                        onClick = quickAddOnClick,
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .graphicsLayer {
@@ -575,35 +578,32 @@ private fun MiuixMainShell(
                             }
                             .navigationBarsPadding()
                             .padding(end = 20.dp, bottom = 10.dp)
+                            .size(GlassNavigationBarDefaults.Height)
                             .glassPopupAnchor(
                                 quickAddAnchor,
                                 cornerRadius = GlassNavigationBarDefaults.Height / 2,
                                 floating = true
-                            ),
-                        size = GlassNavigationBarDefaults.Height,
-                        backdrop = LocalMiuixBackdrop.current,
-                        shape = remember { GlassShape(GlassNavigationBarDefaults.Height / 2) },
-                        stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke())
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    onClickLabel = "记一笔",
-                                    role = Role.Button,
-                                    onClick = quickAddOnClick,
-                                    onLongClickLabel = "快捷记一笔",
-                                    onLongClick = quickAddOnLongClick
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MiuixSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(MiuixTopBarActionIconSize),
-                                tint = MiuixTheme.colorScheme.onSurface
                             )
-                        }
+                            .shadow(elevation = 8.dp, shape = CircleShape, clip = false)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .combinedClickable(
+                                onClickLabel = "记一笔",
+                                role = Role.Button,
+                                onClick = quickAddOnClick,
+                                onLongClickLabel = "快捷记一笔",
+                                onLongClick = quickAddOnLongClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Add,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(MiuixTopBarActionIconSize)
+                                .glassPopupAnchorContent(quickAddAnchor),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 }
 
