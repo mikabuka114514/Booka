@@ -109,6 +109,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val TabSlideEasing = CubicBezierEasing(0.20f, 0.90f, 0.22f, 1.0f)
@@ -581,7 +582,7 @@ private fun MiuixMainShell(
                             ),
                         size = GlassNavigationBarDefaults.Height,
                         backdrop = LocalMiuixBackdrop.current,
-                        shape = CircleShape,
+                        shape = remember { GlassShape(GlassNavigationBarDefaults.Height / 2) },
                         stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke())
                     ) {
                         Box(

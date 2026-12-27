@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +58,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -231,7 +231,7 @@ fun MiuixTopBarCircleButton(
         modifier = modifier,
         size = MiuixTopBarActionSize,
         backdrop = backdrop,
-        shape = CircleShape,
+        shape = remember { GlassShape(MiuixTopBarActionSize / 2) },
         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
         if (onLongClick == null) {
@@ -292,7 +292,7 @@ fun MiuixTopBarCircleButton(
         modifier = modifier,
         size = MiuixTopBarActionSize,
         backdrop = backdrop,
-        shape = CircleShape,
+        shape = remember { GlassShape(MiuixTopBarActionSize / 2) },
         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
         if (onLongClick == null) {
