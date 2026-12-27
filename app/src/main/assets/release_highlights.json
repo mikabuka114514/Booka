@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "5.0.6.7",
+      "platform": "android",
+      "title": "5.0.6.7 版本亮点",
+      "summary": "",
+      "items": [
+        "设置：新功能卡片与设置搜索跳转支持自动定位并高亮目标项",
+        "保活通知：恢复缺失的 bg_notif_action_btn.xml 资源修复构建失败",
+        "多账本：补全账本隔离路由 entry 注册修复点击闪退",
+        "revert(保活通知): 恢复自定义双栏通知栏样式"
+      ]
+    },
+    {
       "version": "5.0.6",
       "platform": "android",
       "title": "5.0.6 版本亮点",
