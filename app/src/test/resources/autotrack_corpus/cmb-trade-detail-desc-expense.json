@@ -1,0 +1,37 @@
+{
+  "id": "cmb-trade-detail-desc-expense",
+  "desc": "招行交易详情：text 行只有无符号金额，支出方向只在 Image contentDescription 里（D:【支出】）；首轮从页面 desc 行补齐方向后直接有效，不在正常路径触发回退",
+  "channelPackage": "",
+  "expectFirstParseValid": true,
+  "expectRetryTriggered": false,
+  "valueLines": [
+    "交易详情",
+    "收款方",
+    "深圳市腾讯计算机系统有限公司",
+    "¥5.00",
+    "交易时间",
+    "2026-12-27 12:00:00",
+    "交易类型",
+    "快捷支付",
+    "付款方式",
+    "招商银行储蓄卡(1234)"
+  ],
+  "rawLines": [
+    "交易详情",
+    "收款方",
+    "深圳市腾讯计算机系统有限公司",
+    "¥5.00",
+    "D:【支出】",
+    "交易时间",
+    "2026-12-27 12:00:00",
+    "交易类型",
+    "快捷支付",
+    "付款方式",
+    "招商银行储蓄卡(1234)"
+  ],
+  "expect": {
+    "type": 0,
+    "amount": 5.0,
+    "merchant": "深圳市腾讯计算机系统"
+  }
+}

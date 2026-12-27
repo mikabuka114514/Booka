@@ -1,0 +1,33 @@
+{
+  "id": "wechat-transfer-desc-amount",
+  "desc": "微信账单详情：金额 +0.02 只在 contentDescription 行里，text 行没有金额；首轮失败，回退含 desc 行后解析成功（验证黑名单门控在首轮失败时仍会回退）",
+  "channelPackage": "com.tencent.mm",
+  "expectFirstParseValid": false,
+  "expectRetryTriggered": true,
+  "valueLines": [
+    "账单详情",
+    "全部账单",
+    "杭州闲鱼信息技术有限公司",
+    "交易成功",
+    "创建时间",
+    "2026-12-27 12:00:00",
+    "转账备注",
+    "闲鱼惊喜红包"
+  ],
+  "rawLines": [
+    "账单详情",
+    "全部账单",
+    "杭州闲鱼信息技术有限公司",
+    "+0.02",
+    "交易成功",
+    "创建时间",
+    "2026-12-27 12:00:00",
+    "转账备注",
+    "闲鱼惊喜红包"
+  ],
+  "expect": {
+    "type": 1,
+    "amount": 0.02,
+    "merchant": "杭州闲鱼信息技术"
+  }
+}

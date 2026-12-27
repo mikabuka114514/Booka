@@ -1,0 +1,33 @@
+{
+  "id": "cmb-trade-detail-desc-income",
+  "desc": "招行交易详情：收入方向只在 Image contentDescription 里（D:【收入】），无符号金额 ¥0.28；首轮从页面 desc 行补齐方向后直接有效",
+  "channelPackage": "",
+  "expectFirstParseValid": true,
+  "expectRetryTriggered": false,
+  "valueLines": [
+    "交易详情",
+    "收款方",
+    "某某商贸有限公司",
+    "¥0.28",
+    "交易时间",
+    "2026-12-27 12:00:00",
+    "交易类型",
+    "快捷支付"
+  ],
+  "rawLines": [
+    "交易详情",
+    "收款方",
+    "某某商贸有限公司",
+    "¥0.28",
+    "D:【收入】",
+    "交易时间",
+    "2026-12-27 12:00:00",
+    "交易类型",
+    "快捷支付"
+  ],
+  "expect": {
+    "type": 1,
+    "amount": 0.28,
+    "merchant": "某某商贸"
+  }
+}

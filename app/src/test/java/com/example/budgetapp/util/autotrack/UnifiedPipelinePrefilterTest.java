@@ -2,14 +2,16 @@ package com.example.budgetapp.util.autotrack;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** 统一管道非账单信号预筛、二次 parse 差集判断与跨页一致性校验测试。 */
+/** 统一管道非账单信号预筛、desc 增量回退判断（黑名单门控）与跨页一致性校验测试。 */
 public class UnifiedPipelinePrefilterTest {
 
     @Test
@@ -47,12 +49,18 @@ public class UnifiedPipelinePrefilterTest {
     }
 
     @Test
-    public void deltaRawLinesRetryOnlyWhenNumericOrAmountEvidenceExists() {
+    public void deltaRawLinesRetryUnlessOnlyIconNoise() {
         List<String> val = Arrays.asList("账单详情", "+0.02", "创建时间", "转账备注", "闲鱼惊喜红包");
-        // 多了纯图标描述（不含数字/金额/标签词）：不触发二次全量 parse
+        // 多了纯图标/按钮描述（不含有效语义）：不触发二次全量 parse
         List<String> rawOnlyIcons = Arrays.asList(
-                "账单详情", "返回图标", "+0.02", "创建时间", "勾选图标", "转账备注", "闲鱼惊喜红包");
+                "账单详情", "返回图标", "+0.02", "创建时间", "勾选图标", "关闭按钮", "转账备注", "闲鱼惊喜红包");
         assertFalse(UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, rawOnlyIcons));
+
+        // 多了只带方向语义的 desc 行（不含数字）：必须触发回退（招行交易详情回归点：
+        // 旧 DELTA_VALUE_PATTERN 白名单只认数字/金额/单号，会把它漏掉导致 6/6 失败）
+        List<String> rawWithDirection = new ArrayList<>(val);
+        rawWithDirection.add(3, "D:【支出】");
+        assertTrue(UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, rawWithDirection));
 
         // 多了含金额的 desc 行：触发一次 desc 回退解析
         List<String> rawWithAmount = Arrays.asList(
@@ -66,6 +74,44 @@ public class UnifiedPipelinePrefilterTest {
 
         assertFalse(UnifiedPipelinePrefilter.shouldRetryWithRawLines(Collections.emptyList(), rawWithAmount));
         assertFalse(UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, val));
+    }
+
+    @Test
+    public void everyDirectionWordInRawDeltaTriggersRetry() {
+        // 契约测试：BillVocabulary 里每个方向词出现在 desc 增量行时，门控必须放行。
+        // 以后新增方向词会自动被这条测试约束，不需要记得同步门控白名单。
+        List<String> val = Arrays.asList(
+                "交易详情", "收款方", "某商户", "¥5.00", "交易时间", "2026-12-27 12:00:00");
+        for (String word : BillVocabulary.DIRECTION_WORDS) {
+            List<String> raw = new ArrayList<>(val);
+            raw.add(3, "D:【" + word + "】");
+            assertTrue("方向词「" + word + "」出现在 desc 增量行时必须触发回退",
+                    UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, raw));
+        }
+    }
+
+    @Test
+    public void iconNoiseLinesAreClassifiedWithoutSwallowingDirectionDesc() {
+        assertTrue(UnifiedPipelinePrefilter.isIconNoiseLine("返回"));
+        assertTrue(UnifiedPipelinePrefilter.isIconNoiseLine("返回图标"));
+        assertTrue(UnifiedPipelinePrefilter.isIconNoiseLine("提交按钮"));
+        assertTrue(UnifiedPipelinePrefilter.isIconNoiseLine("   "));
+        assertFalse(UnifiedPipelinePrefilter.isIconNoiseLine("D:【支出】"));
+        assertFalse(UnifiedPipelinePrefilter.isIconNoiseLine("交易时间"));
+    }
+
+    @Test
+    public void extraRawLineDiagnosticsCountAndDescribeMeaningfulLines() {
+        List<String> val = Arrays.asList("交易详情", "¥5.00");
+        List<String> raw = Arrays.asList(
+                "交易详情", "返回图标", "¥5.00", "D:【支出】", "D:【收入】", "关闭", "交易时间");
+        // 去重后的新增行：返回图标 / D:【支出】 / D:【收入】 / 关闭 / 交易时间 = 5
+        assertEquals(5, UnifiedPipelinePrefilter.countExtraRawLines(val, raw));
+        String desc = UnifiedPipelinePrefilter.describeExtraRawLines(val, raw);
+        assertTrue(desc.contains("D:【支出】"));
+        assertTrue(desc.contains("交易时间"));
+        assertFalse("图标噪声不应出现在有效增量行日志里", desc.contains("返回图标"));
+        assertEquals("", UnifiedPipelinePrefilter.describeExtraRawLines(val, val));
     }
 
     @Test

@@ -169,6 +169,7 @@ public class AutoTrackDiagnosticsTest {
         c.parseFail = 2;
         c.fallbackTriggered = 1;
         c.fallbackSuccess = 1;
+        c.fallbackSkipped = 3;
         c.ocrTriggered = 2;
         c.ocrSuccess = 1;
         c.ocrFail = 1;
@@ -192,6 +193,7 @@ public class AutoTrackDiagnosticsTest {
         assertEquals(c.parseFail, back.parseFail);
         assertEquals(c.fallbackTriggered, back.fallbackTriggered);
         assertEquals(c.fallbackSuccess, back.fallbackSuccess);
+        assertEquals(c.fallbackSkipped, back.fallbackSkipped);
         assertEquals(c.ocrTriggered, back.ocrTriggered);
         assertEquals(c.ocrSuccess, back.ocrSuccess);
         assertEquals(c.ocrFail, back.ocrFail);
@@ -204,6 +206,31 @@ public class AutoTrackDiagnosticsTest {
         assertEquals(c.lastActiveMs, back.lastActiveMs);
         assertEquals(c.rejectCount, back.rejectCount);
         assertEquals(c.rejectReasons, back.rejectReasons);
+    }
+
+    @Test
+    public void formatSummary_showsSkippedFallbackInsteadOfSilentFailure() {
+        AutoTrackDiagnostics.ChannelStats c = new AutoTrackDiagnostics.ChannelStats();
+        c.pkg = "cmb.pb";
+        c.scans = 2;
+        c.parseFail = 1;
+        c.fallbackSkipped = 1;
+
+        AutoTrackDiagnostics.LastScan last = new AutoTrackDiagnostics.LastScan();
+        last.timeMs = 1700000000000L;
+        last.pkg = "cmb.pb";
+        last.parseOk = 0;
+        last.fallbackSkipped = true;
+
+        String summary = AutoTrackDiagnostics.formatSummary(true, true,
+                new AutoTrackDiagnostics.Snapshot(last, Collections.singletonList(c)),
+                1700000000000L);
+        assertTrue(summary.contains("valueLines 回退=跳过(无有效增量行)"));
+        assertTrue(summary.contains("回退跳过 1"));
+
+        AutoTrackDiagnostics.LastScan back =
+                AutoTrackDiagnostics.lastScanFromJson(AutoTrackDiagnostics.lastScanToJson(last).toString());
+        assertTrue("LastScan.fallbackSkipped 应能 JSON 往返", back.fallbackSkipped);
     }
 
     @Test

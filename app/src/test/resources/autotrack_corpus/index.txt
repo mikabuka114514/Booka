@@ -1,0 +1,7 @@
+# 统一管道日志语料回归集（valueLines/rawLines 双行集 → 期望解析结果）
+# 每行一个用例文件名（相对 /autotrack_corpus/），以 # 开头为注释。
+# 线上排查出的识别失败（脱敏后）按此格式存成新用例，AutotrackCorpusRegressionTest 全量回放。
+cmb-trade-detail-desc-expense.json
+cmb-trade-detail-desc-income.json
+wechat-transfer-desc-amount.json
+abc-bank-detail-signed-expense.json
