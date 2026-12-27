@@ -2,7 +2,6 @@ package com.example.budgetapp.miuix.record
 
 import com.example.budgetapp.database.Transaction
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -11,9 +10,9 @@ import java.time.ZoneId
 
 class RecordCalendarTest {
     @Test
-    fun selectedDateLabelUsesCalendarDaysAndHidesForToday() {
+    fun selectedDateLabelUsesCalendarDaysAndShowsTodayForToday() {
         val today = LocalDate.of(2026, 12, 30)
-        assertNull(relativeCalendarDateLabel(today, today))
+        assertEquals("今天", relativeCalendarDateLabel(today, today))
         assertEquals("3天后", relativeCalendarDateLabel(today, LocalDate.of(2027, 1, 2)))
         assertEquals("4天前", relativeCalendarDateLabel(today, LocalDate.of(2026, 12, 26)))
     }

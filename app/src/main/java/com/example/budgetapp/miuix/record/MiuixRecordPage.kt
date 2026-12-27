@@ -134,12 +134,12 @@ import java.time.temporal.ChronoUnit
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
-internal fun relativeCalendarDateLabel(today: LocalDate, date: LocalDate): String? {
+internal fun relativeCalendarDateLabel(today: LocalDate, date: LocalDate): String {
     val days = ChronoUnit.DAYS.between(today, date)
     return when {
         days > 0 -> "${days}天后"
         days < 0 -> "${-days}天前"
-        else -> null
+        else -> "今天"
     }
 }
 
@@ -392,10 +392,13 @@ fun MiuixRecordTabScreen(
         val isYearTitle = stage == YearStage.YEAR ||
             (stage != YearStage.MONTH && state.yearTransition.yearTitleAlpha > 0f)
         val topBarTitle = if (isYearTitle) state.yearTransition.year.toString() else title
+        // 副标题始终保留占位：今天显示「今天」，年视图用空格占位。副标题一旦变空，
+        // 官方 GlassTopAppBar 会少掉副标题行与底部间距，滑到当月（选中今天）或进出年视图时
+        // 顶栏突然变矮，整页内容跟着上下位移一截。
         GlassTopAppBar(
             title = topBarTitle,
             largeTitle = topBarTitle,
-            subtitle = if (isYearTitle) "" else relativeDate.orEmpty(),
+            subtitle = if (isYearTitle) " " else relativeDate,
             backdrop = LocalMiuixBackdrop.current,
             scrollBehavior = null,
             bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
