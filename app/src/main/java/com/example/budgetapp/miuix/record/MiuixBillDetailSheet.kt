@@ -45,7 +45,6 @@ import com.example.budgetapp.miuix.MiuixSubPageCard
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTagBadge
 import com.example.budgetapp.miuix.MiuixToastHelper
-import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowBottomSheet
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.refund.RefundMatchEngine
@@ -59,11 +58,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -74,14 +73,15 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 「账单详情」底部弹窗（记账页点击账单后展示，替代直接进入编辑页）。
  *
  * 遵循 Miuix 规范：MiuixSubPageCard 承载卡片、MiuixTheme.textStyles 字阶、
- * 状态标签使用 12% 底色 + 6dp 圆角、操作按钮使用官方 Button、危险操作走 WindowDialog 确认、
- * Toast 使用 MiuixToastHelper；描述类文本完整换行，不做单行省略折叠。
+ * 状态标签使用 12% 底色 + 6dp 圆角、玻璃弹窗上的操作按钮使用官方 GlassDialogButton、
+ * 危险操作走 WindowDialog 确认、Toast 使用 MiuixToastHelper；描述类文本完整换行，不做单行省略折叠。
  */
 @Composable
 internal fun MiuixBillDetailSheet(
@@ -234,17 +234,13 @@ internal fun MiuixBillDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    text = "取消",
+                GlassDialogButton(
                     onClick = { showDeleteConfirm = false },
                     modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "删除",
-                    colors = ButtonDefaults.textButtonColors(
-                        color = MiuixTheme.colorScheme.errorContainer,
-                        textColor = MiuixTheme.colorScheme.onErrorContainer
-                    ),
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
                     onClick = {
                         viewModel.deleteTransaction(tx) { ok ->
                             showDeleteConfirm = false
@@ -254,8 +250,11 @@ internal fun MiuixBillDetailSheet(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f)
-                )
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive
+                ) {
+                    Text("删除", style = MiuixTheme.textStyles.button)
+                }
             }
         }
     }
@@ -285,14 +284,13 @@ internal fun MiuixBillDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    text = "取消",
+                GlassDialogButton(
                     onClick = { refundOffsetTarget = null },
                     modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "确认抵扣",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
                     onClick = {
                         val refundId = tx.id
                         refundOffsetTarget = null
@@ -306,8 +304,11 @@ internal fun MiuixBillDetailSheet(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f)
-                )
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary
+                ) {
+                    Text("确认抵扣", style = MiuixTheme.textStyles.button)
+                }
             }
         }
     }
@@ -657,7 +658,7 @@ private fun BillDetailBody(
             }
         }
 
-        // 操作按钮网格（3 列，官方 Button）
+        // 操作按钮网格（3 列，官方 GlassDialogButton）
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             actions.chunked(3).forEach { rowActions ->
                 Row(
@@ -744,41 +745,32 @@ private fun BillDetailActionButton(
     action: BillDetailAction,
     modifier: Modifier = Modifier
 ) {
-    val colors = MiuixTheme.colorScheme
-    val buttonColors = when (action.style) {
-        BillActionStyle.PRIMARY -> ButtonDefaults.buttonColorsPrimary()
-        BillActionStyle.DANGER -> ButtonDefaults.buttonColors(
-            color = colors.error.copy(alpha = 0.12f),
-            contentColor = colors.error
-        )
-        BillActionStyle.NORMAL -> ButtonDefaults.buttonColors()
+    val role = when (action.style) {
+        BillActionStyle.PRIMARY -> GlassDialogButtonRole.Primary
+        BillActionStyle.NORMAL -> GlassDialogButtonRole.Normal
+        BillActionStyle.DANGER -> GlassDialogButtonRole.Destructive
     }
-    val contentColor = buttonColors.contentColor
-    Button(
+    // 账单详情是玻璃底部弹窗（与 GlassDialog 共用 dialogGlass 材质），
+    // 操作按钮使用官方 GlassDialogButton 的色调填充，避免普通 Button 的浅色底在玻璃上几乎不可见。
+    GlassDialogButton(
         onClick = action.onClick,
         modifier = modifier,
-        colors = buttonColors,
-        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        role = role,
+        minHeight = 48.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MiuixSymbolIcon(
-                symbol = action.symbol,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = contentColor
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = action.label,
-                style = MiuixTheme.textStyles.footnote1,
-                color = contentColor,
-                textAlign = TextAlign.Center
-            )
-        }
+        MiuixSymbolIcon(
+            symbol = action.symbol,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = LocalContentColor.current
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = action.label,
+            style = MiuixTheme.textStyles.footnote1,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
