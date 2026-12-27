@@ -25,7 +25,6 @@ import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -611,30 +609,22 @@ private fun MiuixMainShell(
                                 quickAddAnchor,
                                 cornerRadius = GlassFloatingActionButtonDefaults.Size / 2,
                                 floating = true
+                            )
+                            .miuixLongPressAction(
+                                onClickLabel = "记一笔",
+                                onLongClickLabel = "快捷记一笔",
+                                onLongClick = quickAddOnLongClick
                             ),
                         backdrop = rootBackdrop
                     ) {
-                        Box(
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Add,
+                            contentDescription = null,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    onClickLabel = "记一笔",
-                                    role = Role.Button,
-                                    onClick = quickAddOnClick,
-                                    onLongClickLabel = "快捷记一笔",
-                                    onLongClick = quickAddOnLongClick
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MiuixSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Add,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(MiuixTopBarActionIconSize)
-                                    .glassPopupAnchorContent(quickAddAnchor),
-                                tint = LocalContentColor.current
-                            )
-                        }
+                                .size(MiuixTopBarActionIconSize)
+                                .glassPopupAnchorContent(quickAddAnchor),
+                            tint = LocalContentColor.current
+                        )
                     }
                 }
             }
@@ -759,7 +749,8 @@ private fun LedgerQuickSwitcherItem(
 
 /**
  * 底栏右侧「记一笔」圆形按钮：作为 GlassNavigationBar 的 trailingAction 使用 Miuix 官方 GlassIconButton，
- * 与底栏共用同一套玻璃材质、高度和弹出锚点（GlassTransformPopup 从按钮原位展开）。
+ * 与底栏共用同一套玻璃材质、高度和弹出锚点（GlassTransformPopup 从按钮原位展开）；
+ * 长按只在 Initial 阶段旁路监听，普通点击与按压缩放/高亮继续由官方组件负责。
  */
 @Composable
 private fun MiuixDockQuickAddButton(
@@ -770,34 +761,27 @@ private fun MiuixDockQuickAddButton(
 ) {
     GlassIconButton(
         onClick = onClick,
-        modifier = Modifier.glassPopupAnchor(
-            anchor,
-            cornerRadius = GlassNavigationBarDefaults.Height / 2,
-            floating = true
-        ),
+        modifier = Modifier
+            .glassPopupAnchor(
+                anchor,
+                cornerRadius = GlassNavigationBarDefaults.Height / 2,
+                floating = true
+            )
+            .miuixLongPressAction(
+                onClickLabel = "记一笔",
+                onLongClickLabel = "快捷记一笔",
+                onLongClick = onLongClick
+            ),
         backdrop = backdrop,
         size = GlassNavigationBarDefaults.Height
     ) {
-        Box(
+        MiuixSymbolIcon(
+            symbol = MiuixIcons.Symbol.Add,
+            contentDescription = null,
             modifier = Modifier
-                .fillMaxSize()
-                .combinedClickable(
-                    onClickLabel = "记一笔",
-                    role = Role.Button,
-                    onClick = onClick,
-                    onLongClickLabel = "快捷记一笔",
-                    onLongClick = onLongClick
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Add,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(MiuixTopBarActionIconSize)
-                    .glassPopupAnchorContent(anchor),
-                tint = MiuixTheme.colorScheme.onSurface
-            )
-        }
+                .size(MiuixTopBarActionIconSize)
+                .glassPopupAnchorContent(anchor),
+            tint = MiuixTheme.colorScheme.onSurface
+        )
     }
 }

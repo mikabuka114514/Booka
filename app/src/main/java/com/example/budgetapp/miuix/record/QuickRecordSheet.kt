@@ -138,6 +138,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.foundation.layout.BoxScope
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -376,21 +377,13 @@ private fun QuickSheetHeaderButton(
     tint: Color,
     onClick: () -> Unit
 ) {
-    val colors = MiuixTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .border(0.5.dp, colors.outline, CircleShape)
-            .clickable { onClick() }
-            .semantics { this.contentDescription = label },
-        contentAlignment = Alignment.Center
-    ) {
+    // 使用官方 GlassIconButton：在 GlassBottomSheet 标题栏内自动继承抽屉玻璃材质与 44dp 尺寸，
+    // 在 GlassTransformPopup 内容里回退为实色玻璃药丸；按压高亮/描边/阴影均由 Miuix 组件负责。
+    GlassIconButton(onClick = onClick) {
         MiuixSymbolIcon(
             symbol = symbol,
-            contentDescription = null,
-            modifier = Modifier.size(19.dp),
+            contentDescription = label,
+            modifier = Modifier.size(24.dp),
             tint = tint
         )
     }

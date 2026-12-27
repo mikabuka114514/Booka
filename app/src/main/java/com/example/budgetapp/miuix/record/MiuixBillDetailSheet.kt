@@ -1,7 +1,6 @@
 package com.example.budgetapp.miuix.record
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,8 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +42,7 @@ import com.example.budgetapp.miuix.MiuixSubPageCard
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTagBadge
 import com.example.budgetapp.miuix.MiuixToastHelper
+import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.WindowBottomSheet
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.refund.RefundMatchEngine
@@ -63,6 +61,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -137,23 +136,17 @@ internal fun MiuixBillDetailSheet(
         title = "账单详情",
         backgroundColor = if (isDark) Color.Black else null,
         startAction = {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .border(0.5.dp, colors.outline, CircleShape)
-                    .clickable {
-                        HapticUtils.tap(hostView)
-                        onDismiss()
-                    }
-                    .semantics { contentDescription = "关闭" },
-                contentAlignment = Alignment.Center
+            // 使用官方 GlassIconButton：在 GlassBottomSheet 标题栏内自动继承抽屉的玻璃材质、44dp 尺寸与按压反馈
+            GlassIconButton(
+                onClick = {
+                    HapticUtils.tap(hostView)
+                    onDismiss()
+                }
             ) {
                 MiuixSymbolIcon(
                     symbol = MiuixIcons.Symbol.Close1,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp),
+                    contentDescription = "关闭",
+                    modifier = Modifier.size(MiuixTopBarActionIconSize),
                     tint = colors.onSurface
                 )
             }

@@ -306,10 +306,11 @@ fun MiuixOs4FloatingNavBar(
                             triggered = true
                             handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
                         }
-                        waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                        val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
                         job.cancel()
                         if (triggered) {
-                            down.consume()
+                            // 长按已触发：吞掉抬手事件，避免松手后 GlassNavigationBar 又把这次手势当成一次选中
+                            up?.consume()
                         }
                     }
                 }

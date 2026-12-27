@@ -2,8 +2,8 @@ package com.example.budgetapp.miuix
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +21,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,13 +31,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.util.HapticUtils
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -201,6 +211,64 @@ fun MiuixSubPageCard(
     )
 }
 
+/**
+ * 给官方玻璃按钮补充长按动作，但不自己接管点击：
+ * 只在 Initial 阶段旁路观察指针，普通点击/按下动效仍交给 Miuix 官方组件（GlassIconButton / GlassFloatingActionButton），
+ * 长按触发后吞掉松手事件，避免抬手时又触发一次 onClick。
+ */
+@Composable
+internal fun Modifier.miuixLongPressAction(
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null
+): Modifier {
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+    if (onLongClick == null) {
+        return this.semantics { this.role = role }
+    }
+    val longClickLabel = onLongClickLabel ?: onClickLabel
+    return this
+        .semantics {
+            this.role = role
+            if (longClickLabel != null) {
+                onLongClick(label = longClickLabel) {
+                    currentOnLongClick?.invoke()
+                    true
+                }
+            }
+        }
+        .pointerInput(Unit) {
+            coroutineScope {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val pointerId = down.id
+                    var longPressed = false
+                    val timeoutJob = launch {
+                        delay(viewConfiguration.longPressTimeoutMillis)
+                        longPressed = true
+                        currentOnLongClick?.invoke()
+                    }
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) {
+                                if (longPressed) change.consume()
+                                break
+                            }
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                break
+                            }
+                        }
+                    } finally {
+                        timeoutJob.cancel()
+                    }
+                }
+            }
+        }
+}
+
 @Composable
 fun MiuixTopBarCircleButton(
     imageVector: ImageVector,
@@ -213,7 +281,6 @@ fun MiuixTopBarCircleButton(
 ) {
     val hostView = LocalView.current
     val backdrop = LocalMiuixBackdrop.current
-    val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Icon(
             imageVector = imageVector,
@@ -222,43 +289,28 @@ fun MiuixTopBarCircleButton(
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
-    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边与尺寸，
+    val resolvedLongClick: (() -> Unit)? = onLongClick?.let { action ->
+        {
+            HapticUtils.longPress(hostView)
+            action()
+        }
+    }
+    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边、尺寸与按压缩放，
     // 非玻璃顶栏（如首页自绘标题栏）用传入的 backdrop 采样，无法采样时回退为 fill 实色药丸。
     GlassIconButton(
         onClick = {
             HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
             onClick()
         },
-        modifier = modifier,
+        modifier = modifier.miuixLongPressAction(
+            onClickLabel = contentDescription,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = resolvedLongClick
+        ),
         backdrop = backdrop,
         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+        iconContent()
     }
 }
 
@@ -274,7 +326,6 @@ fun MiuixTopBarCircleButton(
 ) {
     val hostView = LocalView.current
     val backdrop = LocalMiuixBackdrop.current
-    val interactionSource = remember { MutableInteractionSource() }
     val iconContent: @Composable () -> Unit = {
         Symbol(
             symbol = symbol,
@@ -283,43 +334,28 @@ fun MiuixTopBarCircleButton(
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
-    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边与尺寸，
+    val resolvedLongClick: (() -> Unit)? = onLongClick?.let { action ->
+        {
+            HapticUtils.longPress(hostView)
+            action()
+        }
+    }
+    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边、尺寸与按压缩放，
     // 非玻璃顶栏（如首页自绘标题栏）用传入的 backdrop 采样，无法采样时回退为 fill 实色药丸。
     GlassIconButton(
         onClick = {
             HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
             onClick()
         },
-        modifier = modifier,
+        modifier = modifier.miuixLongPressAction(
+            onClickLabel = contentDescription,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = resolvedLongClick
+        ),
         backdrop = backdrop,
         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
-        if (onLongClick == null) {
-            iconContent()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = contentDescription,
-                        onClick = {
-                            HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                            onClick()
-                        },
-                        onLongClickLabel = onLongClickLabel,
-                        onLongClick = {
-                            HapticUtils.longPress(hostView)
-                            onLongClick()
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-        }
+        iconContent()
     }
 }
 
