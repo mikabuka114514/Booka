@@ -640,14 +640,18 @@ private fun MiuixRecordEditorScreen(
                         )
                         .orEmpty()
                     Handler(Looper.getMainLooper()).post {
-                        if (dupes.isNotEmpty()) {
+                        val activity = context as? android.app.Activity
+                        if (dupes.isNotEmpty() && activity != null) {
                             val typeLabel = if (txType == 1) "收入" else "支出"
-                            android.app.AlertDialog.Builder(context)
-                                .setTitle("检测到疑似重复账单")
-                                .setMessage("5 分钟内已有 ${dupes.size} 笔相同金额（$typeLabel ¥%.2f）的记录，仍要继续保存吗？".format(amount))
-                                .setNegativeButton("取消", null)
-                                .setPositiveButton("仍要保存") { _, _ -> doInsert() }
-                                .show()
+                            MiuixDialogHelper.showConfirmDialog(
+                                activity = activity,
+                                title = "检测到疑似重复账单",
+                                summary = "5 分钟内已有 ${dupes.size} 笔相同金额（$typeLabel ¥%.2f）的记录，仍要继续保存吗？".format(amount),
+                                confirmText = "仍要保存",
+                                cancelText = "取消",
+                                isDestructive = false,
+                                onConfirm = Runnable { doInsert() }
+                            )
                         } else {
                             doInsert()
                         }
