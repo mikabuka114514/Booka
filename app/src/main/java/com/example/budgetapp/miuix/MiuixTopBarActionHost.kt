@@ -238,12 +238,7 @@ class MiuixTopBarActionHost internal constructor(
                 }
             }
             TopBarIconPrefs.ASSETS_ADD -> {
-                if (fromOverflow) {
-                    MiuixAssetEditorActivity.startForNew(context, assetsState.currentType)
-                } else {
-                    showAssetsAddMenu = true
-                    assetsAddMenuFromOverflow = false
-                }
+                MiuixAssetEditorActivity.startForNew(context, assetsState.currentType)
             }
 
             TopBarIconPrefs.DETAILS_FILTER -> {
@@ -660,25 +655,6 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
             onClick = {
                 host.showBudgetAddMenu = false
                 MiuixSettingsEntry.launch(host.context, MiuixSettingsEntry.ROUTE_BUDGET_MANAGEMENT)
-            }
-        )
-    }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-    GlassTransformPopup(
-        show = host.showAssetsAddMenu,
-        onDismissRequest = { host.showAssetsAddMenu = false },
-        anchor = if (host.assetsAddMenuFromOverflow) host.fallbackOverflowAnchor else host.assetsAddAnchor,
-        backdrop = null,
-        anchorContent = {}
-    ) {
-        GlassPopupItem(
-            text = "新增资产",
-            icon = addIcon,
-            onClick = {
-                host.showAssetsAddMenu = false
-                MiuixAssetEditorActivity.startForNew(host.context, host.assetsState.currentType)
             }
         )
     }
