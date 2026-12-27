@@ -75,6 +75,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.BudgetMiuixTheme
 import com.example.budgetapp.miuix.CardSourceBounds
+import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_SIZE_SP
 import com.example.budgetapp.miuix.MIUIX_MODULE_TITLE_WEIGHT
 import com.example.budgetapp.miuix.MiuixAaLedgerActivity
@@ -93,9 +94,12 @@ import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
 import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.TopBarOverflowItem
+import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -390,82 +394,43 @@ fun MiuixRecordTabScreen(
     Column(modifier = Modifier.fillMaxSize().background(drawerBackground)) {
         val title = if (month.year == state.today.year) "${month.monthValue}月" else "${month.year}/${month.monthValue}"
         val relativeDate = relativeCalendarDateLabel(state.today, selectedDate)
-        Box(
-            Modifier.fillMaxWidth().background(calendarBackground)
-        ) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(MiuixModuleTopBarHeight)
-                    .offset(y = MiuixModuleTopBarContentOffset)
-                    .padding(start = MiuixModuleTitleStartPadding, end = MiuixTopBarActionEdgePadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (state.yearTransition.stage != YearStage.YEAR) {
-                        Row(
-                            Modifier.fillMaxWidth().graphicsLayer { alpha = state.yearTransition.monthTitleAlpha },
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                title,
-                                modifier = Modifier.alignByBaseline().clickable(
-                                    enabled = state.yearTransition.stage == YearStage.MONTH,
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClickLabel = "打开年视图",
-                                    onClick = {
-                                        if (state.yearTransition.stage == YearStage.MONTH) {
-                                            state.yearTransition.year = month.year
-                                            state.yearTransition.anchorMonth = month.monthValue
-                                            state.yearTransition.stage = YearStage.ENTERING
-                                        }
-                                    }
-                                ),
-                                color = colors.onSurface,
-                                fontSize = (MIUIX_MODULE_TITLE_SIZE_SP + 2).sp,
-                                fontWeight = FontWeight(MIUIX_MODULE_TITLE_WEIGHT),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (relativeDate != null) {
-                                Text(
-                                    relativeDate,
-                                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                                    color = colors.onSurface,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+        // 官方 GlassTopAppBar：自带大标题/副标题排版、背景带与按钮的玻璃材质继承；
+        // 原过渡中月标题先淡出（进度 0→0.42）、年标题再淡入（0.42→0.90），两段不重叠，
+        // 因此以年标题透明度是否已启动来切换官方标题文本：切换瞬间透明度为 0，不会跳变。
+        val isYearTitle = stage == YearStage.YEAR ||
+            (stage != YearStage.MONTH && state.yearTransition.yearTitleAlpha > 0f)
+        val topBarTitle = if (isYearTitle) state.yearTransition.year.toString() else title
+        GlassTopAppBar(
+            title = topBarTitle,
+            largeTitle = topBarTitle,
+            subtitle = if (isYearTitle) "" else relativeDate.orEmpty(),
+            backdrop = LocalMiuixBackdrop.current,
+            scrollBehavior = null,
+            bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
+            titleAlpha = {
+                if (isYearTitle) state.yearTransition.yearTitleAlpha else state.yearTransition.monthTitleAlpha
+            },
+            stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+            actions = {
+                Row(
+                    modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
+                ) {
+                    MiuixTopBarActionItems(recordTopBarHost)
+                    MiuixTopBarCircleButton(
+                        symbol = MiuixIcons.Symbol.More,
+                        contentDescription = "更多",
+                        onClick = { showDisplayMenu = true },
+                        modifier = Modifier.onGloballyPositioned {
+                            val r = it.boundsInWindow()
+                            displayMenuBounds = r
+                            recordTopBarHost.overflowAnchorBounds = r
                         }
-                    }
-                    if (state.yearTransition.stage != YearStage.MONTH) {
-                        Text(
-                            state.yearTransition.year.toString(),
-                            modifier = Modifier.graphicsLayer { alpha = state.yearTransition.yearTitleAlpha },
-                            color = colors.onSurface,
-                            fontSize = (MIUIX_MODULE_TITLE_SIZE_SP + 2).sp,
-                            fontWeight = FontWeight(MIUIX_MODULE_TITLE_WEIGHT),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
                 }
-                MiuixTopBarActionItems(recordTopBarHost)
-                MiuixTopBarCircleButton(
-                    symbol = MiuixIcons.Symbol.More,
-                    contentDescription = "更多",
-                    onClick = { showDisplayMenu = true },
-                    modifier = Modifier.onGloballyPositioned {
-                        val r = it.boundsInWindow()
-                        displayMenuBounds = r
-                        recordTopBarHost.overflowAnchorBounds = r
-                    }
-                )
             }
-        }
+        )
 
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().background(drawerBackground).clipToBounds()
@@ -648,6 +613,13 @@ fun MiuixRecordTabScreen(
             }
             state.dayAmountMode = next
             prefs.edit().putInt(RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE, next).apply()
+        },
+        onOpenYearView = {
+            if (state.yearTransition.stage == YearStage.MONTH) {
+                state.yearTransition.year = month.year
+                state.yearTransition.anchorMonth = month.monthValue
+                state.yearTransition.stage = YearStage.ENTERING
+            }
         },
         onOpenRecordManagement = {
             com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
