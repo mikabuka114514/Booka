@@ -264,9 +264,8 @@ class MiuixTopBarActionHost internal constructor(
         ) { y, m, d ->
             record.dateSelection = CalendarDateSelection(LocalDate.of(y, m, d))
             if (record.yearTransition.stage == YearStage.YEAR) {
-                record.yearTransition.anchorMonth = record.dateSelection.date.monthValue
                 record.mode = CalendarMode.MONTH
-                record.yearTransition.stage = YearStage.LEAVING
+                record.yearTransition.beginLeaving(record.dateSelection.date.monthValue, CalendarMode.MONTH)
             }
             if (page != TopBarIconPage.RECORD) {
                 openRecordTab()

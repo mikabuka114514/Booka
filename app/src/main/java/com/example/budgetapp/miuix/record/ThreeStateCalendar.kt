@@ -268,13 +268,12 @@ internal class CalendarMotion(
     private var gestureHeight by mutableFloatStateOf(anchors.height(initialMode))
     /** 当前已确定（或正在收尾吸附）的目标状态，供外部切换视图时比对。 */
     val settledTarget: CalendarMode get() = settledMode
-    val baseHeight: Float get() = gestureHeight
     val height: Float
         get() {
             val transition = yearTransition ?: return gestureHeight
             if (transition.stage == YearStage.MONTH) return gestureHeight
-            val base = if (transition.stage == YearStage.LEAVING) anchors.month.toFloat() else gestureHeight
-            return base + (anchors.stretched - base) * transition.motionProgress
+            val sheet = transition.sheetHeightPx
+            return if (sheet > 0f) sheet else gestureHeight
         }
     var isSettling by mutableStateOf(false)
         private set
@@ -451,18 +450,15 @@ internal fun ThreeStateCalendar(
         }
         DisposableEffect(motion) { onDispose { motion.interrupt() } }
         SideEffect {
+            yearTransition.weekHeightPx = anchors.week.toFloat()
+            yearTransition.monthHeightPx = anchors.month.toFloat()
             yearTransition.stretchedGridHeightPx = anchors.stretched.toFloat()
-            yearTransition.baseGridHeightPx =
-                if (yearTransition.stage == YearStage.YEAR || yearTransition.stage == YearStage.LEAVING) {
-                    anchors.month.toFloat()
-                } else {
-                    motion.baseHeight
-                }
         }
         LaunchedEffect(motion, yearTransition.stage) {
             when (yearTransition.stage) {
                 YearStage.ENTERING -> motion.interrupt()
-                YearStage.LEAVING -> motion.snapTo(CalendarMode.MONTH)
+                // 离开年视图时直接把日历落在目标视图（周 / 月 / 展开月历），缩放与折叠在同一条过渡里完成，不再二次吸附
+                YearStage.LEAVING -> motion.snapTo(yearTransition.calendarMode)
                 else -> Unit
             }
         }

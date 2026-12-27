@@ -269,9 +269,8 @@ fun MiuixRecordTabScreen(
 
     BackHandler(enabled = stage != YearStage.MONTH && lifecycleState == Lifecycle.State.RESUMED) {
         if (state.yearTransition.stage == YearStage.YEAR) {
-            state.yearTransition.anchorMonth = selectedDate.monthValue
             state.mode = CalendarMode.MONTH
-            state.yearTransition.stage = YearStage.LEAVING
+            state.yearTransition.beginLeaving(selectedDate.monthValue, CalendarMode.MONTH)
         }
     }
     LaunchedEffect(stage) {
@@ -293,22 +292,20 @@ fun MiuixRecordTabScreen(
         when (state.yearTransition.stage) {
             YearStage.MONTH -> when (target) {
                 RecordViewMode.YEAR -> {
-                    state.yearTransition.year = month.year
-                    state.yearTransition.anchorMonth = month.monthValue
-                    state.yearTransition.stage = YearStage.ENTERING
+                    state.yearTransition.beginEntering(month.year, month.monthValue, state.mode)
                 }
                 RecordViewMode.MONTH -> state.mode = CalendarMode.MONTH
                 RecordViewMode.WEEK -> state.mode = CalendarMode.WEEK
                 RecordViewMode.STRETCHED -> state.mode = CalendarMode.STRETCHED
             }
             YearStage.YEAR -> if (target != RecordViewMode.YEAR) {
-                state.yearTransition.anchorMonth = selectedDate.monthValue
-                state.mode = when (target) {
+                val next = when (target) {
                     RecordViewMode.WEEK -> CalendarMode.WEEK
                     RecordViewMode.STRETCHED -> CalendarMode.STRETCHED
                     else -> CalendarMode.MONTH
                 }
-                state.yearTransition.stage = YearStage.LEAVING
+                state.mode = next
+                state.yearTransition.beginLeaving(selectedDate.monthValue, next)
             }
             YearStage.ENTERING, YearStage.LEAVING -> Unit
         }
@@ -619,9 +616,8 @@ fun MiuixRecordTabScreen(
                                                     if (state.yearTransition.stage == YearStage.YEAR) {
                                                         val target = ym.atDay(selectedDate.dayOfMonth.coerceAtMost(ym.lengthOfMonth()))
                                                         state.dateSelection = CalendarDateSelection(target)
-                                                        state.yearTransition.anchorMonth = target.monthValue
                                                         state.mode = CalendarMode.MONTH
-                                                        state.yearTransition.stage = YearStage.LEAVING
+                                                        state.yearTransition.beginLeaving(target.monthValue, CalendarMode.MONTH)
                                                     }
                                                 }
                                             )

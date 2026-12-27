@@ -76,17 +76,70 @@ internal data class YearTransitionGeometry(
     }
 }
 
+private const val YEAR_TRANSITION_DURATION_MS = 460
+// 周视图与年视图互切时，把「周历折叠 / 展开」与「月历网格 ↔ 年概览」缩放编排在同一条时间线里：
+// 进入年视图先让周历舒展开为月历网格再叠入缩放；离开年视图在缩放即将落定的尾段直接收拢成周历。
+private const val WEEK_ENTER_ZOOM_START = 0.10f
+private const val WEEK_ENTER_FOLD_END = 0.45f
+private const val WEEK_LEAVE_ZOOM_END = 0.90f
+private const val WEEK_LEAVE_FOLD_START = 0.45f
+
+private fun smoothStep(x: Float): Float = x * x * (3f - 2f * x)
+
 internal class RecordYearTransition(month: YearMonth, restoredYear: Int?) {
     var stage by mutableStateOf(if (restoredYear == null) YearStage.MONTH else YearStage.YEAR)
     var year by mutableIntStateOf(restoredYear ?: month.year)
     var anchorMonth by mutableIntStateOf(month.monthValue)
-    var baseGridHeightPx by mutableFloatStateOf(0f)
+    /** 过渡中「日历侧」端点对应的视图形态：进入年视图时为来源视图，离开年视图时为目标视图。 */
+    var calendarMode by mutableStateOf(CalendarMode.MONTH)
+    var weekHeightPx by mutableFloatStateOf(0f)
+    var monthHeightPx by mutableFloatStateOf(0f)
     var stretchedGridHeightPx by mutableFloatStateOf(0f)
     private val timeline = Animatable(if (restoredYear == null) 0f else 1f)
 
+    fun beginEntering(year: Int, anchorMonth: Int, sourceMode: CalendarMode) {
+        this.year = year
+        this.anchorMonth = anchorMonth
+        this.calendarMode = sourceMode
+        this.stage = YearStage.ENTERING
+    }
+
+    fun beginLeaving(anchorMonth: Int, targetMode: CalendarMode) {
+        this.anchorMonth = anchorMonth
+        this.calendarMode = targetMode
+        this.stage = YearStage.LEAVING
+    }
+
+    /** 本次过渡已经过的线性时间比例（0 为起点，1 为终点），进入与离开方向统一。 */
+    private val elapsedFraction: Float
+        get() = if (stage == YearStage.LEAVING) 1f - timeline.value else timeline.value
+
+    private fun zoomElapsed(e: Float): Float = when {
+        calendarMode != CalendarMode.WEEK -> e
+        stage == YearStage.ENTERING ->
+            ((e - WEEK_ENTER_ZOOM_START) / (1f - WEEK_ENTER_ZOOM_START)).coerceIn(0f, 1f)
+        stage == YearStage.LEAVING -> (e / WEEK_LEAVE_ZOOM_END).coerceIn(0f, 1f)
+        else -> e
+    }
+
     val motionProgress: Float
-        get() = if (stage == YearStage.LEAVING) 1f - yearMotion(1f - timeline.value)
-        else yearMotion(timeline.value)
+        get() {
+            val z = zoomElapsed(elapsedFraction)
+            return if (stage == YearStage.LEAVING) 1f - yearMotion(z) else yearMotion(z)
+        }
+
+    /** 周历折叠程度：0 为月历网格形态，1 为周历单行形态；仅周视图参与年视图过渡时非 0。 */
+    private val weekBlend: Float
+        get() {
+            if (calendarMode != CalendarMode.WEEK) return 0f
+            val e = elapsedFraction
+            return when (stage) {
+                YearStage.ENTERING -> 1f - smoothStep((e / WEEK_ENTER_FOLD_END).coerceIn(0f, 1f))
+                YearStage.LEAVING ->
+                    smoothStep(((e - WEEK_LEAVE_FOLD_START) / (1f - WEEK_LEAVE_FOLD_START)).coerceIn(0f, 1f))
+                else -> 0f
+            }
+        }
 
     val monthAlpha get() = 1f - yearBlend(motionProgress, 0.08f, 0.65f)
     val yearAlpha get() = yearBlend(motionProgress, 0.18f, 0.82f)
@@ -94,15 +147,23 @@ internal class RecordYearTransition(month: YearMonth, restoredYear: Int?) {
     val monthTitleAlpha get() = 1f - yearBlend(motionProgress, 0f, 0.42f)
     val yearTitleAlpha get() = yearBlend(motionProgress, 0.42f, 0.90f)
 
-    fun currentGridHeight(progress: Float): Float {
-        if (baseGridHeightPx <= 0f) return 0f
-        if (stretchedGridHeightPx <= 0f) return baseGridHeightPx
-        return baseGridHeightPx + (stretchedGridHeightPx - baseGridHeightPx) * progress
-    }
+    /**
+     * 过渡期间日历网格与年概览共用的高度（像素）：缩放按「月历 / 展开月历 ↔ 全屏」插值，
+     * 周视图参与时再与周历行高做折叠混合，保证缩放中心与折叠过程始终对齐同一几何。
+     */
+    val sheetHeightPx: Float
+        get() {
+            if (monthHeightPx <= 0f) return 0f
+            val stretched = stretchedGridHeightPx
+            val base = if (calendarMode == CalendarMode.STRETCHED) stretched else monthHeightPx
+            val zoomHeight = base + (stretched - base) * motionProgress
+            val blend = weekBlend
+            return if (blend <= 0f) zoomHeight else zoomHeight + (weekHeightPx - zoomHeight) * blend
+        }
 
     suspend fun animate(entering: Boolean) {
         // The clock is shared. Geometry and opacity derive from the same spring progress.
-        timeline.animateTo(if (entering) 1f else 0f, tween(460, easing = LinearEasing))
+        timeline.animateTo(if (entering) 1f else 0f, tween(YEAR_TRANSITION_DURATION_MS, easing = LinearEasing))
     }
 }
 
@@ -185,7 +246,7 @@ internal fun RecordYearOverview(
             val progress = transition.motionProgress
             val expansion = 1f - progress
             val scale = 1f + (geometry.zoomScale - 1f) * expansion
-            val monthCenter = geometry.monthCenter(transition.currentGridHeight(progress))
+            val monthCenter = geometry.monthCenter(transition.sheetHeightPx)
             val originX = if (size.width > 0f) geometry.tileCenter.x / size.width else 0.5f
             val originY = if (size.height > 0f) geometry.tileCenter.y / size.height else 0.5f
             transformOrigin = TransformOrigin(originX, originY)
