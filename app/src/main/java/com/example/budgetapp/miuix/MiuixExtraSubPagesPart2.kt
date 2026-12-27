@@ -228,7 +228,11 @@ fun MiuixVectorLearningScreen(
                                         true
                                     )
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navTransitionSource(
+                                        MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, true)
+                                    )
                             )
                         }
                     }
@@ -625,7 +629,9 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                 navigator?.invoke(MiuixSettingsRoute.BudgetOverview)
                                     ?: MiuixBudgetOverviewActivity.start(context)
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navTransitionSource(MiuixSettingsRoute.BudgetOverview),
                             primary = true
                         )
                     }

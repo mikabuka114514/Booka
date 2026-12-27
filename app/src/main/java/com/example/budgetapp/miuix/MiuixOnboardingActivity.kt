@@ -73,7 +73,7 @@ class MiuixOnboardingActivity : ComponentActivity() {
     companion object {
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed_v1"
         private const val EXTRA_FROM_SETTINGS = "extra_from_settings"
-        private const val PAGE_COUNT = 5
+        const val PAGE_COUNT = 5
 
         @JvmStatic
         fun isCompleted(context: Context): Boolean {
@@ -143,7 +143,7 @@ class MiuixOnboardingActivity : ComponentActivity() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OnboardingRootScreen(
+internal fun OnboardingRootScreen(
     fromSettings: Boolean,
     pageCount: Int,
     onFinish: () -> Unit

@@ -880,6 +880,15 @@ fun MiuixSettingsScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+                MiuixSettingsRoute.Onboarding -> OnboardingRootScreen(
+                    fromSettings = true,
+                    pageCount = MiuixOnboardingActivity.PAGE_COUNT,
+                    onFinish = {
+                        MiuixOnboardingActivity.markCompleted(context)
+                        MiuixCoachMarkHelper.resetAll(context)
+                        popPage()
+                    }
+                )
                 MiuixSettingsRoute.ReleaseHighlights -> MiuixReleaseHighlightsScreen(onBack = popPage)
                 MiuixSettingsRoute.UserNotice -> MiuixUserNoticeScreen(onBack = popPage)
                 MiuixSettingsRoute.PrivacyPolicy -> MiuixPrivacyPolicyScreen(onBack = popPage)
