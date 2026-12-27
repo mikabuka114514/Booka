@@ -457,6 +457,11 @@ public class SelectToSpeakService extends AccessibilityService {
             AccessibilityNodeInfo rootNode = null;
             try {
                 if (config != null && !config.isEnabled()) return;
+                // 通话中跳过识屏：语音/视频通话页面的金额、时间文本极易被误识别为账单。
+                if (com.example.budgetapp.util.autotrack.CallStateGuard.isInVoiceOrVideoCall(
+                        SelectToSpeakService.this, lastScanClassName)) {
+                    return;
+                }
 
                 rootNode = com.example.budgetapp.util.autotrack.AccessibilityRootSelector
                         .pickBestRoot(SelectToSpeakService.this, getPackageName());
@@ -1189,6 +1194,12 @@ public class SelectToSpeakService extends AccessibilityService {
                     Log.w(TAG, "detectWeChatVerifyTransitionFromEvent failed", t);
                 }
             }
+        }
+
+        // 通话中跳过识屏与确认触发（含来电/去电/微信语音视频/会议类页面）。
+        if (com.example.budgetapp.util.autotrack.CallStateGuard.isInVoiceOrVideoCall(
+                this, lastScanClassName)) {
+            return;
         }
 
         if (!scanPending) {
@@ -2704,6 +2715,8 @@ public class SelectToSpeakService extends AccessibilityService {
                                         ? snapshot.activeItem.amountReviewWarning.trim() : "";
                                 state.disableFingerprint = snapshot.activeItem.disableFingerprint;
                                 state.batchIndex = snapshot.activeItem.batchIndex;
+                                state.payMethodRaw = snapshot.activeItem.payMethodRaw == null
+                                        ? "" : snapshot.activeItem.payMethodRaw;
                                 state.fingerprintTransactionId = snapshot.activeItem.fingerprintTransactionId == null
                                         ? "" : snapshot.activeItem.fingerprintTransactionId;
                                 state.active = true;
@@ -3000,6 +3013,7 @@ public class SelectToSpeakService extends AccessibilityService {
         if (item.excludeFromBudget) confirmState.excludeFromBudget = true;
         if (item.excludeFromStats) confirmState.excludeFromStats = true;
         if (item.refundInflow) confirmState.refundInflow = true;
+        confirmState.payMethodRaw = item.payMethodRaw == null ? "" : item.payMethodRaw;
         try {
             confirmState.freezeSuggested(cat, sub, item.aiUsed,
                     item.decisionSource == null ? "" : item.decisionSource);

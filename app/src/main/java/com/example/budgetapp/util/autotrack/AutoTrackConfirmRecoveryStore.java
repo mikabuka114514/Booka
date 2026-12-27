@@ -101,6 +101,7 @@ public final class AutoTrackConfirmRecoveryStore {
         String sourceKind = "";
         long ledgerId;
         String matchedRuleKeyword = "";
+        String payMethodRaw = "";
         boolean disableFingerprint;
         int batchIndex = -1;
         String fingerprintExact = "";
@@ -139,6 +140,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.sourceKind = safe(item.sourceKind);
             out.ledgerId = item.ledgerId;
             out.matchedRuleKeyword = safe(item.matchedRuleKeyword);
+            out.payMethodRaw = safe(item.payMethodRaw);
             out.disableFingerprint = item.disableFingerprint;
             out.batchIndex = item.batchIndex;
             out.fingerprintExact = safeFingerprint(item.fingerprintExact);
@@ -218,6 +220,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.sourceKind = safe(sourceKind);
             out.ledgerId = ledgerId;
             out.matchedRuleKeyword = safe(matchedRuleKeyword);
+            out.payMethodRaw = safe(payMethodRaw);
             out.disableFingerprint = disableFingerprint;
             out.batchIndex = batchIndex;
             out.fingerprintExact = safeFingerprint(fingerprintExact);
@@ -262,6 +265,7 @@ public final class AutoTrackConfirmRecoveryStore {
         public boolean isReimbursable;
         public String tags = "";
         public long ledgerId;
+        public String payMethodRaw = "";
         public String suggestedCategory = "";
         public String suggestedSubCategory = "";
         public boolean suggestedModelAssisted;
@@ -300,6 +304,7 @@ public final class AutoTrackConfirmRecoveryStore {
             out.isReimbursable = state.isReimbursable;
             out.tags = safe(state.tags);
             out.ledgerId = state.ledgerId;
+            out.payMethodRaw = safe(state.payMethodRaw);
             out.suggestedCategory = safe(state.suggestedCategory);
             out.suggestedSubCategory = safe(state.suggestedSubCategory);
             out.suggestedModelAssisted = state.suggestedModelAssisted;
@@ -326,6 +331,7 @@ public final class AutoTrackConfirmRecoveryStore {
             targetObject = safe(targetObject);
             currencySymbol = safeOr(currencySymbol, "¥");
             tags = safe(tags);
+            payMethodRaw = safe(payMethodRaw);
             suggestedCategory = safe(suggestedCategory);
             suggestedSubCategory = safe(suggestedSubCategory);
             accuracySource = safe(accuracySource);
@@ -365,6 +371,7 @@ public final class AutoTrackConfirmRecoveryStore {
             state.isReimbursable = isReimbursable;
             state.tags = safe(tags);
             state.ledgerId = ledgerId;
+            state.payMethodRaw = safe(payMethodRaw);
             state.suggestedCategory = safe(suggestedCategory);
             state.suggestedSubCategory = safe(suggestedSubCategory);
             state.suggestedModelAssisted = suggestedModelAssisted;

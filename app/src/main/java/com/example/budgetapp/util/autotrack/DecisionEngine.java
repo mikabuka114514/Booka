@@ -885,7 +885,13 @@ public final class DecisionEngine {
                     if (tree.containsKey(memory.category)) {
                         String sub = memory.subCategory == null ? "" : memory.subCategory.trim();
                         java.util.List<String> subs = tree.get(memory.category);
-                        if (!sub.isEmpty() && (subs == null || !subs.contains(sub))) sub = "";
+                        if (!sub.isEmpty() && (subs == null || !subs.contains(sub))) {
+                            // 记忆的二级分类已失效（删除/停用/改名）：回退到该父分类最近一次确认过的二级分类。
+                            String recentSub = MerchantCategoryMemory.recentSubCategory(
+                                    ctx, type, memory.category);
+                            sub = (!recentSub.isEmpty() && subs != null && subs.contains(recentSub))
+                                    ? recentSub : "";
+                        }
                         if (!com.example.budgetapp.util.CategoryManager.isSubCategoryEnabled(ctx)) sub = "";
                         return new CategoryChoice(-1, memory.category, sub, false, 0.93d,
                                 "用户历史记忆", memoryLookup, "MERCHANT-MEMORY");
@@ -1130,6 +1136,16 @@ public final class DecisionEngine {
                 } catch (Exception e) {
                     debugLog("match user asset rules failed", e);
                 }
+            }
+            // 1.2 支付方式原文强记忆：用户上次在确认窗为同一支付方式改选过的账户优先于规则匹配。
+            try {
+                if (!accountField.isEmpty()) {
+                    PayMethodAccountMemory.Entry payMemory =
+                            PayMethodAccountMemory.lookup(ctx, accountField, rulePkg);
+                    if (payMemory != null && payMemory.assetId > 0) return payMemory.assetId;
+                }
+            } catch (Throwable e) {
+                debugLog("match account by PayMethodAccountMemory failed", e);
             }
             try {
                 if (!accountField.isEmpty()) {

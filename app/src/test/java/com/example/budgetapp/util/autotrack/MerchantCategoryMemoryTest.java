@@ -50,6 +50,18 @@ public class MerchantCategoryMemoryTest {
     }
 
     @Test
+    public void usableCategory_filtersLegacyGenericValues() {
+        assertTrue(MerchantCategoryMemory.isUsableCategory("餐饮"));
+        assertTrue(MerchantCategoryMemory.isUsableCategory("交通"));
+        assertFalse(MerchantCategoryMemory.isUsableCategory("其他"));
+        assertFalse(MerchantCategoryMemory.isUsableCategory("其他支出"));
+        assertFalse(MerchantCategoryMemory.isUsableCategory("购物"));
+        assertFalse(MerchantCategoryMemory.isUsableCategory("自定义"));
+        assertFalse(MerchantCategoryMemory.isUsableCategory(""));
+        assertFalse(MerchantCategoryMemory.isUsableCategory(null));
+    }
+
+    @Test
     public void brandOf_extractsWiderBrandFromBranchSuffixAndStoreName() {
         // 全角括号经清洗后转为空格 → 取括号前的品牌
         assertEquals("肯德基", MerchantCategoryMemory.brandOf("肯德基（体育西路店）"));

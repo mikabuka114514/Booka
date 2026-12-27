@@ -28,6 +28,8 @@ public final class MerchantCategoryMemory {
 
     private static final String PREF_NAME = "autotrack_merchant_memory";
     private static final String KEY_ENTRIES = "entries";
+    /** 各父分类（按收支类型区分）最近一次确认过的二级分类，用于记忆里的二级分类失效时回退。 */
+    private static final String KEY_RECENT_SUBS = "recent_subs";
     private static final int MAX_ENTRIES = 300;
     private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
 
@@ -74,6 +76,7 @@ public final class MerchantCategoryMemory {
 
     private static final Object LOCK = new Object();
     private static Map<String, Entry> cache;
+    private static Map<String, String> recentSubCache;
     /** 磁盘读取/解析失败时置位，防止后续 remember/remove 用空内存态覆写原有历史数据。 */
     private static boolean loadCorrupted;
 
@@ -173,6 +176,13 @@ public final class MerchantCategoryMemory {
                 }
             }
             if (e != null) {
+                // 旧版本可能把「其他」「购物」这类泛化兜底学过：读取时过滤并顺手清理，避免继续误导分类。
+                if (!isUsableCategory(e.category)) {
+                    map.remove(hitKey);
+                    if (!key.equals(hitKey)) map.remove(key);
+                    persistLocked(context.getApplicationContext(), map);
+                    return null;
+                }
                 map.put(hitKey, new Entry(e.category, e.subCategory, e.updatedAt, e.hitCount + 1));
             }
             return e;
@@ -194,9 +204,34 @@ public final class MerchantCategoryMemory {
             Entry prev = map.get(key);
             int nextHits = prev != null ? prev.hitCount + 1 : 1;
             map.put(key, new Entry(cat, sub, System.currentTimeMillis(), nextHits));
+            if (!sub.isEmpty()) {
+                if (recentSubCache == null) recentSubCache = new HashMap<>();
+                recentSubCache.put(recentSubKey(type, cat), sub);
+            }
             trimLocked(map);
             persistLocked(app, map);
         }
+    }
+
+    /** 纯逻辑：记忆里的分类是否具体可用（过滤旧版本遗留的「其他」「购物」「自定义」等泛化值）。 */
+    public static boolean isUsableCategory(String category) {
+        return !DefaultCategoryRules.isGenericCategoryName(category);
+    }
+
+    /** 查询某父分类最近一次确认过的二级分类；未记录返回空串。 */
+    public static String recentSubCategory(Context context, int type, String category) {
+        if (context == null || (type != 0 && type != 1)) return "";
+        String cat = category == null ? "" : category.trim();
+        if (cat.isEmpty()) return "";
+        synchronized (LOCK) {
+            loadLocked(context.getApplicationContext());
+            String sub = recentSubCache == null ? null : recentSubCache.get(recentSubKey(type, cat));
+            return sub == null ? "" : sub;
+        }
+    }
+
+    private static String recentSubKey(int type, String category) {
+        return type + "|" + (category == null ? "" : category.trim());
     }
 
     /** 移除某摘要的记忆（如对应分类已被用户删除）。 */
@@ -225,10 +260,11 @@ public final class MerchantCategoryMemory {
         Context app = context.getApplicationContext();
         synchronized (LOCK) {
             cache = new HashMap<>();
+            recentSubCache = new HashMap<>();
             loadCorrupted = false;
             try {
                 app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                        .edit().remove(KEY_ENTRIES).apply();
+                        .edit().remove(KEY_ENTRIES).remove(KEY_RECENT_SUBS).apply();
             } catch (Exception ignored) {
             }
         }
@@ -237,6 +273,7 @@ public final class MerchantCategoryMemory {
     private static Map<String, Entry> loadLocked(Context context) {
         if (cache != null) return cache;
         Map<String, Entry> map = new HashMap<>();
+        Map<String, String> subs = new HashMap<>();
         try {
             Context app = context.getApplicationContext();
             SharedPreferences sp = app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
@@ -249,6 +286,13 @@ public final class MerchantCategoryMemory {
                 if (k.isEmpty() || c.isEmpty()) continue;
                 map.put(k, new Entry(c, o.optString("s", ""), o.optLong("t", 0L), o.optInt("h", 1)));
             }
+            JSONObject subObj = new JSONObject(sp.getString(KEY_RECENT_SUBS, "{}"));
+            java.util.Iterator<String> it = subObj.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                String v = subObj.optString(k, "");
+                if (!k.isEmpty() && !v.isEmpty()) subs.put(k, v);
+            }
             trimLocked(map);
             loadCorrupted = false;
         } catch (Exception ignored) {
@@ -256,6 +300,7 @@ public final class MerchantCategoryMemory {
             loadCorrupted = true;
         }
         cache = map;
+        recentSubCache = subs;
         return cache;
     }
 
@@ -273,8 +318,17 @@ public final class MerchantCategoryMemory {
                 o.put("h", v.hitCount);
                 arr.put(o);
             }
+            JSONObject subObj = new JSONObject();
+            if (recentSubCache != null) {
+                for (Map.Entry<String, String> e : recentSubCache.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                        subObj.put(e.getKey(), e.getValue());
+                    }
+                }
+            }
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_ENTRIES, arr.toString()).apply();
+                    .edit().putString(KEY_ENTRIES, arr.toString())
+                    .putString(KEY_RECENT_SUBS, subObj.toString()).apply();
         } catch (Exception ignored) {
         }
     }

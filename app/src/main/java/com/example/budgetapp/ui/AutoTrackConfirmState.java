@@ -65,6 +65,8 @@ public class AutoTrackConfirmState {
     public String sourcePackage = "";
     /** 来源应用可读名称（如 微信 / 支付宝）。 */
     public String sourceApp = "";
+    /** 本次识别到的支付方式原文，用于保存时学习「支付方式→账户」强记忆。 */
+    public String payMethodRaw = "";
     /** 实时弹窗先展示本地结果、后台 AI 正在识别中时为 true；返回后清除并原地刷新 UI。 */
     public boolean aiRecognizing = false;
     /** 每次 reset 递增，避免旧会话的后台 AI 回调覆盖新弹窗。 */
@@ -129,6 +131,7 @@ public class AutoTrackConfirmState {
         this.sourceText = "";
         this.sourcePackage = "";
         this.sourceApp = "";
+        this.payMethodRaw = "";
         this.fingerprintExact = "";
         this.fingerprintShort = "";
         this.fingerprintOrderId = "";
@@ -178,6 +181,7 @@ public class AutoTrackConfirmState {
         this.sourceText = "";
         this.sourcePackage = "";
         this.sourceApp = "";
+        this.payMethodRaw = "";
         this.fingerprintExact = "";
         this.fingerprintShort = "";
         this.fingerprintOrderId = "";

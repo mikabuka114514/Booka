@@ -231,6 +231,7 @@ public final class AutoAccountingEngine {
         String note = "";
         String summary = "";
         String merchant = "";
+        String paymentInstrument = "";
         String decisionSource = "";
         boolean aiUsed = false;
         NormalizedTransaction normalizedTransaction;
@@ -974,6 +975,7 @@ public final class AutoAccountingEngine {
                 && !isBlank(p.normalizedTransaction.instrument.label)
                 ? p.normalizedTransaction.instrument.label
                 : LabelValueExtractor.extractPaymentInstrument(rawMerchantLines);
+        p.paymentInstrument = paymentInstrument == null ? "" : paymentInstrument.trim();
         String sourceInstitution = p.normalizedTransaction != null
                 ? sanitizeTitle(p.normalizedTransaction.sourceInstitutionName)
                 : "";
@@ -1034,7 +1036,7 @@ public final class AutoAccountingEngine {
         }
         p.note = !isBlank(p.merchant) ? p.merchant : candidateNote;
         if (isBlank(p.note)) p.note = "";
-        p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local) : 0;
+        p.assetId = req.affectsAssets ? resolveAsset(app, req, out, local, p.paymentInstrument) : 0;
         p.decisionSource = aiUsed ? "AI·" + (TextUtils.isEmpty(out.classificationReason) ? p.policy.reason : out.classificationReason)
                 : (local != null && local.decision != null && !TextUtils.isEmpty(local.decision.decisionSource)
                 ? local.decision.decisionSource : "本地识别");
@@ -1139,6 +1141,7 @@ public final class AutoAccountingEngine {
         if (item.candidates.isEmpty() && !TextUtils.isEmpty(item.category)) {
             item.candidates.add(item.subCategory.isEmpty() ? item.category : item.category + "/" + item.subCategory);
         }
+        item.payMethodRaw = p.paymentInstrument == null ? "" : p.paymentInstrument;
         item.sourceText = raw == null ? "" : raw;
         item.batchIndex = req.batchIndex;
         item.fingerprintTransactionId = resolvedTransactionId(p);
@@ -1565,7 +1568,34 @@ public final class AutoAccountingEngine {
         return drafts.get(0);
     }
 
-    private static int resolveAsset(Context app, Request req, TransactionDraft d, LocalRef local) {
+    private static int resolveAsset(Context app, Request req, TransactionDraft d, LocalRef local,
+                                    String paymentInstrument) {
+        // 用户明确配置的「包名+关键词」资产规则始终最高优先；其次才是支付方式原文强记忆，
+        // 避免 AI 草稿给出的猜测账户覆盖用户已确认过的支付方式→账户映射。
+        try {
+            String payMethod = paymentInstrument == null ? "" : paymentInstrument.trim();
+            if (!payMethod.isEmpty() && com.example.budgetapp.util.AutoAssetManager.isEnabled(app)) {
+                String pkg = req != null && req.packageName != null ? req.packageName : "";
+                if (!pkg.isEmpty()) {
+                    int byAccountRule = com.example.budgetapp.util.AutoAssetManager
+                            .matchUserRulesOnly(app, pkg, payMethod);
+                    if (byAccountRule > 0) return byAccountRule;
+                    String rawText = req.rawText != null && !req.rawText.isEmpty()
+                            ? req.rawText
+                            : (req.parsedBill != null && req.parsedBill.rawText != null
+                            ? req.parsedBill.rawText : "");
+                    if (!rawText.isEmpty()) {
+                        int byPageRule = com.example.budgetapp.util.AutoAssetManager
+                                .matchUserRulesOnly(app, pkg, rawText);
+                        if (byPageRule > 0) return byPageRule;
+                    }
+                }
+                com.example.budgetapp.util.autotrack.PayMethodAccountMemory.Entry memory =
+                        com.example.budgetapp.util.autotrack.PayMethodAccountMemory.lookup(app, payMethod, pkg);
+                if (memory != null && memory.assetId > 0) return memory.assetId;
+            }
+        } catch (Throwable ignored) {
+        }
         if (d != null && d.assetId > 0) return d.assetId;
         if (local != null && local.decision != null && local.decision.assetId > 0) return local.decision.assetId;
         if (req.assetIdHint > 0) return req.assetIdHint;

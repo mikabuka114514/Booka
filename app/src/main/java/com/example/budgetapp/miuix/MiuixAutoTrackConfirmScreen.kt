@@ -1330,6 +1330,21 @@ private fun MiuixAutoTrackConfirmScreen(
                                     val commitSave: () -> Unit = commitSave@{
                                         if (saveInProgress) return@commitSave
                                         saveInProgress = true
+                                        // 支付方式原文 → 账户强记忆：仅当用户改选了账户且确实识别到支付方式原文时学习。
+                                        try {
+                                            val payRaw = state.payMethodRaw.orEmpty().trim()
+                                            if (payRaw.isNotEmpty() && assetIdInt > 0
+                                                && assetIdInt != state.matchedAssetId
+                                            ) {
+                                                com.example.budgetapp.util.autotrack.PayMethodAccountMemory.remember(
+                                                    context.applicationContext,
+                                                    payRaw,
+                                                    state.sourcePackage.orEmpty(),
+                                                    assetIdInt
+                                                )
+                                            }
+                                        } catch (_: Throwable) {
+                                        }
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
                                         HapticUtils.confirm(hostView)

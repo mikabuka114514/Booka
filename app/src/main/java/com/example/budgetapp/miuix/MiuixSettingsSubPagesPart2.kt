@@ -468,6 +468,9 @@ internal fun MiuixQuickAssetMemoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
     var entries by remember { mutableStateOf(listQuickAssetMemoryEntries(prefs)) }
+    var payEntries by remember {
+        mutableStateOf(com.example.budgetapp.util.autotrack.PayMethodAccountMemory.getAll(context))
+    }
     var assetNames by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
@@ -499,7 +502,7 @@ internal fun MiuixQuickAssetMemoryScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text(
-                    text = "记一笔时会按分类记住上次使用的账户，点右侧删除图标可单独移除某项记忆",
+                    text = "记一笔时会按分类记住上次使用的账户；自动记账会记住你在确认窗改选过的支付方式对应账户，点右侧删除图标可单独移除某项记忆",
                     fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -560,6 +563,68 @@ internal fun MiuixQuickAssetMemoryScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 if (idx < entries.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                SmallTitle(text = "自动记账支付方式记忆 (${payEntries.size})")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    if (payEntries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "暂无记忆，自动记账确认窗里改选账户后会自动记录",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            payEntries.forEachIndexed { idx, entry ->
+                                val assetLabel = assetNames[entry.assetId]
+                                    ?: "账户#${entry.assetId}（已删除）"
+                                val titleText = entry.payText.ifBlank { entry.key }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = titleText,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "自动关联：$assetLabel",
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        com.example.budgetapp.util.autotrack.PayMethodAccountMemory
+                                            .removeByKey(context, entry.key)
+                                        payEntries = com.example.budgetapp.util.autotrack
+                                            .PayMethodAccountMemory.getAll(context)
+                                    }) {
+                                        Icon(
+                                            MiuixIcons.Symbol.Delete.toImageVector(),
+                                            contentDescription = "删除该支付方式记忆",
+                                            tint = MiuixTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                if (idx < payEntries.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 }
                             }

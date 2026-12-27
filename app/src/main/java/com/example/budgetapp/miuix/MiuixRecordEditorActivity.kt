@@ -243,6 +243,7 @@ private fun MiuixRecordEditorScreen(
     val isCurrencyEnabled = remember { prefs.getBoolean("enable_currency", false) }
     val isPhotoBackupEnabled = remember { prefs.getBoolean("enable_photo_backup", false) }
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
+    val rememberPayerEnabled = remember { com.example.budgetapp.util.PayerLabelMemory.isEnabled(context) }
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
 
     val selectableAssets = remember(allAssets) {
@@ -469,6 +470,20 @@ private fun MiuixRecordEditorScreen(
         }
     }
 
+    // Pre-fill last payer/role for new transaction from the selected ledger
+    var payerPrefilled by remember { mutableStateOf(false) }
+    LaunchedEffect(allLedgers, isEditMode, selectedLedgerId, ledgerInitialized) {
+        if (isEditMode || !rememberPayerEnabled || payerPrefilled) return@LaunchedEffect
+        if (!ledgerInitialized) return@LaunchedEffect
+        payerPrefilled = true
+        val saved = com.example.budgetapp.util.PayerLabelMemory.getLastPayer(
+            context, selectedLedgerId
+        )
+        if (saved.isNotEmpty() && payerLabelText.isBlank()) {
+            payerLabelText = saved
+        }
+    }
+
     // Pre-fill existing transaction once loaded
     LaunchedEffect(existingTx, selectableAssets) {
         val tx = existingTx ?: return@LaunchedEffect
@@ -589,6 +604,11 @@ private fun MiuixRecordEditorScreen(
 
         val noteText = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(timestampMillis))
         val newTx = buildTransactionForSave(values, assetId, noteText)
+        if (existingTx == null && rememberPayerEnabled) {
+            com.example.budgetapp.util.PayerLabelMemory.remember(
+                context.applicationContext, newTx.ledgerId, newTx.payerLabel
+            )
+        }
 
         com.example.budgetapp.util.HapticUtils.tap(hostView)
         if (existingTx != null) {

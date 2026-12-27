@@ -37,6 +37,8 @@ public final class AutoTrackConfirmItem {
     public String photoPath = "";
     public long ledgerId = 0L;
     public String matchedRuleKeyword = "";
+    /** 页面/账单解析出的支付方式原文（如「账户余额&红包」「零钱」），用于确认窗学习支付方式→账户记忆。 */
+    public String payMethodRaw = "";
     public String sourceText = "";
     public String fingerprintExact = "";
     public String fingerprintShort = "";

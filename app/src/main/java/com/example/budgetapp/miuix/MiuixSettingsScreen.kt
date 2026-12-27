@@ -172,6 +172,9 @@ fun MiuixSettingsScreen(
     var colorMode by remember { mutableIntStateOf(ThemeConfig.getMiuixColorMode(context)) }
     var hideOvertime by remember { mutableStateOf(ThemeConfig.isHideOvertimeEnabled(context)) }
     var singleLineRemark by remember { mutableStateOf(ThemeConfig.isSingleLineRemarkEnabled(context)) }
+    var rememberLastPayer by remember {
+        mutableStateOf(com.example.budgetapp.util.PayerLabelMemory.isEnabled(context))
+    }
     var hapticEnabled by remember { mutableStateOf(com.example.budgetapp.util.HapticUtils.isEnabled(context)) }
     var hapticScopeVersion by remember { mutableIntStateOf(0) }
     val hapticScopes = remember { com.example.budgetapp.util.HapticUtils.Scope.values().toList() }
@@ -603,6 +606,21 @@ fun MiuixSettingsScreen(
                                         title = "自动续费设置",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
+                                    )
+                                    SwitchPreference(
+                                        title = "记住上次付款人",
+                                        summary = "新建账单时自动带出当前账本上次填写的付款人/角色",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF14B8A6)) },
+                                        checked = rememberLastPayer,
+                                        onCheckedChange = { checked ->
+                                            rememberLastPayer = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            com.example.budgetapp.util.PayerLabelMemory.setEnabled(context, checked)
+                                            MiuixToastHelper.showShort(
+                                                context,
+                                                if (checked) "已开启记住上次付款人" else "已关闭记住上次付款人"
+                                            )
+                                        }
                                     )
                                     SwitchPreference(
                                         title = "隐藏加班",
