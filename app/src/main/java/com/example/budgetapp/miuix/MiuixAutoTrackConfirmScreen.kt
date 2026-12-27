@@ -109,6 +109,7 @@ import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.CurrencyUtils
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.LocationHelper
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.vector.SampleFilter
@@ -319,24 +320,12 @@ private fun MiuixAutoTrackConfirmScreen(
     var saveInProgress by remember { mutableStateOf(false) }
     LaunchedEffect(config.isAutoLocationEnabled) {
         if (!config.isAutoLocationEnabled) return@LaunchedEffect
-        val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
-            context, android.Manifest.permission.ACCESS_FINE_LOCATION
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
-            context, android.Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!hasFine && !hasCoarse) return@LaunchedEffect
-        val locText = withContext(Dispatchers.IO) {
-            runCatching {
-                val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
-                val loc = lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
-                    ?: lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
-                loc?.let { String.format(java.util.Locale.US, "%.4f,%.4f", it.latitude, it.longitude) }
-            }.getOrNull()
-        }
-        if (!locText.isNullOrBlank() && locationText.isBlank()) {
-            // 自动定位只写入独立「位置」栏（保存到 Transaction.location），不再往备注里拼「位置 xx」。
-            locationText = locText
+        if (!LocationHelper.hasLocationPermission(context)) return@LaunchedEffect
+        // 自动定位反地理编码为具体地点（不再显示经纬度坐标），只写入独立「位置」栏（保存到 Transaction.location）。
+        LocationHelper.fetchCurrentAddress(context) { address, _ ->
+            if (!address.isNullOrBlank() && locationText.isBlank()) {
+                locationText = address
+            }
         }
     }
     LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
@@ -2889,18 +2878,18 @@ private fun AutoTrackMainPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "备注：",
+                            text = "位置：",
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         MiuixInlineTextField(
-                            value = remarkText,
-                            onValueChange = onRemarkChange,
+                            value = locationText,
+                            onValueChange = onLocationChange,
                             textStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = onSurface
                             ),
-                            placeholder = "添加备注（可选）",
+                            placeholder = "无",
                             placeholderTextStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
@@ -2923,18 +2912,18 @@ private fun AutoTrackMainPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "位置：",
+                            text = "备注：",
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         MiuixInlineTextField(
-                            value = locationText,
-                            onValueChange = onLocationChange,
+                            value = remarkText,
+                            onValueChange = onRemarkChange,
                             textStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = onSurface
                             ),
-                            placeholder = "无",
+                            placeholder = "添加备注（可选）",
                             placeholderTextStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
