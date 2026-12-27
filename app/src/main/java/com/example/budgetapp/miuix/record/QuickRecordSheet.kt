@@ -95,8 +95,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -143,6 +145,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -479,6 +482,9 @@ private fun QuickRecordSheetBody(
     var showAmortizeDialog by remember { mutableStateOf(false) }
     var showPhotoActionDialog by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
+    var showAddSubCategoryDialog by remember { mutableStateOf(false) }
+    var newSubCategoryText by remember { mutableStateOf("") }
+    var subCategoryRevision by remember { mutableIntStateOf(0) }
 
     val selectedLedgerEntity = remember(selectableLedgers, selectedLedgerId) {
         selectableLedgers.firstOrNull { it.id == selectedLedgerId }
@@ -539,13 +545,14 @@ private fun QuickRecordSheetBody(
         assetMemoryInitialized = true
     }
 
-    val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
+    val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory, subCategoryRevision) {
         if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
             CategoryManager.getSubCategories(context, selectedCategory)
         } else {
             emptyList()
         }
     }
+    val density = LocalDensity.current
 
     val dividerColor = colors.dividerLine.copy(alpha = 0.55f)
     val chipBg = colors.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
@@ -845,30 +852,36 @@ private fun QuickRecordSheetBody(
         LaunchedEffect(typeTabIndex) {
             if (categoryScroll.value != 0) categoryScroll.scrollTo(0)
         }
-        // 只有网格模式需要纵向滚动；两行/一行横滑交给 LazyRow 横向滑动。
-        // 叠加纵向滚动会把第二行图标裁掉，还会让面板在横滑时跟着上下抖（issue #13）。
-        val categoryVerticalScrollable = categoryLayoutMode == 0
+        // 全屏模式下分类区吃满剩余高度（固定视口）：内容不足时垂直居中，超出时可纵向滚动，
+        // 这样「餐饮」等二级分类较多的分类（含新增的自定义二级分类）不会再被裁掉最后一行。
+        // 底部弹窗模式保持原策略：仅网格布局纵向滚动，两行/一行横滑不叠纵向滚动（issue #13）。
+        val categoryVerticalScrollable = expandVertically || categoryLayoutMode == 0
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 // 全屏模式下由分类区吃掉剩余高度并居中内容，避免卡片和键盘之间孤立出一大块空白
                 .weight(1f, fill = expandVertically)
-                .animateContentSize(
-                    animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing)
-                )
                 .then(
-                    if (categoryVerticalScrollable) {
-                        if (expandVertically) {
-                            Modifier.verticalScroll(categoryScroll)
-                        } else {
-                            Modifier.heightIn(max = 290.dp).verticalScroll(categoryScroll)
-                        }
+                    if (expandVertically) {
+                        // verticalScroll 会把剩余高度作为 minHeight 传给内部内容，
+                        // 内容不足一屏时 Column 仍是视口高度，仍能由 Arrangement.Center 居中
+                        Modifier.verticalScroll(categoryScroll)
                     } else {
-                        Modifier.clipToBounds()
+                        Modifier
+                            .animateContentSize(
+                                animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing)
+                            )
+                            .then(
+                                if (categoryVerticalScrollable) {
+                                    Modifier.heightIn(max = 290.dp).verticalScroll(categoryScroll)
+                                } else {
+                                    Modifier.clipToBounds()
+                                }
+                            )
                     }
                 )
                 .padding(horizontal = 8.dp),
-            verticalArrangement = if (expandVertically && !categoryVerticalScrollable) {
+            verticalArrangement = if (expandVertically) {
                 Arrangement.Center
             } else {
                 Arrangement.Top
@@ -884,30 +897,33 @@ private fun QuickRecordSheetBody(
             }
             AnimatedContent(
                 targetState = zone,
+                // 分类块与「负债/借出对象」行高度差很大：两态都以容器中心对齐，
+                // 退出/进入的内容才不会因为容器高度瞬切而上下跳一大截
+                contentAlignment = Alignment.Center,
                 transitionSpec = {
                     val structural = (initialState is QuickTypeZone.Categories) !=
                         (targetState is QuickTypeZone.Categories)
                     val content = if (structural) {
                         val expanding = targetState is QuickTypeZone.Categories
-                        val rise = if (expanding) 1f else -1f
-                        (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs)) +
+                        val dir = if (expanding) 1f else -1f
+                        // 进出同步交叉淡化（退场不再延迟等待，避免中间出现空白帧），位移只保留 3%~4% 的轻扫
+                        (fadeIn(tween(zoneAnimMs, easing = QuickZoneEasing)) +
                             slideInVertically(tween(zoneAnimMs, easing = QuickZoneEasing)) {
-                                (it * 0.08f * rise).toInt()
+                                (it * 0.04f * dir).toInt()
                             })
                             .togetherWith(
                                 fadeOut(tween(zoneExitMs)) +
                                     slideOutVertically(tween(zoneExitMs)) {
-                                        (it * 0.05f * -rise).toInt()
+                                        (it * 0.03f * -dir).toInt()
                                     }
                             )
                     } else {
                         fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
                     }
-                    content.using(
-                        SizeTransform(clip = true) { _, _ ->
-                            tween(zoneAnimMs, easing = QuickZoneEasing)
-                        }
-                    )
+                    // 尺寸瞬切（不播容器高度动画）：全屏分类区是固定高度的居中容器，
+                    // 之前 SizeTransform 让容器高度从分类块高度扫到对象行高度，居中内容会被容器顶边
+                    // 带着上下扫几百像素，看起来又跳又弹。尺寸瞬时切换 + 中心对齐后只做原地淡入淡出。
+                    content.using(SizeTransform(clip = false) { _, _ -> snap() })
                 },
                 label = "quickRecordTypeZone"
             ) { zoneState ->
@@ -1068,16 +1084,18 @@ private fun QuickRecordSheetBody(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
-                if (inlineSubCategories.isNotEmpty()) {
+                val showInlineSubCategories = isSubCategoryEnabled &&
+                    selectedCategory.isNotEmpty() && selectedCategory != "自定义"
+                if (showInlineSubCategories) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         thickness = 0.5.dp,
                         color = dividerColor
                     )
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         inlineSubCategories.forEach { sub ->
                             val isSelected = sub == selectedSubCategory
@@ -1099,6 +1117,32 @@ private fun QuickRecordSheetBody(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
+                        // 自定义新增二级分类：写入当前分类并直接选中
+                        MiuixSelectableChip(
+                            text = "自定义",
+                            selected = false,
+                            onClick = {
+                                HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                newSubCategoryText = ""
+                                showAddSubCategoryDialog = true
+                            },
+                            unselectedContainerColor = colors.surfaceContainer,
+                            unselectedContentColor = colors.primary,
+                            unselectedFontWeight = FontWeight.Medium,
+                            textStyle = TextStyle(fontSize = 12.sp),
+                            cornerRadius = 999.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            borderColor = colors.primary.copy(alpha = 0.45f),
+                            borderWidth = 0.75.dp,
+                            leadingIcon = {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(13.dp),
+                                    tint = colors.primary
+                                )
+                            }
+                        )
                     }
                 }
                     }
@@ -1135,16 +1179,31 @@ private fun QuickRecordSheetBody(
             if (cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)) "今天"
             else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(timestampMillis))
         }
+        // 全屏模式下底部属性胶囊保持历史最大高度：支出（两行）↔ 负债/借出（一行）切换时
+        // 备注卡片与键盘不再跟着上下窜动，切换动画只剩分类区原地淡入淡出
+        var chipsReservedHeight by remember { mutableStateOf(0.dp) }
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .clipToBounds()
+                .then(
+                    if (expandVertically) {
+                        Modifier
+                            .heightIn(min = chipsReservedHeight)
+                            .onSizeChanged { size ->
+                                val h = with(density) { size.height.toDp() }
+                                if (h > chipsReservedHeight) chipsReservedHeight = h
+                            }
+                    } else {
+                        Modifier
+                    }
+                )
                 .animateContentSize(
                     animationSpec = tween(zoneAnimMs, easing = QuickZoneEasing)
                 ),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
             QuickChip(text = dateLabel, iconRes = QuickRecordVisuals.CalendarDays, active = false) {
                 HapticUtils.tap(hostView, HapticUtils.Scope.CALENDAR)
@@ -1576,6 +1635,65 @@ private fun QuickRecordSheetBody(
         }
     }
 
+    if (showAddSubCategoryDialog) {
+        val parentCategory = selectedCategory
+        WindowDialog(
+            show = true,
+            title = "新增二级分类",
+            summary = if (parentCategory.isNotEmpty()) "添加到「$parentCategory」分类下" else null,
+            onDismissRequest = { showAddSubCategoryDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = newSubCategoryText,
+                    onValueChange = { newSubCategoryText = it.replace("\n", "") },
+                    label = "二级分类名称",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showAddSubCategoryDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val name = newSubCategoryText.trim()
+                            when {
+                                name.isEmpty() -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入二级分类名称")
+                                    return@TextButton
+                                }
+                                name.length > 16 -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "二级分类名称最多 16 个字")
+                                    return@TextButton
+                                }
+                                name.contains(',') || name.contains('，') -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "名称不能包含逗号")
+                                    return@TextButton
+                                }
+                                inlineSubCategories.contains(name) -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已存在同名二级分类")
+                                    return@TextButton
+                                }
+                            }
+                            CategoryManager.saveSubCategories(context, parentCategory, inlineSubCategories + name)
+                            subCategoryRevision++
+                            selectedSubCategory = name
+                            newSubCategoryText = ""
+                            showAddSubCategoryDialog = false
+                            HapticUtils.confirm(hostView)
+                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已添加二级分类「$name」")
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
     if (showAssetDialog) {
         WindowDialog(
             show = true,
@@ -1809,7 +1927,7 @@ private fun QuickCategoryCell(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
