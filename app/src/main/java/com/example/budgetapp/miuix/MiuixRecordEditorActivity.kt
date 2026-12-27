@@ -1,4 +1,4 @@
-package com.example.budgetapp.miuix
+﻿package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
@@ -253,8 +253,8 @@ private fun MiuixRecordEditorScreen(
         }
     }
 
-    val expenseCategories = remember { CategoryManager.getExpenseCategories(context) }
-    val incomeCategories = remember { CategoryManager.getIncomeCategories(context) }
+    val expenseCategories = remember { CategoryManager.getExpenseCategoriesForCurrentLedger(context) }
+    val incomeCategories = remember { CategoryManager.getIncomeCategoriesForCurrentLedger(context) }
 
     // Form states
     var initializedFromExisting by remember { mutableStateOf(false) }
@@ -279,7 +279,7 @@ private fun MiuixRecordEditorScreen(
     var showTagBar by remember { mutableStateOf(false) }
     var showNewTagDialog by remember { mutableStateOf(false) }
     var newTagInput by remember { mutableStateOf("") }
-    var recentTags by remember { mutableStateOf(com.example.budgetapp.util.TagManager.getRecentTags(context)) }
+    var recentTags by remember { mutableStateOf(com.example.budgetapp.util.TagManager.getRecentTagsForCurrentLedger(context)) }
     var currencySymbol by remember {
         mutableStateOf(prefs.getString("default_currency_symbol", "¥") ?: "¥")
     }
@@ -1120,7 +1120,7 @@ private fun MiuixRecordEditorScreen(
                     var categoryExpanded by remember { mutableStateOf(true) }
                     val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory) {
                         if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
-                            CategoryManager.getSubCategories(context, selectedCategory)
+                            CategoryManager.getSubCategoriesForCurrentLedger(context, selectedCategory)
                         } else {
                             emptyList()
                         }
@@ -1812,7 +1812,7 @@ private fun MiuixRecordEditorScreen(
                                 selectedTags = selectedTags + norm
                             }
                             com.example.budgetapp.util.TagManager.recordUsedTags(context, listOf(norm))
-                            recentTags = com.example.budgetapp.util.TagManager.getRecentTags(context)
+                            recentTags = com.example.budgetapp.util.TagManager.getRecentTagsForCurrentLedger(context)
                             showNewTagDialog = false
                         },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -1864,7 +1864,7 @@ private fun MiuixRecordEditorScreen(
         if (subCatPickerParent != null) lastParentForSub = subCatPickerParent
         val displayParentForSub = subCatPickerParent ?: lastParentForSub ?: ""
         val subs = remember(displayParentForSub) {
-            if (displayParentForSub.isNotEmpty()) CategoryManager.getSubCategories(context, displayParentForSub)
+            if (displayParentForSub.isNotEmpty()) CategoryManager.getSubCategoriesForCurrentLedger(context, displayParentForSub)
             else emptyList()
         }
         WindowDialog(

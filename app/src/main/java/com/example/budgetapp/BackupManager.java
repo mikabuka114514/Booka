@@ -2619,6 +2619,8 @@ public class BackupManager {
     /** 仅在导入事务内调用：恢复备份中的普通（非敏感）app_prefs，并刷新账本内存状态。 */
     private static void restoreImportedPreferences(Context context, Map<String, BackupData.PrefItem> appPreferences) {
         if (appPreferences == null || appPreferences.isEmpty()) return;
+        // 清理旧的多账本分类/标签/商户隔离配置，避免备份里没有的残留键影响恢复结果
+        com.example.budgetapp.util.LedgerItemScope.clearAll(context);
         SharedPreferences.Editor editor = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit();
         com.example.budgetapp.util.PrefItemCodec.Writer writer = new SharedPrefsEditorWriter(editor);
         int restored = 0;

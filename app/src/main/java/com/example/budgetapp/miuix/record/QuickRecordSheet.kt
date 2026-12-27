@@ -1,4 +1,4 @@
-package com.example.budgetapp.miuix.record
+﻿package com.example.budgetapp.miuix.record
 
 import android.app.Activity
 import android.content.Context
@@ -436,8 +436,8 @@ private fun QuickRecordSheetBody(
             allAssets.filter { it.type == 0 || it.type == 1 || it.type == 2 }.forEach { add(it) }
         }
     }
-    val expenseCategories = remember { CategoryManager.getExpenseCategories(context) }
-    val incomeCategories = remember { CategoryManager.getIncomeCategories(context) }
+    val expenseCategories = remember { CategoryManager.getExpenseCategoriesForCurrentLedger(context) }
+    val incomeCategories = remember { CategoryManager.getIncomeCategoriesForCurrentLedger(context) }
 
     // Form states（会话内保持；sessionKey 变化时整体重置）
     var typeTabIndex by remember { mutableIntStateOf(0) } // 0=支出, 1=收入, 2=负债, 3=借出
@@ -462,7 +462,7 @@ private fun QuickRecordSheetBody(
     var amortizeMonthsText by remember { mutableStateOf("12") }
     var syncToBigItem by remember { mutableStateOf(false) }
     var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var recentTags by remember { mutableStateOf(TagManager.getRecentTags(context)) }
+    var recentTags by remember { mutableStateOf(TagManager.getRecentTagsForCurrentLedger(context)) }
     var currencySymbol by remember {
         mutableStateOf(prefs.getString("default_currency_symbol", "¥") ?: "¥")
     }
@@ -564,7 +564,7 @@ private fun QuickRecordSheetBody(
 
     fun subCategoriesFor(category: String): List<String> =
         if (isSubCategoryEnabled && category.isNotEmpty() && category != "自定义") {
-            CategoryManager.getSubCategories(context, category)
+            CategoryManager.getSubCategoriesForCurrentLedger(context, category)
         } else {
             emptyList()
         }
@@ -1267,7 +1267,7 @@ private fun QuickRecordSheetBody(
                 active = selectedTags.isNotEmpty()
             ) {
                 HapticUtils.tap(hostView)
-                recentTags = TagManager.getRecentTags(context)
+                recentTags = TagManager.getRecentTagsForCurrentLedger(context)
                 showTagDialog = true
             }
             if (isMultiLedgerEnabled && selectableLedgers.isNotEmpty()) {
@@ -1597,7 +1597,7 @@ private fun QuickRecordSheetBody(
                             }
                             if (!selectedTags.contains(norm)) selectedTags = selectedTags + norm
                             TagManager.recordUsedTags(context, listOf(norm))
-                            recentTags = TagManager.getRecentTags(context)
+                            recentTags = TagManager.getRecentTagsForCurrentLedger(context)
                             newTagInput = ""
                         }
                     )

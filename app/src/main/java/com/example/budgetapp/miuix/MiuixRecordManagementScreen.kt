@@ -105,6 +105,12 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
                         onClick = { navigator?.invoke(MiuixSettingsRoute.TagManager) }
                     )
                     ArrowPreference(
+                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.LedgerIsolation),
+                        title = "账本内容隔离",
+                        summary = "在当前账本隐藏或全账本删除分类 / 标签 / 商户规则",
+                        onClick = { navigator?.invoke(MiuixSettingsRoute.LedgerIsolation) }
+                    )
+                    ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.RecurringTransaction),
                         title = "周期记账设置",
                         onClick = { navigator?.invoke(MiuixSettingsRoute.RecurringTransaction) }

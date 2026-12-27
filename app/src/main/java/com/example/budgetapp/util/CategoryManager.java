@@ -26,24 +26,70 @@ public class CategoryManager {
         return filterCustomIfHidden(context, getList(context, KEY_INCOME, DEFAULT_INCOME));
     }
 
+    /** 当前账本可见的支出分类（多账本轻量隔离：过滤其他账本绑定项与本账本隐藏项）。 */
+    public static List<String> getExpenseCategoriesForCurrentLedger(Context context) {
+        return LedgerItemScope.filterForCurrentLedger(context, LedgerItemScope.KIND_EXPENSE_CATEGORY,
+                getExpenseCategories(context));
+    }
+
+    /** 当前账本可见的收入分类。 */
+    public static List<String> getIncomeCategoriesForCurrentLedger(Context context) {
+        return LedgerItemScope.filterForCurrentLedger(context, LedgerItemScope.KIND_INCOME_CATEGORY,
+                getIncomeCategories(context));
+    }
+
     public static void saveExpenseCategories(Context context, List<String> list) {
+        List<String> oldList = countSafeList(getList(context, KEY_EXPENSE, DEFAULT_EXPENSE));
         List<String> toSave = new ArrayList<>(list);
         if (context != null && isCustomCategoryHidden(context) && !toSave.contains("自定义")) {
             toSave.add("自定义");
         }
         saveList(context, KEY_EXPENSE, toSave);
+        applyScopeChanges(context, LedgerItemScope.KIND_EXPENSE_CATEGORY, oldList, toSave);
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
         scheduleAnchorRebuild(context);
     }
 
     public static void saveIncomeCategories(Context context, List<String> list) {
+        List<String> oldList = countSafeList(getList(context, KEY_INCOME, DEFAULT_INCOME));
         List<String> toSave = new ArrayList<>(list);
         if (context != null && isCustomCategoryHidden(context) && !toSave.contains("自定义")) {
             toSave.add("自定义");
         }
         saveList(context, KEY_INCOME, toSave);
+        applyScopeChanges(context, LedgerItemScope.KIND_INCOME_CATEGORY, oldList, toSave);
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
         scheduleAnchorRebuild(context);
+    }
+
+    private static List<String> countSafeList(List<String> list) {
+        return list == null ? new ArrayList<>() : new ArrayList<>(list);
+    }
+
+    private static void applyScopeChanges(Context context, String kind, List<String> oldList, List<String> newList) {
+        if (context == null) return;
+        if (oldList == null) oldList = new ArrayList<>();
+        if (newList == null) newList = new ArrayList<>();
+        // 重命名：数量一致且同一位置名称变化
+        if (oldList.size() == newList.size()) {
+            for (int i = 0; i < oldList.size(); i++) {
+                String o = oldList.get(i);
+                String n = newList.get(i);
+                if (o != null && n != null && !o.equals(n)) {
+                    LedgerItemScope.renameInScope(context, kind, o, n);
+                }
+            }
+        }
+        for (String oldName : oldList) {
+            if (oldName != null && !oldName.trim().isEmpty() && !newList.contains(oldName)) {
+                LedgerItemScope.removeFromScope(context, kind, oldName);
+            }
+        }
+        for (String newName : newList) {
+            if (newName != null && !newName.trim().isEmpty() && !oldList.contains(newName)) {
+                LedgerItemScope.bindToActiveLedger(context, kind, newName);
+            }
+        }
     }
 
     private static List<String> filterCustomIfHidden(Context context, List<String> list) {
@@ -114,9 +160,93 @@ public class CategoryManager {
         return getList(context, "sub_cat_" + parentCategory, "");
     }
 
+    /** 当前账本可见的某分类二级分类列表。 */
+    public static List<String> getSubCategoriesForCurrentLedger(Context context, String parentCategory) {
+        List<String> subs = getSubCategories(context, parentCategory);
+        long active = LedgerItemScope.activeScopeLedgerId(context);
+        if (active <= 0L || parentCategory == null) return subs;
+        List<String> out = new ArrayList<>();
+        for (String sub : subs) {
+            if (sub != null && LedgerItemScope.isAvailableForLedger(context,
+                    LedgerItemScope.KIND_SUBCATEGORY, parentCategory + "::" + sub, active)) {
+                out.add(sub);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 账本场景模板初始化：把模板预设分类追加到全局分类（已存在则跳过），
+     * 并把本次新增分类绑定到目标账本（不影响现有分类归属）。
+     */
+    public static void appendScenarioCategories(Context context, List<String> expenseExtra,
+                                                List<String> incomeExtra, long ledgerId) {
+        if (context == null) return;
+        List<String> curExpense = getExpenseCategories(context);
+        List<String> newExpense = new ArrayList<>(curExpense);
+        List<String> addedExpense = new ArrayList<>();
+        if (expenseExtra != null) {
+            for (String name : expenseExtra) {
+                if (name == null) continue;
+                String clean = name.trim();
+                if (clean.isEmpty() || newExpense.contains(clean)) continue;
+                newExpense.add(clean);
+                addedExpense.add(clean);
+            }
+        }
+        if (!addedExpense.isEmpty()) {
+            if (isCustomCategoryHidden(context) && !newExpense.contains("自定义")) newExpense.add("自定义");
+            saveList(context, KEY_EXPENSE, newExpense);
+        }
+        List<String> curIncome = getIncomeCategories(context);
+        List<String> newIncome = new ArrayList<>(curIncome);
+        List<String> addedIncome = new ArrayList<>();
+        if (incomeExtra != null) {
+            for (String name : incomeExtra) {
+                if (name == null) continue;
+                String clean = name.trim();
+                if (clean.isEmpty() || newIncome.contains(clean)) continue;
+                newIncome.add(clean);
+                addedIncome.add(clean);
+            }
+        }
+        if (!addedIncome.isEmpty()) {
+            if (isCustomCategoryHidden(context) && !newIncome.contains("自定义")) newIncome.add("自定义");
+            saveList(context, KEY_INCOME, newIncome);
+        }
+        if (ledgerId > 0L) {
+            for (String name : addedExpense) {
+                LedgerItemScope.bindToLedger(context, LedgerItemScope.KIND_EXPENSE_CATEGORY, name, ledgerId);
+            }
+            for (String name : addedIncome) {
+                LedgerItemScope.bindToLedger(context, LedgerItemScope.KIND_INCOME_CATEGORY, name, ledgerId);
+            }
+        }
+        if (!addedExpense.isEmpty() || !addedIncome.isEmpty()) {
+            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+            scheduleAnchorRebuild(context);
+        }
+    }
+
     // 【新增】保存某分类的二级分类列表
     public static void saveSubCategories(Context context, String parentCategory, List<String> list) {
-        saveList(context, "sub_cat_" + parentCategory, list);
+        List<String> oldList = getSubCategories(context, parentCategory);
+        List<String> toSave = list == null ? new ArrayList<>() : new ArrayList<>(list);
+        saveList(context, "sub_cat_" + parentCategory, toSave);
+        if (context != null && parentCategory != null) {
+            for (String oldSub : oldList) {
+                String oldKey = parentCategory + "::" + oldSub;
+                if (!toSave.contains(oldSub)) {
+                    LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_SUBCATEGORY, oldKey);
+                }
+            }
+            for (String newSub : toSave) {
+                String newKey = parentCategory + "::" + newSub;
+                if (!oldList.contains(newSub)) {
+                    LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_SUBCATEGORY, newKey);
+                }
+            }
+        }
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
         scheduleAnchorRebuild(context);
     }

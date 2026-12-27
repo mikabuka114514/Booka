@@ -30,6 +30,7 @@ import com.example.budgetapp.BackupManager
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.metrics.AutoTrackAccuracyMetrics
 import com.example.budgetapp.metrics.AutoTrackDiagnostics
+import com.example.budgetapp.util.LedgerItemScope
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -600,6 +601,7 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
             .map { it.key to it.value }
     }
 
+    val scopeLedgerIdForList = LedgerItemScope.activeScopeLedgerId(context)
     MiuixAdaptiveScaffold(title = "标签管理", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
             state = listState,
@@ -660,12 +662,26 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
                                             fontWeight = FontWeight.Medium,
                                             color = MiuixTheme.colorScheme.onSurface
                                         )
+                                        val scopeSuffix = if (scopeLedgerIdForList > 0L) {
+                                            when {
+                                                LedgerItemScope.isHiddenInLedger(
+                                                    context, LedgerItemScope.KIND_TAG, tag, scopeLedgerIdForList
+                                                ) -> " · 当前账本已隐藏"
+                                                LedgerItemScope.getOriginLedgerId(
+                                                    context, LedgerItemScope.KIND_TAG, tag
+                                                ).let { it > 0L && it != scopeLedgerIdForList } -> " · 仅其他账本可用"
+                                                LedgerItemScope.getOriginLedgerId(
+                                                    context, LedgerItemScope.KIND_TAG, tag
+                                                ) == scopeLedgerIdForList -> " · 本账本专属"
+                                                else -> ""
+                                            }
+                                        } else ""
                                         Text(
-                                            text = if (count > 0) {
+                                            text = (if (count > 0) {
                                                 "$count 笔账单 · 点击查看详情、重命名"
                                             } else {
                                                 "暂无账单关联 · 仅存在于常用标签"
-                                            },
+                                            }) + scopeSuffix,
                                             fontSize = 12.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
@@ -699,44 +715,78 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
     }
 
     val deleteTarget = pendingDelete
+    val scopeLedgerId = LedgerItemScope.activeScopeLedgerId(context)
+    val hiddenInScope = deleteTarget != null && scopeLedgerId > 0L &&
+            LedgerItemScope.isHiddenInLedger(
+                context, LedgerItemScope.KIND_TAG, deleteTarget.orEmpty(), scopeLedgerId
+            )
     WindowDialog(
         show = deleteTarget != null,
-        title = "移除标签 #${deleteTarget.orEmpty()}",
-        summary = "从所有关联账单移除该标签，不删除账单。",
+        title = if (scopeLedgerId > 0L && hiddenInScope) "标签 #${deleteTarget.orEmpty()}" else "移除标签 #${deleteTarget.orEmpty()}",
+        summary = if (scopeLedgerId > 0L) {
+            "可仅从当前账本隐藏（不影响其他账本的账单与选择），或彻底从全账本移除。"
+        } else {
+            "从所有关联账单移除该标签，不删除账单。"
+        },
         onDismissRequest = { pendingDelete = null }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TextButton(
-                text = "取消",
-                onClick = { pendingDelete = null },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "移除",
-                onClick = {
-                    val target = deleteTarget ?: return@TextButton
-                    pendingDelete = null
-                    val snapshot = allTransactions.filter { TagManager.hasTag(it, target) }
-                    AppDatabase.databaseWriteExecutor.execute {
-                        val dao = AppDatabase.getDatabase(context).transactionDao()
-                        for (tx in snapshot) {
-                            val remaining = TagManager.parseTags(tx.tags)
-                                .filterNot { it.equals(target, ignoreCase = true) }
-                            tx.tags = TagManager.encodeTags(remaining)
-                            dao.update(tx)
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (scopeLedgerId > 0L) {
+                TextButton(
+                    text = if (hiddenInScope) "取消隐藏（恢复当前账本可选）" else "仅从当前账本隐藏",
+                    onClick = {
+                        val target = deleteTarget ?: return@TextButton
+                        pendingDelete = null
+                        if (hiddenInScope) {
+                            LedgerItemScope.unhideInLedger(
+                                context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
+                            )
+                            MiuixToastHelper.showShort(context, "已恢复 #$target 在当前账本可选")
+                        } else {
+                            LedgerItemScope.hideInLedger(
+                                context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
+                            )
+                            MiuixToastHelper.showShort(context, "已仅在当前账本隐藏 #$target")
                         }
-                        TagManager.removeRecentTag(context, target)
-                        BackupManager.triggerAutoUploadIfEnabled(context)
-                    }
-                    recentVersion++
-                    MiuixToastHelper.showShort(context, "已移除标签 #$target")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f)
-            )
+                        recentVersion++
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { pendingDelete = null },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "全账本移除",
+                    onClick = {
+                        val target = deleteTarget ?: return@TextButton
+                        pendingDelete = null
+                        val snapshot = allTransactions.filter { TagManager.hasTag(it, target) }
+                        AppDatabase.databaseWriteExecutor.execute {
+                            val dao = AppDatabase.getDatabase(context).transactionDao()
+                            for (tx in snapshot) {
+                                val remaining = TagManager.parseTags(tx.tags)
+                                    .filterNot { it.equals(target, ignoreCase = true) }
+                                tx.tags = TagManager.encodeTags(remaining)
+                                dao.update(tx)
+                            }
+                            TagManager.removeRecentTag(context, target)
+                            LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_TAG, target)
+                            BackupManager.triggerAutoUploadIfEnabled(context)
+                        }
+                        recentVersion++
+                        MiuixToastHelper.showShort(context, "已从全账本移除标签 #$target")
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

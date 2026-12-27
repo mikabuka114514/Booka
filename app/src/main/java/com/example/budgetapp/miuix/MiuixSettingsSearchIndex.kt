@@ -166,8 +166,14 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "账本管理",
             path = "记账管理",
-            keywords = "多账本 账本 切换账本 新建账本 归档 账本列表 AA 多人记账 ledger",
+            keywords = "多账本 账本 切换账本 新建账本 归档 账本列表 AA 多人记账 ledger 场景模板 旅行模板 装修模板 宝宝模板 生意模板 人情模板",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.LedgerManager)
+        ),
+        SettingsSearchItem(
+            title = "账本内容隔离",
+            path = "记账管理",
+            keywords = "账本隔离 隐藏分类 隐藏标签 隐藏商户 仅当前账本隐藏 全账本删除 分类隔离 标签隔离 商户隔离 多账本",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.LedgerIsolation)
         ),
         SettingsSearchItem(
             title = "AA 同步服务器",
@@ -362,7 +368,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "自动记账",
             path = "记账与 AI",
-            keywords = "无障碍 监听 支付 自动入账 autotrack 附加功能 早中晚餐 自动定位 自动关联账户 自动记忆类别 自动截图账单 疑似重复账单提示 自动添加标签 大额消费强制确认 静默入账轻提示 去除备注单号 低置信度弹窗确认 自动静默入账 银行短信 剪贴板 剪贴板短信 复制短信 复制短信自动识别 短信记账 通知栏 弹出式通知 实况通知 超级岛 灵动胶囊 弹窗核对 短信核对方式",
+            keywords = "无障碍 监听 支付 自动入账 autotrack 附加功能 早中晚餐 自动定位 自动关联账户 自动记忆类别 自动截图账单 无感 AI 兜底 无感记账 AI 识屏 疑似重复账单提示 疑似退款原单 退款原单 退款抵扣 退款关联 退款提示 自动添加标签 大额消费强制确认 静默入账轻提示 去除备注单号 低置信度弹窗确认 自动静默入账 银行短信 剪贴板 剪贴板短信 复制短信 复制短信自动识别 短信记账 通知栏 弹出式通知 实况通知 超级岛 灵动胶囊 弹窗核对 短信核对方式",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.AutoTrack)
         ),
 

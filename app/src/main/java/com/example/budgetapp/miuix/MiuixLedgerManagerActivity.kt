@@ -494,7 +494,7 @@ internal fun MiuixLedgerManagerScreen(
                 show = showCreateDialog,
                 initialLedger = null,
                 onDismiss = { showCreateDialog = false },
-                onConfirm = { name, desc, type, includeInTotal, ownerNickname ->
+                onConfirm = { name, desc, type, includeInTotal, ownerNickname, scenarioId ->
                     HapticUtils.confirm(hostView)
                     if (type == LedgerEntity.TYPE_AA) {
                         viewModel.createAaLedger(name, desc, ownerNickname) { newId ->
@@ -507,9 +507,19 @@ internal fun MiuixLedgerManagerScreen(
                             }
                         }
                     } else {
-                        viewModel.createLedger(name, desc, type, includeInTotal) { _ ->
+                        viewModel.createLedger(name, desc, type, includeInTotal) { newId ->
                             (context as? ComponentActivity)?.runOnUiThread {
-                                MiuixToastHelper.showShort(context, "已新建账本「$name」")
+                                if (newId > 0L) {
+                                    com.example.budgetapp.util.LedgerScenarioTemplates.apply(
+                                        context, scenarioId, newId
+                                    )
+                                }
+                                val scenarioTitle = com.example.budgetapp.util.LedgerScenarioTemplates
+                                    .find(scenarioId)?.title
+                                val suffix = if (newId > 0L && !scenarioId.isNullOrEmpty() &&
+                                    scenarioId != com.example.budgetapp.util.LedgerScenarioTemplates.DEFAULT_SCENARIO_ID
+                                ) "（已应用「$scenarioTitle」模板）" else ""
+                                MiuixToastHelper.showShort(context, "已新建账本「$name」$suffix")
                             }
                         }
                     }
@@ -526,7 +536,7 @@ internal fun MiuixLedgerManagerScreen(
                 show = editingLedger != null,
                 initialLedger = displayEditTarget,
                 onDismiss = { editingLedger = null },
-                onConfirm = { name, desc, _, includeInTotal, _ ->
+                onConfirm = { name, desc, _, includeInTotal, _, _ ->
                     val editTarget = editingLedger ?: return@LedgerEditDialog
                     HapticUtils.confirm(hostView)
                     val updated = LedgerEntity().apply {
@@ -802,7 +812,7 @@ private fun LedgerEditDialog(
     show: Boolean,
     initialLedger: LedgerEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, description: String, type: String, includeInTotal: Boolean, ownerNickname: String) -> Unit
+    onConfirm: (name: String, description: String, type: String, includeInTotal: Boolean, ownerNickname: String, scenarioId: String) -> Unit
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -813,6 +823,7 @@ private fun LedgerEditDialog(
     var description by remember { mutableStateOf(initialLedger?.description ?: "") }
     var ownerNickname by remember { mutableStateOf("") }
     var includeInTotal by remember { mutableStateOf(initialLedger?.includeInTotal ?: true) }
+    var scenarioId by remember { mutableStateOf(com.example.budgetapp.util.LedgerScenarioTemplates.DEFAULT_SCENARIO_ID) }
 
     // 每次打开面板时按当前模式重置表单状态
     LaunchedEffect(show, initialLedger?.id) {
@@ -822,6 +833,7 @@ private fun LedgerEditDialog(
             description = initialLedger?.description ?: ""
             ownerNickname = ""
             includeInTotal = initialLedger?.includeInTotal ?: true
+            scenarioId = com.example.budgetapp.util.LedgerScenarioTemplates.DEFAULT_SCENARIO_ID
         }
     }
 
@@ -850,7 +862,9 @@ private fun LedgerEditDialog(
             description.trim(),
             type,
             if (isAa) false else includeInTotal,
-            trimmedNick
+            trimmedNick,
+            if (isCreate && !isAa) scenarioId
+            else com.example.budgetapp.util.LedgerScenarioTemplates.DEFAULT_SCENARIO_ID
         )
     }
 
@@ -926,6 +940,60 @@ private fun LedgerEditDialog(
                     fontSize = 12.sp,
                     color = FinanceColors.amber
                 )
+            }
+
+            // 账本场景模板（仅新建普通账本时可选）
+            if (isCreate && !isAa) {
+                val scenarios = com.example.budgetapp.util.LedgerScenarioTemplates.all()
+                val selectedScenario = com.example.budgetapp.util.LedgerScenarioTemplates.find(scenarioId)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "场景模板（预设分类与专属标签，自动绑定到本账本）",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    scenarios.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { scenario ->
+                                ModeOptionChip(
+                                    title = scenario.title,
+                                    selected = scenarioId == scenario.id,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        scenarioId = scenario.id
+                                    }
+                                )
+                            }
+                            repeat(3 - rowItems.size) {
+                                androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    if (selectedScenario != null && selectedScenario.id !=
+                        com.example.budgetapp.util.LedgerScenarioTemplates.DEFAULT_SCENARIO_ID
+                    ) {
+                        Text(
+                            text = buildString {
+                                append(selectedScenario.summary)
+                                if (selectedScenario.expenseCategories.isNotEmpty()) {
+                                    append("；分类：")
+                                    append(selectedScenario.expenseCategories.joinToString("、"))
+                                }
+                                if (selectedScenario.tags.isNotEmpty()) {
+                                    append("；标签：")
+                                    append(selectedScenario.tags.joinToString("、") { "#$it" })
+                                }
+                            },
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
             }
 
             // 账本标题（1~4 字）

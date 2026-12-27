@@ -929,6 +929,10 @@ fun MiuixSettingsScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+                MiuixSettingsRoute.LedgerIsolation -> MiuixLedgerIsolationScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
                 is MiuixSettingsRoute.TagDetail -> MiuixTagDetailScreen(
                     initialTag = route.tag,
                     viewModel = financeViewModel,

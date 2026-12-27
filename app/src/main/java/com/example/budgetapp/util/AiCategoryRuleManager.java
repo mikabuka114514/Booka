@@ -95,6 +95,9 @@ public class AiCategoryRuleManager {
         List<CategoryRule> rules = getRules(context);
         rules.add(rule);
         saveRules(context, rules);
+        if (rule != null && rule.getKeyword() != null) {
+            LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_MERCHANT, rule.getKeyword());
+        }
     }
 
     /**
@@ -106,8 +109,13 @@ public class AiCategoryRuleManager {
     public static void updateRule(Context context, int index, CategoryRule rule) {
         List<CategoryRule> rules = getRules(context);
         if (index >= 0 && index < rules.size()) {
+            CategoryRule old = rules.get(index);
             rules.set(index, rule);
             saveRules(context, rules);
+            if (old != null && rule != null && old.getKeyword() != null && rule.getKeyword() != null) {
+                LedgerItemScope.renameInScope(context, LedgerItemScope.KIND_MERCHANT,
+                        old.getKeyword(), rule.getKeyword());
+            }
         }
     }
 
@@ -119,8 +127,11 @@ public class AiCategoryRuleManager {
     public static void deleteRule(Context context, int index) {
         List<CategoryRule> rules = getRules(context);
         if (index >= 0 && index < rules.size()) {
-            rules.remove(index);
+            CategoryRule removed = rules.remove(index);
             saveRules(context, rules);
+            if (removed != null && removed.getKeyword() != null) {
+                LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_MERCHANT, removed.getKeyword());
+            }
         }
     }
 
@@ -168,6 +179,11 @@ public class AiCategoryRuleManager {
             List<CategoryRule> existingRules = getRules(context);
             existingRules.addAll(rules);
             saveRules(context, existingRules);
+            for (CategoryRule r : rules) {
+                if (r != null && r.getKeyword() != null) {
+                    LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_MERCHANT, r.getKeyword());
+                }
+            }
             Log.d(TAG, "Successfully added " + rules.size() + " rules");
         } catch (Exception e) {
             Log.e(TAG, "Failed to add rules", e);
@@ -218,6 +234,9 @@ public class AiCategoryRuleManager {
         List<CategoryRule> ordered = getSortedEnabledRulesCached(context);
         for (CategoryRule rule : ordered) {
             if (rule.getType() != draft.type) continue;
+            if (rule.getKeyword() == null
+                    || !LedgerItemScope.isAvailableForCurrentLedger(context,
+                    LedgerItemScope.KIND_MERCHANT, rule.getKeyword())) continue;
             if (matchesKeyword(draft.note, rule.getKeyword())) {
                 // 使用第一个匹配的规则
                 draft.category = rule.getCategory();
@@ -274,8 +293,16 @@ public class AiCategoryRuleManager {
         if (parents == null || parents.isEmpty()) return null;
         final Context appCtx = context.getApplicationContext();
         final boolean subEnabled = CategoryManager.isSubCategoryEnabled(appCtx);
+        List<CategoryRule> scoped = new ArrayList<>();
+        for (CategoryRule r : getSortedEnabledRulesCached(context)) {
+            if (r != null && r.getKeyword() != null
+                    && LedgerItemScope.isAvailableForCurrentLedger(context,
+                    LedgerItemScope.KIND_MERCHANT, r.getKeyword())) {
+                scoped.add(r);
+            }
+        }
         return selectBestMatchingRule(
-                getSortedEnabledRulesCached(context), txType, text, parents, subEnabled,
+                scoped, txType, text, parents, subEnabled,
                 category -> CategoryManager.getSubCategories(appCtx, category));
     }
 
@@ -350,6 +377,7 @@ public class AiCategoryRuleManager {
         rule.setScope(CategoryRule.SCOPE_BRAND);
         rules.add(rule);
         saveRules(context, rules);
+        LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_MERCHANT, kw);
         return true;
     }
 

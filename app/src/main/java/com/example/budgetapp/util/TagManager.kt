@@ -111,19 +111,52 @@ object TagManager {
         return out.toList()
     }
 
+    /** 当前账本可选的常用标签（多账本轻量隔离：过滤其他账本绑定项与本账本隐藏项）。 */
+    @JvmStatic
+    fun getRecentTagsForCurrentLedger(context: Context): List<String> {
+        return LedgerItemScope.filterForCurrentLedger(
+            context, LedgerItemScope.KIND_TAG, getRecentTags(context)
+        )
+    }
+
     @JvmStatic
     fun recordUsedTags(context: Context, tags: Collection<String>?) {
         if (tags.isNullOrEmpty()) return
         val normalized = tags.mapNotNull { normalizeTag(it).takeIf { s -> s.isNotEmpty() } }
         if (normalized.isEmpty()) return
+        val existing = getRecentTags(context)
         val merged = LinkedHashSet<String>()
         merged.addAll(normalized)
+        merged.addAll(existing)
+        val limited = merged.take(MAX_RECENT_TAGS)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_RECENT_TAGS, limited.joinToString(","))
+            .apply()
+        // 首次出现的新标签绑定到当前物理账本
+        normalized.forEach { tag ->
+            if (existing.none { it.equals(tag, ignoreCase = true) }) {
+                LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_TAG, tag)
+            }
+        }
+    }
+
+    /** 场景模板初始化：把标签加入常用词库并绑定到指定账本。 */
+    @JvmStatic
+    fun addTagBoundToLedger(context: Context, tag: String, ledgerId: Long) {
+        val norm = normalizeTag(tag)
+        if (norm.isEmpty()) return
+        val merged = LinkedHashSet<String>()
+        merged.add(norm)
         merged.addAll(getRecentTags(context))
         val limited = merged.take(MAX_RECENT_TAGS)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_RECENT_TAGS, limited.joinToString(","))
             .apply()
+        if (ledgerId > 0L) {
+            LedgerItemScope.bindToLedger(context, LedgerItemScope.KIND_TAG, norm, ledgerId)
+        }
     }
 
     @JvmStatic
@@ -151,6 +184,7 @@ object TagManager {
             .edit()
             .putString(KEY_RECENT_TAGS, updated.joinToString(","))
             .apply()
+        LedgerItemScope.renameInScope(context, LedgerItemScope.KIND_TAG, oldNorm, newNorm)
     }
 
     /**

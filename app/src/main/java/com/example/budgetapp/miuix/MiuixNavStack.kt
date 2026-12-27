@@ -192,6 +192,7 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object AutoTagSettings : MiuixSettingsRoute
     data object AiPromptEditor : MiuixSettingsRoute
     data object LedgerManager : MiuixSettingsRoute
+    data object LedgerIsolation : MiuixSettingsRoute
     data class TagDetail(val tag: String) : MiuixSettingsRoute
     data class FeaturePack(val packId: String?, val autoStart: Boolean) : MiuixSettingsRoute
     data class AaLedger(val ledgerId: Long) : MiuixSettingsRoute
