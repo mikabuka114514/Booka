@@ -84,6 +84,11 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
+    <!-- 快捷磁贴「记一笔」：不播放系统窗口动画，由 QuickRecordSheet 自身动画驱动 -->
+    <style name="Theme.BudgetApp.QuickAdd" parent="Theme.BudgetApp">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- 跨 Activity 页面转场：不透明窗口纯位移视差，无过冲、无 alpha 透底叠字，对齐 Miuix MiuixDefault 方向 -->
     <style name="WindowAnim.BudgetApp.Page" parent="@android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/miuix_page_open_enter</item>
