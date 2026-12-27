@@ -104,8 +104,8 @@ private class BoundedTabRowMeasurePolicy(private val maxWidthPx: Int) : MeasureP
         val width = placeables.maxOfOrNull { it.width } ?: 0
         val height = placeables.maxOfOrNull { it.height } ?: 0
         return layout(
-            width = constraints.constrainWidth(width),
-            height = constraints.constrainHeight(height)
+            width = width.coerceIn(constraints.minWidth, constraints.maxWidth),
+            height = height.coerceIn(constraints.minHeight, constraints.maxHeight)
         ) {
             placeables.forEach { it.placeRelative(0, 0) }
         }
