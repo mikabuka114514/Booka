@@ -17,6 +17,8 @@ object ThemeConfig {
     const val KEY_MIUIX_PALETTE_STYLE = "miuix_palette_style"
     const val KEY_MIUIX_MONET_USE_PALETTE_STYLE = "miuix_monet_use_palette_style"
     const val KEY_MIUIX_TILT_LIGHT_ENABLED = "miuix_tilt_light_enabled"
+    const val KEY_MIUIX_BLUR_ENABLED = "miuix_blur_enabled"
+    const val KEY_MIUIX_SMOOTH_CORNERS = "miuix_smooth_corners"
 
     const val MIUIX_COLOR_SOURCE_DEFAULT = 0
     const val MIUIX_COLOR_SOURCE_MONET = 1
@@ -417,6 +419,38 @@ object ThemeConfig {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_MIUIX_TILT_LIGHT_ENABLED, enabled)
+            .apply()
+    }
+
+    /** 背景模糊（miuix-glass 采样）全局偏好，缺键默认开启；低版本能力不足时界面按实际生效值显示。 */
+    @JvmStatic
+    fun isMiuixBlurEnabled(context: Context): Boolean =
+        resolveBlurEnabled(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    internal fun resolveBlurEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_MIUIX_BLUR_ENABLED, true)
+
+    @JvmStatic
+    fun setMiuixBlurEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_MIUIX_BLUR_ENABLED, enabled)
+            .apply()
+    }
+
+    /** 平滑圆角（squircle）全局偏好，缺键默认开启；与模糊偏好相互独立。 */
+    @JvmStatic
+    fun isMiuixSmoothCornersEnabled(context: Context): Boolean =
+        resolveSmoothCorners(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    internal fun resolveSmoothCorners(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_MIUIX_SMOOTH_CORNERS, true)
+
+    @JvmStatic
+    fun setMiuixSmoothCornersEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_MIUIX_SMOOTH_CORNERS, enabled)
             .apply()
     }
 

@@ -53,14 +53,15 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TabRowColors
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButtonColors
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -76,6 +77,9 @@ import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixBaseSmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixBaseTextButton
 
 internal val LocalMiuixInRootScaffold = compositionLocalOf { false }
+
+/** 是否位于应用自己的玻璃弹窗/底部面板内容中（用于把内嵌 TextButton 自动换成官方 GlassDialogButton）。 */
+internal val LocalMiuixInGlassSurface = compositionLocalOf { false }
 
 /**
  * 在 miuix 越界回弹基础上，滑到页面顶部或底部边界时触发一次轻震（HyperOS/MIUIX 风格）。
@@ -109,12 +113,41 @@ fun TextButton(
     haptic: Boolean = true
 ) {
     val hostView = LocalView.current
+    val resolvedOnClick: () -> Unit = {
+        if (haptic) HapticUtils.tap(hostView)
+        onClick()
+    }
+    // 弹层（GlassDialog / GlassBottomSheet）内的操作按钮必须使用官方 GlassDialogButton + Text；
+    // 保持原有 TextButton 调用签名不变，按 colors 推断 Primary / Destructive 角色。
+    // 显式定制了尺寸/圆角/内边距的调用仍回退基础 TextButton，避免破坏特殊排版。
+    if (LocalMiuixInGlassSurface.current &&
+        cornerRadius == ButtonDefaults.CornerRadius &&
+        minWidth == ButtonDefaults.MinWidth &&
+        minHeight == ButtonDefaults.MinHeight &&
+        insideMargin == ButtonDefaults.InsideMargin
+    ) {
+        val scheme = MiuixTheme.colorScheme
+        val role = when (colors) {
+            ButtonDefaults.textButtonColorsPrimary() -> GlassDialogButtonRole.Primary
+            ButtonDefaults.textButtonColors(
+                color = scheme.errorContainer,
+                textColor = scheme.onErrorContainer
+            ) -> GlassDialogButtonRole.Destructive
+            else -> GlassDialogButtonRole.Normal
+        }
+        GlassDialogButton(
+            onClick = resolvedOnClick,
+            modifier = modifier,
+            enabled = enabled,
+            role = role
+        ) {
+            Text(text = text, style = MiuixTheme.textStyles.button)
+        }
+        return
+    }
     MiuixBaseTextButton(
         text = text,
-        onClick = {
-            if (haptic) HapticUtils.tap(hostView)
-            onClick()
-        },
+        onClick = resolvedOnClick,
         modifier = modifier,
         enabled = enabled,
         colors = colors,
@@ -158,6 +191,7 @@ fun TextField(
     )
 }
 
+/** OS4 玻璃弹窗/面板内操作按钮：官方 GlassDialogButton + Text，主操作使用 Primary 角色。 */
 @Composable
 fun MiuixGlassTextButton(
     text: String,
@@ -165,12 +199,17 @@ fun MiuixGlassTextButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false
 ) {
-    TextButton(
-        text = text,
-        onClick = onClick,
+    val hostView = LocalView.current
+    GlassDialogButton(
+        onClick = {
+            HapticUtils.tap(hostView)
+            onClick()
+        },
         modifier = modifier,
-        colors = if (primary) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors()
-    )
+        role = if (primary) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal
+    ) {
+        Text(text = text, style = MiuixTheme.textStyles.button)
+    }
 }
 
 @Composable
@@ -386,7 +425,7 @@ fun MiuixAdaptiveScaffold(
         tiltLightEnabledOverride = tiltLightEnabledOverride
     ) {
         val bgColor = MiuixTheme.colorScheme.background
-        val backdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+        val backdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides backdrop,
@@ -399,7 +438,7 @@ fun MiuixAdaptiveScaffold(
                         title = title,
                         backdrop = backdrop,
                         scrollBehavior = scrollBehavior,
-                        progressiveBlur = true,
+                        progressiveBlur = LocalMiuixBlurActive.current,
                         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                         navigationIcon = {
                             MiuixTopBarCircleButton(
@@ -423,7 +462,7 @@ fun MiuixAdaptiveScaffold(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(backdrop)
+                        .miuixLayerBackdrop(backdrop)
                         .background(bgColor)
                         .scrollEdgeHaptic()
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -512,6 +551,11 @@ fun WindowDialog(
     // 弹窗显示期间禁用宿主窗口的系统 pan/resize，由 GlassDialog 内部 imePadding 单独避让，避免双重抬升（issue #4）
     DialogSoftInputGuardEffect(active = show)
     val inRootScaffold = LocalMiuixInRootScaffold.current
+    val glassContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+            content()
+        }
+    }
     if (!inRootScaffold) {
         if (!show) return
         BudgetMiuixTheme {
@@ -530,7 +574,7 @@ fun WindowDialog(
                         title = title,
                         summary = summary,
                         stroke = stroke,
-                        content = content
+                        content = glassContent
                     )
                 }
             }
@@ -547,7 +591,7 @@ fun WindowDialog(
         title = title,
         summary = summary,
         stroke = stroke,
-        content = content
+        content = glassContent
     )
 }
 
@@ -564,7 +608,7 @@ fun WindowBottomSheet(
 ) {
     DialogSoftInputGuardEffect(active = show)
     val inRootScaffold = LocalMiuixInRootScaffold.current
-    val useProgressiveBlur = backgroundColor == null
+    val useProgressiveBlur = backgroundColor == null && LocalMiuixBlurActive.current
     if (!inRootScaffold) {
         if (!show) return
         BudgetMiuixTheme {
@@ -589,7 +633,9 @@ fun WindowBottomSheet(
                             stroke = stroke
                         ) { innerPadding ->
                             Box(modifier = Modifier.padding(innerPadding)) {
-                                content()
+                                CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+                                    content()
+                                }
                             }
                         }
                     }
@@ -615,7 +661,9 @@ fun WindowBottomSheet(
                             ) { innerPadding ->
                                 MiuixTheme(colors = originalColors) {
                                     Box(modifier = Modifier.padding(innerPadding)) {
-                                        content()
+                                        CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+                                            content()
+                                        }
                                     }
                                 }
                             }
@@ -652,7 +700,9 @@ fun WindowBottomSheet(
             ) { innerPadding ->
                 MiuixTheme(colors = originalColors) {
                     Box(modifier = Modifier.padding(innerPadding)) {
-                        content()
+                        CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+                            content()
+                        }
                     }
                 }
             }
@@ -671,7 +721,9 @@ fun WindowBottomSheet(
             stroke = stroke
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
-                content()
+                CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+                    content()
+                }
             }
         }
     }

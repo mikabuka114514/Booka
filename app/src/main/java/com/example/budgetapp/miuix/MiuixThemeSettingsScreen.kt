@@ -48,6 +48,7 @@ import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -68,6 +69,9 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
     var topBarStyle by remember { mutableIntStateOf(ThemeConfig.getMiuixTopBarStyle(context)) }
     var monetUsePalette by remember { mutableStateOf(ThemeConfig.isMiuixMonetUsePaletteStyle(context)) }
     var tiltLightEnabled by remember { mutableStateOf(ThemeConfig.isMiuixTiltLightEnabled(context)) }
+    var smoothCornersEnabled by remember { mutableStateOf(ThemeConfig.isMiuixSmoothCornersEnabled(context)) }
+    var blurEnabled by remember { mutableStateOf(ThemeConfig.isMiuixBlurEnabled(context)) }
+    val runtimeShaderSupported = remember { isRuntimeShaderSupported() }
     var currentAppIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
 
     val colorMode = remember(selectedDarkMode, selectedColorSource) {
@@ -104,51 +108,49 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
             item {
                 SmallTitle(text = "外观模式")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    if (backdrop != null) {
-                        GlassDropdownPreference(
-                            title = "深浅色",
-                            summary = darkModeItems.getOrElse(selectedDarkMode) { "跟随系统" },
-                            items = darkModeItems,
-                            selectedIndex = selectedDarkMode,
-                            backdrop = backdrop,
-                            onSelectedIndexChange = { index ->
-                                selectedDarkMode = index
-                                ThemeConfig.setMiuixAppearance(
-                                    context,
-                                    index,
-                                    selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
-                                )
-                                ThemeConfig.applyNightMode(context)
-                            }
-                        )
-                        GlassDropdownPreference(
-                            title = "配色来源",
-                            summary = colorSourceItems.getOrElse(selectedColorSource) { "官方默认" },
-                            items = colorSourceItems,
-                            selectedIndex = selectedColorSource,
-                            backdrop = backdrop,
-                            onSelectedIndexChange = { index ->
-                                selectedColorSource = index
-                                ThemeConfig.setMiuixColorSource(context, index)
-                                ThemeConfig.applyNightMode(context)
-                            }
-                        )
-                        GlassDropdownPreference(
-                            title = "顶栏样式",
-                            summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
-                            items = topBarStyleItems,
-                            selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
-                            backdrop = backdrop,
-                            onSelectedIndexChange = { index ->
-                                topBarStyle = index
-                                ThemeConfig.setMiuixTopBarStyle(context, index)
-                                MiuixToastHelper.showShort(
-                                    context,
-                                    "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}"
-                                )
-                            }
-                        )
-                    }
+                    GlassDropdownPreference(
+                        title = "深浅色",
+                        summary = darkModeItems.getOrElse(selectedDarkMode) { "跟随系统" },
+                        items = darkModeItems,
+                        selectedIndex = selectedDarkMode,
+                        backdrop = backdrop,
+                        onSelectedIndexChange = { index ->
+                            selectedDarkMode = index
+                            ThemeConfig.setMiuixAppearance(
+                                context,
+                                index,
+                                selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
+                            )
+                            ThemeConfig.applyNightMode(context)
+                        }
+                    )
+                    GlassDropdownPreference(
+                        title = "配色来源",
+                        summary = colorSourceItems.getOrElse(selectedColorSource) { "官方默认" },
+                        items = colorSourceItems,
+                        selectedIndex = selectedColorSource,
+                        backdrop = backdrop,
+                        onSelectedIndexChange = { index ->
+                            selectedColorSource = index
+                            ThemeConfig.setMiuixColorSource(context, index)
+                            ThemeConfig.applyNightMode(context)
+                        }
+                    )
+                    GlassDropdownPreference(
+                        title = "顶栏样式",
+                        summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
+                        items = topBarStyleItems,
+                        selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
+                        backdrop = backdrop,
+                        onSelectedIndexChange = { index ->
+                            topBarStyle = index
+                            ThemeConfig.setMiuixTopBarStyle(context, index)
+                            MiuixToastHelper.showShort(
+                                context,
+                                "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}"
+                            )
+                        }
+                    )
                 }
             }
 
@@ -174,19 +176,17 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         }
 
                         if (selectedColorSource == ThemeConfig.MIUIX_COLOR_SOURCE_SEED || monetUsePalette) {
-                            if (backdrop != null) {
-                                GlassDropdownPreference(
-                                    title = "调色板风格",
-                                    summary = paletteStyleItems.getOrElse(paletteStyleIndex) { "CMF (OS4)" },
-                                    items = paletteStyleItems,
-                                    selectedIndex = paletteStyleIndex,
-                                    backdrop = backdrop,
-                                    onSelectedIndexChange = { index ->
-                                        paletteStyleIndex = index
-                                        ThemeConfig.setMiuixPaletteStyleIndex(context, index)
-                                    }
-                                )
-                            }
+                            GlassDropdownPreference(
+                                title = "调色板风格",
+                                summary = paletteStyleItems.getOrElse(paletteStyleIndex) { "CMF (OS4)" },
+                                items = paletteStyleItems,
+                                selectedIndex = paletteStyleIndex,
+                                backdrop = backdrop,
+                                onSelectedIndexChange = { index ->
+                                    paletteStyleIndex = index
+                                    ThemeConfig.setMiuixPaletteStyleIndex(context, index)
+                                }
+                            )
                         }
 
                         if (selectedColorSource == ThemeConfig.MIUIX_COLOR_SOURCE_SEED) {
@@ -318,6 +318,34 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
             item {
                 SmallTitle(text = "液态玻璃质感")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = "平滑圆角",
+                        summary = if (runtimeShaderSupported) {
+                            "界面控件采用超椭圆平滑圆角"
+                        } else {
+                            "当前设备不支持"
+                        },
+                        checked = smoothCornersEnabled && runtimeShaderSupported,
+                        enabled = runtimeShaderSupported,
+                        onCheckedChange = { checked ->
+                            smoothCornersEnabled = checked
+                            ThemeConfig.setMiuixSmoothCornersEnabled(context, checked)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "背景模糊",
+                        summary = if (runtimeShaderSupported) {
+                            "顶栏、底栏与弹层实时模糊背景内容"
+                        } else {
+                            "当前设备不支持"
+                        },
+                        checked = blurEnabled && runtimeShaderSupported,
+                        enabled = runtimeShaderSupported,
+                        onCheckedChange = { checked ->
+                            blurEnabled = checked
+                            ThemeConfig.setMiuixBlurEnabled(context, checked)
+                        }
+                    )
                     SwitchPreference(
                         title = "动态边缘高光 (TiltLight)",
                         summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

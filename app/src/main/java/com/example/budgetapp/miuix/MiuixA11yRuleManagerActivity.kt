@@ -57,8 +57,8 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -751,16 +751,19 @@ private fun MiuixA11yRuleEditorScreen(
                 item {
                     SmallTitle(text = "记账行为")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        OverlayDropdownPreference(
+                        val pageBackdrop = LocalMiuixBackdrop.current
+                        GlassDropdownPreference(
                             title = "交易类型",
                             items = listOf("支出", "收入", "自动判断"),
                             selectedIndex = txTypeMode.coerceIn(0, 2),
+                            backdrop = pageBackdrop,
                             onSelectedIndexChange = { txTypeMode = it }
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
                             title = "触发方式",
                             items = listOf("跟随全局", "强制弹窗确认"),
                             selectedIndex = triggerMode.coerceIn(0, 1),
+                            backdrop = pageBackdrop,
                             onSelectedIndexChange = { triggerMode = it }
                         )
                         Column(
@@ -859,10 +862,11 @@ private fun MiuixA11yRuleEditorScreen(
                                         "${s.appName.ifBlank { s.packageName }} (${fmt.format(Date(s.timestamp))}) · ${s.nodes.size}节点"
                                     }
                                 }
-                                OverlayDropdownPreference(
+                                GlassDropdownPreference(
                                     title = "测试快照",
                                     items = snapLabels,
                                     selectedIndex = selectedSnapIdx.coerceIn(0, snapshots.lastIndex),
+                                    backdrop = LocalMiuixBackdrop.current,
                                     onSelectedIndexChange = {
                                         selectedSnapIdx = it
                                         sandboxResult = null
@@ -1126,10 +1130,11 @@ private fun FieldSelectorEditorCard(
     val modeIdx = FieldSelector.ALL_MODES.indexOf(selector.mode).coerceAtLeast(0)
     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            OverlayDropdownPreference(
+            GlassDropdownPreference(
                 title = fieldLabel,
                 items = FieldSelector.ALL_MODE_LABELS,
                 selectedIndex = modeIdx,
+                backdrop = LocalMiuixBackdrop.current,
                 onSelectedIndexChange = { idx ->
                     onChange(selector.copy(mode = FieldSelector.ALL_MODES[idx]))
                 }

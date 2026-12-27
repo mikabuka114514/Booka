@@ -86,8 +86,8 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.example.budgetapp.miuix.rememberMiuixBackdrop
+import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -198,7 +198,7 @@ fun MiuixBudgetPage(
 
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
-    val tabBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+    val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
     val openSetMonthBudget = {
         if (isDetailedEnabled) {
@@ -310,7 +310,7 @@ fun MiuixBudgetPage(
                     title = "预算",
                     backdrop = tabBackdrop,
                     scrollBehavior = scrollBehavior,
-                    progressiveBlur = true,
+                    progressiveBlur = tabBackdrop != null,
                     stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
                         Row(
@@ -348,7 +348,7 @@ fun MiuixBudgetPage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(tabBackdrop)
+                    .miuixLayerBackdrop(tabBackdrop)
                     .background(bgColor)
                     .scrollEdgeHaptic()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)

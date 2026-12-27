@@ -15,12 +15,36 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.util.ThemeConfig
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import androidx.compose.ui.Modifier
 
 val LocalMiuixBackdrop = compositionLocalOf<Backdrop?> { null }
 val LocalMiuixTiltLightEnabled = compositionLocalOf { false }
+
+/** 背景模糊实际生效值 = 用户偏好 && 运行时着色器能力（Android 13+）。关闭时玻璃组件按 backlog=null 回退为实色。 */
+val LocalMiuixBlurActive = compositionLocalOf { false }
+
+/** 仅在模糊生效时创建页面采样源；关闭模糊或设备能力不足时返回 null，停止录制。 */
+@Composable
+fun rememberMiuixBackdrop(backgroundColor: Color = Color.Unspecified): LayerBackdrop? {
+    if (!LocalMiuixBlurActive.current) return null
+    return if (backgroundColor == Color.Unspecified) {
+        rememberLayerBackdrop()
+    } else {
+        rememberLayerBackdrop(backgroundColor = backgroundColor)
+    }
+}
+
+/** 按需挂载 layerBackdrop 录制层；[backdrop] 为 null（模糊关闭）时不再录制。 */
+fun Modifier.miuixLayerBackdrop(backdrop: LayerBackdrop?): Modifier =
+    if (backdrop != null) this.layerBackdrop(backdrop) else this
 
 object FinanceColors {
     // HyperOS / Miuix harmonized semantic finance tokens (Chinese accounting convention: 收入红 / 支出绿)
@@ -148,10 +172,17 @@ fun BudgetMiuixTheme(
 
     val tiltLightEnabled = (tiltLightEnabledOverride ?: ThemeConfig.isMiuixTiltLightEnabled(context)) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val smoothCorners = ThemeConfig.isMiuixSmoothCornersEnabled(context)
+    val blurActive = ThemeConfig.isMiuixBlurEnabled(context) && isRuntimeShaderSupported()
 
-    MiuixTheme(controller = controller) {
-        CompositionLocalProvider(LocalMiuixTiltLightEnabled provides tiltLightEnabled) {
-            content()
+    CompositionLocalProvider(LocalSquircleEnabled provides smoothCorners) {
+        MiuixTheme(controller = controller) {
+            CompositionLocalProvider(
+                LocalMiuixTiltLightEnabled provides tiltLightEnabled,
+                LocalMiuixBlurActive provides blurActive
+            ) {
+                content()
+            }
         }
     }
 }

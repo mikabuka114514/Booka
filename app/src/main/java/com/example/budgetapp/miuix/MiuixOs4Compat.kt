@@ -31,7 +31,7 @@ fun MiuixAdaptiveTopAppBar(
         title = title,
         backdrop = backdrop,
         scrollBehavior = scrollBehavior,
-        progressiveBlur = true,
+        progressiveBlur = LocalMiuixBlurActive.current,
         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
         navigationIcon = {
             MiuixTopBarCircleButton(

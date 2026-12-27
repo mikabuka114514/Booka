@@ -13,11 +13,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -32,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
@@ -60,6 +65,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Notifications
 import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Security1
 import top.yukonga.miuix.kmp.icon.symbol.SimilarFilter
 import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoai
@@ -89,9 +95,10 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.SearchBar
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -193,7 +200,6 @@ fun MiuixSettingsScreen(
 
     var colorSource by remember { mutableIntStateOf(ThemeConfig.getMiuixColorSource(context)) }
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
-    var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
     // 设置页顶部「新版本新功能」卡片：汇总 v5.0.0（含）到当前版本更新日志里的新功能（release_highlights.json / 缓存），
@@ -327,10 +333,19 @@ fun MiuixSettingsScreen(
             }
             when (route) {
                 MiuixSettingsRoute.Root -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     MiuixAdaptiveScaffold(
                         title = "设置",
                         onBack = onBack,
-                        colorMode = colorMode
+                        colorMode = colorMode,
+                        actions = {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.Search,
+                                contentDescription = "搜索设置",
+                                onClick = { searchExpanded = true },
+                                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
+                            )
+                        }
                     ) { paddingValues, listState ->
                         LazyColumn(
                             state = listState,
@@ -343,78 +358,6 @@ fun MiuixSettingsScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            item {
-                                SearchBar(
-                                    inputField = {
-                                        InputField(
-                                            query = searchQuery,
-                                            onQueryChange = { searchQuery = it },
-                                            onSearch = { },
-                                            expanded = searchExpanded,
-                                            onExpandedChange = { expanded ->
-                                                searchExpanded = expanded
-                                                if (!expanded) {
-                                                    searchQuery = ""
-                                                }
-                                            },
-                                            label = ""
-                                        )
-                                    },
-                                    onExpandedChange = { expanded ->
-                                        searchExpanded = expanded
-                                        if (!expanded) {
-                                            searchQuery = ""
-                                        }
-                                    },
-                                    expanded = searchExpanded,
-                                    // 列表本身已有 12dp 水平内边距，去掉 SearchBar 默认的 12dp 内部边距，使其与下方卡片左右对齐
-                                    insideMargin = DpSize(0.dp, 0.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    val results = MiuixSettingsSearchIndex.search(searchQuery)
-                                    if (searchQuery.isNotBlank()) {
-                                        androidx.compose.foundation.layout.Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            SmallTitle(text = "搜索结果（${results.size}）")
-                                            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                                                if (results.isEmpty()) {
-                                                    ArrowPreference(
-                                                        title = "未找到匹配的设置项",
-                                                        summary = "试试搜索：分类、预算、AI、WebDAV、日志",
-                                                        onClick = { searchQuery = "" }
-                                                    )
-                                                } else {
-                                                    results.forEach { entry ->
-                                                        ArrowPreference(
-                                                            title = entry.title,
-                                                            summary = entry.path,
-                                                            onClick = {
-                                                                when (val action = entry.action) {
-                                                                    is SettingsSearchAction.Route -> {
-                                                                        // 先收起搜索面板（源节点随之卸载，不挂 navTransitionSource 避免残留绑定），再执行页内跳转
-                                                                        searchExpanded = false
-                                                                        navState.push(action.route)
-                                                                    }
-                                                                    SettingsSearchAction.ClearSearch -> {
-                                                                        searchQuery = ""
-                                                                        searchExpanded = false
-                                                                    }
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (!searchExpanded) {
                             val announce = whatsNewAnnouncement
                             if (announce != null && whatsNewItemPresent) {
                                 item(key = "settings_whats_new") {
@@ -819,8 +762,13 @@ fun MiuixSettingsScreen(
                                     )
                                 }
                             }
-                            }
                         }
+                    }
+                    MiuixSettingsSearchOverlay(
+                        expanded = searchExpanded,
+                        onDismissRequest = { searchExpanded = false },
+                        onOpenRoute = { route -> navState.push(route) }
+                    )
                     }
                 }
 
@@ -1204,4 +1152,102 @@ private fun MiuixAssistantManagerHost(onBack: () -> Unit) {
         },
         onBack = onBack
     )
+}
+
+/**
+ * OS4 设置搜索层：全屏 GlassSearchOverlay + 结果列表。
+ * 输入由组件内部持有（展开状态变化时清空，展开时自动聚焦并弹出输入法）；
+ * 结果列表顶部避让状态栏 + 搜索胶囊，底部避让系统导航栏。
+ */
+@Composable
+private fun MiuixSettingsSearchOverlay(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onOpenRoute: (MiuixSettingsRoute) -> Unit
+) {
+    val blurActive = LocalMiuixBlurActive.current
+    val resultsListState = rememberLazyListState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 顶栏标题行 56dp（MiuixModuleTopBarHeight），44dp 搜索胶囊在其中垂直居中额外下移 2dp
+    val searchTopPadding = 2.dp
+    val resultsTopPadding = statusBarTop + searchTopPadding +
+        GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
+
+    GlassSearchOverlay(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = Modifier.fillMaxSize(),
+        label = "搜索设置",
+        scrollOffset = {
+            if (resultsListState.firstVisibleItemIndex == 0) {
+                resultsListState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                10_000f
+            }
+        },
+        searchTopPadding = { searchTopPadding },
+        blurEnabled = blurActive
+    ) { query ->
+        LaunchedEffect(query) {
+            if (resultsListState.firstVisibleItemIndex != 0 ||
+                resultsListState.firstVisibleItemScrollOffset != 0
+            ) {
+                resultsListState.scrollToItem(0)
+            }
+        }
+        val keyword = query.trim()
+        LazyColumn(
+            state = resultsListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = resultsTopPadding,
+                bottom = navigationBarBottom + 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (keyword.isEmpty()) {
+                item {
+                    SmallTitle(text = "搜索设置")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        BasicComponent(
+                            title = "输入关键词搜索设置项",
+                            summary = "可搜索：分类、预算、AI 记账、WebDAV、日志等"
+                        )
+                    }
+                }
+            } else {
+                val results = MiuixSettingsSearchIndex.search(keyword)
+                item {
+                    SmallTitle(text = "搜索结果（${results.size}）")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        if (results.isEmpty()) {
+                            BasicComponent(
+                                title = "未找到匹配的设置项",
+                                summary = "试试搜索：分类、预算、AI、WebDAV、日志"
+                            )
+                        } else {
+                            results.forEach { entry ->
+                                ArrowPreference(
+                                    title = entry.title,
+                                    summary = entry.path,
+                                    onClick = {
+                                        when (val action = entry.action) {
+                                            is SettingsSearchAction.Route -> {
+                                                onDismissRequest()
+                                                onOpenRoute(action.route)
+                                            }
+                                            SettingsSearchAction.ClearSearch -> onDismissRequest()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

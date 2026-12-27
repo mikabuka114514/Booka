@@ -132,8 +132,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.example.budgetapp.miuix.rememberMiuixBackdrop
+import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -295,7 +295,7 @@ fun MiuixStatsPage(
 
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
-    val tabBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+    val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
     val pagerState = key(state.pagerGeneration) {
         rememberPagerState(initialPage = STATS_CENTER_POSITION, pageCount = { STATS_TOTAL_PAGES })
@@ -331,7 +331,7 @@ fun MiuixStatsPage(
                     title = topBarTitle,
                     backdrop = tabBackdrop,
                     scrollBehavior = scrollBehavior,
-                    progressiveBlur = true,
+                    progressiveBlur = tabBackdrop != null,
                     stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
                         Row(
@@ -367,7 +367,7 @@ fun MiuixStatsPage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(tabBackdrop)
+                    .miuixLayerBackdrop(tabBackdrop)
                     .background(bgColor)
                     .scrollEdgeHaptic()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)

@@ -99,8 +99,8 @@ import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.example.budgetapp.miuix.rememberMiuixBackdrop
+import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -418,7 +418,7 @@ fun MiuixRecordTabScreen(
     // 记账页使用独立的页面级 backdrop 作为弹层玻璃的采样源，与资产/明细/统计页保持一致：
     // 若复用外层 MiuixMainShell 的 rootBackdrop，弹层节点本身位于祖先 layerBackdrop 的录制子树内，
     // Miuix 会跳过该次采样，导致菜单完全没有背景（透明直接叠在日历上）。
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = drawerBackground)
+    val pageBackdrop = rememberMiuixBackdrop(backgroundColor = drawerBackground)
     CompositionLocalProvider(
         LocalMiuixBackdrop provides pageBackdrop,
         LocalMiuixInRootScaffold provides true
@@ -443,6 +443,7 @@ fun MiuixRecordTabScreen(
                         largeTitle = topBarTitle,
                         subtitle = if (isYearTitle) " " else relativeDate,
                         backdrop = pageBackdrop,
+                        progressiveBlur = pageBackdrop != null,
                         scrollBehavior = null,
                         bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
                         titleAlpha = {
@@ -489,7 +490,7 @@ fun MiuixRecordTabScreen(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .layerBackdrop(pageBackdrop)
+                        .miuixLayerBackdrop(pageBackdrop)
                         .background(drawerBackground)
                         .clipToBounds()
                         .padding(top = innerPadding.calculateTopPadding())

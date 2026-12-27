@@ -44,7 +44,12 @@ fun MiuixSlidingTabRow(
     useHostGlassBackground: Boolean = false
 ) {
     val view = LocalView.current
-    val backdrop = LocalMiuixBackdrop.current ?: rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    val blurActive = LocalMiuixBlurActive.current
+    val hostBackdrop = LocalMiuixBackdrop.current
+    // rc06 的 GlassSegmentedTabRow 要求非空 Backdrop：模糊关闭时传一份未挂载的备用源并设 surfaceAlpha = 0f，
+    // 轨道退回实色填充，指示器与文字保持可见。
+    val fallbackBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    val effectiveBackdrop = if (blurActive) hostBackdrop ?: fallbackBackdrop else null
     val safeIndex = selectedTabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
     val avgTabWidth = if (tabs.isNotEmpty()) screenWidthDp / tabs.size else screenWidthDp
@@ -65,7 +70,7 @@ fun MiuixSlidingTabRow(
                     tabs = tabs,
                     selectedIndex = safeIndex,
                     onSelect = onSelect,
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     modifier = Modifier.fillMaxWidth(),
                     stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
                 )
@@ -74,8 +79,9 @@ fun MiuixSlidingTabRow(
                     tabs = tabs,
                     selectedIndex = safeIndex,
                     onSelect = onSelect,
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop ?: fallbackBackdrop,
                     modifier = Modifier.fillMaxWidth(),
+                    surfaceAlpha = if (blurActive) 1f else 0f,
                     stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
                 )
             }

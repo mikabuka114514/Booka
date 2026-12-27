@@ -120,8 +120,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -791,7 +789,7 @@ private fun MiuixAutoTrackConfirmScreen(
 
     val sheetBg = MiuixTheme.colorScheme.background
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val backdrop = rememberLayerBackdrop(backgroundColor = sheetBg)
+    val backdrop = rememberMiuixBackdrop(backgroundColor = sheetBg)
 
     var cardHeightPx by remember { mutableFloatStateOf(with(density) { 560.dp.toPx() }) }
     val peekPx = remember { MinimizedAutoTrackHandle.getPeekContentHeightPx(context).toFloat() }
@@ -879,7 +877,7 @@ private fun MiuixAutoTrackConfirmScreen(
                     .onSizeChanged { cardHeightPx = it.height.toFloat() }
                     .graphicsLayer { translationY = cardOffsetY.value }
                     .clip(sheetShape)
-                    .layerBackdrop(backdrop)
+                    .miuixLayerBackdrop(backdrop)
                     .background(sheetBg)
                     .border(
                         width = 0.5.dp,

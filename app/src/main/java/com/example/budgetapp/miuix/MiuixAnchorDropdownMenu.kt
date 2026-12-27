@@ -101,7 +101,7 @@ fun BoxScope.MiuixAnchorDropdownMenu(
     // 二级菜单叠加在一级菜单之上：录制一级菜单画面并与页面 backdrop 合成，
     // 让二级菜单的玻璃同时模糊到页面内容与背后的一级菜单（官方 GlassIconDropdownMenu 同款做法）。
     val secondaryActive = (show && submenuOpen) || submenuPresent
-    val primaryBackdrop = if (secondaryActive) rememberLayerBackdrop() else null
+    val primaryBackdrop = if (secondaryActive && LocalMiuixBlurActive.current) rememberLayerBackdrop() else null
     val secondaryBackdrop: Backdrop? = if (primaryBackdrop != null) {
         remember(pageBackdrop, primaryBackdrop) {
             object : Backdrop {
@@ -127,7 +127,7 @@ fun BoxScope.MiuixAnchorDropdownMenu(
 
     Box(
         modifier = Modifier.matchParentSize().then(
-            if (primaryBackdrop != null) Modifier.layerBackdrop(primaryBackdrop) else Modifier
+            if (primaryBackdrop != null) Modifier.miuixLayerBackdrop(primaryBackdrop) else Modifier
         )
     ) {
         GlassTransformPopup(

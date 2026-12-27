@@ -26,7 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import java.util.function.Consumer
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import android.view.View
 import androidx.compose.ui.viewinterop.AndroidView
@@ -78,21 +79,23 @@ class CustomViewDialog internal constructor(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 if (cancelText != null) {
-                                    TextButton(
-                                        text = cancelText,
+                                    GlassDialogButton(
                                         onClick = { dismiss() },
                                         modifier = Modifier.weight(1f)
-                                    )
+                                    ) {
+                                        Text(cancelText, style = MiuixTheme.textStyles.button)
+                                    }
                                 }
-                                TextButton(
-                                    text = confirmText,
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                GlassDialogButton(
                                     onClick = {
                                         dismiss()
                                         onConfirm?.run()
                                     },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    modifier = Modifier.weight(1f),
+                                    role = GlassDialogButtonRole.Primary
+                                ) {
+                                    Text(confirmText, style = MiuixTheme.textStyles.button)
+                                }
                             }
                         }
                     }
@@ -201,27 +204,26 @@ object MiuixDialogHelper {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            TextButton(
-                                text = cancelText,
+                            GlassDialogButton(
                                 onClick = { dismissAndRemove() },
                                 modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                text = confirmText,
-                                colors = if (isDestructive) {
-                                    ButtonDefaults.textButtonColors(
-                                        color = MiuixTheme.colorScheme.errorContainer,
-                                        textColor = MiuixTheme.colorScheme.onErrorContainer
-                                    )
-                                } else {
-                                    ButtonDefaults.textButtonColorsPrimary()
-                                },
+                            ) {
+                                Text(cancelText, style = MiuixTheme.textStyles.button)
+                            }
+                            GlassDialogButton(
                                 onClick = {
                                     dismissAndRemove()
                                     onConfirm.run()
                                 },
-                                modifier = Modifier.weight(1f)
-                            )
+                                modifier = Modifier.weight(1f),
+                                role = if (isDestructive) {
+                                    GlassDialogButtonRole.Destructive
+                                } else {
+                                    GlassDialogButtonRole.Primary
+                                }
+                            ) {
+                                Text(confirmText, style = MiuixTheme.textStyles.button)
+                            }
                         }
                     }
                 }
@@ -273,24 +275,27 @@ object MiuixDialogHelper {
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            TextButton(
-                                text = "拍照",
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            GlassDialogButton(
                                 onClick = { dismissAndRemove { onCamera.run() } },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            TextButton(
-                                text = "从相册选择",
+                                modifier = Modifier.fillMaxWidth(),
+                                role = GlassDialogButtonRole.Primary
+                            ) {
+                                Text("拍照", style = MiuixTheme.textStyles.button)
+                            }
+                            GlassDialogButton(
                                 onClick = { dismissAndRemove { onGallery.run() } },
                                 modifier = Modifier.fillMaxWidth()
-                            )
-                            TextButton(
-                                text = "取消",
+                            ) {
+                                Text("从相册选择", style = MiuixTheme.textStyles.button)
+                            }
+                            GlassDialogButton(
                                 onClick = { dismissAndRemove { onCancel.run() } },
                                 modifier = Modifier.fillMaxWidth()
-                            )
+                            ) {
+                                Text("取消", style = MiuixTheme.textStyles.button)
+                            }
                         }
                     }
                 }
@@ -358,16 +363,15 @@ object MiuixDialogHelper {
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                TextButton(
-                                    text = cancelText,
+                                GlassDialogButton(
                                     onClick = { dismissAndRemove() },
                                     modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    text = confirmText,
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                ) {
+                                    Text(cancelText, style = MiuixTheme.textStyles.button)
+                                }
+                                GlassDialogButton(
                                     onClick = {
                                         val trimmed = inputText.trim()
                                         if (trimmed.isEmpty()) {
@@ -376,8 +380,11 @@ object MiuixDialogHelper {
                                             dismissAndRemove { onConfirm.accept(trimmed) }
                                         }
                                     },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    modifier = Modifier.weight(1f),
+                                    role = GlassDialogButtonRole.Primary
+                                ) {
+                                    Text(confirmText, style = MiuixTheme.textStyles.button)
+                                }
                             }
                         }
                     }
@@ -434,20 +441,22 @@ object MiuixDialogHelper {
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             actions.forEachIndexed { index, label ->
-                                TextButton(
-                                    text = label,
+                                GlassDialogButton(
                                     onClick = { dismissAndRemove { onAction.accept(index) } },
                                     modifier = Modifier.fillMaxWidth()
-                                )
+                                ) {
+                                    Text(label, style = MiuixTheme.textStyles.button)
+                                }
                             }
-                            TextButton(
-                                text = "取消",
+                            GlassDialogButton(
                                 onClick = { dismissAndRemove() },
                                 modifier = Modifier.fillMaxWidth()
-                            )
+                            ) {
+                                Text("取消", style = MiuixTheme.textStyles.button)
+                            }
                         }
                     }
                 }

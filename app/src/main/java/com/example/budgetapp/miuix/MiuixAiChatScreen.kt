@@ -109,8 +109,6 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
@@ -234,7 +232,7 @@ private fun MiuixAiChatScreen(
     val context = LocalContext.current
     val hostView = LocalView.current
     val bgColor = MiuixTheme.colorScheme.background
-    val chatBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+    val chatBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
@@ -297,7 +295,7 @@ private fun MiuixAiChatScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(chatBackdrop)
+                            .miuixLayerBackdrop(chatBackdrop)
                             .background(bgColor)
                             .then(if (dialogMode) Modifier else Modifier.imePadding())
                     ) {
