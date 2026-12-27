@@ -36,6 +36,8 @@ public class AssistantConfig {
     private static final String KEY_AUTO_STRIP_ORDER_NO = "key_auto_track_strip_order_no";
     private static final String KEY_LOW_CONFIDENCE_CONFIRM = "key_auto_track_low_confidence_confirm";
     private static final String KEY_AUTO_TRACK_SILENT_POST = "key_auto_track_silent_post";
+    private static final String KEY_SEAMLESS_AI_FALLBACK = "key_auto_track_seamless_ai_fallback";
+    private static final String KEY_REFUND_MATCH_HINT = "key_auto_track_refund_match_hint";
 
     // 关键字管理 Key
     private static final String KEY_KEYWORDS_EXPENSE = "key_keywords_expense";
@@ -372,6 +374,24 @@ public class AssistantConfig {
 
     public void setAutoTrackSilentPostEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_AUTO_TRACK_SILENT_POST, enabled).apply();
+    }
+
+    /** 无感 AI 兜底：节点为空或本地 OCR 失败时自动截屏交 AI，仍需确认后入账（默认关闭）。 */
+    public boolean isSeamlessAiFallbackEnabled() {
+        return prefs.getBoolean(KEY_SEAMLESS_AI_FALLBACK, false);
+    }
+
+    public void setSeamlessAiFallbackEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_SEAMLESS_AI_FALLBACK, enabled).apply();
+    }
+
+    /** 疑似退款原单提示：收入类账单自动匹配近 90 天原单并提示手动抵扣（默认开启）。 */
+    public boolean isRefundMatchHintEnabled() {
+        return prefs.getBoolean(KEY_REFUND_MATCH_HINT, true);
+    }
+
+    public void setRefundMatchHintEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_REFUND_MATCH_HINT, enabled).apply();
     }
 
 }

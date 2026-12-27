@@ -352,6 +352,16 @@ public class SelectToSpeakService extends AccessibilityService {
                             }
                         });
                     }
+
+                    @Override
+                    public void onFailure(String reason) {
+                        handler.post(() -> {
+                            if (config == null || !config.isEnabled()) return;
+                            maybeTriggerSeamlessAiFallback(channel, "com.eg.android.AlipayGphone",
+                                    lastScanClassName == null ? "" : lastScanClassName,
+                                    "hidden_root_ocr_failed");
+                        });
+                    }
                 });
     }
 
@@ -1657,7 +1667,8 @@ public class SelectToSpeakService extends AccessibilityService {
                         "统一管道：节点文本不足或解析失败，转 OCR 兜底（nodeChars="
                                 + (text == null ? 0 : text.length()) + "）");
             }
-        } else {
+        } else if (!(routedChannel != null
+                && maybeTriggerSeamlessAiFallback(routedChannel, packageName, capturedClassName, "parse_failed"))) {
             resumeTrailingScanAfterUnifiedPipeline(packageName, capturedClassName, skippedWhileInFlight);
         }
     }
@@ -1760,6 +1771,15 @@ public class SelectToSpeakService extends AccessibilityService {
                                     "a11y_ocr_confirm", "统一管道·OCR兜底", bill.rawText);
                         });
                     }
+
+                    @Override
+                    public void onFailure(String reason) {
+                        handler.post(() -> {
+                            if (config == null || !config.isEnabled()) return;
+                            maybeTriggerSeamlessAiFallback(routedChannel, packageName,
+                                    capturedClassName, "ocr_failed");
+                        });
+                    }
                 });
         if (ocrTakenOver) {
             logHitSource(packageName, "统一管道");
@@ -1770,7 +1790,49 @@ public class SelectToSpeakService extends AccessibilityService {
             }
             return true;
         }
+        if (routedChannel != null
+                && maybeTriggerSeamlessAiFallback(routedChannel, packageName, capturedClassName, "empty_tree")) {
+            return true;
+        }
         return false;
+    }
+
+    /**
+     * 无感 AI 兜底（仅空节点 / 本地 OCR 解析失败时触发）：先校验当前页仍未切换且非敏感页，
+     * 再自动截屏交 AI 识别，结果仍走实时确认窗，绝不静默入账。返回 true 表示已接管本次兜底。
+     */
+    private boolean maybeTriggerSeamlessAiFallback(
+            com.example.budgetapp.util.autotrack.ChannelRule channel,
+            String packageName,
+            String capturedClassName,
+            String trigger) {
+        if (channel == null || packageName == null || packageName.isEmpty()) return false;
+        if (!com.example.budgetapp.util.autotrack.SeamlessAiFallback.isEnabled(this)) return false;
+        AccessibilityNodeInfo currentRoot = null;
+        try {
+            currentRoot = getRootInActiveWindow();
+            if (currentRoot == null) return false;
+            com.example.budgetapp.util.autotrack.SensitivePageGuard.Analysis sa =
+                    com.example.budgetapp.util.autotrack.SensitivePageGuard.analyzeSensitiveNode(currentRoot);
+            if (sa.verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) {
+                return false;
+            }
+            CharSequence pkgSeq = currentRoot.getPackageName();
+            String currentPkg = pkgSeq == null ? "" : pkgSeq.toString();
+            if (!packageName.equals(currentPkg) && !isBookaConfirmOverlayOnTop(currentPkg)) return false;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            recycleQuietly(currentRoot);
+        }
+        String cls = capturedClassName == null ? "" : capturedClassName;
+        String pageKey = packageName + "|" + cls;
+        boolean accepted = com.example.budgetapp.util.autotrack.SeamlessAiFallback.trigger(
+                this, packageName, getAppNameReadable(packageName), pageKey, trigger);
+        if (accepted) {
+            logHitSource(packageName, "无感AI兜底");
+        }
+        return accepted;
     }
 
     /**

@@ -63,7 +63,9 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
     var autoLinkAccount by remember { mutableStateOf(assistantConfig.isAutoLinkAccountEnabled) }
     var autoMemoryCategory by remember { mutableStateOf(assistantConfig.isAutoMemoryCategoryEnabled) }
     var autoScreenshotBill by remember { mutableStateOf(assistantConfig.isAutoScreenshotBillEnabled) }
+    var seamlessAiFallback by remember { mutableStateOf(assistantConfig.isSeamlessAiFallbackEnabled) }
     var autoDuplicateHint by remember { mutableStateOf(assistantConfig.isAutoDuplicateHintEnabled) }
+    var refundMatchHint by remember { mutableStateOf(assistantConfig.isRefundMatchHintEnabled) }
     var autoTag by remember { mutableStateOf(assistantConfig.isAutoTagEnabled) }
     var largeAmountConfirm by remember { mutableStateOf(assistantConfig.isLargeAmountConfirmEnabled) }
     var silentPostToast by remember { mutableStateOf(assistantConfig.isSilentPostToastEnabled) }
@@ -145,6 +147,15 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         onCheckedChange = {
                             autoScreenshotBill = it
                             assistantConfig.setAutoScreenshotBillEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "无感 AI 兜底识别",
+                        summary = "页面节点为空或本地 OCR 失败时自动截屏交 AI 识别并震动提示，未识别出账单则静默结束，仍需确认后入账",
+                        checked = seamlessAiFallback,
+                        onCheckedChange = {
+                            seamlessAiFallback = it
+                            assistantConfig.setSeamlessAiFallbackEnabled(it)
                         }
                     )
                 }
@@ -238,6 +249,15 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         onCheckedChange = {
                             autoDuplicateHint = it
                             assistantConfig.setAutoDuplicateHintEnabled(it)
+                        }
+                    )
+                    SwitchPreference(
+                        title = "疑似退款原单提示",
+                        summary = "收入类账单自动匹配近 90 天疑似原单，仅在详情/确认页提示，手动确认后抵扣",
+                        checked = refundMatchHint,
+                        onCheckedChange = {
+                            refundMatchHint = it
+                            assistantConfig.setRefundMatchHintEnabled(it)
                         }
                     )
                     SwitchPreference(

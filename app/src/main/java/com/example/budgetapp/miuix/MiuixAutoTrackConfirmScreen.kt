@@ -360,6 +360,7 @@ private fun MiuixAutoTrackConfirmScreen(
     LaunchedEffect(state.refundInflow, currentType, amountText, noteText, remarkText, transactionTime) {
         refundHintText = ""
         if (!state.refundInflow) return@LaunchedEffect
+        if (!com.example.budgetapp.util.AssistantConfig(context).isRefundMatchHintEnabled()) return@LaunchedEffect
         val parsedAmount = amountText.trim().toDoubleOrNull() ?: 0.0
         if (parsedAmount <= 0.0) return@LaunchedEffect
         kotlinx.coroutines.delay(180L)

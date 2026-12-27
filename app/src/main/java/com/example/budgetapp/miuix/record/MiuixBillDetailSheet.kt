@@ -114,6 +114,7 @@ internal fun MiuixBillDetailSheet(
         val current = tx
         refundCandidates = emptyList()
         if (current == null || current.amount <= 0.0 || !looksLikeRefund(current)) return@LaunchedEffect
+        if (!com.example.budgetapp.util.AssistantConfig(context).isRefundMatchHintEnabled()) return@LaunchedEffect
         val found = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = AppDatabase.getDatabase(context.applicationContext).transactionDao()
