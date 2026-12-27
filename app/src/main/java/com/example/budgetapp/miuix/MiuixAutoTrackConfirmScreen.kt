@@ -294,6 +294,7 @@ private fun MiuixAutoTrackConfirmScreen(
             }
         )
     }
+    var locationText by remember { mutableStateOf(state.location.orEmpty()) }
     var selectedAssetId by remember {
         mutableIntStateOf(
             if (state.selectedAssetId >= 0) state.selectedAssetId
@@ -333,8 +334,9 @@ private fun MiuixAutoTrackConfirmScreen(
                 loc?.let { String.format(java.util.Locale.US, "%.4f,%.4f", it.latitude, it.longitude) }
             }.getOrNull()
         }
-        if (!locText.isNullOrBlank() && !remarkText.contains(locText)) {
-            remarkText = if (remarkText.isBlank()) "位置 $locText" else "$remarkText · 位置 $locText"
+        if (!locText.isNullOrBlank() && locationText.isBlank()) {
+            // 自动定位只写入独立「位置」栏（保存到 Transaction.location），不再往备注里拼「位置 xx」。
+            locationText = locText
         }
     }
     LaunchedEffect(currentType, amountText, noteText, remarkText, transactionTime) {
@@ -556,6 +558,7 @@ private fun MiuixAutoTrackConfirmScreen(
         state.customCategory = customCategory
         state.note = noteText
         state.remark = remarkText
+        state.location = locationText
         state.targetObject = targetObject
         state.selectedAssetId = selectedAssetId
         state.transferToAssetId = transferToAssetId
@@ -1125,6 +1128,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                 onNoteChange = { noteText = it },
                                 remarkText = remarkText,
                                 onRemarkChange = { remarkText = it },
+                                locationText = locationText,
+                                onLocationChange = { locationText = it },
                                 transactionTime = transactionTime,
                                 onPickTime = {
                                     val cal = Calendar.getInstance().apply {
@@ -1451,7 +1456,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                             onSaveFailed,
                                             onSaveDuplicate,
                                             onSaveCommitted,
-                                            finalFingerprint
+                                            finalFingerprint,
+                                            locationText.trim()
                                         )
                                     }
 
@@ -2095,6 +2101,8 @@ private fun AutoTrackMainPage(
     onNoteChange: (String) -> Unit,
     remarkText: String,
     onRemarkChange: (String) -> Unit,
+    locationText: String = "",
+    onLocationChange: (String) -> Unit = {},
     transactionTime: Long,
     onPickTime: () -> Unit,
     excludeFromBudget: Boolean,
@@ -2893,6 +2901,40 @@ private fun AutoTrackMainPage(
                                 color = onSurface
                             ),
                             placeholder = "添加备注（可选）",
+                            placeholderTextStyle = TextStyle(
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                            ),
+                            cursorColor = primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "位置：",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        MiuixInlineTextField(
+                            value = locationText,
+                            onValueChange = onLocationChange,
+                            textStyle = TextStyle(
+                                fontSize = 14.sp,
+                                color = onSurface
+                            ),
+                            placeholder = "无",
                             placeholderTextStyle = TextStyle(
                                 fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)

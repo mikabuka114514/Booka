@@ -1115,20 +1115,25 @@ public final class DecisionEngine {
         } catch (Throwable ignored) {
         }
         String accountField = bill.account == null ? "" : bill.account.trim();
-        if (autoAssetEnabled && pkg != null) {
-            try {
-                if (!accountField.isEmpty()) {
-                    int byAccountRule = AutoAssetManager.matchUserRulesOnly(ctx, pkg, accountField);
-                    if (byAccountRule > 0) return byAccountRule;
+        // 截图 OCR 等入口拿不到来源包名（pkg == null）：用户规则仍按包名跳过，
+        // 但明确支付方式（如「付款方式：账户余额」）的规范匹配不依赖包名，传空串继续走 AssetAccountRules。
+        String rulePkg = pkg == null ? "" : pkg;
+        if (autoAssetEnabled) {
+            if (!rulePkg.isEmpty()) {
+                try {
+                    if (!accountField.isEmpty()) {
+                        int byAccountRule = AutoAssetManager.matchUserRulesOnly(ctx, rulePkg, accountField);
+                        if (byAccountRule > 0) return byAccountRule;
+                    }
+                    int byPageRule = AutoAssetManager.matchUserRulesOnly(ctx, rulePkg, bill.rawText);
+                    if (byPageRule > 0) return byPageRule;
+                } catch (Exception e) {
+                    debugLog("match user asset rules failed", e);
                 }
-                int byPageRule = AutoAssetManager.matchUserRulesOnly(ctx, pkg, bill.rawText);
-                if (byPageRule > 0) return byPageRule;
-            } catch (Exception e) {
-                debugLog("match user asset rules failed", e);
             }
             try {
                 if (!accountField.isEmpty()) {
-                    int byAccount = AutoAssetManager.matchByAssetRulesSnapshot(ctx, pkg, accountField);
+                    int byAccount = AutoAssetManager.matchByAssetRulesSnapshot(ctx, rulePkg, accountField);
                     if (byAccount > 0) return byAccount;
                 }
             } catch (Exception e) {
@@ -1142,10 +1147,10 @@ public final class DecisionEngine {
                     + (bill.merchant != null ? bill.merchant : "")).trim();
             com.example.budgetapp.recognition.LocalAutoTrackRulePack.AccountProfile profile =
                     com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchAccountProfile(profileText);
-            if (profile.hasMatch() && pkg != null) {
+            if (profile.hasMatch()) {
                 for (String hint : profile.lookupHints()) {
                     if (hint == null || hint.length() < 2) continue;
-                    int id = AutoAssetManager.matchAsset(ctx, pkg, hint);
+                    int id = AutoAssetManager.matchAsset(ctx, rulePkg, hint);
                     if (id > 0) return id;
                 }
             }

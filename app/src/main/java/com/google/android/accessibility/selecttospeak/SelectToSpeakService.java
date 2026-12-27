@@ -3146,13 +3146,22 @@ public class SelectToSpeakService extends AccessibilityService {
 
     /** 最终查重在 Room 写事务中执行，避免两个确认窗并发提交同一笔交易。 */
     public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onDuplicate, Runnable onCommitted, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
+        saveTransactionToDatabase(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow,
+                onSaved, onFailed, onDuplicate, onCommitted, fingerprint, "");
+    }
+
+    /** 带独立「位置」栏的确认窗保存入口：location 写入 Transaction.location，不再混入备注。 */
+    public static void saveTransactionToDatabase(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, Runnable onSaved, Runnable onFailed, Runnable onDuplicate, Runnable onCommitted, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint, String location) {
         Context appContext = context.getApplicationContext();
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
                 Transaction saved = persistTransactionSync(appContext, amount, type, category, subCategory, note, remark,
                         assetId, currencySymbol, photoPath, transactionTime, targetObject,
                         liabilityLoanType, excludeFromBudget, ledgerId, learnSource, suggestedCat,
-                        suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint);
+                        suggestedSub, excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint, location);
                 if (saved != null) {
                     try {
                         if (onCommitted != null) onCommitted.run();
@@ -3182,17 +3191,24 @@ public class SelectToSpeakService extends AccessibilityService {
         return persistTransactionSyncInternal(context, amount, type, category, subCategory, note, remark,
                 assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
                 excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
-                excludeFromStats, tags, pendingReimburse, refundInflow, null);
+                excludeFromStats, tags, pendingReimburse, refundInflow, null, "");
     }
 
     public static Transaction persistTransactionSync(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
         return persistTransactionSyncInternal(context, amount, type, category, subCategory, note, remark,
                 assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
                 excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
-                excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint);
+                excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint, "");
     }
 
-    private static Transaction persistTransactionSyncInternal(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint) {
+    public static Transaction persistTransactionSync(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint, String location) {
+        return persistTransactionSyncInternal(context, amount, type, category, subCategory, note, remark,
+                assetId, currencySymbol, photoPath, transactionTime, targetObject, liabilityLoanType,
+                excludeFromBudget, ledgerId, learnSource, suggestedCat, suggestedSub,
+                excludeFromStats, tags, pendingReimburse, refundInflow, fingerprint, location);
+    }
+
+    private static Transaction persistTransactionSyncInternal(Context context, double amount, int type, String category, String subCategory, String note, String remark, int assetId, String currencySymbol, String photoPath, long transactionTime, String targetObject, int liabilityLoanType, boolean excludeFromBudget, long ledgerId, int learnSource, String suggestedCat, String suggestedSub, boolean excludeFromStats, String tags, boolean pendingReimburse, boolean refundInflow, com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint fingerprint, String location) {
         Context appContext = context.getApplicationContext();
         AppDatabase db = AppDatabase.getDatabase(appContext);
             if (ledgerId > 0L) {
@@ -3260,6 +3276,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 t.amount = amount;
                 t.note = note;
                 t.remark = remark;
+                t.location = location == null ? "" : location.trim();
                 t.assetId = assetId;
                 t.currencySymbol = currencySymbol;
                 t.photoPath = photoPath;

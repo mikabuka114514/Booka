@@ -1400,6 +1400,7 @@ public final class AutoAccountingEngine {
                 bill = NormalizedTransactionAdapter.toLegacyParsedBill(normalized);
             }
             if (bill == null) return null;
+            fillAccountFromRawIfMissing(bill, raw);
             boolean amountConflict = reconcileDiscountedPageAmount(bill, raw);
             LocalRef ref = new LocalRef();
             ref.time = bill.time > 0 ? bill.time : now;
@@ -1441,6 +1442,20 @@ public final class AutoAccountingEngine {
         } catch (Throwable t) {
             Log.w(TAG, "buildLocalRef failed", t);
             return null;
+        }
+    }
+
+    /**
+     * 截图 OCR 走 LocalReceiptParser 时 bill.account 为空（不像 ParsedBill.Parser 会提取付款方式），
+     * 这里从原文的「付款方式 / 支付方式」等标签补提取一次，供 AssetAccountRules 规范匹配已有资产账户。
+     */
+    private static void fillAccountFromRawIfMissing(ParsedBill bill, String raw) {
+        if (bill == null || TextUtils.isEmpty(raw) || !isBlank(bill.account)) return;
+        try {
+            List<String> lines = Arrays.asList(raw.split("\\r?\\n"));
+            String instrument = LabelValueExtractor.extractPaymentInstrument(lines);
+            if (!isBlank(instrument)) bill.account = instrument.trim();
+        } catch (Throwable ignored) {
         }
     }
 

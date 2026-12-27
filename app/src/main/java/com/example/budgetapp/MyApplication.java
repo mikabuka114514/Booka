@@ -188,6 +188,14 @@ public class MyApplication extends Application {
             }
         });
 
+        // 预热自动记账的资产账户匹配快照，避免冷启动首笔账单匹配不到账户
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                com.example.budgetapp.util.AutoAssetManager.warmUpAssetSnapshot(this);
+            } catch (Throwable ignored) {
+            }
+        });
+
         // 检查是否有活期理财资产，自动安排每日计息闹钟
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
