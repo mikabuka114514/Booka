@@ -71,8 +71,9 @@ internal data class SettingsWhatsNewAnnouncement(
 
 /**
  * 设置页顶部新功能卡片的内容来源与关闭状态：
- * - 内容自动取当前版本更新日志（release_highlights.json / 缓存）里标注「新增」的新功能条目，
- *   无需在代码中手动维护功能清单；新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
+ * - 内容自动取当前版本更新日志（release_highlights.json / 缓存）里的新功能条目
+ *   （按「新增 / 支持」等措辞筛选并排除修复清理条目），无需在代码中手动维护功能清单；
+ *   新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
  * - 每条新功能借助设置搜索索引 [MiuixSettingsSearchIndex] 自动匹配对应的设置子页路由；
  * - 点 ❌ 关闭后记住当次 id，同一份内容不再出现，下一次有新功能时自动重新出现。
  */
@@ -80,9 +81,15 @@ internal object SettingsWhatsNewStore {
 
     private const val PREFS_NAME = "settings_whats_new_prefs"
     private const val KEY_DISMISSED_ID = "dismissed_announcement_id"
-    private const val NEW_FEATURE_MARKER = "新增"
-    private const val MAX_FEATURES = 6
+    private const val MAX_FEATURES = 8
     private const val MIN_MATCH_SCORE = 12
+
+    // 新功能判定：含「移除 / 删除 / 回滚」的修复清理条目一律不算（如「移除新增菜单里…」）；
+    // 含「新增 / 上线」直接算新功能；含「支持」且没有修复、调整、重构等改进词才算新功能。
+    private val strongFeatureMarkers = listOf("新增", "上线")
+    private val weakFeatureMarkers = listOf("支持")
+    private val hardNonFeatureMarkers = listOf("移除", "删除", "回滚")
+    private val softNonFeatureMarkers = listOf("修复", "修正", "精简", "重构", "统一", "调整", "优化", "替换", "区分")
 
     private val accentPalette = listOf(
         Color(0xFF7B61FF),
@@ -95,12 +102,22 @@ internal object SettingsWhatsNewStore {
 
     private val titleTokenSeparators = Regex("[\\s/()（）·]+")
 
-    /** 由当前版本的更新日志自动生成卡片内容；没有「新增」类新功能时返回 null（不展示卡片）。 */
+    /** 判断一条更新日志是否为真正的新功能（排除「移除新增菜单…」这类提到“新增”的清理修复条目）。 */
+    fun isNewFeatureItem(text: String): Boolean {
+        if (hardNonFeatureMarkers.any { text.contains(it) }) return false
+        if (strongFeatureMarkers.any { text.contains(it) }) return true
+        if (weakFeatureMarkers.any { text.contains(it) }) {
+            return softNonFeatureMarkers.none { text.contains(it) }
+        }
+        return false
+    }
+
+    /** 由当前版本的更新日志自动生成卡片内容；没有符合条件的新功能时返回 null（不展示卡片）。 */
     fun buildAnnouncement(highlight: ReleaseHighlight): SettingsWhatsNewAnnouncement? {
         val version = highlight.version.trim()
         val featureTexts = highlight.items
             .map { it.trim() }
-            .filter { it.isNotEmpty() && it.contains(NEW_FEATURE_MARKER) }
+            .filter { it.isNotEmpty() && isNewFeatureItem(it) }
             .distinct()
         if (featureTexts.isEmpty()) return null
         val features = featureTexts.take(MAX_FEATURES).mapIndexed { index, text ->
