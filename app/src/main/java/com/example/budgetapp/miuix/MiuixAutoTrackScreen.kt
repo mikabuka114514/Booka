@@ -108,7 +108,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssistantManager),
                         title = "记账助手设置",
-                        summary = "无障碍读屏、银行短信、截图与小爱等自动记账通道",
+                        summary = "无障碍读屏、银行短信、剪贴板短信、截图与小爱等自动记账通道",
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.AssistantManager)
                                 ?: context.startActivity(Intent(context, AssistantManagerActivity::class.java))

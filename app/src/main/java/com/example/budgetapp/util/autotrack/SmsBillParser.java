@@ -26,6 +26,10 @@ public final class SmsBillParser {
     private static final String KEY_FILTER_WORDS = "sms_filter_words";
     private static final String KEY_ENABLE = "sms_enable";
     private static final String KEY_DELIVERY_MODE = "sms_delivery_mode";
+    /** 剪贴板短信自动识别开关（独立于需短信权限的广播通道，默认关闭）。 */
+    private static final String KEY_CLIPBOARD_ENABLE = "clipboard_sms_enable";
+    /** 最近一次已处理的剪贴板文本指纹，避免回到应用时重复弹窗。 */
+    private static final String KEY_CLIPBOARD_LAST_FINGERPRINT = "clipboard_sms_last_fingerprint";
     private static final int MAX_SMS_LENGTH = 2000;
 
     /** 识别到银行/支付动账短信后：通知栏提示「点击核对入账」（默认，不打断当前操作）。 */
@@ -70,6 +74,32 @@ public final class SmsBillParser {
         if (ctx == null) return;
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit().putInt(KEY_DELIVERY_MODE, normalizeDeliveryMode(mode)).apply();
+    }
+
+    /** 剪贴板短信自动识别开关：默认关闭，无需短信权限。 */
+    public static boolean isClipboardIntakeEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CLIPBOARD_ENABLE, false);
+    }
+
+    public static void setClipboardIntakeEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_CLIPBOARD_ENABLE, enabled).apply();
+    }
+
+    public static String getClipboardLastFingerprint(Context ctx) {
+        if (ctx == null) return "";
+        return ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_CLIPBOARD_LAST_FINGERPRINT, "");
+    }
+
+    public static void setClipboardLastFingerprint(Context ctx, String fingerprint) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_CLIPBOARD_LAST_FINGERPRINT,
+                        fingerprint == null ? "" : fingerprint).apply();
     }
 
     /** 非法/历史值统一回落到通知栏核对，保证升级后行为不变。 */

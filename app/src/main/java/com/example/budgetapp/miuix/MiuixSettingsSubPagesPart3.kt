@@ -946,6 +946,7 @@ internal fun MiuixAssistantManagerScreen(
     var autoTrack by remember { mutableStateOf(config.isEnabled) }
     var smsBillEnabled by remember { mutableStateOf(SmsBillParser.isEnabled(context)) }
     var smsDeliveryMode by remember { mutableIntStateOf(SmsBillParser.getDeliveryMode(context)) }
+    var clipboardSmsEnabled by remember { mutableStateOf(SmsBillParser.isClipboardIntakeEnabled(context)) }
     var assetsEnabled by remember { mutableStateOf(config.isAssetsEnabled) }
     var detailsEnabled by remember { mutableStateOf(config.isDetailsEnabled) }
     var vectorEnabled by remember { mutableStateOf(VectorConfig.isEnabled(context)) }
@@ -1083,7 +1084,20 @@ internal fun MiuixAssistantManagerScreen(
                                 }
                             }
                         )
-                        if (smsBillEnabled) {
+                        SwitchPreference(
+                            title = "复制短信自动识别",
+                            summary = "复制银行/支付动账短信后打开或切回软件，纯本地自动识别并按所选核对方式提示（无需短信权限）",
+                            checked = clipboardSmsEnabled,
+                            onCheckedChange = { checked ->
+                                SmsBillParser.setClipboardIntakeEnabled(context, checked)
+                                clipboardSmsEnabled = checked
+                                MiuixToastHelper.showShort(
+                                    context,
+                                    if (checked) "已开启复制短信自动识别" else "已关闭复制短信自动识别"
+                                )
+                            }
+                        )
+                        if (smsBillEnabled || clipboardSmsEnabled) {
                             val smsModeOrder = listOf(
                                 SmsBillParser.DELIVERY_NOTIFICATION,
                                 SmsBillParser.DELIVERY_HEADS_UP,

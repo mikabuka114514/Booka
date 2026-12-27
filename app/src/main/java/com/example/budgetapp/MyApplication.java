@@ -21,6 +21,9 @@ public class MyApplication extends Application {
     // 全局静态变量，记录当前是否已经解锁过
     public static boolean isUnlocked = false;
 
+    // 应用是否刚回到前台，用于剪贴板短信只检查一次
+    private volatile boolean clipboardSmsCheckPending = true;
+
     private final Shizuku.OnBinderReceivedListener binderReceivedListener = () -> {
         // Shizuku Binder 连接成功，如果已有权限则立即做一次自愈加固
         // 粘性监听器在 Binder 已就绪时会在调用线程同步回调，内部是 Shizuku shell IPC，必须离开主线程。
@@ -104,7 +107,9 @@ public class MyApplication extends Application {
         try {
             androidx.lifecycle.ProcessLifecycleOwner.get().getLifecycle().addObserver(
                     (androidx.lifecycle.LifecycleEventObserver) (source, event) -> {
-                        if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                            clipboardSmsCheckPending = true;
+                        } else if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                             isUnlocked = false;
                         }
                     });
@@ -135,6 +140,14 @@ public class MyApplication extends Application {
                         // 去除跳转动画，让遮挡更自然
                         intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION); 
                         activity.startActivity(intent);
+                    } else if (clipboardSmsCheckPending) {
+                        // 剪贴板短信自动识别：应用回到前台且已解锁时检查一次
+                        clipboardSmsCheckPending = false;
+                        try {
+                            com.example.budgetapp.util.autotrack.ClipboardSmsIntake
+                                    .checkOnForeground(MyApplication.this);
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
             }
