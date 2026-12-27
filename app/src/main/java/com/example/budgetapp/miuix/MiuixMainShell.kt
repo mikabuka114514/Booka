@@ -36,11 +36,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -100,20 +98,21 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.ui.draw.shadow
 
 private val TabSlideEasing = CubicBezierEasing(0.20f, 0.90f, 0.22f, 1.0f)
 
@@ -565,47 +564,17 @@ private fun MiuixMainShell(
                             controller.selectTab(destId)
                         }
                     },
-                    reserveDockActionSpace = quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE
-                )
-
-                if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .graphicsLayer {
-                                alpha = navAlpha
-                                translationY = (1f - navProgress) * launchNavOffsetPx
-                            }
-                            .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 10.dp)
-                            .size(GlassNavigationBarDefaults.Height)
-                            .glassPopupAnchor(
-                                quickAddAnchor,
-                                cornerRadius = GlassNavigationBarDefaults.Height / 2,
-                                floating = true
-                            )
-                            .shadow(elevation = 8.dp, shape = CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.surfaceContainer)
-                            .combinedClickable(
-                                onClickLabel = "记一笔",
-                                role = Role.Button,
+                    trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
+                        {
+                            MiuixDockQuickAddButton(
+                                anchor = quickAddAnchor,
+                                backdrop = rootBackdrop,
                                 onClick = quickAddOnClick,
-                                onLongClickLabel = "快捷记一笔",
                                 onLongClick = quickAddOnLongClick
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Add,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(MiuixTopBarActionIconSize)
-                                .glassPopupAnchorContent(quickAddAnchor),
-                            tint = MiuixTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+                            )
+                        }
+                    } else null
+                )
 
                 QuickRecordSheet(
                     show = recordState.quickRecordShow,
@@ -634,32 +603,38 @@ private fun MiuixMainShell(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomEnd
                 ) {
-                    Box(
+                    GlassFloatingActionButton(
+                        onClick = quickAddOnClick,
                         modifier = Modifier
                             .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
-                            .size(52.dp)
                             .glassPopupAnchor(
                                 quickAddAnchor,
-                                cornerRadius = 26.dp,
+                                cornerRadius = GlassFloatingActionButtonDefaults.Size / 2,
                                 floating = true
-                            )
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.primary)
-                            .combinedClickable(
-                                onClickLabel = "记一笔",
-                                role = Role.Button,
-                                onClick = quickAddOnClick,
-                                onLongClickLabel = "快捷记一笔",
-                                onLongClick = quickAddOnLongClick
                             ),
-                        contentAlignment = Alignment.Center
+                        backdrop = rootBackdrop
                     ) {
-                        Text(
-                            text = "+",
-                            color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .combinedClickable(
+                                    onClickLabel = "记一笔",
+                                    role = Role.Button,
+                                    onClick = quickAddOnClick,
+                                    onLongClickLabel = "快捷记一笔",
+                                    onLongClick = quickAddOnLongClick
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MiuixSymbolIcon(
+                                symbol = MiuixIcons.Symbol.Add,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(MiuixTopBarActionIconSize)
+                                    .glassPopupAnchorContent(quickAddAnchor),
+                                tint = LocalContentColor.current
+                            )
+                        }
                     }
                 }
             }
@@ -777,6 +752,51 @@ private fun LedgerQuickSwitcherItem(
                 text = badge,
                 fontSize = 11.sp,
                 color = if (selected) colors.primary else colors.onSurfaceVariantSummary
+            )
+        }
+    }
+}
+
+/**
+ * 底栏右侧「记一笔」圆形按钮：作为 GlassNavigationBar 的 trailingAction 使用 Miuix 官方 GlassIconButton，
+ * 与底栏共用同一套玻璃材质、高度和弹出锚点（GlassTransformPopup 从按钮原位展开）。
+ */
+@Composable
+private fun MiuixDockQuickAddButton(
+    anchor: GlassPopupAnchor,
+    backdrop: Backdrop?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    GlassIconButton(
+        onClick = onClick,
+        modifier = Modifier.glassPopupAnchor(
+            anchor,
+            cornerRadius = GlassNavigationBarDefaults.Height / 2,
+            floating = true
+        ),
+        backdrop = backdrop,
+        size = GlassNavigationBarDefaults.Height
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(
+                    onClickLabel = "记一笔",
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClickLabel = "快捷记一笔",
+                    onLongClick = onLongClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Add,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(MiuixTopBarActionIconSize)
+                    .glassPopupAnchorContent(anchor),
+                tint = MiuixTheme.colorScheme.onSurface
             )
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -262,7 +263,7 @@ fun MiuixOs4FloatingNavBar(
     modifier: Modifier = Modifier,
     onRecordLongPress: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
-    reserveDockActionSpace: Boolean = false
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     val hostView = LocalView.current
     val selectedIndex = tabs.indexOfFirst { it.destinationId == selectedDestinationId }
@@ -273,24 +274,29 @@ fun MiuixOs4FloatingNavBar(
             label = tab.label
         )
     }
-    val endPadding = if (reserveDockActionSpace) {
-        20.dp + GlassNavigationBarDefaults.Height + 12.dp
-    } else {
-        20.dp
+    val density = LocalDensity.current
+    val trailingActionWidthPx = with(density) {
+        if (trailingAction != null) {
+            (GlassNavigationBarDefaults.Height + GlassNavigationBarDefaults.ActionSpacing).toPx()
+        } else {
+            0f
+        }
     }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = endPadding, top = 10.dp, bottom = 10.dp)
-            .pointerInput(tabs) {
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp)
+            .pointerInput(tabs, trailingAction != null) {
                 val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                 coroutineScope {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val tabCount = tabs.size.coerceAtLeast(1)
-                        val idx = ((down.position.x / size.width.toFloat().coerceAtLeast(1f)) * tabCount)
+                        // 底栏尾部可能有独立操作按钮（记一笔），长按命中区只覆盖玻璃胶囊本身
+                        val tabsWidth = (size.width.toFloat() - trailingActionWidthPx).coerceAtLeast(1f)
+                        val idx = ((down.position.x / tabsWidth) * tabCount)
                             .toInt()
                             .coerceIn(0, tabCount - 1)
                         val tab = tabs[idx]
@@ -320,7 +326,8 @@ fun MiuixOs4FloatingNavBar(
             },
             backdrop = backdrop,
             defaultWindowInsetsPadding = false,
-            stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke())
+            stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke()),
+            trailingAction = trailingAction
         )
     }
 }
