@@ -1,5 +1,6 @@
 package com.example.budgetapp.miuix
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -11,9 +12,9 @@ data class TopBarOverflowItem(
     val onClick: () -> Unit
 )
 
-/** 主页面顶栏的「更多」溢出菜单：承载用户在设置中收起、不再直接显示在顶栏的图标。 */
+/** 主页面顶栏的「更多」溢出菜单：承载用户在设置中收起、不再直接显示在顶栏的图标。需要放在页面根 BoxScope 内。 */
 @Composable
-internal fun TopBarOverflowPopup(
+internal fun BoxScope.TopBarOverflowPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
     anchorBounds: Rect,

@@ -7,16 +7,11 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
@@ -24,32 +19,15 @@ import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.LedgerEntity
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -105,12 +83,14 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-private val TabSlideEasing = CubicBezierEasing(0.20f, 0.90f, 0.22f, 1.0f)
 
 class MiuixMainShellController private constructor(
     initialTabId: Int,
@@ -292,6 +272,7 @@ private fun MiuixMainShell(
         )
     }
     var showLedgerSwitcher by remember { mutableStateOf(false) }
+    var navBarBounds by remember { mutableStateOf(Rect.Zero) }
     val stateHolder = rememberSaveableStateHolder()
 
     var navHeightPx by remember { mutableIntStateOf(0) }
@@ -377,42 +358,6 @@ private fun MiuixMainShell(
         }
         val bgColor = MiuixTheme.colorScheme.background
         val rootBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
-        val launchContext = LocalContext.current
-        val launchDurationMs = MotionPolicy.durationOrZero(launchContext, 340)
-        val launchNavDurationMs = MotionPolicy.durationOrZero(launchContext, 280)
-        val launchOffsetPx = with(LocalDensity.current) { 18.dp.toPx() }
-        val launchNavOffsetPx = with(LocalDensity.current) { 14.dp.toPx() }
-        var hasEntered by remember { mutableStateOf(launchDurationMs == 0) }
-        LaunchedEffect(Unit) {
-            if (!hasEntered) hasEntered = true
-        }
-        val contentAlpha by animateFloatAsState(
-            targetValue = if (hasEntered) 1f else 0f,
-            animationSpec = tween(durationMillis = MotionPolicy.durationOrZero(launchContext, 280)),
-            label = "launch_content_alpha"
-        )
-        val contentProgress by animateFloatAsState(
-            targetValue = if (hasEntered) 1f else 0f,
-            animationSpec = tween(durationMillis = launchDurationMs, easing = TabSlideEasing),
-            label = "launch_content_offset"
-        )
-        val navAlpha by animateFloatAsState(
-            targetValue = if (hasEntered) 1f else 0f,
-            animationSpec = tween(
-                durationMillis = launchNavDurationMs,
-                delayMillis = if (launchNavDurationMs == 0) 0 else 60
-            ),
-            label = "launch_nav_alpha"
-        )
-        val navProgress by animateFloatAsState(
-            targetValue = if (hasEntered) 1f else 0f,
-            animationSpec = tween(
-                durationMillis = launchNavDurationMs,
-                delayMillis = if (launchNavDurationMs == 0) 0 else 60,
-                easing = TabSlideEasing
-            ),
-            label = "launch_nav_offset"
-        )
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides rootBackdrop,
@@ -429,10 +374,6 @@ private fun MiuixMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = contentAlpha
-                            translationY = (1f - contentProgress) * launchOffsetPx
-                        }
                         .layerBackdrop(rootBackdrop)
                         .background(bgColor)
                 ) {
@@ -488,50 +429,25 @@ private fun MiuixMainShell(
                     }
                 }
 
-                if (showLedgerSwitcher && multiLedgerEnabled == true) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { showLedgerSwitcher = false }
-                    )
+                val activeLedgerIdResolved = activeLedgerId ?: LedgerManager.DEFAULT_LEDGER_ID
+                val unarchivedLedgers = remember(allLedgers) {
+                    allLedgers.orEmpty().filter { !it.isArchived }
                 }
-
-                AnimatedVisibility(
-                    visible = showLedgerSwitcher && multiLedgerEnabled == true,
-                    enter = fadeIn(tween(160)) + scaleIn(
-                        initialScale = 0.90f,
-                        animationSpec = tween(180),
-                        transformOrigin = TransformOrigin(0.2f, 1f)
-                    ),
-                    exit = fadeOut(tween(120)) + scaleOut(
-                        targetScale = 0.92f,
-                        animationSpec = tween(120),
-                        transformOrigin = TransformOrigin(0.2f, 1f)
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, end = 20.dp, bottom = bottomClearance + 4.dp)
-                ) {
-                    val activeId = activeLedgerId ?: LedgerManager.DEFAULT_LEDGER_ID
-                    val unarchivedLedgers = remember(allLedgers) {
-                        allLedgers.orEmpty().filter { !it.isArchived }
+                MiuixLedgerSwitcherMenu(
+                    show = showLedgerSwitcher && multiLedgerEnabled == true,
+                    onDismissRequest = { showLedgerSwitcher = false },
+                    anchorBounds = navBarBounds,
+                    activeLedgerId = activeLedgerIdResolved,
+                    ledgers = unarchivedLedgers,
+                    onSelectLedger = { ledgerId ->
+                        showLedgerSwitcher = false
+                        viewModel.selectLedger(ledgerId)
+                    },
+                    onManageLedgers = {
+                        showLedgerSwitcher = false
+                        MiuixLedgerManagerActivity.start(context)
                     }
-                    LedgerQuickSwitcherPopup(
-                        activeLedgerId = activeId,
-                        ledgers = unarchivedLedgers,
-                        onSelectLedger = { ledgerId ->
-                            showLedgerSwitcher = false
-                            viewModel.selectLedger(ledgerId)
-                        },
-                        onManageLedgers = {
-                            showLedgerSwitcher = false
-                            MiuixLedgerManagerActivity.start(context)
-                        }
-                    )
-                }
+                )
 
                 MiuixOs4FloatingNavBar(
                     tabs = visibleTabs,
@@ -539,10 +455,7 @@ private fun MiuixMainShell(
                     backdrop = rootBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            alpha = navAlpha
-                            translationY = (1f - navProgress) * launchNavOffsetPx
-                        }
+                        .onGloballyPositioned { navBarBounds = it.boundsInWindow() }
                         .onSizeChanged { navHeightPx = it.height },
                     onRecordLongPress = if (multiLedgerEnabled == true) {
                         {
@@ -636,96 +549,55 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
     }
 }
 
+/** 多账本快捷切换菜单：锚定底栏的 Miuix 官方 GlassPopup，替代原先手写 AnimatedVisibility 卡片弹窗。 */
 @Composable
-private fun LedgerQuickSwitcherPopup(
+private fun BoxScope.MiuixLedgerSwitcherMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    anchorBounds: Rect,
     activeLedgerId: Long,
     ledgers: List<LedgerEntity>,
     onSelectLedger: (Long) -> Unit,
     onManageLedgers: () -> Unit
 ) {
-    val colors = MiuixTheme.colorScheme
-    Card(
-        modifier = Modifier.widthIn(min = 168.dp, max = 232.dp),
-        cornerRadius = 18.dp,
-        insideMargin = PaddingValues(6.dp)
+    GlassPopup(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        anchorBounds = anchorBounds,
+        backdrop = LocalMiuixBackdrop.current,
+        sizing = GlassPopupSizing(minWidth = 200.dp, maxWidth = 300.dp, maxHeight = 420.dp),
+        horizontalAlignment = Alignment.Start
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            LedgerQuickSwitcherItem(
-                label = "总账本",
-                badge = "汇总",
-                selected = activeLedgerId == LedgerManager.TOTAL_LEDGER_ID,
-                onClick = { onSelectLedger(LedgerManager.TOTAL_LEDGER_ID) }
-            )
-            ledgers.forEach { ledger ->
-                val badge = when {
-                    ledger.isAaMode() -> "AA"
-                    ledger.isDefault -> "默认"
-                    else -> null
-                }
-                LedgerQuickSwitcherItem(
-                    label = ledger.name.ifBlank { "未命名账本" },
-                    badge = badge,
-                    selected = activeLedgerId == ledger.id,
-                    onClick = { onSelectLedger(ledger.id) }
-                )
-            }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = colors.dividerLine.copy(alpha = 0.5f)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onManageLedgers)
-                    .padding(horizontal = 12.dp, vertical = 9.dp)
-            ) {
-                Text(
-                    text = "管理账本…",
-                    fontSize = 13.sp,
-                    color = colors.onSurfaceVariantSummary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LedgerQuickSwitcherItem(
-    label: String,
-    badge: String?,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = MiuixTheme.colorScheme
-    val bg = if (selected) colors.primary.copy(alpha = 0.14f) else Color.Transparent
-    val fg = if (selected) colors.primary else colors.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+        GlassPopupItem(
+            text = "总账本",
+            summary = "汇总",
+            selected = activeLedgerId == LedgerManager.TOTAL_LEDGER_ID,
+            onClick = { onSelectLedger(LedgerManager.TOTAL_LEDGER_ID) }
         )
-        if (!badge.isNullOrEmpty()) {
-            Text(
-                text = badge,
-                fontSize = 11.sp,
-                color = if (selected) colors.primary else colors.onSurfaceVariantSummary
+        ledgers.forEach { ledger ->
+            val badge = when {
+                ledger.isAaMode() -> "AA"
+                ledger.isDefault -> "默认"
+                else -> null
+            }
+            GlassPopupItem(
+                text = ledger.name.ifBlank { "未命名账本" },
+                summary = badge,
+                selected = activeLedgerId == ledger.id,
+                onClick = { onSelectLedger(ledger.id) }
             )
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(
+                horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+                vertical = GlassPopupDefaults.DividerPaddingVertical
+            ),
+            color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f)
+        )
+        GlassPopupItem(
+            text = "管理账本…",
+            onClick = onManageLedgers
+        )
     }
 }
 

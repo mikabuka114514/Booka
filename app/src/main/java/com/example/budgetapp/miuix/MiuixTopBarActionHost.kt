@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -553,9 +554,9 @@ fun rememberTopBarOverflowItems(
     return result
 }
 
-/** 统一承载跨页面按钮所需的弹窗（筛选菜单、预算加号菜单、资产新增菜单、账户排序弹窗）。 */
+/** 统一承载跨页面按钮所需的弹窗（筛选菜单、预算加号菜单、资产新增菜单、账户排序弹窗）。需要放在页面根 BoxScope 内。 */
 @Composable
-fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
+fun BoxScope.MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
     val filterIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
     val addIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Add)
     val timerIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Timer)
