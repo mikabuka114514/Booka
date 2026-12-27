@@ -532,7 +532,8 @@ fun rememberTopBarOverflowItems(
                     TopBarOverflowItem(
                         label = host.labelFor(item),
                         icon = icon,
-                        onClick = { host.invoke(item.id, null, fromOverflow = true) }
+                        onClick = { host.invoke(item.id, null, fromOverflow = true) },
+                        id = item.id
                     )
                 )
             }
@@ -606,20 +607,6 @@ fun MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
             onClick = {
                 host.resetDetailsFilter()
                 host.showFilterMenu = false
-            }
-        )
-        GlassPopupItem(
-            text = "效率工具箱",
-            onClick = {
-                host.showFilterMenu = false
-                MiuixFeatureCenterActivity.start(host.context)
-            }
-        )
-        GlassPopupItem(
-            text = "设置",
-            onClick = {
-                host.showFilterMenu = false
-                host.context.startActivity(Intent(host.context, SettingsActivity::class.java))
             }
         )
     }
