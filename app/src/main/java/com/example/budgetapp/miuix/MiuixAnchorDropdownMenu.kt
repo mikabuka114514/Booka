@@ -1,19 +1,43 @@
 package com.example.budgetapp.miuix
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.glass.GlassPopup
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassSecondaryPopup
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
 
 /**
- * 下拉菜单条目：默认点击后关闭菜单并执行 [onClick]；子菜单触发项可设 closeOnClick = false。
+ * 下拉菜单条目：默认点击后关闭菜单并执行 [onClick]；带 [submenu] 的条目点击后以官方二级菜单展开。
  */
 data class MiuixMenuEntry(
     val label: String,
@@ -22,47 +46,177 @@ data class MiuixMenuEntry(
     val showArrow: Boolean = false,
     val enabled: Boolean = true,
     val closeOnClick: Boolean = true,
-    val onClick: () -> Unit = {}
+    val onClick: () -> Unit = {},
+    val submenu: List<MiuixMenuEntry>? = null
 )
 
 /**
- * 顶栏锚点下拉菜单：直接使用 Miuix 官方 [GlassPopup] + [GlassPopupItem]，
- * 由官方组件负责锚点定位、边缘展开动画、玻璃材质、按压反馈与外部点击/返回关闭。
+ * 顶栏锚点下拉菜单：使用 Miuix 官方 [GlassTransformPopup] + [GlassPopupItem]，
+ * 菜单由锚点按钮原位变形展开（与明细页「更多」菜单同款动画），背景以页面 backdrop 采样实现真实玻璃模糊；
+ * 带 [MiuixMenuEntry.submenu] 的条目通过官方 [GlassSecondaryPopup] 叠加展开二级菜单（一级菜单缩小压暗），
+ * 二级菜单 backdrop 按官方 GlassIconDropdownMenu 的做法把页面背景与一级菜单画面合成，模糊不掉背后的一级菜单。
  * 需要放在页面根部的 BoxScope 内调用，避免被锚点所在容器裁剪。
  *
- * @param anchorBounds 锚点按钮在 window 中的 bounds（px），菜单默认与其右边缘对齐并出现在下方（空间不足时翻到上方）。
+ * @param anchor 锚点按钮的 [GlassPopupAnchor]（按钮需挂 `Modifier.glassPopupAnchor(anchor, ...)`）。
  */
 @Composable
 fun BoxScope.MiuixAnchorDropdownMenu(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    anchorBounds: Rect,
+    anchor: GlassPopupAnchor,
     entries: List<MiuixMenuEntry>,
     maxHeight: Dp = 480.dp,
     modifier: Modifier = Modifier
 ) {
     if (entries.isEmpty()) return
-    GlassPopup(
-        show = show,
-        onDismissRequest = onDismissRequest,
-        anchorBounds = anchorBounds,
-        backdrop = LocalMiuixBackdrop.current,
-        modifier = modifier,
-        sizing = GlassPopupSizing(maxHeight = maxHeight),
-        horizontalAlignment = Alignment.End
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val pageBackdrop = LocalMiuixBackdrop.current
+
+    var submenuIndex by remember { mutableStateOf(-1) }
+    var submenuPresent by remember { mutableStateOf(false) }
+    var submenuAnchor by remember { mutableStateOf(Rect.Zero) }
+    var submenuSnapshot by remember { mutableStateOf<MiuixMenuEntry?>(null) }
+    val rowBounds = remember { mutableStateMapOf<Int, Rect>() }
+    var menuWidth by remember { mutableStateOf(0.dp) }
+
+    val submenuOpen = submenuIndex >= 0
+    val submenuEntry = entries.getOrNull(submenuIndex)?.takeIf { !it.submenu.isNullOrEmpty() }
+    if (submenuEntry != null) submenuSnapshot = submenuEntry
+    val visibleSubmenu = submenuEntry ?: submenuSnapshot
+
+    val arrowTurn = CascadingPopupDefaults.arrowRotation(layoutDirection)
+    val submenuArrow = animateFloatAsState(
+        targetValue = if (submenuOpen) arrowTurn else 0f,
+        animationSpec = CascadingPopupDefaults.arrowSpring(submenuOpen),
+        label = "anchorMenuSubmenuArrow"
+    )
+    val arrowRotation: () -> Float = { submenuArrow.value * (1f - anchor.secondaryBackProgress) }
+
+    val closeAll: () -> Unit = {
+        submenuIndex = -1
+        onDismissRequest()
+    }
+
+    // 二级菜单叠加在一级菜单之上：录制一级菜单画面并与页面 backdrop 合成，
+    // 让二级菜单的玻璃同时模糊到页面内容与背后的一级菜单（官方 GlassIconDropdownMenu 同款做法）。
+    val secondaryActive = (show && submenuOpen) || submenuPresent
+    val primaryBackdrop = if (secondaryActive) rememberLayerBackdrop() else null
+    val secondaryBackdrop: Backdrop? = if (primaryBackdrop != null) {
+        remember(pageBackdrop, primaryBackdrop) {
+            object : Backdrop {
+                override val isCoordinatesDependent = true
+                override val offsetResidualX: Float get() = pageBackdrop?.offsetResidualX ?: 0f
+                override val offsetResidualY: Float get() = pageBackdrop?.offsetResidualY ?: 0f
+                override fun DrawScope.drawBackdrop(
+                    density: Density,
+                    coordinates: LayoutCoordinates?,
+                    layerBlock: (GraphicsLayerScope.() -> Unit)?,
+                    downscaleFactor: Float
+                ) {
+                    if (pageBackdrop != null) {
+                        with(pageBackdrop) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+                    }
+                    with(primaryBackdrop) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+                }
+            }
+        }
+    } else {
+        pageBackdrop
+    }
+
+    Box(
+        modifier = Modifier.matchParentSize().then(
+            if (primaryBackdrop != null) Modifier.layerBackdrop(primaryBackdrop) else Modifier
+        )
     ) {
-        entries.forEach { entry ->
-            GlassPopupItem(
-                text = entry.label,
-                onClick = {
-                    entry.onClick()
-                    if (entry.closeOnClick) onDismissRequest()
-                },
-                icon = entry.icon,
-                enabled = entry.enabled,
-                selected = entry.selected,
-                showArrow = entry.showArrow
-            )
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = { closeAll() },
+            anchor = anchor,
+            backdrop = pageBackdrop,
+            anchorContent = {},
+            modifier = modifier,
+            stacked = submenuOpen,
+            sizing = GlassPopupSizing(maxHeight = maxHeight),
+            horizontalAlignment = Alignment.End,
+            onMeasured = { menuWidth = with(density) { it.width.toDp() } }
+        ) {
+            entries.forEachIndexed { index, entry ->
+                if (!entry.submenu.isNullOrEmpty()) {
+                    GlassPopupItem(
+                        text = entry.label,
+                        icon = entry.icon,
+                        onClick = {
+                            if (!submenuPresent) {
+                                submenuAnchor = rowBounds[index] ?: Rect.Zero
+                                submenuPresent = true
+                                submenuIndex = index
+                            }
+                        },
+                        modifier = Modifier.onGloballyPositioned {
+                            if (!submenuPresent) rowBounds[index] = it.boundsInWindow()
+                        },
+                        enabled = entry.enabled,
+                        showArrow = true,
+                        arrowRotation = arrowRotation
+                    )
+                } else {
+                    GlassPopupItem(
+                        text = entry.label,
+                        icon = entry.icon,
+                        onClick = {
+                            entry.onClick()
+                            if (entry.closeOnClick) closeAll()
+                        },
+                        enabled = entry.enabled,
+                        selected = entry.selected,
+                        showArrow = entry.showArrow
+                    )
+                }
+            }
+        }
+        GlassSecondaryPopup(
+            show = show && submenuOpen,
+            onDismissRequest = { submenuIndex = -1 },
+            anchorBounds = submenuAnchor,
+            backdrop = secondaryBackdrop,
+            materialAnchor = anchor,
+            sizing = GlassPopupSizing(
+                minWidth = if (menuWidth > 0.dp) menuWidth else GlassPopupDefaults.MinWidth,
+                maxHeight = maxHeight
+            ),
+            onDismissFinished = { submenuPresent = false }
+        ) {
+            val header = visibleSubmenu
+            if (header != null) {
+                GlassPopupItem(
+                    text = header.label,
+                    icon = header.icon,
+                    onClick = { submenuIndex = -1 },
+                    showArrow = true,
+                    arrowRotation = arrowRotation
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(
+                        horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+                        vertical = GlassPopupDefaults.DividerPaddingVertical
+                    ),
+                    thickness = GlassPopupDefaults.DividerThickness
+                )
+                header.submenu.orEmpty().forEach { sub ->
+                    GlassPopupItem(
+                        text = sub.label,
+                        icon = sub.icon,
+                        selected = sub.selected,
+                        enabled = sub.enabled,
+                        onClick = {
+                            sub.onClick()
+                            if (sub.closeOnClick) closeAll()
+                        }
+                    )
+                }
+            }
         }
     }
 }

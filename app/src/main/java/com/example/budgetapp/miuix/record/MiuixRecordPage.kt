@@ -71,8 +71,6 @@ import com.example.budgetapp.R
 import com.example.budgetapp.aa.AaQuickRecordHelper
 import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.database.Transaction
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.BudgetMiuixTheme
 import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
@@ -97,17 +95,12 @@ import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.AiChatDialogActivity
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.AssistantConfig
@@ -138,8 +131,6 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
 
 internal fun relativeCalendarDateLabel(today: LocalDate, date: LocalDate): String? {
     val days = ChronoUnit.DAYS.between(today, date)
@@ -253,7 +244,6 @@ fun MiuixRecordTabScreen(
 
     var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
-    var displayMenuBounds by remember { mutableStateOf(Rect.Zero) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
     val recordTopBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.RECORD,
@@ -422,11 +412,11 @@ fun MiuixRecordTabScreen(
                         symbol = MiuixIcons.Symbol.More,
                         contentDescription = "更多",
                         onClick = { showDisplayMenu = true },
-                        modifier = Modifier.onGloballyPositioned {
-                            val r = it.boundsInWindow()
-                            displayMenuBounds = r
-                            recordTopBarHost.overflowAnchorBounds = r
-                        }
+                        modifier = Modifier.glassPopupAnchor(
+                            displayMenuAnchor,
+                            cornerRadius = 21.dp,
+                            floating = true
+                        )
                     )
                 }
             }
@@ -591,7 +581,7 @@ fun MiuixRecordTabScreen(
     RecordDisplayMenu(
         show = showDisplayMenu,
         onDismissRequest = { showDisplayMenu = false },
-        anchorBounds = displayMenuBounds,
+        anchor = displayMenuAnchor,
         heatmapEnabled = state.heatmapEnabled,
         heatmapMetric = state.heatmapMetric,
         dayAmountMode = state.dayAmountMode,

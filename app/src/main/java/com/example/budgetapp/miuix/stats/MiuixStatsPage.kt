@@ -96,10 +96,7 @@ import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.ui.CustomMarkerView
 import com.example.budgetapp.util.AssistantConfig
@@ -156,9 +153,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 
 private const val STATS_CENTER_POSITION = 5000
 private const val STATS_TOTAL_PAGES = 10000
@@ -315,7 +309,6 @@ fun MiuixStatsPage(
 
     val sectionAnchor = rememberGlassPopupAnchor()
     var showSectionMenu by remember { mutableStateOf(false) }
-    var sectionBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val toolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.STATS,
@@ -353,11 +346,11 @@ fun MiuixStatsPage(
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = Modifier.onGloballyPositioned {
-                                    val r = it.boundsInWindow()
-                                    sectionBtnBounds = r
-                                    topBarHost.overflowAnchorBounds = r
-                                }
+                                modifier = Modifier.glassPopupAnchor(
+                                    sectionAnchor,
+                                    cornerRadius = 21.dp,
+                                    floating = true
+                                )
                             )
                         }
                     }
@@ -572,7 +565,7 @@ fun MiuixStatsPage(
         MiuixAnchorDropdownMenu(
             show = showSectionMenu,
             onDismissRequest = { showSectionMenu = false },
-            anchorBounds = sectionBtnBounds,
+            anchor = sectionAnchor,
             entries = buildList {
                 statsOverflowItems.forEach { item ->
                     add(MiuixMenuEntry(label = item.label, icon = item.icon, onClick = item.onClick))

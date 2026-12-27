@@ -3,7 +3,6 @@ package com.example.budgetapp.miuix.details
 import android.content.Context
 import android.content.Intent
 import android.widget.ImageView
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,13 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -61,18 +56,17 @@ import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
 import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.CardSourceBounds
+import com.example.budgetapp.miuix.MiuixAnchorDropdownMenu
 import com.example.budgetapp.miuix.MiuixDateDetailActivity
 import com.example.budgetapp.miuix.MiuixDatePickerHelper
 import com.example.budgetapp.miuix.MiuixFeatureCenterActivity
+import com.example.budgetapp.miuix.MiuixMenuEntry
 import com.example.budgetapp.miuix.MiuixModuleDialogsHelper
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixSlidingTabRow
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
-import com.example.budgetapp.miuix.MiuixTopBarActionHost
 import com.example.budgetapp.miuix.MiuixTopBarActionItems
 import com.example.budgetapp.miuix.MiuixTopBarActionOverlay
 import com.example.budgetapp.miuix.MiuixTopBarActionSpacing
@@ -81,7 +75,6 @@ import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
 import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
-import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
@@ -106,14 +99,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.glass.GlassSecondaryPopup
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -121,11 +107,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.example.budgetapp.miuix.scrollEdgeHaptic
@@ -316,6 +299,7 @@ fun MiuixDetailsPage(
         backdrop = tabBackdrop
     )
     val detailsOverflowItems = rememberTopBarOverflowItems(topBarHost)
+    val detailsToolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
 
     CompositionLocalProvider(
         LocalMiuixBackdrop provides tabBackdrop,
@@ -559,171 +543,71 @@ fun MiuixDetailsPage(
             }
         }
         MiuixTopBarActionOverlay(topBarHost)
-        DetailsMoreMenu(
+        MiuixAnchorDropdownMenu(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
             anchor = overflowAnchor,
-            host = topBarHost,
-            items = detailsOverflowItems
-        )
-        }
-    }
-}
-
-@Composable
-private fun DetailsMoreMenu(
-    show: Boolean,
-    onDismissRequest: () -> Unit,
-    anchor: GlassPopupAnchor,
-    host: MiuixTopBarActionHost,
-    items: List<TopBarOverflowItem>
-) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val filterIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
-    val toolsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
-
-    var submenu by remember { mutableStateOf(false) }
-    var submenuPresent by remember { mutableStateOf(false) }
-    var submenuAnchor by remember { mutableStateOf(Rect.Zero) }
-    val latestRowBounds = remember { object { var rect = Rect.Zero } }
-    var menuWidth by remember { mutableStateOf(0.dp) }
-
-    val arrowTurn = CascadingPopupDefaults.arrowRotation(layoutDirection)
-    val submenuArrow = animateFloatAsState(
-        targetValue = if (submenu) arrowTurn else 0f,
-        animationSpec = CascadingPopupDefaults.arrowSpring(submenu),
-        label = "detailsFilterArrow"
-    )
-    val arrowRotation: () -> Float = { submenuArrow.value * (1f - anchor.secondaryBackProgress) }
-
-    val closeAll: () -> Unit = {
-        submenu = false
-        onDismissRequest()
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        GlassTransformPopup(
-            show = show,
-            onDismissRequest = {
-                submenu = false
-                onDismissRequest()
-            },
-            anchor = anchor,
-            backdrop = null,
-            anchorContent = {},
-            stacked = submenu,
-            onMeasured = { menuWidth = with(density) { it.width.toDp() } }
-        ) {
-            items.forEach { item ->
-                if (item.id == TopBarIconPrefs.DETAILS_FILTER) {
-                    GlassPopupItem(
-                        text = item.label,
-                        icon = item.icon,
-                        onClick = {
-                            if (!submenuPresent) {
-                                submenuAnchor = latestRowBounds.rect
-                                submenuPresent = true
-                                submenu = true
-                            }
-                        },
-                        modifier = Modifier.onGloballyPositioned {
-                            if (!submenuPresent) latestRowBounds.rect = it.boundsInWindow()
-                        },
-                        showArrow = true,
-                        arrowRotation = arrowRotation
-                    )
-                } else {
-                    GlassPopupItem(
-                        text = item.label,
-                        icon = item.icon,
-                        onClick = {
-                            closeAll()
-                            item.onClick()
-                        }
-                    )
+            entries = buildList {
+                detailsOverflowItems.forEach { item ->
+                    if (item.id == TopBarIconPrefs.DETAILS_FILTER) {
+                        add(
+                            MiuixMenuEntry(
+                                label = item.label,
+                                icon = item.icon,
+                                showArrow = true,
+                                closeOnClick = false,
+                                submenu = listOf(
+                                    MiuixMenuEntry(
+                                        label = "全部",
+                                        selected = topBarHost.detailsState.filter.type == null,
+                                        onClick = { topBarHost.applyDetailsType(null) }
+                                    ),
+                                    MiuixMenuEntry(
+                                        label = "仅支出",
+                                        selected = topBarHost.detailsState.filter.type == 0,
+                                        onClick = { topBarHost.applyDetailsType(0) }
+                                    ),
+                                    MiuixMenuEntry(
+                                        label = "仅收入",
+                                        selected = topBarHost.detailsState.filter.type == 1,
+                                        onClick = { topBarHost.applyDetailsType(1) }
+                                    ),
+                                    MiuixMenuEntry(
+                                        label = "高级筛选…",
+                                        onClick = { topBarHost.openAdvancedDetailsFilter() }
+                                    ),
+                                    MiuixMenuEntry(
+                                        label = "重置筛选",
+                                        onClick = { topBarHost.resetDetailsFilter() }
+                                    )
+                                )
+                            )
+                        )
+                    } else {
+                        add(
+                            MiuixMenuEntry(
+                                label = item.label,
+                                icon = item.icon,
+                                onClick = item.onClick
+                            )
+                        )
+                    }
                 }
+                add(
+                    MiuixMenuEntry(
+                        label = "效率工具箱",
+                        icon = detailsToolsIcon,
+                        onClick = { MiuixFeatureCenterActivity.start(context) }
+                    )
+                )
+                add(
+                    MiuixMenuEntry(
+                        label = "设置",
+                        onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+                    )
+                )
             }
-            GlassPopupItem(
-                text = "效率工具箱",
-                icon = toolsIcon,
-                onClick = {
-                    closeAll()
-                    MiuixFeatureCenterActivity.start(context)
-                }
-            )
-            GlassPopupItem(
-                text = "设置",
-                onClick = {
-                    closeAll()
-                    context.startActivity(Intent(context, SettingsActivity::class.java))
-                }
-            )
-        }
-        GlassSecondaryPopup(
-            show = show && submenu,
-            onDismissRequest = { submenu = false },
-            anchorBounds = submenuAnchor,
-            backdrop = null,
-            materialAnchor = anchor,
-            sizing = GlassPopupSizing(
-                minWidth = if (menuWidth > 0.dp) menuWidth else GlassPopupDefaults.MinWidth
-            ),
-            onDismissFinished = { submenuPresent = false }
-        ) {
-            GlassPopupItem(
-                text = "筛选",
-                icon = filterIcon,
-                onClick = { submenu = false },
-                showArrow = true,
-                arrowRotation = arrowRotation
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
-                    vertical = GlassPopupDefaults.DividerPaddingVertical
-                ),
-                thickness = GlassPopupDefaults.DividerThickness
-            )
-            GlassPopupItem(
-                text = "全部",
-                selected = host.detailsState.filter.type == null,
-                onClick = {
-                    host.applyDetailsType(null)
-                    closeAll()
-                }
-            )
-            GlassPopupItem(
-                text = "仅支出",
-                selected = host.detailsState.filter.type == 0,
-                onClick = {
-                    host.applyDetailsType(0)
-                    closeAll()
-                }
-            )
-            GlassPopupItem(
-                text = "仅收入",
-                selected = host.detailsState.filter.type == 1,
-                onClick = {
-                    host.applyDetailsType(1)
-                    closeAll()
-                }
-            )
-            GlassPopupItem(
-                text = "高级筛选…",
-                onClick = {
-                    closeAll()
-                    host.openAdvancedDetailsFilter()
-                }
-            )
-            GlassPopupItem(
-                text = "重置筛选",
-                onClick = {
-                    host.resetDetailsFilter()
-                    closeAll()
-                }
-            )
+        )
         }
     }
 }

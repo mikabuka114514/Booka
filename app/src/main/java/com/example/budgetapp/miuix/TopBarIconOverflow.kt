@@ -2,8 +2,8 @@ package com.example.budgetapp.miuix
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 
 /** 被收进顶栏「更多」菜单的图标动作。 */
 data class TopBarOverflowItem(
@@ -18,14 +18,14 @@ data class TopBarOverflowItem(
 internal fun BoxScope.TopBarOverflowPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    anchorBounds: Rect,
+    anchor: GlassPopupAnchor,
     items: List<TopBarOverflowItem>
 ) {
     if (items.isEmpty()) return
     MiuixAnchorDropdownMenu(
         show = show,
         onDismissRequest = onDismissRequest,
-        anchorBounds = anchorBounds,
+        anchor = anchor,
         entries = items.map { item ->
             MiuixMenuEntry(
                 label = item.label,

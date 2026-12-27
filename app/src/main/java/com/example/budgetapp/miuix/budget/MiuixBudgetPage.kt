@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.Goal
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.budgetapp.miuix.CardSourceBounds
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
@@ -89,10 +88,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -105,8 +102,6 @@ import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
 
 @Composable
 fun MiuixBudgetPage(
@@ -293,7 +288,6 @@ fun MiuixBudgetPage(
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var overflowBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val addGoalIconVisible = !isDetailedEnabled || pagerState.currentPage == 1
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.BUDGET,
@@ -333,11 +327,11 @@ fun MiuixBudgetPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.onGloballyPositioned {
-                                        val r = it.boundsInWindow()
-                                        overflowBtnBounds = r
-                                        topBarHost.overflowAnchorBounds = r
-                                    }
+                                    modifier = Modifier.glassPopupAnchor(
+                                        overflowAnchor,
+                                        cornerRadius = 21.dp,
+                                        floating = true
+                                    )
                                 )
                             }
                         }
@@ -508,7 +502,7 @@ fun MiuixBudgetPage(
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            anchorBounds = overflowBtnBounds,
+            anchor = overflowAnchor,
             items = budgetOverflowItems
         )
         }

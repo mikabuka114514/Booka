@@ -101,10 +101,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -122,8 +120,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TreeMap
 import kotlin.coroutines.resume
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
 
 @Stable
 class AssetsTabState {
@@ -483,7 +479,6 @@ fun MiuixAssetsPage(
 
     val overflowAnchor = rememberGlassPopupAnchor()
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var overflowBtnBounds by remember { mutableStateOf(Rect.Zero) }
     val topBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.ASSETS,
         viewModel = viewModel,
@@ -521,11 +516,11 @@ fun MiuixAssetsPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.onGloballyPositioned {
-                                        val r = it.boundsInWindow()
-                                        overflowBtnBounds = r
-                                        topBarHost.overflowAnchorBounds = r
-                                    }
+                                    modifier = Modifier.glassPopupAnchor(
+                                        overflowAnchor,
+                                        cornerRadius = 21.dp,
+                                        floating = true
+                                    )
                                 )
                             }
                         }
@@ -673,7 +668,7 @@ fun MiuixAssetsPage(
         TopBarOverflowPopup(
             show = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            anchorBounds = overflowBtnBounds,
+            anchor = overflowAnchor,
             items = assetsOverflowItems
         )
         }

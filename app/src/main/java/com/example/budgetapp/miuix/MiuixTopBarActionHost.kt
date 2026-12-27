@@ -69,8 +69,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 import java.time.ZoneId
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
 
 /** 主壳持有的各 Tab 状态，供被拖到其他板块的顶栏按钮在原页面之外也能正常触发对应动作。 */
 class MiuixTopBarPeerStates(
@@ -122,9 +120,6 @@ class MiuixTopBarActionHost internal constructor(
         internal set
     var showAssetSortDialog by mutableStateOf(false)
         internal set
-    internal var overflowAnchorBounds by mutableStateOf(Rect.Zero)
-    internal var filterButtonBounds by mutableStateOf(Rect.Zero)
-    internal var budgetAddButtonBounds by mutableStateOf(Rect.Zero)
 
     internal fun bind(
         context: Context,
@@ -510,14 +505,7 @@ private fun MiuixTopBarActionButton(host: MiuixTopBarActionHost, item: TopBarIco
         TopBarIconPrefs.DETAILS_QUICK_RECORD -> ({ host.openDetailsQuickAi() })
         else -> null
     }
-    Box(modifier = Modifier.onGloballyPositioned {
-        coords = it
-        val r = it.boundsInWindow()
-        when (item.id) {
-            TopBarIconPrefs.DETAILS_FILTER -> host.filterButtonBounds = r
-            TopBarIconPrefs.BUDGET_ADD_GOAL -> host.budgetAddButtonBounds = r
-        }
-    }) {
+    Box(modifier = Modifier.onGloballyPositioned { coords = it }) {
         MiuixTopBarCircleButton(
             imageVector = icon,
             contentDescription = description,
@@ -563,11 +551,10 @@ fun BoxScope.MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
     val timerIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Timer)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
 
-    val useFallbackForFilter = host.filterMenuFromOverflow
     MiuixAnchorDropdownMenu(
         show = host.showFilterMenu,
         onDismissRequest = { host.showFilterMenu = false },
-        anchorBounds = if (useFallbackForFilter) host.overflowAnchorBounds else host.filterButtonBounds,
+        anchor = if (host.filterMenuFromOverflow) host.fallbackOverflowAnchor else host.filterAnchor,
         entries = listOf(
             MiuixMenuEntry(
                 label = "全部",
@@ -599,7 +586,7 @@ fun BoxScope.MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
     MiuixAnchorDropdownMenu(
         show = host.showBudgetAddMenu,
         onDismissRequest = { host.showBudgetAddMenu = false },
-        anchorBounds = if (host.budgetAddMenuFromOverflow) host.overflowAnchorBounds else host.budgetAddButtonBounds,
+        anchor = if (host.budgetAddMenuFromOverflow) host.fallbackOverflowAnchor else host.budgetAddAnchor,
         entries = listOf(
             MiuixMenuEntry(
                 label = "添加目标",
