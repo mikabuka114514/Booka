@@ -102,14 +102,19 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
         val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.AutoTrack) ?: return@LaunchedEffect
         focusedKey = target
         val sectionIndex = when {
-            target.contains("识别") || target.contains("截图") || target.contains("AI 兜底") -> 1
-            target.contains("智能补全") || target.contains("定位") || target.contains("关联账户") ||
-                target.contains("记忆类别") || target.contains("标签") || target.contains("单号") -> 2
-            target.contains("静默") || target.contains("重复") || target.contains("退款") ||
-                target.contains("大额") || target.contains("置信度") || target.contains("确认") -> 3
-            target.contains("快捷") || target.contains("识屏") -> 4
+            target.contains("AI 兜底", ignoreCase = true) || target.contains("无感", ignoreCase = true) ||
+                target.contains("截图", ignoreCase = true) || target.contains("识别方式", ignoreCase = true) -> 1
+            target.contains("智能补全", ignoreCase = true) || target.contains("早中晚", ignoreCase = true) ||
+                target.contains("定位", ignoreCase = true) || target.contains("关联账户", ignoreCase = true) ||
+                target.contains("记忆类别", ignoreCase = true) || target.contains("标签", ignoreCase = true) ||
+                target.contains("单号", ignoreCase = true) -> 2
+            target.contains("静默", ignoreCase = true) || target.contains("重复", ignoreCase = true) ||
+                target.contains("退款", ignoreCase = true) || target.contains("大额", ignoreCase = true) ||
+                target.contains("置信度", ignoreCase = true) || target.contains("确认与入账", ignoreCase = true) -> 3
+            target.contains("快捷", ignoreCase = true) || target.contains("识屏", ignoreCase = true) -> 4
             else -> 0
         }
+        kotlinx.coroutines.delay(150)
         listState.animateScrollToItem(sectionIndex)
     }
 
@@ -129,7 +134,13 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 SmallTitle(text = "自动记账通道")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
-                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssistantManager),
+                        modifier = Modifier
+                            .navTransitionSource(MiuixSettingsRoute.AssistantManager)
+                            .settingsFocusHighlight(
+                                focusedKey?.contains("剪贴板", ignoreCase = true) == true ||
+                                    focusedKey?.contains("短信", ignoreCase = true) == true ||
+                                    focusedKey?.contains("记账助手", ignoreCase = true) == true
+                            ),
                         title = "记账助手设置",
                         summary = "无障碍读屏、银行短信、剪贴板短信、截图与小爱等自动记账通道",
                         onClick = {
@@ -162,6 +173,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         onClick = { navigator?.invoke(MiuixSettingsRoute.ScreenshotSettings) }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("自动截图", ignoreCase = true) == true),
                         title = "自动截图账单",
                         summary = "识别账单时自动保存截图凭证到该笔记录",
                         checked = autoScreenshotBill,
@@ -171,7 +183,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
-                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("AI 兜底") == true || focusedKey?.contains("无感") == true),
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("AI 兜底", ignoreCase = true) == true || focusedKey?.contains("无感", ignoreCase = true) == true),
                         title = "无感 AI 兜底识别",
                         summary = "页面节点为空或本地 OCR 失败时自动截屏交 AI 识别并震动提示，未识别出账单则静默结束，仍需确认后入账",
                         checked = seamlessAiFallback,
@@ -196,6 +208,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("定位", ignoreCase = true) == true),
                         title = "自动定位",
                         summary = "记账时自动附带当前位置信息（需定位权限）",
                         checked = autoLocation,
@@ -247,6 +260,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                 SmallTitle(text = "确认与入账")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("静默", ignoreCase = true) == true && focusedKey?.contains("轻提示", ignoreCase = true) != true),
                         title = "自动静默入账",
                         summary = "高置信度账单直接入账（默认关闭，仅弹窗确认）",
                         checked = silentPost,
@@ -265,6 +279,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("重复", ignoreCase = true) == true),
                         title = "疑似重复账单提示",
                         summary = "短时间同金额/同商户提醒，避免重复入账",
                         checked = autoDuplicateHint,
@@ -274,7 +289,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
-                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("退款") == true),
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("退款", ignoreCase = true) == true),
                         title = "疑似退款原单提示",
                         summary = "收入类账单自动匹配近 90 天疑似原单，仅在详情/确认页提示，手动确认后抵扣",
                         checked = refundMatchHint,
@@ -284,6 +299,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("大额", ignoreCase = true) == true),
                         title = "大额消费强制确认",
                         summary = "金额 ≥ 500 元时始终弹窗确认，不静默入账",
                         checked = largeAmountConfirm,
@@ -293,6 +309,7 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusHighlight(focusedKey?.contains("置信度", ignoreCase = true) == true),
                         title = "低置信度弹窗确认",
                         summary = "识别不确定时自动弹确认窗，不直接落库",
                         checked = lowConfidenceConfirm,

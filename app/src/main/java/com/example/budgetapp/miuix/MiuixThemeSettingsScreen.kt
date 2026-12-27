@@ -107,6 +107,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                     if (hasPaletteSection) 1 else 0
                 else -> 0
             }
+            kotlinx.coroutines.delay(150)
             listState.animateScrollToItem(sectionIndex)
         }
         val backdrop = LocalMiuixBackdrop.current
