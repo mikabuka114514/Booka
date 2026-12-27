@@ -2,9 +2,19 @@ package com.example.budgetapp.miuix
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.util.HapticUtils
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -17,6 +27,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * OS4 segmented tab row backed by official [GlassSegmentedTabRow].
  * On narrow screens / low DPI where equal-width tabs would otherwise truncate
  * all labels to "...", switches to official [GlassScrollableTabRow].
+ *
+ * 官方 [GlassSegmentedTabRow] 在无限宽约束（例如父布局做固有宽度测量 maxIntrinsicWidth）下，
+ * 会把 constraints.maxWidth 带入 `constraints.copy(minWidth = w, maxWidth = w)`，
+ * 算出超出 Constraints 可表示范围的宽度（如 536870880）并抛
+ * `IllegalArgumentException: Can't represent a width of ... in Constraints` 闪退。
+ * 这里统一把传给官方 TabRow 的宽度约束夹到屏幕宽度，并在固有测量阶段直接返回有限值、不再向内递归，
+ * 从根上避免所有弹窗/可滚动容器（WindowDialog、GlassTransformPopup 等）触发该问题。
  */
 @Composable
 fun MiuixSlidingTabRow(
@@ -32,6 +49,8 @@ fun MiuixSlidingTabRow(
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
     val avgTabWidth = if (tabs.isNotEmpty()) screenWidthDp / tabs.size else screenWidthDp
     val useScrollable = tabs.size >= 4 && avgTabWidth < 72.dp
+    val maxWidthPx = with(LocalDensity.current) { screenWidthDp.roundToPx() }.coerceAtLeast(1)
+    val measurePolicy = remember(maxWidthPx) { BoundedTabRowMeasurePolicy(maxWidthPx) }
     val onSelect: (Int) -> Unit = { index ->
         if (index != safeIndex) {
             HapticUtils.tap(view)
@@ -39,23 +58,82 @@ fun MiuixSlidingTabRow(
         }
     }
 
-    if (useScrollable) {
-        GlassScrollableTabRow(
-            tabs = tabs,
-            selectedIndex = safeIndex,
-            onSelect = onSelect,
-            backdrop = backdrop,
-            modifier = modifier.fillMaxWidth(),
-            stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
+    Layout(
+        content = {
+            if (useScrollable) {
+                GlassScrollableTabRow(
+                    tabs = tabs,
+                    selectedIndex = safeIndex,
+                    onSelect = onSelect,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
+                )
+            } else {
+                GlassSegmentedTabRow(
+                    tabs = tabs,
+                    selectedIndex = safeIndex,
+                    onSelect = onSelect,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
+                )
+            }
+        },
+        modifier = modifier,
+        measurePolicy = measurePolicy
+    )
+}
+
+/**
+ * 仅约束官方 TabRow 的宽度：无限宽约束夹到屏幕宽度；
+ * 固有宽度测量直接返回屏幕宽度上限，避免递归进官方实现的无限宽路径。
+ */
+private class BoundedTabRowMeasurePolicy(private val maxWidthPx: Int) : MeasurePolicy {
+    override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints
+    ): MeasureResult {
+        val boundedMaxWidth = constraints.maxWidth.coerceAtMost(maxWidthPx)
+        val boundedMinWidth = constraints.minWidth.coerceAtMost(boundedMaxWidth)
+        val boundedConstraints = constraints.copy(
+            minWidth = boundedMinWidth,
+            maxWidth = boundedMaxWidth
         )
-    } else {
-        GlassSegmentedTabRow(
-            tabs = tabs,
-            selectedIndex = safeIndex,
-            onSelect = onSelect,
-            backdrop = backdrop,
-            modifier = modifier.fillMaxWidth(),
-            stroke = rememberOs4EdgeStroke(GlassTabRowDefaults.stroke())
-        )
+        val placeables = measurables.map { it.measure(boundedConstraints) }
+        val width = placeables.maxOfOrNull { it.width } ?: 0
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        return layout(
+            width = constraints.constrainWidth(width),
+            height = constraints.constrainHeight(height)
+        ) {
+            placeables.forEach { it.placeRelative(0, 0) }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int
+    ): Int = 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int
+    ): Int = maxWidthPx
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int
+    ): Int {
+        val safeWidth = width.coerceAtMost(maxWidthPx).coerceAtLeast(0)
+        return measurables.maxOfOrNull { it.minIntrinsicHeight(safeWidth) } ?: 0
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int
+    ): Int {
+        val safeWidth = width.coerceAtMost(maxWidthPx).coerceAtLeast(0)
+        return measurables.maxOfOrNull { it.maxIntrinsicHeight(safeWidth) } ?: 0
     }
 }
