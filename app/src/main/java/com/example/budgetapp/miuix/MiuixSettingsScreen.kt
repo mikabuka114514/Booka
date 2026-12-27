@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
@@ -355,6 +356,8 @@ fun MiuixSettingsScreen(
                                         }
                                     },
                                     expanded = searchExpanded,
+                                    // 列表本身已有 12dp 水平内边距，去掉 SearchBar 默认的 12dp 内部边距，使其与下方卡片左右对齐
+                                    insideMargin = DpSize(0.dp, 0.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     val results = MiuixSettingsSearchIndex.search(searchQuery)
