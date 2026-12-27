@@ -2816,13 +2816,14 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         AutoTrackConfirmQueue.EnqueueResult enqueueResult = null;
+        boolean slotBusy = false;
         int pendingCount = 0;
         synchronized (PENDING_CONFIRM_LOCK) {
             pendingConfirmContext = appContext;
             com.example.budgetapp.ui.AutoTrackConfirmState state =
                     com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-            boolean currentDraftActive = state.active || isConfirmActivityVisible
-                    || isWindowShowing || !PENDING_CONFIRM_QUEUE.isEmpty();
+            slotBusy = state.active || isConfirmActivityVisible || isWindowShowing;
+            boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty();
             if (currentDraftActive) {
                 if (promptSig.equals(activeConfirmPromptSignature)
                         || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
@@ -2846,12 +2847,21 @@ public class SelectToSpeakService extends AccessibilityService {
                 persistConfirmationRecovery();
                 Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
                 logConfirmFlow(appContext, item, "openConfirmPopup 入队：待处理 " + pendingCount + " 笔");
-                confirmQueueHandler().post(() ->
-                        Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
-                                Toast.LENGTH_SHORT).show());
+                if (!slotBusy) {
+                    // 防止无活动弹窗时队列被残留项永久堵死，立即调度消费队头。
+                    Log.i(TAG, "openConfirmPopup: 当前无活动弹窗，立即调度消费待确认队列");
+                    scheduleNextPendingConfirmation();
+                } else {
+                    confirmQueueHandler().post(() ->
+                            Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
+                                    Toast.LENGTH_SHORT).show());
+                }
             } else if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.FULL) {
                 Log.w(TAG, "自动记账待确认队列已满，拒绝继续堆积");
                 logConfirmFlow(appContext, item, "openConfirmPopup 拒绝：待确认队列已满");
+                if (!slotBusy) {
+                    scheduleNextPendingConfirmation();
+                }
                 confirmQueueHandler().post(() ->
                         Toast.makeText(appContext,
                                 "待确认队列已满（最多 " + AutoTrackConfirmQueue.DEFAULT_MAX_ITEMS

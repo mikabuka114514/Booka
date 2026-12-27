@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.AppDatabase
@@ -507,24 +508,43 @@ private fun BillDetailBody(
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = catLabel,
-                            style = MiuixTheme.textStyles.headline1,
-                            color = colors.onSurface
-                        )
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = catLabel,
+                                style = MiuixTheme.textStyles.headline1,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = amountText,
+                                style = MiuixTheme.textStyles.headline1,
+                                color = amountColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = timeShort,
                                 style = MiuixTheme.textStyles.footnote2,
-                                color = colors.onSurfaceVariantSummary
+                                color = colors.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             if (!tx.isSettled) {
                                 BillStatusTag(
@@ -540,22 +560,12 @@ private fun BillDetailBody(
                                 )
                             }
                         }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = amountText,
-                            style = MiuixTheme.textStyles.headline1,
-                            color = amountColor
-                        )
                         Text(
                             text = accountLine,
                             style = MiuixTheme.textStyles.footnote2,
                             color = colors.onSurfaceVariantSummary,
-                            textAlign = TextAlign.End
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

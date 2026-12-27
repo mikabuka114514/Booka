@@ -59,6 +59,11 @@ public class UnifiedPipelinePrefilterTest {
                 "账单详情", "+0.02", "实付 ¥0.02", "创建时间", "转账备注", "闲鱼惊喜红包");
         assertTrue(UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, rawWithAmount));
 
+        // 招行等银行详情页把「支出 / 收入」放在 Image contentDescription 中，金额本身无正负号，必须触发回退
+        List<String> cmbVal = Arrays.asList("交易详情", "微信红包", "￥5.00", "交易时间", "2026-12-26 12:41:41");
+        List<String> cmbRaw = Arrays.asList("交易详情", "微信红包", "支出", "￥5.00", "交易时间", "2026-12-26 12:41:41");
+        assertTrue(UnifiedPipelinePrefilter.shouldRetryWithRawLines(cmbVal, cmbRaw));
+
         assertFalse(UnifiedPipelinePrefilter.shouldRetryWithRawLines(Collections.emptyList(), rawWithAmount));
         assertFalse(UnifiedPipelinePrefilter.shouldRetryWithRawLines(val, val));
     }

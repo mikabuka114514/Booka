@@ -35,6 +35,60 @@ public class ParsedBillSemanticAmountTest {
     }
 
     @Test
+    public void cmbDetailWithImageDirectionDescParsesViaFallback() {
+        java.util.List<String> valueLines = java.util.Arrays.asList(
+                "微信红包",
+                "￥5.00",
+                "余额￥113.89",
+                "交易卡号",
+                "一卡通 6214********0056",
+                "交易时间",
+                "2026-12-26 12:41:41",
+                "交易渠道",
+                "财付通",
+                "银行交易类型",
+                "网联协议支付",
+                "分类",
+                "红包",
+                "交易详情"
+        );
+        java.util.List<String> rawLines = java.util.Arrays.asList(
+                "微信红包",
+                "支出",
+                "￥5.00",
+                "跳转交易存疑",
+                "余额￥113.89",
+                "交易卡号",
+                "一卡通 6214********0056",
+                "交易时间",
+                "2026-12-26 12:41:41",
+                "交易渠道",
+                "财付通",
+                "银行交易类型",
+                "网联协议支付",
+                "分类",
+                "红包",
+                "交易详情"
+        );
+        String text = String.join("\n", rawLines);
+
+        ParsedBill first = ParsedBill.Parser.parse(null, text, rawLines, valueLines);
+        assertTrue("Expected shouldRetryWithRawLines=true",
+                UnifiedPipelinePrefilter.shouldRetryWithRawLines(valueLines, rawLines));
+        ParsedBill fallback = ParsedBill.Parser.parse(null, text, rawLines, null);
+
+        assertTrue("fallback invalid: amount=" + fallback.amount + " type=" + fallback.type
+                + " evidence=" + fallback.hasBillEvidence()
+                + " bankTitle=" + fallback.bankDetailTitle
+                + " bankCore=" + fallback.bankDetailCoreLabelCount
+                + " bankTotal=" + fallback.bankDetailLabelCount
+                + " list=" + ParsedBill.isBillListPage(text),
+                fallback.isValid() && fallback.hasBillEvidence());
+        assertEquals(5.00d, fallback.amount, 0.001d);
+        assertEquals(0, fallback.type);
+    }
+
+    @Test
     public void successfulPageWithOnlyDueAndDiscountAmountsIsNotAValidBill() {
         String text = "支付成功\n应付1.13元\n首件立减3元";
 
