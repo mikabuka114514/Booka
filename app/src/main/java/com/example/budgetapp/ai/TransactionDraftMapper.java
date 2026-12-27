@@ -7,6 +7,7 @@ import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.CategoryManager;
+import com.example.budgetapp.recognition.AssetAccountRules;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.recognition.CategoryTreeMapper;
 import com.example.budgetapp.util.autotrack.DecisionEngine;
@@ -260,25 +261,19 @@ public class TransactionDraftMapper {
     }
 
     private static AssetAccount matchAsset(List<AssetAccount> assets, String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
+        if (assets == null || assets.isEmpty() || raw == null || raw.trim().isEmpty()) {
             return null;
         }
-        String normalizedRaw = normalize(raw);
+        // 统一走 AssetAccountRules 规范匹配（「账户余额」→「支付宝余额」等），不再用无脑双向 contains。
+        List<String> names = new ArrayList<>();
         for (AssetAccount asset : assets) {
-            if (asset.name != null && normalize(asset.name).equals(normalizedRaw)) {
-                return asset;
-            }
+            names.add(asset == null || asset.name == null ? "" : asset.name);
         }
-        for (AssetAccount asset : assets) {
-            if (asset.name == null) {
-                continue;
-            }
-            String normalizedName = normalize(asset.name);
-            if (normalizedRaw.contains(normalizedName) || normalizedName.contains(normalizedRaw)) {
-                return asset;
-            }
+        int idx = AssetAccountRules.findExistingAssetIndex(raw.trim(), "", names);
+        if (idx < 0 || idx >= assets.size()) {
+            return null;
         }
-        return null;
+        return assets.get(idx);
     }
 
     private static List<String> getAiPrimaryCategories(Context context, int type) {

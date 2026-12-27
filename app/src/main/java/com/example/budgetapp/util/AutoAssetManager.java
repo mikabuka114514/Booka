@@ -19,7 +19,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class AutoAssetManager {
 
     private static final String PREF_NAME = "auto_asset_prefs";
-    private static final String KEY_ENABLE = "key_enable_auto_asset";
     private static final String KEY_RULES = "key_auto_asset_rules";
 
     // 规则实体类
@@ -53,13 +52,13 @@ public class AutoAssetManager {
     }
 
     public static boolean isEnabled(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_ENABLE, false); // 默认关闭
+        // 与「自动记账 → 智能补全 → 自动关联账户」共用同一个开关（app_prefs/key_auto_track_link_account，默认开启），
+        // 避免两处开关不一致导致「自动关联账户」打开后仍匹配不到账户。
+        return new AssistantConfig(context).isAutoLinkAccountEnabled();
     }
 
     public static void setEnabled(Context context, boolean enabled) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_ENABLE, enabled).apply();
+        new AssistantConfig(context).setAutoLinkAccountEnabled(enabled);
     }
 
     // 用户规则缓存：按原始 StringSet 内容同步判等失效。内部匹配只读遍历不可变缓存列表；
@@ -157,6 +156,12 @@ public class AutoAssetManager {
             }
         }
         return -1;
+    }
+
+    /** 预热资产快照：应用启动空闲时调用一次，避免冷启动首笔自动记账因快照为空匹配不到账户。 */
+    public static void warmUpAssetSnapshot(Context context) {
+        if (context == null) return;
+        refreshAssetSnapshotAsync(context.getApplicationContext());
     }
 
     /**
