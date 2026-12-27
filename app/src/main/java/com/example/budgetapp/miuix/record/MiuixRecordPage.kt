@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -452,7 +454,16 @@ fun MiuixRecordTabScreen(
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
-                    Box(Modifier.fillMaxWidth().background(calendarBackground)) {}
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = recordCalendarSurfaceCorner,
+                                    topEnd = recordCalendarSurfaceCorner
+                                )
+                            )
+                            .background(calendarBackground)
+                    ) {}
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.yearTransition.yearAlpha }) {
                         if (stage != YearStage.MONTH) {
                             Box(Modifier.matchParentSize().background(calendarBackground))

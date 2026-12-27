@@ -92,6 +92,7 @@ import kotlin.math.roundToInt
 internal enum class CalendarMode { WEEK, MONTH, STRETCHED }
 
 private val calendarSectionSpacing = 12.dp
+internal val recordCalendarSurfaceCorner = 22.dp
 
 internal enum class CalendarDragTarget { CALENDAR, BILLS }
 
@@ -420,7 +421,7 @@ internal fun ThreeStateCalendar(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val selectedDate = selection.date
         val density = LocalDensity.current
-        val calendarCorner = 22.dp
+        val calendarCorner = recordCalendarSurfaceCorner
         val preferredFooterHeight = calendarCorner + 4.dp
         val footerHeight = minOf(preferredFooterHeight, maxHeight / 5)
         val handleHeight = 3.dp
