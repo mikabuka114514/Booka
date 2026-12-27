@@ -57,8 +57,8 @@ import kotlin.math.sin
 internal data class SettingsWhatsNewFeature(
     val text: String,
     val version: String,
-    val route: MiuixSettingsRoute?,
-    val destinationTitle: String?,
+    val route: MiuixSettingsRoute,
+    val destinationTitle: String,
     val accent: Color
 )
 
@@ -76,7 +76,7 @@ internal data class SettingsWhatsNewAnnouncement(
  * - 内容自动汇总自 v5.0.0（[SettingsWhatsNewStore.BASELINE_VERSION]，含）到当前版本更新日志
  *   （release_highlights.json / 缓存）里的新功能条目（按「新增 / 支持」等措辞筛选并排除修复清理条目），
  *   无需在代码中手动维护功能清单；新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
- * - 每条新功能借助设置搜索索引 [MiuixSettingsSearchIndex] 自动匹配对应的设置子页路由；
+ * - 每条新功能借助设置搜索索引 [MiuixSettingsSearchIndex] 自动匹配对应的设置子页路由，匹配不到的条目不展示；
  * - 点 ❌ 关闭后记住当次 id，同一份内容不再出现，下一次有新功能时自动重新出现。
  */
 internal object SettingsWhatsNewStore {
@@ -119,7 +119,7 @@ internal object SettingsWhatsNewStore {
 
     /**
      * 汇总 [BASELINE_VERSION]（含）到 [currentVersion] 之间各版本更新日志里的新功能，新版本排在前面；
-     * 没有符合条件的新功能时返回 null（不展示卡片）。
+     * 只保留能匹配到设置子页的新功能条目，没有可展示条目时返回 null（不展示卡片）。
      */
     fun buildAnnouncement(
         highlights: List<ReleaseHighlight>,
@@ -137,12 +137,12 @@ internal object SettingsWhatsNewStore {
             for (raw in release.items) {
                 val text = raw.trim()
                 if (text.isEmpty() || !isNewFeatureItem(text) || !seenTexts.add(text)) continue
-                val destination = resolveDestination(text)
+                val destination = resolveDestination(text) ?: continue
                 features += SettingsWhatsNewFeature(
                     text = text,
                     version = releaseVersion,
-                    route = destination?.route,
-                    destinationTitle = destination?.title,
+                    route = destination.route,
+                    destinationTitle = destination.title,
                     accent = accentPalette[features.size % accentPalette.size]
                 )
                 if (features.size >= MAX_FEATURES) break
@@ -157,7 +157,7 @@ internal object SettingsWhatsNewStore {
             id = "v$version-$contentHash",
             version = version,
             title = "新版本新功能",
-            subtitle = "汇总 v$BASELINE_VERSION 以来的新功能，可直达对应设置页",
+            subtitle = "汇总 v$BASELINE_VERSION 以来可直达设置页的新功能",
             features = features
         )
     }
@@ -174,7 +174,7 @@ internal object SettingsWhatsNewStore {
     /**
      * 用设置搜索索引自动匹配该条更新日志对应的设置子页：
      * 命中索引条目标题（去空格后包含）权重最高，其次按命中的关键词长度累加；
-     * 得分低于阈值视为没有对应设置页，只展示文案不提供跳转。
+     * 得分低于阈值视为没有对应设置页，不纳入卡片展示。
      */
     private fun resolveDestination(text: String): Destination? {
         val normalizedText = normalizeForMatch(text)
@@ -420,7 +420,7 @@ internal fun SettingsWhatsNewCard(
                 }
             }
 
-            // 当前版本更新日志里的新功能：能匹配到设置子页的可点击直达，其余仅展示
+            // 当前版本更新日志里可直达设置页的新功能（无对应设置项的已在构建时过滤）
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 announcement.features.forEach { feature ->
                     val rowShape = RoundedCornerShape(16.dp)
@@ -430,22 +430,15 @@ internal fun SettingsWhatsNewCard(
                         .clip(rowShape)
                         .background(rowBg)
                         .border(1.dp, rowBorder, rowShape)
-                        .then(
-                            if (route != null) {
-                                Modifier
-                                    .navTransitionSource(
-                                        route,
-                                        corners = rowCorners,
-                                        containerColor = transitionContainerColor
-                                    )
-                                    .clickable(role = Role.Button) {
-                                        HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
-                                        onOpenRoute(route)
-                                    }
-                            } else {
-                                Modifier
-                            }
+                        .navTransitionSource(
+                            route,
+                            corners = rowCorners,
+                            containerColor = transitionContainerColor
                         )
+                        .clickable(role = Role.Button) {
+                            HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
+                            onOpenRoute(route)
+                        }
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                     Row(
                         modifier = rowModifier,
@@ -465,31 +458,24 @@ internal fun SettingsWhatsNewCard(
                                 fontWeight = FontWeight.Medium,
                                 color = rowTitleColor
                             )
-                            val destination = feature.destinationTitle
                             val metaText = buildString {
                                 if (feature.version.isNotBlank()) append("v${feature.version}")
-                                if (route != null && !destination.isNullOrBlank()) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append("直达设置 · $destination")
-                                }
+                                if (isNotEmpty()) append(" · ")
+                                append("直达设置 · ${feature.destinationTitle}")
                             }
-                            if (metaText.isNotEmpty()) {
-                                Text(
-                                    text = metaText,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 15.sp,
-                                    color = pillTint
-                                )
-                            }
-                        }
-                        if (route != null) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
-                                contentDescription = null,
-                                tint = chevronTint,
-                                modifier = Modifier.size(16.dp)
+                            Text(
+                                text = metaText,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                                color = pillTint
                             )
                         }
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
+                            contentDescription = null,
+                            tint = chevronTint,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }
