@@ -137,4 +137,23 @@ class ReleaseHighlightsTest {
         assertTrue(merged.items.any { it.startsWith("【v4.3.0】") })
         assertTrue(merged.items.any { it.startsWith("【v4.2.3】") })
     }
+
+    @Test
+    fun findFromBaselineIncludesBoundaryVersionsDescending() {
+        val releases = listOf(
+            ReleaseHighlight("5.0.2", "android", "5.0.2", "", listOf("c")),
+            ReleaseHighlight("5.0.1", "android", "5.0.1", "", listOf("b")),
+            ReleaseHighlight("5.0.0", "android", "5.0.0", "", listOf("a")),
+            ReleaseHighlight("4.4.4", "android", "4.4.4", "", listOf("old")),
+            ReleaseHighlight("5.0.1", "ios", "5.0.1 ios", "", listOf("x"))
+        )
+
+        val range = ReleaseHighlightRules.findFromBaseline(releases, "5.0.0", "5.0.2", "android")
+        assertEquals(listOf("5.0.2", "5.0.1", "5.0.0"), range.map { it.version })
+        assertEquals(
+            listOf("5.0.1"),
+            ReleaseHighlightRules.findFromBaseline(releases, "5.0.1", "5.0.1", "android").map { it.version }
+        )
+        assertTrue(ReleaseHighlightRules.findFromBaseline(releases, "5.1.0", "5.0.2", "android").isEmpty())
+    }
 }
