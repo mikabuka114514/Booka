@@ -172,14 +172,13 @@ internal fun AiFeatureCenterScreen(onBack: () -> Unit) {
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
-                                Text(
+                                MiuixTagBadge(
                                     text = feature.privacyTag,
-                                    fontSize = 10.sp,
                                     color = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                    cornerRadius = 4.dp,
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                    fontSize = 10.sp
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))

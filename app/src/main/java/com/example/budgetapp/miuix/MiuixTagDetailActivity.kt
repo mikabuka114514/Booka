@@ -340,14 +340,13 @@ internal fun MiuixTagDetailScreen(
                                     )
                                     if (!tx.subCategory.isNullOrBlank()) {
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
+                                        MiuixTagBadge(
                                             text = tx.subCategory,
-                                            fontSize = 11.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            backgroundColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                            cornerRadius = 6.dp,
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                            fontSize = 11.sp
                                         )
                                     }
                                 }

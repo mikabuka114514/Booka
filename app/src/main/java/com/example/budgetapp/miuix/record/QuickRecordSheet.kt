@@ -982,26 +982,23 @@ private fun QuickRecordSheetBody(
                     ) {
                         inlineSubCategories.forEach { sub ->
                             val isSelected = sub == selectedSubCategory
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isSelected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainer)
-                                    .clickable {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
-                                        selectedSubCategory = if (isSelected) "" else sub
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = sub,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) colors.primary else colors.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            MiuixSelectableChip(
+                                text = sub,
+                                selected = isSelected,
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                    selectedSubCategory = if (isSelected) "" else sub
+                                },
+                                selectedContainerColor = colors.primary.copy(alpha = 0.14f),
+                                unselectedContainerColor = colors.surfaceContainer,
+                                selectedContentColor = colors.primary,
+                                unselectedContentColor = colors.onSurface,
+                                selectedFontWeight = FontWeight.SemiBold,
+                                unselectedFontWeight = FontWeight.Normal,
+                                textStyle = TextStyle(fontSize = 12.sp),
+                                cornerRadius = 999.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
@@ -1349,32 +1346,29 @@ private fun QuickRecordSheetBody(
                     ) {
                         recentTags.forEach { tag ->
                             val selected = selectedTags.contains(tag)
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) colors.primary else chipBg)
-                                    .clickable {
-                                        HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
-                                        if (selected) {
-                                            selectedTags = selectedTags - tag
-                                        } else if (selectedTags.size >= 5) {
-                                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
-                                        } else {
-                                            selectedTags = selectedTags + tag
-                                        }
+                            MiuixSelectableChip(
+                                text = "#$tag",
+                                selected = selected,
+                                onClick = {
+                                    HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
+                                    if (selected) {
+                                        selectedTags = selectedTags - tag
+                                    } else if (selectedTags.size >= 5) {
+                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "单笔最多添加 5 个标签")
+                                    } else {
+                                        selectedTags = selectedTags + tag
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "#$tag",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) colors.onPrimary else colors.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                                },
+                                selectedContainerColor = colors.primary,
+                                unselectedContainerColor = chipBg,
+                                selectedContentColor = colors.onPrimary,
+                                unselectedContentColor = colors.onSurface,
+                                selectedFontWeight = FontWeight.SemiBold,
+                                unselectedFontWeight = FontWeight.Normal,
+                                textStyle = TextStyle(fontSize = 13.sp),
+                                cornerRadius = 999.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 } else {

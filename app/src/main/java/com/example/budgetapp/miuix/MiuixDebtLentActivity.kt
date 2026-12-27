@@ -435,32 +435,24 @@ private fun DebtLentOverviewScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = typeTag,
-                                            fontSize = 11.sp,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(badgeColor.copy(alpha = 0.14f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = statusText,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = badgeColor
+                                    MiuixTagBadge(
+                                        text = typeTag,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        backgroundColor = MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                                        cornerRadius = 6.dp,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                        fontSize = 11.sp
                                     )
                                 }
+                                MiuixTagBadge(
+                                    text = statusText,
+                                    color = badgeColor,
+                                    backgroundColor = badgeColor.copy(alpha = 0.14f),
+                                    cornerRadius = 8.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
+                                )
                             }
 
                             // 核心剩余金额

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.budgetapp.batch.BulkDeleteResult
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.Transaction
@@ -609,18 +610,14 @@ private fun DuplicateStatusTag(isRecommendedKeep: Boolean) {
     } else {
         MiuixTheme.colorScheme.error
     }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = if (isRecommendedKeep) "推荐保留" else "待清理",
-            style = MiuixTheme.textStyles.footnote2,
-            color = contentColor
-        )
-    }
+    MiuixTagBadge(
+        text = if (isRecommendedKeep) "推荐保留" else "待清理",
+        color = contentColor,
+        backgroundColor = containerColor,
+        cornerRadius = 6.dp,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        fontSize = 11.sp
+    )
 }
 
 private fun formatCleanResult(result: BulkDeleteResult): String {

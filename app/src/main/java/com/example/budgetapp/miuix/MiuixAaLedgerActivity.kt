@@ -559,15 +559,14 @@ private fun AaOverviewCard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
+                    MiuixTagBadge(
                         text = if (isArchived) "已归档 · 不计总账" else "AA 隔离 · 不计总账",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
                         color = ORANGE_PAYABLE,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ORANGE_PAYABLE.copy(alpha = 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                        backgroundColor = ORANGE_PAYABLE.copy(alpha = 0.14f),
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -752,24 +751,22 @@ private fun AaExpenseCard(
                     } else {
                         expense.category
                     }
-                    Text(
+                    MiuixTagBadge(
                         text = catLabel,
-                        fontSize = 11.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                        backgroundColor = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        cornerRadius = 5.dp,
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                        fontSize = 11.sp
                     )
                     if (isPendingSync) {
-                        Text(
+                        MiuixTagBadge(
                             text = "待同步",
-                            fontSize = 10.sp,
                             color = ORANGE_PAYABLE,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(ORANGE_PAYABLE.copy(alpha = 0.14f))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                            backgroundColor = ORANGE_PAYABLE.copy(alpha = 0.14f),
+                            cornerRadius = 5.dp,
+                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                            fontSize = 10.sp
                         )
                     }
                 }
@@ -803,15 +800,14 @@ private fun AaExpenseCard(
                     color = MiuixTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
+                MiuixTagBadge(
                     text = perspective.label,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
                     color = perspectiveColor,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(perspectiveBg)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    backgroundColor = perspectiveBg,
+                    cornerRadius = 6.dp,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp
                 )
             }
         }
@@ -995,14 +991,13 @@ private fun AaMembersDialog(
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
                                 if (isMe) {
-                                    Text(
+                                    MiuixTagBadge(
                                         text = "当前视角(我)",
-                                        fontSize = 11.sp,
                                         color = MiuixTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        cornerRadius = 6.dp,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                        fontSize = 11.sp
                                     )
                                 }
                             }
@@ -1597,14 +1592,13 @@ private fun AaBatchImportSheet(
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (item.alreadyImported) {
-                                        Text(
+                                        MiuixTagBadge(
                                             text = "已导入",
-                                            fontSize = 10.sp,
                                             color = GREEN_RECEIVABLE,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(GREEN_RECEIVABLE.copy(alpha = 0.14f))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            backgroundColor = GREEN_RECEIVABLE.copy(alpha = 0.14f),
+                                            cornerRadius = 5.dp,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }

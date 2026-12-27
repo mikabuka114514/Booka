@@ -733,14 +733,13 @@ fun MiuixOpenSourceLicenseScreen(onBack: () -> Unit) {
                             title = lib.name,
                             summary = "${lib.description}\n${lib.url}",
                             endActions = {
-                                Text(
+                                MiuixTagBadge(
                                     text = lib.license,
-                                    fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    cornerRadius = 8.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                                    fontSize = 13.sp
                                 )
                             },
                             onClick = { openBrowserUrl(context, lib.url) }

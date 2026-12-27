@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -822,27 +823,29 @@ fun MiuixAuthScreen(
                     }
 
                     if (biometricEnabled) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MiuixTheme.colorScheme.surface)
-                                .clickable { callbacks.onBiometricClick() }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.FingerprintFacePassword),
-                                contentDescription = "生物识别解锁",
-                                tint = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = "使用生物识别解锁",
-                                fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.primary
-                            )
-                        }
+                        MiuixSelectableChip(
+                            text = "使用生物识别解锁",
+                            selected = false,
+                            onClick = { callbacks.onBiometricClick() },
+                            selectedContainerColor = MiuixTheme.colorScheme.surface,
+                            unselectedContainerColor = MiuixTheme.colorScheme.surface,
+                            selectedContentColor = MiuixTheme.colorScheme.primary,
+                            unselectedContentColor = MiuixTheme.colorScheme.primary,
+                            selectedFontWeight = FontWeight.Normal,
+                            unselectedFontWeight = FontWeight.Normal,
+                            textStyle = TextStyle(fontSize = 14.sp),
+                            cornerRadius = 24.dp,
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            leadingIcon = {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FingerprintFacePassword),
+                                    contentDescription = "生物识别解锁",
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            iconSpacing = 8.dp
+                        )
                     }
                 }
             }

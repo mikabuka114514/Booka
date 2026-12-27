@@ -414,15 +414,14 @@ private fun PlanCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MiuixTagBadge(
                     text = statusText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
                     color = statusColor,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(statusBackground)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                    backgroundColor = statusBackground,
+                    cornerRadius = 8.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp
                 )
             }
 

@@ -346,14 +346,13 @@ internal fun MiuixA11yRuleManagerRoot(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(
+                                MiuixTagBadge(
                                     text = if (rule.isBuiltIn) "默认" else "自定义",
-                                    fontSize = 10.sp,
                                     color = if (rule.isBuiltIn) MiuixTheme.colorScheme.primary else customBadgeFg,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (rule.isBuiltIn) builtInBadgeBg else customBadgeBg)
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    backgroundColor = if (rule.isBuiltIn) builtInBadgeBg else customBadgeBg,
+                                    cornerRadius = 6.dp,
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                    fontSize = 10.sp
                                 )
                             }
                             Spacer(modifier = Modifier.height(3.dp))

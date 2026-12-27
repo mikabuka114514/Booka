@@ -1,6 +1,9 @@
 package com.example.budgetapp.miuix
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -22,22 +25,24 @@ internal fun TopBarOverflowPopup(
     items: List<TopBarOverflowItem>
 ) {
     if (items.isEmpty()) return
-    GlassTransformPopup(
-        show = show,
-        onDismissRequest = onDismissRequest,
-        anchor = anchor,
-        backdrop = null,
-        anchorContent = {}
-    ) {
-        items.forEach { item ->
-            GlassPopupItem(
-                text = item.label,
-                icon = item.icon,
-                onClick = {
-                    onDismissRequest()
-                    item.onClick()
-                }
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = onDismissRequest,
+            anchor = anchor,
+            backdrop = null,
+            anchorContent = {}
+        ) {
+            items.forEach { item ->
+                GlassPopupItem(
+                    text = item.label,
+                    icon = item.icon,
+                    onClick = {
+                        onDismissRequest()
+                        item.onClick()
+                    }
+                )
+            }
         }
     }
 }

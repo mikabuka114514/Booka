@@ -38,7 +38,7 @@ object MiuixSettingsSearchIndex {
         SettingsSearchItem(
             title = "顶栏图标",
             path = "外观与交互",
-            keywords = "顶栏 图标 按钮 自定义 显示 隐藏 收起 更多 菜单 顺序 排序 上移 下移 板块 底栏 记账 首页 overflow topbar 资产 明细 预算",
+            keywords = "顶栏 图标 按钮 自定义 显示 隐藏 收起 更多 菜单 顺序 排序 上移 下移 拖动 跨板块 移动 板块 底栏 记账 首页 overflow topbar 资产 明细 预算",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.TopBarIcons)
         ),
         SettingsSearchItem(

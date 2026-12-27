@@ -495,14 +495,13 @@ private fun CategoryBillRow(
                 )
                 if (!tx.subCategory.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    MiuixTagBadge(
                         text = tx.subCategory,
-                        fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MiuixTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 12.sp
                     )
                 }
             }

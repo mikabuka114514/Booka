@@ -607,16 +607,13 @@ internal fun MiuixBatchEditScreen(
                                         val subCategory = tx.subCategory.orEmpty().trim()
                                         if (subCategory.isNotEmpty()) {
                                             Spacer(Modifier.width(6.dp))
-                                            Text(
+                                            MiuixTagBadge(
                                                 text = subCategory,
-                                                fontSize = 11.sp,
                                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                backgroundColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                                cornerRadius = 6.dp,
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                fontSize = 11.sp
                                             )
                                         }
                                     }

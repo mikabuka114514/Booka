@@ -281,6 +281,14 @@ private fun MiuixMainShell(
             .getInt("stats_time_mode", 2).coerceIn(0, 2)
         StatsTabState(initialMode = initialMode)
     }
+    val topBarPeerStates = remember(recordState, assetsState, detailsState) {
+        MiuixTopBarPeerStates(
+            recordState = recordState,
+            assetsState = assetsState,
+            detailsState = detailsState,
+            openRecordTab = { controller.selectTab(R.id.nav_record) }
+        )
+    }
     var showLedgerSwitcher by remember { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
 
@@ -428,6 +436,7 @@ private fun MiuixMainShell(
                 ) {
                     val tabContext = LocalContext.current
                     val tabFadeMs = MotionPolicy.durationOrZero(tabContext, MotionPolicy.TOP_LEVEL_TAB_FADE_MS)
+                    CompositionLocalProvider(LocalMiuixTopBarPeerStates provides topBarPeerStates) {
                     AnimatedContent(
                         targetState = controller.currentTabId,
                         transitionSpec = {
@@ -473,6 +482,7 @@ private fun MiuixMainShell(
                                 )
                             }
                         }
+                    }
                     }
                 }
 

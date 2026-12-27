@@ -36,12 +36,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.MiuixSubPageCard
 import com.example.budgetapp.miuix.MiuixSymbolIcon
+import com.example.budgetapp.miuix.MiuixTagBadge
 import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowBottomSheet
@@ -717,18 +719,15 @@ private fun BillStatusTag(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote2,
-            color = color
-        )
-    }
+    MiuixTagBadge(
+        text = text,
+        color = color,
+        backgroundColor = color.copy(alpha = 0.12f),
+        cornerRadius = 6.dp,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        modifier = modifier,
+        fontSize = 11.sp
+    )
 }
 
 private enum class BillActionStyle { PRIMARY, NORMAL, DANGER }

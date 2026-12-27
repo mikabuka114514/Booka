@@ -1624,15 +1624,14 @@ private fun MiuixAutoTrackConfirmScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MiuixTheme.colorScheme.onSurface
                             )
-                            Text(
+                            MiuixTagBadge(
                                 text = "已隐私脱敏",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
                                 color = accentGreen,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(accentGreen.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                backgroundColor = accentGreen.copy(alpha = 0.14f),
+                                cornerRadius = 999.dp,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp
                             )
                         }
                         Text(
@@ -1879,38 +1878,39 @@ private fun TransferAccountButton(
     val onSurface = MiuixTheme.colorScheme.onSurface
     val hasName = name.isNotBlank()
     val bg = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
-            .background(bg)
-            .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+    MiuixTonalContainer(
+        modifier = modifier,
+        color = bg,
+        cornerRadius = 13.dp,
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp),
+        onClick = { onClick() }
     ) {
-        Text(
-            text = label,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.BankCard,
-                contentDescription = null,
-                tint = if (hasName) primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(15.dp)
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                text = if (hasName) name else "选择账户",
-                fontSize = 13.sp,
-                fontWeight = if (hasName) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (hasName) onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.BankCard,
+                    contentDescription = null,
+                    tint = if (hasName) primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (hasName) name else "选择账户",
+                    fontSize = 13.sp,
+                    fontWeight = if (hasName) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (hasName) onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1950,30 +1950,31 @@ private fun QuickActionItem(
 ) {
     val primary = MiuixTheme.colorScheme.primary
     val contentColor = if (active) primary else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 2.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MiuixSymbolIcon(
-            symbol = symbol,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(17.dp)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = 12.5.sp,
-            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    MiuixSelectableChip(
+        text = label,
+        selected = active,
+        onClick = onClick,
+        modifier = modifier,
+        selectedContainerColor = Color.Transparent,
+        unselectedContainerColor = Color.Transparent,
+        selectedContentColor = primary,
+        unselectedContentColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+        selectedFontWeight = FontWeight.Medium,
+        unselectedFontWeight = FontWeight.Normal,
+        textStyle = TextStyle(fontSize = 12.5.sp),
+        cornerRadius = 10.dp,
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+        leadingIcon = {
+            MiuixSymbolIcon(
+                symbol = symbol,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(17.dp)
+            )
+        },
+        iconSpacing = 4.dp,
+        contentAlignment = Alignment.CenterHorizontally
+    )
 }
 
 @Composable
@@ -2285,20 +2286,15 @@ private fun AutoTrackMainPage(
                                     fontWeight = FontWeight.Bold,
                                     color = warnAccent
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(warnAccent.copy(alpha = if (isDark) 0.22f else 0.14f))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = match.reason,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = warnAccent,
-                                        maxLines = 1
-                                    )
-                                }
+                                MiuixTagBadge(
+                                    text = match.reason,
+                                    color = warnAccent,
+                                    backgroundColor = warnAccent.copy(alpha = if (isDark) 0.22f else 0.14f),
+                                    cornerRadius = 6.dp,
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 1.dp),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp
+                                )
                             }
                             Text(
                                 text = existingDetail,

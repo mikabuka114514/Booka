@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -290,14 +291,13 @@ private fun TemplateListCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                MiuixTagBadge(
                     text = if (template.type == 0) "支出" else "收入",
-                    fontSize = 11.5.sp,
                     color = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                    backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    cornerRadius = 7.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 11.5.sp
                 )
             }
             val amountText = if (template.amount > 0.0001) {
@@ -618,26 +618,23 @@ private fun ChipStrip(
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (isSelected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)
-                        else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                    )
-                    .clickable {
-                        HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
-                        onSelected(value)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                    color = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
-                )
-            }
+            MiuixSelectableChip(
+                text = label,
+                selected = isSelected,
+                onClick = {
+                    HapticUtils.tick(hostView, HapticUtils.Scope.TAB_FILTER)
+                    onSelected(value)
+                },
+                selectedContainerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+                unselectedContainerColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                selectedContentColor = MiuixTheme.colorScheme.primary,
+                unselectedContentColor = MiuixTheme.colorScheme.onSurface,
+                selectedFontWeight = FontWeight.Medium,
+                unselectedFontWeight = FontWeight.Normal,
+                textStyle = TextStyle(fontSize = 12.5.sp),
+                cornerRadius = 50.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+            )
         }
     }
 }

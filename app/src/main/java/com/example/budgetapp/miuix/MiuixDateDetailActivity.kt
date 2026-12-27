@@ -567,31 +567,27 @@ private fun MiuixTransactionListRow(
                 )
                 if (!tx.subCategory.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    MiuixTagBadge(
                         text = tx.subCategory,
-                        fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MiuixTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 12.sp
                     )
                 }
                 val parsedTags = remember(tx.tags) { com.example.budgetapp.util.TagManager.parseTags(tx.tags) }
                 if (parsedTags.isNotEmpty()) {
                     parsedTags.take(2).forEach { tag ->
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text(
+                        MiuixTagBadge(
                             text = "#$tag",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                            backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            cornerRadius = 6.dp,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp
                         )
                     }
                     if (parsedTags.size > 2) {
@@ -606,41 +602,38 @@ private fun MiuixTransactionListRow(
                 if (tx.type == 0 && tx.reimburseStatus == Transaction.REIMBURSE_PENDING) {
                     Spacer(modifier = Modifier.width(6.dp))
                     val badgeColor = FinanceColors.amber
-                    Text(
+                    MiuixTagBadge(
                         text = if (tx.hasReimbursement()) "待报销" else "待报销",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
                         color = badgeColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(badgeColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = badgeColor.copy(alpha = 0.14f),
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
                 } else if (tx.hasReimbursement()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     val badgeColor = MiuixTheme.colorScheme.primary
-                    Text(
+                    MiuixTagBadge(
                         text = if (tx.effectiveAmount <= 0.004) "已报销" else "已抵扣",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
                         color = badgeColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(badgeColor.copy(alpha = 0.12f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = badgeColor.copy(alpha = 0.12f),
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
                 }
                 if (!ledgerName.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+                    MiuixTagBadge(
                         text = ledgerName,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        backgroundColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        cornerRadius = 6.dp,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp
                     )
                 }
             }

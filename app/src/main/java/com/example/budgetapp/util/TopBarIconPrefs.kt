@@ -152,7 +152,7 @@ object TopBarIconPrefs {
     fun hiddenIds(context: Context, page: TopBarIconPage): Set<String> =
         itemsForPage(context, page)
             .map { it.id }
-            .filterNot { isShown(context, it.id) }
+            .filterNot { isShown(context, it) }
             .toSet()
 
     fun hiddenCount(context: Context): Int =
