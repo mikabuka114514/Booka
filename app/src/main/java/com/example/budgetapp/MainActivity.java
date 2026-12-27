@@ -31,6 +31,7 @@ import com.example.budgetapp.miuix.MiuixOs4SystemBars;
 import com.example.budgetapp.util.AppIconManager;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.RecurringTransactionManager;
+import com.example.budgetapp.util.AutoTrackLogManager;
 import com.example.budgetapp.util.ThemeConfig;
 import com.example.budgetapp.viewmodel.FinanceViewModel;
 import com.example.budgetapp.widget.MiuixWidgetEngine;
@@ -41,6 +42,7 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final String LOG_TAG = "MainActivity";
     private FinanceViewModel financeViewModel;
     private List<AssetAccount> allAssets = new ArrayList<>();
     private int attachedMiuixColorMode = ThemeConfig.MIUIX_COLOR_SYSTEM;
@@ -96,6 +98,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 【冷启动埋点】开启「应用运行日志」后记录启动阶段，供桌面小组件点进即退等无日志崩溃定位
+        logStartupStage("onCreate 进入" + (savedInstanceState == null ? "（新启动）" : "（重建）")
+                + " · intent=" + describeIntent(getIntent()));
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             getTheme().applyStyle(AppIconManager.getSplashOverlayRes(this), false);
         }
@@ -148,6 +153,7 @@ public class MainActivity extends AppCompatActivity {
         attachedMiuixColorSig = ThemeConfig.getMiuixColorStateSignature(this);
 
         MiuixOs4SystemBars.apply(this);
+        logStartupStage("onCreate: 主题/系统栏已应用");
 
         financeViewModel.getAllAssets().observe(this, assets -> {
             this.allAssets = assets != null ? assets : new ArrayList<>();
@@ -180,18 +186,53 @@ public class MainActivity extends AppCompatActivity {
         }
 
         shellController = MiuixMainShellController.attach(this, financeViewModel, targetNavId);
+        logStartupStage("onCreate: 主壳层 attach 完成 · tab=" + tabName(targetNavId));
 
         checkPermissions();
         maybeLaunchOnboarding();
         handleXiaoAiDeepLink(getIntent());
+        logStartupStage("onCreate 完成");
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        logStartupStage("onNewIntent · intent=" + describeIntent(intent));
         handleXiaoAiDeepLink(intent);
         applyWidgetTargetTab(intent);
+        logStartupStage("onNewIntent 完成");
+    }
+
+    /** 启动/恢复阶段埋点：仅用户开启「应用运行日志」时写入，任何异常都静默，不影响启动。 */
+    private void logStartupStage(String stage) {
+        try {
+            if (!AutoTrackLogManager.isAppLogEnabled(getApplicationContext())) return;
+            AutoTrackLogManager.addAppLog(
+                    AutoTrackLogManager.LEVEL_INFO,
+                    AutoTrackLogManager.MODULE_OTHER,
+                    LOG_TAG,
+                    stage);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String describeIntent(Intent intent) {
+        if (intent == null) return "null";
+        StringBuilder sb = new StringBuilder();
+        sb.append(intent.getAction());
+        if (intent.getData() != null) sb.append(" · data=").append(intent.getData());
+        int tab = intent.getIntExtra(MiuixWidgetEngine.EXTRA_WIDGET_TARGET_TAB, 0);
+        if (tab != 0) sb.append(" · widgetTab=").append(tabName(tab));
+        return sb.toString();
+    }
+
+    private String tabName(int tabId) {
+        try {
+            return getResources().getResourceEntryName(tabId);
+        } catch (Exception e) {
+            return String.valueOf(tabId);
+        }
     }
 
     /** 桌面小组件点击传入的目标 Tab（MiuixWidgetEngine.EXTRA_WIDGET_TARGET_TAB），非法值返回 fallback。 */
@@ -338,6 +379,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        logStartupStage("onResume 进入");
 
         // 【资产快照】前台补采节流执行；写入在后台线程，失败不影响首页。
         com.example.budgetapp.assets.AssetSnapshotManager.captureIfDue(getApplicationContext());
@@ -374,6 +416,7 @@ public class MainActivity extends AppCompatActivity {
         if (shellController != null) {
             shellController.refreshFromPrefs(this);
         }
+        logStartupStage("onResume 完成");
     }
 
     private long lastActivationCheckElapsedMs = 0L;
