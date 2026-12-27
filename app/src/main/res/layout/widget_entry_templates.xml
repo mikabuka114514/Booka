@@ -9,14 +9,13 @@
     <LinearLayout
         android:id="@+id/widget_template_root"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:layout_height="match_parent"
         android:background="@drawable/bg_miuix_widget_card"
         android:orientation="vertical"
         android:paddingStart="14dp"
-        android:paddingTop="12dp"
+        android:paddingTop="10dp"
         android:paddingEnd="14dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
         <!-- 顶行：标题 + 胶囊 -->
         <LinearLayout
@@ -48,54 +47,64 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_template_row_1"
+        <!-- 模板行区域：吃满中间剩余高度，内容垂直居中 -->
+        <LinearLayout
+            android:id="@+id/widget_template_rows"
             android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_miuix_widget_pill"
-            android:ellipsize="end"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
             android:gravity="center_vertical"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:text="还没有模板 · 点此创建"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="12.5sp" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_template_row_2"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_miuix_widget_pill"
-            android:ellipsize="end"
-            android:gravity="center_vertical"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="12.5sp" />
+            <TextView
+                android:id="@+id/widget_template_row_1"
+                android:layout_width="match_parent"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_miuix_widget_pill"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="还没有模板 · 点此创建"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12.5sp" />
 
-        <TextView
-            android:id="@+id/widget_template_row_3"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_miuix_widget_pill"
-            android:ellipsize="end"
-            android:gravity="center_vertical"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="12.5sp" />
+            <TextView
+                android:id="@+id/widget_template_row_2"
+                android:layout_width="match_parent"
+                android:layout_height="30dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_miuix_widget_pill"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/widget_template_row_3"
+                android:layout_width="match_parent"
+                android:layout_height="30dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_miuix_widget_pill"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12.5sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_template_manage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="2dp"
             android:gravity="end"
             android:paddingEnd="4dp"
             android:text="管理模板 ›"

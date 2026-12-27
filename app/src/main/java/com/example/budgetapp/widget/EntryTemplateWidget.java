@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -90,11 +92,34 @@ public class EntryTemplateWidget extends AppWidgetProvider {
                 views.setViewVisibility(rowId, View.GONE);
             }
         }
+        // 卡片固定 4×2：按可见模板行数收紧行高，避免 2~3 条时撑出卡片被裁切
+        int visibleRows = (templates == null || templates.isEmpty()) ? 1 : Math.min(rowIds.length, templates.size());
+        applyRowMetrics(views, rowIds, visibleRows);
         views.setOnClickPendingIntent(R.id.widget_template_manage,
                 managerIntent(context, widgetId, 9, flags));
         // 外层留白/卡片空白区域：点击进入记账首页，避免空白区没有点击事件落到桌面默认行为
         WidgetUtils.bindMainTabClick(context, views, R.id.nav_record, widgetId * 10 + 8);
         manager.updateAppWidget(widgetId, views);
+    }
+
+    /**
+     * 空态 1 行时胶囊稍大居中展示，2 行时保持舒适当行高，3 行时压紧行高并微调字号填满 4×2 卡片。
+     * 低版本 RemoteViews 不支持动态改行高，沿用布局默认值。
+     */
+    private static void applyRowMetrics(RemoteViews views, int[] rowIds, int visibleRows) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            float rowHeightDp = visibleRows >= 3 ? 19f : (visibleRows == 2 ? 30f : 34f);
+            for (int i = 0; i < visibleRows; i++) {
+                views.setViewLayoutHeight(rowIds[i], rowHeightDp, TypedValue.COMPLEX_UNIT_DIP);
+            }
+            if (visibleRows >= 3) {
+                for (int i = 0; i < visibleRows; i++) {
+                    views.setTextViewTextSize(rowIds[i], TypedValue.COMPLEX_UNIT_SP, 12f);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static PendingIntent managerIntent(Context context, int widgetId, int slot, int flags) {
