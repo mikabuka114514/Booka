@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 public final class UnifiedPipelinePrefilter {
 
     private static final Pattern MONEY_AMOUNT_PATTERN = Pattern.compile("(?:[¥￥]\\s*\\d+|\\d+\\.\\d{1,2})");
-    private static final Pattern DELTA_VALUE_PATTERN = Pattern.compile("[\\d¥￥元]|金额|订单号|单号|时间");
+    private static final Pattern DELTA_VALUE_PATTERN =
+            Pattern.compile("[\\d¥￥元]|金额|订单号|单号|时间|支出|收入|付款|收款|消费|实付|入账|退款");
     private static final String[] STRONG_BILL_HINTS = {
             "账单详情", "交易详情", "支付详情", "订单详情", "消费详情", "转账详情", "收款详情",
             "退款详情", "收支详情", "支付成功", "付款成功", "交易成功", "收款成功", "转账成功",

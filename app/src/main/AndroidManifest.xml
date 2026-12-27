@@ -245,7 +245,7 @@
             android:name=".service.VolumeShortcutAccessibilityService"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/app_name"
+            android:label="@string/accessibility_service_label_volume_shortcut"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -780,7 +780,7 @@
         <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"
             android:exported="true"
-            android:label="布卡记账无障碍记账"
+            android:label="@string/accessibility_service_label_autotrack"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:foregroundServiceType="dataSync">
             <intent-filter>
