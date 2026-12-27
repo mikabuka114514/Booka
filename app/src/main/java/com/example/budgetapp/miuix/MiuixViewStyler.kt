@@ -672,21 +672,10 @@ object MiuixViewStyler {
             return btn
         }
         if (filterView != null) {
-            val isStatsSections = filterView.id == R.id.btn_stats_sections
-            if (isStatsSections) {
-                row.addView(
-                    buildPillBtn(
-                        icon = MiuixStatsSectionDialogHelper.FinancialReportIcon,
-                        desc = "财务体检报告",
-                        marginEnd = gapPx,
-                        onClick = { MiuixFinancialReportActivity.start(context) }
-                    )
-                )
-            }
             row.addView(
                 buildPillBtn(
-                    icon = if (isStatsSections) MiuixStatsSectionDialogHelper.StatsSectionsIcon else MiuixIcons.Symbol.Filter.toImageVector(),
-                    desc = if (isStatsSections) "统计板块管理" else "筛选",
+                    icon = MiuixIcons.Symbol.Filter.toImageVector(),
+                    desc = "筛选",
                     marginEnd = if (quickRecordFab != null) gapPx else 0,
                     onClick = { filterView.performClick() }
                 )
@@ -731,7 +720,7 @@ object MiuixViewStyler {
                 }
             }
             is FloatingActionButton -> {
-                val isSecondaryMini = view.id == R.id.fab_transfer_asset || view.id == R.id.btn_budget_history
+                val isSecondaryMini = view.id == R.id.fab_transfer_asset
                 if (isSecondaryMini) {
                     view.backgroundTintList = ColorStateList.valueOf(palette.cardSurface)
                     view.imageTintList = ColorStateList.valueOf(palette.primary)
