@@ -122,6 +122,7 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.AutoTagSettings> { content(it as T) }
         entry<MiuixSettingsRoute.AiPromptEditor> { content(it as T) }
         entry<MiuixSettingsRoute.LedgerManager> { content(it as T) }
+        entry<MiuixSettingsRoute.LedgerIsolation> { content(it as T) }
         entry<MiuixSettingsRoute.TagDetail> { content(it as T) }
         entry<MiuixSettingsRoute.FeaturePack> { content(it as T) }
         entry<MiuixSettingsRoute.AaLedger> { content(it as T) }
