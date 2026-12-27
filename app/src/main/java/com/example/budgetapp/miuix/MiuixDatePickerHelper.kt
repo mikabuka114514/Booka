@@ -112,17 +112,15 @@ object MiuixDatePickerHelper {
 
     /**
      * 日期 + 时间一体选择，样式与 [showDatePicker] / [showTimePicker] 一致。
-     * [overlayWindow] 为 true 时使用 TYPE_APPLICATION_OVERLAY，供悬浮窗场景复用。
      */
     @JvmStatic
     fun showDateTimePicker(
         context: Context,
         initialMillis: Long,
-        overlayWindow: Boolean,
         listener: OnMiuixDateTimePickedListener
     ) {
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = initialMillis }
-        showPickerSheet(context, overlayWindow) { requestDismiss ->
+        showPickerSheet(context) { requestDismiss ->
             MiuixDateTimePickerSheetContent(
                 initialYear = cal.get(java.util.Calendar.YEAR),
                 initialMonth = cal.get(java.util.Calendar.MONTH) + 1,
@@ -147,7 +145,6 @@ object MiuixDatePickerHelper {
      */
     private fun showPickerSheet(
         context: Context,
-        overlayWindow: Boolean = false,
         content: @Composable (requestDismiss: (afterDismiss: () -> Unit) -> Unit) -> Unit
     ) {
         val dialog = MiuixPickerSheetDialog(context)
@@ -163,17 +160,6 @@ object MiuixDatePickerHelper {
         }
         dialog.setContentView(composeView)
         dialog.window?.let { window ->
-            if (overlayWindow) {
-                window.setType(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                    } else {
-                        @Suppress("DEPRECATION")
-                        WindowManager.LayoutParams.TYPE_PHONE
-                    }
-                )
-                MiuixViewStyler.applyHyperOsGlassWindow(context, window)
-            }
             window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)

@@ -1,15 +1,13 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
-import android.view.Window
-import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import com.example.budgetapp.R
 import com.example.budgetapp.util.ThemeConfig
 
 /**
  * 旧全量 View 样式器已随 OS4 迁移精简：
- * 仅保留 Compose 与少量系统组件（通知、截图气泡、图表等）共用的调色板解析与悬浮窗玻璃工具。
+ * 仅保留 Compose 与少量系统组件（通知、截图气泡、图表等）共用的调色板解析。
  */
 object MiuixViewStyler {
 
@@ -86,16 +84,5 @@ object MiuixViewStyler {
             R.color.app_background, R.color.bar_background, R.color.down_background -> palette.background
             else -> androidx.core.content.ContextCompat.getColor(context, resId)
         }
-    }
-
-    @JvmStatic
-    fun applyHyperOsGlassWindow(context: Context, window: Window?) {
-        if (window == null || !ThemeConfig.isMiuixMode(context)) return
-        window.setBackgroundDrawableResource(android.R.color.transparent)
-    }
-
-    @JvmStatic
-    fun applyHyperOsGlassLayoutParams(context: Context, params: WindowManager.LayoutParams) {
-        // 悬浮窗禁止设置 FLAG_BLUR_BEHIND，避免 HyperOS 将窗口级模糊铺满整屏
     }
 }

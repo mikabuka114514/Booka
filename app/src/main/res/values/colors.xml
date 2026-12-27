@@ -16,12 +16,9 @@
     <color name="text_secondary">#757575</color>
 
 
-    <color name="budget_safe_bg">#E8F5E9</color>
-    <color name="budget_exceed_bg">#FFEBEE</color>
     <color name="budget_progress_safe">#4CAF50</color>
     <color name="budget_progress_exceed">#FF5252</color>
 
-    <color name="black_marker">#FF000000</color>
 
 
     <color name="divider">#E0E0E0</color>
@@ -43,8 +40,6 @@
     <color name="bar_background">#F7F7F7</color>
     <color name="bottom_unselected">#333333</color>
 
-    <color name="switch_track_off">#E9E9EA</color>
-    <color name="real_white">#FFFFFF</color>
     <color name="drag_pill_color">#B4BAC4</color>
 
     <color name="cat_unselected_bg">#F5F5F5</color>
@@ -52,19 +47,10 @@
     <color name="cat_selected_text">#FFFFFF</color>
 
     <color name="dialog_bg_floating">#FFFFFF</color>
-    <color name="currency_item_bg_normal">#F5F5F5</color>
-    <color name="currency_item_bg_selected">#E3F2FD</color>
-    <color name="currency_symbol_text_normal">#000000</color>
-    <color name="currency_symbol_text_selected">#2196F3</color>
-    <color name="currency_name_text">#888888</color>
     
     <color name="icon_secondary">#888888</color>
     
     <!-- AI Guide colors -->
-    <color name="ai_guide_hint_bg">#FFF3E0</color>
-    <color name="ai_guide_hint_title">#FF6F00</color>
-    <color name="ai_guide_hint_text">#E65100</color>
-    <color name="ai_guide_example_bg">#F5F5F5</color>
     <color name="ai_guide_link">@color/app_blue</color>
     <color name="ic_launcher_march7_hunt_bg">#FBD9EC</color>
     <color name="ic_launcher_alt4_bg">#ECD8DA</color>

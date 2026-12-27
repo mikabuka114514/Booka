@@ -1,6 +1,5 @@
 <resources>
     <color name="widget_glass_top">#FFFFFFFF</color>
-    <color name="widget_glass_bottom">#FFFFFFFF</color>
     <color name="widget_glass_stroke">#12000000</color>
     <color name="widget_pill_bg">#FFF2F4F8</color>
     <color name="widget_pill_stroke">#0E000000</color>
@@ -15,5 +14,4 @@
     <color name="widget_warn">#FFE58200</color>
     <color name="widget_warn_soft">#24FF9500</color>
     <color name="widget_danger">#FFEB3B42</color>
-    <color name="widget_divider">#140E131D</color>
 </resources>
