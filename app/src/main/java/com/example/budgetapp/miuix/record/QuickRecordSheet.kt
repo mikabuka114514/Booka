@@ -14,7 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -29,8 +31,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -440,8 +442,14 @@ private fun QuickRecordSheetBody(
     // Form states（会话内保持；sessionKey 变化时整体重置）
     var typeTabIndex by remember { mutableIntStateOf(0) } // 0=支出, 1=收入, 2=负债, 3=借出
     var amountText by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(expenseCategories.firstOrNull() ?: "餐饮") }
-    var selectedSubCategory by remember { mutableStateOf("") }
+    // 支出/收入各自记住自己的主分类与二级分类：切换类型时两套状态互不干扰，
+    // 退场动画中的旧面板也继续读自己那一套，不会再出现「收入图标 + 支出子分类」的错位闪烁
+    var expenseCategory by remember { mutableStateOf(expenseCategories.firstOrNull() ?: "餐饮") }
+    var incomeCategory by remember { mutableStateOf(incomeCategories.firstOrNull() ?: "工资") }
+    var expenseSubCategory by remember { mutableStateOf("") }
+    var incomeSubCategory by remember { mutableStateOf("") }
+    val selectedCategory = if (typeTabIndex == 1) incomeCategory else expenseCategory
+    val selectedSubCategory = if (typeTabIndex == 1) incomeSubCategory else expenseSubCategory
     var customCategoryText by remember { mutableStateOf("") }
     var targetObjectText by remember { mutableStateOf("") }
     var remarkText by remember { mutableStateOf("") }
@@ -516,17 +524,26 @@ private fun QuickRecordSheetBody(
 
     fun selectCategory(category: String) {
         if (selectedCategory == category) return
-        selectedCategory = category
-        selectedSubCategory = ""
+        if (typeTabIndex == 1) {
+            incomeCategory = category
+            incomeSubCategory = ""
+        } else {
+            expenseCategory = category
+            expenseSubCategory = ""
+        }
         applyAssetForCategory(typeTabIndex, category)
+    }
+
+    fun updateSubCategory(isIncome: Boolean, value: String) {
+        if (isIncome) incomeSubCategory = value else expenseSubCategory = value
     }
 
     LaunchedEffect(isAaLedgerSelected) {
         if (isAaLedgerSelected && typeTabIndex != 0) {
             typeTabIndex = 0
-            if (!expenseCategories.contains(selectedCategory)) {
-                selectedCategory = expenseCategories.firstOrNull() ?: "餐饮"
-                selectedSubCategory = ""
+            if (!expenseCategories.contains(expenseCategory)) {
+                expenseCategory = expenseCategories.firstOrNull() ?: "餐饮"
+                expenseSubCategory = ""
             }
         }
     }
@@ -545,12 +562,15 @@ private fun QuickRecordSheetBody(
         assetMemoryInitialized = true
     }
 
-    val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory, subCategoryRevision) {
-        if (isSubCategoryEnabled && selectedCategory.isNotEmpty() && selectedCategory != "自定义") {
-            CategoryManager.getSubCategories(context, selectedCategory)
+    fun subCategoriesFor(category: String): List<String> =
+        if (isSubCategoryEnabled && category.isNotEmpty() && category != "自定义") {
+            CategoryManager.getSubCategories(context, category)
         } else {
             emptyList()
         }
+
+    val inlineSubCategories = remember(isSubCategoryEnabled, selectedCategory, subCategoryRevision) {
+        subCategoriesFor(selectedCategory)
     }
     val density = LocalDensity.current
 
@@ -812,13 +832,10 @@ private fun QuickRecordSheetBody(
                 if (idx != typeTabIndex) {
                     HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
                     typeTabIndex = idx
-                    selectedSubCategory = ""
-                    if (idx == 0 && !expenseCategories.contains(selectedCategory)) {
-                        selectedCategory = expenseCategories.firstOrNull() ?: "餐饮"
-                    } else if (idx == 1 && !incomeCategories.contains(selectedCategory)) {
-                        selectedCategory = incomeCategories.firstOrNull() ?: "工资"
+                    // 支出/收入各有自己的选中分类：切走不丢，也不去改另一套状态，退场中的旧面板不会错位
+                    if (idx <= 1) {
+                        applyAssetForCategory(idx, if (idx == 1) incomeCategory else expenseCategory)
                     }
-                    applyAssetForCategory(idx, selectedCategory)
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
@@ -848,24 +865,21 @@ private fun QuickRecordSheetBody(
             mutableStateOf(uiPrefs.getInt("quick_record_category_layout", 0).coerceIn(0, 2))
         }
         val categoryScroll = rememberScrollState()
-        // 切换标签页后分类列表回到顶部，避免沿用上一个类型滚动到一半的位置
+        // 切换标签页后分类列表回到顶部，避免沿用上一个类型滚动到一半的位置（底部弹窗模式共用该滚动状态）
         LaunchedEffect(typeTabIndex) {
-            if (categoryScroll.value != 0) categoryScroll.scrollTo(0)
+            if (!expandVertically && categoryScroll.value != 0) categoryScroll.scrollTo(0)
         }
-        // 全屏模式下分类区吃满剩余高度（固定视口）：内容不足时垂直居中，超出时可纵向滚动，
-        // 这样「餐饮」等二级分类较多的分类（含新增的自定义二级分类）不会再被裁掉最后一行。
         // 底部弹窗模式保持原策略：仅网格布局纵向滚动，两行/一行横滑不叠纵向滚动（issue #13）。
+        // 全屏模式改为「固定视口 AnimatedContent」：分类网格在视口内自建滚动并垂直居中，
+        // 负债/借出对象行贴近视口底部（紧挨备注卡片），不再把空白切成上下两块。
         val categoryVerticalScrollable = expandVertically || categoryLayoutMode == 0
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 全屏模式下由分类区吃掉剩余高度并居中内容，避免卡片和键盘之间孤立出一大块空白
                 .weight(1f, fill = expandVertically)
                 .then(
                     if (expandVertically) {
-                        // verticalScroll 会把剩余高度作为 minHeight 传给内部内容，
-                        // 内容不足一屏时 Column 仍是视口高度，仍能由 Arrangement.Center 居中
-                        Modifier.verticalScroll(categoryScroll)
+                        Modifier
                     } else {
                         Modifier
                             .animateContentSize(
@@ -881,56 +895,59 @@ private fun QuickRecordSheetBody(
                     }
                 )
                 .padding(horizontal = 8.dp),
-            verticalArrangement = if (expandVertically) {
-                Arrangement.Center
-            } else {
-                Arrangement.Top
-            }
+            verticalArrangement = Arrangement.Top
         ) {
-            // 支出/收入 ↔ 负债/借出 切换时用带尺寸过渡的 AnimatedContent，
-            // 让中部区域与底部弹窗高度平滑衔接，避免面板顶边与内容硬切。
             val zone = when (typeTabIndex) {
                 0 -> QuickTypeZone.Categories(isIncome = false)
                 1 -> QuickTypeZone.Categories(isIncome = true)
                 2 -> QuickTypeZone.Target(isDebt = true)
                 else -> QuickTypeZone.Target(isDebt = false)
             }
+            // 类型切换统一走「先淡出、再淡入」的 fade through：两层面板不再同时半透明叠在一起，
+            // 消掉图标重影与「对象条压在残影分类上」；同形区域切换（支出↔收入、负债↔借出）
+            // 再加一点与底部分段方向一致的横向轻扫。
+            val zoneTransitionSpec: AnimatedContentTransitionScope<QuickTypeZone>.() -> ContentTransform = {
+                val initial = initialState
+                val target = targetState
+                val sameShape = (initial is QuickTypeZone.Categories) ==
+                    (target is QuickTypeZone.Categories)
+                val dir = when {
+                    !sameShape -> 0f
+                    target is QuickTypeZone.Categories -> if (target.isIncome) 1f else -1f
+                    target is QuickTypeZone.Target -> if (target.isDebt) -1f else 1f
+                    else -> 0f
+                }
+                val fadeOutMs = if (zoneAnimMs > 0) minOf(90, zoneAnimMs / 2) else 0
+                val fadeInMs = (zoneAnimMs - fadeOutMs).coerceAtLeast(0)
+                val exit = fadeOut(tween(fadeOutMs, easing = QuickZoneEasing)) +
+                    scaleOut(tween(fadeOutMs, easing = QuickZoneEasing), targetScale = 0.97f) +
+                    slideOutHorizontally(tween(fadeOutMs, easing = QuickZoneEasing)) {
+                        -(it * 0.05f * dir).toInt()
+                    }
+                val enter = fadeIn(
+                    tween(fadeInMs, delayMillis = fadeOutMs, easing = QuickZoneEasing)
+                ) + scaleIn(
+                    tween(fadeInMs, delayMillis = fadeOutMs, easing = QuickZoneEasing),
+                    initialScale = 0.97f
+                ) + slideInHorizontally(
+                    tween(fadeInMs, delayMillis = fadeOutMs, easing = QuickZoneEasing)
+                ) {
+                    (it * 0.05f * dir).toInt()
+                }
+                (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> snap() })
+            }
             AnimatedContent(
                 targetState = zone,
-                // 分类块与「负债/借出对象」行高度差很大：两态都以容器中心对齐，
-                // 退出/进入的内容才不会因为容器高度瞬切而上下跳一大截
+                modifier = if (expandVertically) Modifier.fillMaxSize() else Modifier,
                 contentAlignment = Alignment.Center,
-                transitionSpec = {
-                    val structural = (initialState is QuickTypeZone.Categories) !=
-                        (targetState is QuickTypeZone.Categories)
-                    val content = if (structural) {
-                        val expanding = targetState is QuickTypeZone.Categories
-                        val dir = if (expanding) 1f else -1f
-                        // 进出同步交叉淡化（退场不再延迟等待，避免中间出现空白帧），位移只保留 3%~4% 的轻扫
-                        (fadeIn(tween(zoneAnimMs, easing = QuickZoneEasing)) +
-                            slideInVertically(tween(zoneAnimMs, easing = QuickZoneEasing)) {
-                                (it * 0.04f * dir).toInt()
-                            })
-                            .togetherWith(
-                                fadeOut(tween(zoneExitMs)) +
-                                    slideOutVertically(tween(zoneExitMs)) {
-                                        (it * 0.03f * -dir).toInt()
-                                    }
-                            )
-                    } else {
-                        fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
-                    }
-                    // 尺寸瞬切（不播容器高度动画）：全屏分类区是固定高度的居中容器，
-                    // 之前 SizeTransform 让容器高度从分类块高度扫到对象行高度，居中内容会被容器顶边
-                    // 带着上下扫几百像素，看起来又跳又弹。尺寸瞬时切换 + 中心对齐后只做原地淡入淡出。
-                    content.using(SizeTransform(clip = false) { _, _ -> snap() })
-                },
+                transitionSpec = zoneTransitionSpec,
                 label = "quickRecordTypeZone"
             ) { zoneState ->
                 if (zoneState is QuickTypeZone.Categories) {
-                    val currentCategories = remember(zoneState.isIncome) {
-                        if (zoneState.isIncome) incomeCategories else expenseCategories
-                    }
+                    val isIncomePane = zoneState.isIncome
+                    val paneCategory = if (isIncomePane) incomeCategory else expenseCategory
+                    val paneSubCategory = if (isIncomePane) incomeSubCategory else expenseSubCategory
+                    val currentCategories = if (isIncomePane) incomeCategories else expenseCategories
                     val displayCategories = remember(currentCategories, searchActive, searchQuery) {
                         val q = searchQuery.trim()
                         if (searchActive && q.isNotEmpty()) {
@@ -939,6 +956,18 @@ private fun QuickRecordSheetBody(
                             currentCategories
                         }
                     }
+                    val paneSubCategories = remember(isSubCategoryEnabled, paneCategory, subCategoryRevision) {
+                        subCategoriesFor(paneCategory)
+                    }
+                    val paneModifier = if (expandVertically) {
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                    Column(
+                        modifier = paneModifier,
+                        verticalArrangement = if (expandVertically) Arrangement.Center else Arrangement.Top
+                    ) {
                     Column(Modifier.fillMaxWidth()) {
                 if (!searchActive && displayCategories.isNotEmpty()) {
                     val modeLabel = when (categoryLayoutMode) {
@@ -1012,7 +1041,7 @@ private fun QuickRecordSheetBody(
                                             QuickCategoryCell(
                                                 name = cat,
                                                 index = catIndex,
-                                                selected = selectedCategory == cat,
+                                                selected = paneCategory == cat,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 HapticUtils.tap(hostView)
@@ -1036,7 +1065,7 @@ private fun QuickRecordSheetBody(
                                     QuickCategoryCell(
                                         name = cat,
                                         index = catIndex,
-                                        selected = selectedCategory == cat,
+                                        selected = paneCategory == cat,
                                         modifier = Modifier.width(74.dp)
                                     ) {
                                         HapticUtils.tap(hostView)
@@ -1061,7 +1090,7 @@ private fun QuickRecordSheetBody(
                                             QuickCategoryCell(
                                                 name = cat,
                                                 index = catIndex,
-                                                selected = selectedCategory == cat,
+                                                selected = paneCategory == cat,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 HapticUtils.tap(hostView)
@@ -1075,7 +1104,7 @@ private fun QuickRecordSheetBody(
                         }
                     }
                 }
-                if (selectedCategory == "自定义" && !searchActive) {
+                if (paneCategory == "自定义" && !searchActive) {
                     QuickValueRow(
                         label = "自定义分类",
                         value = customCategoryText,
@@ -1085,7 +1114,7 @@ private fun QuickRecordSheetBody(
                     )
                 }
                 val showInlineSubCategories = isSubCategoryEnabled &&
-                    selectedCategory.isNotEmpty() && selectedCategory != "自定义"
+                    paneCategory.isNotEmpty() && paneCategory != "自定义"
                 if (showInlineSubCategories) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1097,14 +1126,14 @@ private fun QuickRecordSheetBody(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        inlineSubCategories.forEach { sub ->
-                            val isSelected = sub == selectedSubCategory
+                        paneSubCategories.forEach { sub ->
+                            val isSelected = sub == paneSubCategory
                             MiuixSelectableChip(
                                 text = sub,
                                 selected = isSelected,
                                 onClick = {
                                     HapticUtils.tap(hostView, HapticUtils.Scope.TAB_FILTER)
-                                    selectedSubCategory = if (isSelected) "" else sub
+                                    updateSubCategory(isIncomePane, if (isSelected) "" else sub)
                                 },
                                 selectedContainerColor = colors.primary.copy(alpha = 0.14f),
                                 unselectedContainerColor = colors.surfaceContainer,
@@ -1146,15 +1175,23 @@ private fun QuickRecordSheetBody(
                     }
                 }
                     }
+                    }
                 } else {
                     val targetZone = zoneState as QuickTypeZone.Target
-                    QuickValueRow(
-                        label = if (targetZone.isDebt) "负债对象" else "借出对象",
-                        value = targetObjectText,
-                        placeholder = if (targetZone.isDebt) "点击输入负债对象（必填）" else "点击输入借出对象（必填）",
-                        onClick = { showTargetDialog = true },
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                    )
+                    // 全屏模式：对象行贴在分类区视口底部（紧挨备注卡片），剩余空白集中到上方，
+                    // 不再让一行输入浮在页面正中把空白切成上下两块
+                    Column(
+                        modifier = if (expandVertically) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        verticalArrangement = if (expandVertically) Arrangement.Bottom else Arrangement.Top
+                    ) {
+                        QuickValueRow(
+                            label = if (targetZone.isDebt) "负债对象" else "借出对象",
+                            value = targetObjectText,
+                            placeholder = if (targetZone.isDebt) "点击输入负债对象（必填）" else "点击输入借出对象（必填）",
+                            onClick = { showTargetDialog = true },
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1681,7 +1718,7 @@ private fun QuickRecordSheetBody(
                             }
                             CategoryManager.saveSubCategories(context, parentCategory, inlineSubCategories + name)
                             subCategoryRevision++
-                            selectedSubCategory = name
+                            updateSubCategory(typeTabIndex == 1, name)
                             newSubCategoryText = ""
                             showAddSubCategoryDialog = false
                             HapticUtils.confirm(hostView)
