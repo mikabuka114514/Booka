@@ -122,7 +122,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.Copy
-import top.yukonga.miuix.kmp.icon.symbol.Months
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -246,7 +245,9 @@ fun MiuixRecordTabScreen(
 
     var detailBillId by remember { mutableIntStateOf(0) }
     var showDisplayMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
     val displayMenuAnchor = rememberGlassPopupAnchor()
+    val viewMenuAnchor = rememberGlassPopupAnchor()
     val recordTopBarHost = rememberMiuixTopBarActionHost(
         page = TopBarIconPage.RECORD,
         viewModel = viewModel,
@@ -275,6 +276,38 @@ fun MiuixRecordTabScreen(
         val entering = stage == YearStage.ENTERING
         state.yearTransition.animate(entering)
         state.yearTransition.stage = if (entering) YearStage.YEAR else YearStage.MONTH
+    }
+
+    val currentView = if (stage == YearStage.YEAR || stage == YearStage.ENTERING) {
+        RecordViewMode.YEAR
+    } else when (state.mode) {
+        CalendarMode.WEEK -> RecordViewMode.WEEK
+        CalendarMode.STRETCHED -> RecordViewMode.STRETCHED
+        CalendarMode.MONTH -> RecordViewMode.MONTH
+    }
+    val selectView: (RecordViewMode) -> Unit = { target ->
+        when (state.yearTransition.stage) {
+            YearStage.MONTH -> when (target) {
+                RecordViewMode.YEAR -> {
+                    state.yearTransition.year = month.year
+                    state.yearTransition.anchorMonth = month.monthValue
+                    state.yearTransition.stage = YearStage.ENTERING
+                }
+                RecordViewMode.MONTH -> state.mode = CalendarMode.MONTH
+                RecordViewMode.WEEK -> state.mode = CalendarMode.WEEK
+                RecordViewMode.STRETCHED -> state.mode = CalendarMode.STRETCHED
+            }
+            YearStage.YEAR -> if (target != RecordViewMode.YEAR) {
+                state.yearTransition.anchorMonth = selectedDate.monthValue
+                state.mode = when (target) {
+                    RecordViewMode.WEEK -> CalendarMode.WEEK
+                    RecordViewMode.STRETCHED -> CalendarMode.STRETCHED
+                    else -> CalendarMode.MONTH
+                }
+                state.yearTransition.stage = YearStage.LEAVING
+            }
+            YearStage.ENTERING, YearStage.LEAVING -> Unit
+        }
     }
 
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
@@ -413,6 +446,16 @@ fun MiuixRecordTabScreen(
                     horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
                 ) {
                     MiuixTopBarActionItems(recordTopBarHost)
+                    MiuixTopBarCircleButton(
+                        symbol = currentView.symbol,
+                        contentDescription = "切换视图",
+                        onClick = { showViewMenu = true },
+                        modifier = Modifier.glassPopupAnchor(
+                            viewMenuAnchor,
+                            cornerRadius = 21.dp,
+                            floating = true
+                        )
+                    )
                     MiuixTopBarCircleButton(
                         symbol = MiuixIcons.Symbol.More,
                         contentDescription = "更多",
@@ -618,13 +661,6 @@ fun MiuixRecordTabScreen(
             state.dayAmountMode = next
             prefs.edit().putInt(RecordHeatmapPrefs.KEY_DAY_AMOUNT_MODE, next).apply()
         },
-        onOpenYearView = {
-            if (state.yearTransition.stage == YearStage.MONTH) {
-                state.yearTransition.year = month.year
-                state.yearTransition.anchorMonth = month.monthValue
-                state.yearTransition.stage = YearStage.ENTERING
-            }
-        },
         onOpenRecordManagement = {
             com.example.budgetapp.miuix.MiuixSettingsEntry.launch(
                 context,
@@ -635,6 +671,15 @@ fun MiuixRecordTabScreen(
             context.startActivity(Intent(context, SettingsActivity::class.java))
         },
         overflowItems = recordOverflowItems
+    )
+
+    RecordViewSwitchMenu(
+        show = showViewMenu,
+        onDismissRequest = { showViewMenu = false },
+        anchor = viewMenuAnchor,
+        currentView = currentView,
+        onSelectView = selectView,
+        enabled = stage == YearStage.MONTH || stage == YearStage.YEAR
     )
 
     }

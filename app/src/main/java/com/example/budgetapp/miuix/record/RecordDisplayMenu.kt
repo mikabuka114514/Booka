@@ -12,7 +12,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Date
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.icon.symbol.Years
 
 /**
  * 记账页右上角「更多」菜单：与明细页「更多」菜单同款官方 GlassTransformPopup 变形展开动画，
@@ -29,14 +28,12 @@ internal fun BoxScope.RecordDisplayMenu(
     onToggleHeatmap: () -> Unit,
     onSelectMetric: (Int) -> Unit,
     onToggleDayAmountMode: () -> Unit = {},
-    onOpenYearView: (() -> Unit)? = null,
     onOpenRecordManagement: () -> Unit,
     onOpenSettings: () -> Unit,
     overflowItems: List<TopBarOverflowItem> = emptyList(),
 ) {
     val heatmapIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Date)
     val metricIcon = rememberSymbolImageVector(MiuixIcons.Symbol.GridView)
-    val yearViewIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Years)
     val managementIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Notes)
     val settingsIcon = rememberSymbolImageVector(MiuixIcons.Symbol.Tune)
 
@@ -70,15 +67,6 @@ internal fun BoxScope.RecordDisplayMenu(
                 onClick = onToggleDayAmountMode
             )
         )
-        if (onOpenYearView != null) {
-            add(
-                MiuixMenuEntry(
-                    label = "年视图",
-                    icon = yearViewIcon,
-                    onClick = onOpenYearView
-                )
-            )
-        }
         overflowItems.forEach { item ->
             add(MiuixMenuEntry(label = item.label, icon = item.icon, onClick = item.onClick))
         }
