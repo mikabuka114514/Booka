@@ -111,7 +111,7 @@ object MiuixSettingsSearchIndex {
             title = "理财台账",
             path = "外观与交互 › 效率工具箱",
             keywords = "基金 股票 买入 卖出 浮盈 已实现盈亏 持仓 移动加权成本 投资 investment",
-            action = SettingsSearchAction.Route(MiuixSettingsRoute.FeatureCenter)
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.Investment)
         ),
         SettingsSearchItem(
             title = "存钱计划",

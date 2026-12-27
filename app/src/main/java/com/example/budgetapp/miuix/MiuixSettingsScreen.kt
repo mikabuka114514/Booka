@@ -923,6 +923,11 @@ fun MiuixSettingsScreen(
                     )
                 }
                 MiuixSettingsRoute.AssetTrend -> MiuixAssetTrendScreen(onBack = popPage)
+                MiuixSettingsRoute.Investment -> MiuixInvestmentScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage,
+                    onExport = { accounts, trades -> exportInvestmentTrades(activity, accounts, trades) }
+                )
                 MiuixSettingsRoute.SavingPlan -> MiuixSavingPlanScreen(
                     focusPlanId = 0,
                     onBack = popPage

@@ -85,76 +85,89 @@ class MiuixInvestmentActivity : ComponentActivity() {
             MiuixInvestmentScreen(
                 viewModel = viewModel,
                 onBack = { finish() },
-                onExport = { accounts, trades -> exportTrades(accounts, trades) }
+                onExport = { accounts, trades -> exportInvestmentTrades(this, accounts, trades) }
             )
         }
     }
+}
 
-    /** 导出全部理财买卖台账为 xlsx，并唤出系统分享。 */
-    private fun exportTrades(accounts: List<AssetAccount>, trades: List<InvestmentTrade>) {
-        if (trades.isEmpty()) {
-            MiuixToastHelper.showShort(this, "还没有买卖记录可导出")
-            return
-        }
-        Thread {
-            val message = runCatching {
-                val accountNames = accounts.associate { it.id to (it.name ?: "理财账户") }
-                val holdingSymbols = accounts.associate { it.id to holdingSymbol(it) }
-                val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-                val headers = listOf("账户", "标的", "成交时间", "方向", "数量", "单价", "金额", "费用", "已实现盈亏", "币种", "备注")
-                val rows = ArrayList<List<SimpleXlsxWriter.CellValue>>()
-                rows.add(headers.map { SimpleXlsxWriter.CellValue.str(it) })
-                for (trade in trades.sortedWith(compareBy({ it.tradeTime }, { it.id }))) {
-                    rows.add(
-                        listOf(
-                            SimpleXlsxWriter.CellValue.str(accountNames[trade.accountId] ?: "理财账户"),
-                            SimpleXlsxWriter.CellValue.str(holdingSymbols[trade.accountId] ?: ""),
-                            SimpleXlsxWriter.CellValue.str(dateFmt.format(Date(trade.tradeTime))),
-                            SimpleXlsxWriter.CellValue.str(if (trade.isBuy) "买入" else "卖出"),
-                            SimpleXlsxWriter.CellValue.num(trade.quantity),
-                            SimpleXlsxWriter.CellValue.num(trade.price),
-                            SimpleXlsxWriter.CellValue.num(trade.amount),
-                            SimpleXlsxWriter.CellValue.num(trade.fee),
-                            SimpleXlsxWriter.CellValue.num(trade.realizedPnl),
-                            SimpleXlsxWriter.CellValue.str(trade.currencySymbol),
-                            SimpleXlsxWriter.CellValue.str(trade.note)
-                        )
-                    )
-                }
-                val file = File(cacheDir, "buka_investment_trades_${UUID.randomUUID().toString().take(8)}.xlsx")
-                FileOutputStream(file).use { out ->
-                    SimpleXlsxWriter.write(
-                        out,
-                        listOf(
-                            SimpleXlsxWriter.SheetSpec(
-                                "理财台账",
-                                rows,
-                                intArrayOf(16, 16, 18, 8, 12, 12, 12, 10, 14, 8, 24),
-                                true
-                            )
-                        )
-                    )
-                }
-                val uri = androidx.core.content.FileProvider.getUriForFile(
-                    this,
-                    "$packageName.fileprovider",
-                    file
-                )
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runOnUiThread {
-                    startActivity(Intent.createChooser(share, "导出理财台账"))
-                }
-                ""
-            }.getOrElse { "导出失败：${it.message}" }
-            if (message.isNotEmpty()) {
-                runOnUiThread { MiuixToastHelper.showShort(this, message) }
-            }
-        }.start()
+/** 导出全部理财买卖台账为 xlsx，并唤出系统分享。设置页内嵌路由与独立 Activity 共用。 */
+internal fun exportInvestmentTrades(
+    context: Context,
+    accounts: List<AssetAccount>,
+    trades: List<InvestmentTrade>
+) {
+    if (trades.isEmpty()) {
+        MiuixToastHelper.showShort(context, "还没有买卖记录可导出")
+        return
     }
+    val appContext = context.applicationContext
+    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    Thread {
+        val message = runCatching {
+            val accountNames = accounts.associate { it.id to (it.name ?: "理财账户") }
+            val holdingSymbols = accounts.associate { it.id to holdingSymbol(it) }
+            val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+            val headers = listOf("账户", "标的", "成交时间", "方向", "数量", "单价", "金额", "费用", "已实现盈亏", "币种", "备注")
+            val rows = ArrayList<List<SimpleXlsxWriter.CellValue>>()
+            rows.add(headers.map { SimpleXlsxWriter.CellValue.str(it) })
+            for (trade in trades.sortedWith(compareBy({ it.tradeTime }, { it.id }))) {
+                rows.add(
+                    listOf(
+                        SimpleXlsxWriter.CellValue.str(accountNames[trade.accountId] ?: "理财账户"),
+                        SimpleXlsxWriter.CellValue.str(holdingSymbols[trade.accountId] ?: ""),
+                        SimpleXlsxWriter.CellValue.str(dateFmt.format(Date(trade.tradeTime))),
+                        SimpleXlsxWriter.CellValue.str(if (trade.isBuy) "买入" else "卖出"),
+                        SimpleXlsxWriter.CellValue.num(trade.quantity),
+                        SimpleXlsxWriter.CellValue.num(trade.price),
+                        SimpleXlsxWriter.CellValue.num(trade.amount),
+                        SimpleXlsxWriter.CellValue.num(trade.fee),
+                        SimpleXlsxWriter.CellValue.num(trade.realizedPnl),
+                        SimpleXlsxWriter.CellValue.str(trade.currencySymbol),
+                        SimpleXlsxWriter.CellValue.str(trade.note)
+                    )
+                )
+            }
+            val file = File(appContext.cacheDir, "buka_investment_trades_${UUID.randomUUID().toString().take(8)}.xlsx")
+            FileOutputStream(file).use { out ->
+                SimpleXlsxWriter.write(
+                    out,
+                    listOf(
+                        SimpleXlsxWriter.SheetSpec(
+                            "理财台账",
+                            rows,
+                            intArrayOf(16, 16, 18, 8, 12, 12, 12, 10, 14, 8, 24),
+                            true
+                        )
+                    )
+                )
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                file
+            )
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            mainHandler.post {
+                val intent = if (context is android.app.Activity) {
+                    Intent.createChooser(share, "导出理财台账")
+                } else {
+                    Intent.createChooser(share, "导出理财台账").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(intent)
+            }
+            ""
+        }.getOrElse { "导出失败：${it.message}" }
+        if (message.isNotEmpty()) {
+            mainHandler.post { MiuixToastHelper.showShort(context, message) }
+        }
+    }.start()
 }
 
 private fun holdingSymbol(account: AssetAccount): String {
@@ -172,7 +185,7 @@ private fun holdingLatestPrice(account: AssetAccount): Double {
 }
 
 @Composable
-private fun MiuixInvestmentScreen(
+internal fun MiuixInvestmentScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit,
     onExport: (List<AssetAccount>, List<InvestmentTrade>) -> Unit
