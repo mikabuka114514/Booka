@@ -145,10 +145,8 @@ public final class BankDetailRules {
                 String value = line.startsWith(label) ? line.substring(label.length()) : "";
                 value = value.replaceAll("^[\\s:：]+", "").trim();
                 if (value.isEmpty()) continue;
-                boolean income = value.contains("收入") || value.contains("转入")
-                        || value.contains("入账") || value.contains("收款");
-                boolean expense = value.contains("支出") || value.contains("转出")
-                        || value.contains("出账") || value.contains("付款") || value.contains("消费");
+                boolean income = BillVocabulary.containsAny(value, BillVocabulary.INCOME_DIRECTION_WORDS);
+                boolean expense = BillVocabulary.containsAny(value, BillVocabulary.EXPENSE_DIRECTION_WORDS);
                 if (income && !expense) return 1;
                 if (expense && !income) return 0;
             }

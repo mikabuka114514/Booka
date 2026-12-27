@@ -319,10 +319,20 @@ public final class ParsedBill {
                 int dir = directionFromAmountContext(extractLines, cand);
                 if (dir >= 0) bill.type = dir;
             }
+            // 3.02 仅 text 行未判出方向时，用含 contentDescription 的页面行再查一次相邻方向标记：
+            //      招行「交易详情」把 支出/收入 放在 Image 的 contentDescription 里（如 D:【支出】），
+            //      text 行只有无符号金额，只看 extractLines 永远判不出方向。
+            if (bill.type < 0 && cand != null && extractLines != normLines && !normLines.isEmpty()) {
+                int dir = directionFromPageLines(normLines, cand);
+                if (dir >= 0) bill.type = dir;
+            }
             // 3.05 银行详情页主金额无正负号时，用「交易类型：支出/收入」字段兜底判定方向
             if (bill.type < 0 && channel == null && bankEvidence != null
                     && BankDetailRules.isBankDetailEvidence(bankEvidence)) {
                 int dir = BankDetailRules.directionFromTypeFields(extractLines);
+                if (dir < 0 && extractLines != normLines && normLines != null && !normLines.isEmpty()) {
+                    dir = BankDetailRules.directionFromTypeFields(normLines);
+                }
                 if (dir >= 0) bill.type = dir;
             }
 
@@ -609,21 +619,41 @@ public final class ParsedBill {
             }
         }
 
-        /** 金额所在行/相邻一行的符号与收支字样方向判定。 */
+        /** 金额所在行/相邻一行的符号与收支字样方向判定（词表统一取自 {@link BillVocabulary}）。 */
         private static int directionFromAmountContext(List<String> lines, AmountRules.AmountCandidate c) {
             if (c.positiveSign) return 1;
             if (c.negativeSign) return 0;
             String line = c.line == null ? "" : c.line;
-            boolean income = line.contains("收入");
-            boolean expense = line.contains("支出") || line.contains("实付") || line.contains("应付");
+            boolean income = BillVocabulary.containsAny(line, BillVocabulary.INLINE_INCOME_WORDS);
+            boolean expense = BillVocabulary.containsAny(line, BillVocabulary.INLINE_EXPENSE_WORDS);
             if (income && !expense) return 1;
             if (expense && !income) return 0;
-            int idx = c.lineIndex;
+            return directionFromAdjacentLines(lines, c.lineIndex);
+        }
+
+        /** 检查 amounts 行上下相邻行的方向标记（支持「支出」与带包裹/前缀的「D:【支出】」等 desc 文本）。 */
+        private static int directionFromAdjacentLines(List<String> lines, int idx) {
+            if (lines == null || lines.isEmpty()) return -1;
             for (int j : new int[]{idx - 1, idx + 1}) {
                 if (j < 0 || j >= lines.size()) continue;
-                String l = lines.get(j).trim();
-                if (l.equals("收入") || l.equals("收款") || l.equals("入账")) return 1;
-                if (l.equals("支出") || l.equals("付款") || l.equals("消费") || l.equals("实付")) return 0;
+                int dir = BillVocabulary.directionOfLine(lines.get(j));
+                if (dir >= 0) return dir;
+            }
+            return -1;
+        }
+
+        /**
+         * 在含 contentDescription 的页面行里，按主金额所在行的全部出现位置回查相邻方向标记。
+         * 金额候选行文本来自 valueLines，是 rawLines 的子集，因此可直接按行文本定位。
+         */
+        private static int directionFromPageLines(List<String> pageLines, AmountRules.AmountCandidate c) {
+            String target = c.line == null ? "" : c.line.trim();
+            if (target.isEmpty()) return -1;
+            for (int i = 0; i < pageLines.size(); i++) {
+                String pl = pageLines.get(i);
+                if (pl == null || !target.equals(pl.trim())) continue;
+                int dir = directionFromAdjacentLines(pageLines, i);
+                if (dir >= 0) return dir;
             }
             return -1;
         }

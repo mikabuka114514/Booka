@@ -1469,23 +1469,43 @@ public class SelectToSpeakService extends AccessibilityService {
                 try {
                     bill = com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
                             this, channel, text, rawLines, valueLines);
-                    // 安全阀：部分 WebView/自绘控件只在 contentDescription 提供文本，仅 text 行解析失败时
-                    // 回退用含 desc 的完整行重解析一次，避免 valueLines 分离导致识别率回退。
-                    boolean valueLinesDiffer =
-                            com.example.budgetapp.util.autotrack.UnifiedPipelinePrefilter
-                                    .shouldRetryWithRawLines(valueLines, rawLines);
-                    if (valueLinesDiffer && !(bill.isValid() && bill.hasBillEvidence())) {
-                        com.example.budgetapp.util.autotrack.ParsedBill fallback =
-                                com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
-                                        this, channel, text, rawLines, null);
-                        boolean fallbackOk = fallback.isValid() && fallback.hasBillEvidence();
-                        com.example.budgetapp.metrics.AutoTrackDiagnostics
-                                .recordValueLinesFallback(this, packageName, fallbackOk);
-                        if (fallbackOk) {
-                            bill = fallback;
+                    // 安全阀：部分 WebView/自绘控件只在 contentDescription 提供文本（如招行交易详情把
+                    // 「支出 / 收入」放在 Image 的 contentDescription 里），仅 text 行解析失败时，
+                    // 只要 rawLines 有非图标/按钮噪声的新增行，就用含 desc 的完整行重解析一次。
+                    // 门控不再猜增量行内容（金额/数字关键词白名单会漏掉方向词），详见 BillVocabulary。
+                    boolean parsedOk = bill != null && bill.isValid() && bill.hasBillEvidence();
+                    if (!parsedOk) {
+                        boolean hasExtraRawLines =
+                                com.example.budgetapp.util.autotrack.UnifiedPipelinePrefilter
+                                        .shouldRetryWithRawLines(valueLines, rawLines);
+                        if (hasExtraRawLines) {
+                            com.example.budgetapp.util.autotrack.ParsedBill fallback =
+                                    com.example.budgetapp.util.autotrack.ParsedBill.Parser.parse(
+                                            this, channel, text, rawLines, null);
+                            boolean fallbackOk = fallback != null && fallback.isValid()
+                                    && fallback.hasBillEvidence();
+                            com.example.budgetapp.metrics.AutoTrackDiagnostics
+                                    .recordValueLinesFallback(this, packageName, fallbackOk);
+                            if (fallbackOk) {
+                                bill = fallback;
+                                if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                                    com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                                            "统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功");
+                                }
+                            }
+                        } else {
+                            // 首轮失败、rawLines 又没有可用增量行：把「跳过回退」显式记下来，
+                            // 避免像历史门控漏词那样整条失败链路在日志里完全无声。
+                            com.example.budgetapp.metrics.AutoTrackDiagnostics
+                                    .recordValueLinesFallbackSkipped(this, packageName);
                             if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                                int extra = com.example.budgetapp.util.autotrack.UnifiedPipelinePrefilter
+                                        .countExtraRawLines(valueLines, rawLines);
+                                String sample = com.example.budgetapp.util.autotrack.UnifiedPipelinePrefilter
+                                        .describeExtraRawLines(valueLines, rawLines);
                                 com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
-                                        "统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功");
+                                        "统一管道：仅 text 行提取失败，含 desc 增量行 " + extra
+                                                + " 条（去重后），有效增量行 0 条，跳过回退" + sample);
                             }
                         }
                     }

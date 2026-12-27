@@ -82,6 +82,8 @@ public final class AutoTrackDiagnostics {
         public int parseFail;
         public int fallbackTriggered;
         public int fallbackSuccess;
+        /** 仅 text 行解析失败、但 rawLines 无有效增量行（仅图标噪声/为空）而跳过回退的次数。 */
+        public int fallbackSkipped;
         public int ocrTriggered;
         public int ocrSuccess;
         public int ocrFail;
@@ -114,6 +116,7 @@ public final class AutoTrackDiagnostics {
             c.parseFail = parseFail;
             c.fallbackTriggered = fallbackTriggered;
             c.fallbackSuccess = fallbackSuccess;
+            c.fallbackSkipped = fallbackSkipped;
             c.ocrTriggered = ocrTriggered;
             c.ocrSuccess = ocrSuccess;
             c.ocrFail = ocrFail;
@@ -139,6 +142,7 @@ public final class AutoTrackDiagnostics {
         public int parseOk = -1;
         public boolean fallbackTriggered;
         public boolean fallbackSuccess;
+        public boolean fallbackSkipped;
         public boolean ocrTriggered;
         public boolean overlayApplied;
         public int overlayFilteredLines;
@@ -153,6 +157,7 @@ public final class AutoTrackDiagnostics {
             l.parseOk = parseOk;
             l.fallbackTriggered = fallbackTriggered;
             l.fallbackSuccess = fallbackSuccess;
+            l.fallbackSkipped = fallbackSkipped;
             l.ocrTriggered = ocrTriggered;
             l.overlayApplied = overlayApplied;
             l.overlayFilteredLines = overlayFilteredLines;
@@ -290,6 +295,22 @@ public final class AutoTrackDiagnostics {
             if (p.equals(sLastScan.pkg)) {
                 sLastScan.fallbackTriggered = true;
                 sLastScan.fallbackSuccess = success;
+            }
+            markDirty();
+        }
+    }
+
+    /** 仅 text 行解析失败、但 rawLines 无有效增量行而跳过回退时记录（用于发现静默失败链路）。 */
+    public static void recordValueLinesFallbackSkipped(Context ctx, String pkg) {
+        if (ctx == null) return;
+        synchronized (LOCK) {
+            if (!ensureLoaded(ctx)) return;
+            String p = normalizePkg(pkg);
+            ChannelStats c = getOrCreate(p);
+            touch(c);
+            c.fallbackSkipped++;
+            if (p.equals(sLastScan.pkg)) {
+                sLastScan.fallbackSkipped = true;
             }
             markDirty();
         }
@@ -501,6 +522,8 @@ public final class AutoTrackDiagnostics {
             else sb.append("未解析");
             if (last.fallbackTriggered) {
                 sb.append(" · valueLines 回退=").append(last.fallbackSuccess ? "成功" : "失败");
+            } else if (last.fallbackSkipped) {
+                sb.append(" · valueLines 回退=跳过(无有效增量行)");
             }
             if (last.ocrTriggered) sb.append(" · OCR=已触发");
             if (last.overlayApplied) {
@@ -539,6 +562,9 @@ public final class AutoTrackDiagnostics {
             }
             sb.append("，valueLines 回退 ").append(c.fallbackTriggered)
                     .append("(成功 ").append(c.fallbackSuccess).append(")");
+            if (c.fallbackSkipped > 0) {
+                sb.append("，回退跳过 ").append(c.fallbackSkipped);
+            }
             if (c.scans > 0) {
                 sb.append("（触发率 ").append(percent(c.fallbackTriggered, c.scans)).append("）");
             }
@@ -709,6 +735,7 @@ public final class AutoTrackDiagnostics {
             o.put("pf", c.parseFail);
             o.put("fbt", c.fallbackTriggered);
             o.put("fbs", c.fallbackSuccess);
+            o.put("fbsk", c.fallbackSkipped);
             o.put("ocrt", c.ocrTriggered);
             o.put("ocrs", c.ocrSuccess);
             o.put("ocrf", c.ocrFail);
@@ -739,6 +766,7 @@ public final class AutoTrackDiagnostics {
         c.parseFail = o.optInt("pf", 0);
         c.fallbackTriggered = o.optInt("fbt", 0);
         c.fallbackSuccess = o.optInt("fbs", 0);
+        c.fallbackSkipped = o.optInt("fbsk", 0);
         c.ocrTriggered = o.optInt("ocrt", 0);
         c.ocrSuccess = o.optInt("ocrs", 0);
         c.ocrFail = o.optInt("ocrf", 0);
@@ -772,6 +800,7 @@ public final class AutoTrackDiagnostics {
             o.put("po", last.parseOk);
             o.put("fb", last.fallbackTriggered);
             o.put("fbs", last.fallbackSuccess);
+            o.put("fbsk", last.fallbackSkipped);
             o.put("ocrt", last.ocrTriggered);
             o.put("ova", last.overlayApplied);
             o.put("ovl", last.overlayFilteredLines);
@@ -793,6 +822,7 @@ public final class AutoTrackDiagnostics {
             last.parseOk = o.optInt("po", -1);
             last.fallbackTriggered = o.optBoolean("fb", false);
             last.fallbackSuccess = o.optBoolean("fbs", false);
+            last.fallbackSkipped = o.optBoolean("fbsk", false);
             last.ocrTriggered = o.optBoolean("ocrt", false);
             last.overlayApplied = o.optBoolean("ova", false);
             last.overlayFilteredLines = o.optInt("ovl", 0);
