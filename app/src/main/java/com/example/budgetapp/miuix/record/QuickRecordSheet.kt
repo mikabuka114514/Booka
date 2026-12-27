@@ -226,7 +226,9 @@ internal fun BoxScope.QuickRecordSheet(
                 safeMargin = popupSafeMargin
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            cornerRadius = 0.dp,
+            // 不能传 0.dp：GlassTransformPopup 内部弹簧进度会过冲 > 1（或回弹 < 0），
+            // 圆角插值 startRadius + (endRadius - startRadius) * progress 会算出负 px 导致绘制闪退
+            cornerRadius = 12.dp,
             contentPadding = PaddingValues(0.dp)
         ) {
             Layout(
