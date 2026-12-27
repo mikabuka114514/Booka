@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -99,6 +100,7 @@ import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -144,6 +146,15 @@ internal fun relativeCalendarDateLabel(today: LocalDate, date: LocalDate): Strin
         else -> "今天"
     }
 }
+
+// 记账页顶栏不可折叠（scrollBehavior = null），官方 GlassTopAppBar 大标题上方预留的
+// CollapsedHeight（52dp）折叠行除了右上角按钮外全是留白，导致「12月 / 9天前」掉在按钮
+// 下方一整行，页面顶部空出一大截。把顶栏内容整体上移，让大标题块与右侧按钮顶部对齐
+// （上移量 = 折叠行高 − 按钮在折叠行里的上边距），并把顶栏高度同步收紧，日历区随之上移；
+// 操作按钮用等量 offset 抵消，保持原位置不动。
+private val RecordTopBarTitleLift =
+    TopAppBarDefaults.CollapsedHeight -
+        (TopAppBarDefaults.CollapsedHeight - GlassTopAppBarDefaults.ButtonSize) / 2f
 
 private val recordLunarCache = java.util.concurrent.ConcurrentHashMap<LocalDate, String>()
 
@@ -413,6 +424,7 @@ fun MiuixRecordTabScreen(
     }
     val density = LocalDensity.current
     val recordOverflowItems = rememberTopBarOverflowItems(recordTopBarHost)
+    val topBarTitleLiftPx = with(density) { RecordTopBarTitleLift.roundToPx() }
 
     // 记账页使用独立的页面级 backdrop 作为弹层玻璃的采样源，与资产/明细/统计页保持一致：
     // 若复用外层 MiuixMainShell 的 rootBackdrop，弹层节点本身位于祖先 layerBackdrop 的录制子树内，
@@ -441,6 +453,13 @@ fun MiuixRecordTabScreen(
                         title = topBarTitle,
                         largeTitle = topBarTitle,
                         subtitle = if (isYearTitle) " " else relativeDate,
+                        contentModifier = Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val lift = topBarTitleLiftPx.coerceAtMost(placeable.height)
+                            layout(placeable.width, placeable.height - lift) {
+                                placeable.placeRelative(0, -lift)
+                            }
+                        },
                         backdrop = pageBackdrop,
                         progressiveBlur = pageBackdrop != null,
                         scrollBehavior = null,
@@ -451,7 +470,9 @@ fun MiuixRecordTabScreen(
                         stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                         actions = {
                             Row(
-                                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding),
+                                modifier = Modifier
+                                    .padding(end = MiuixTopBarActionEdgePadding)
+                                    .offset(y = RecordTopBarTitleLift),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
                             ) {
