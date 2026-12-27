@@ -1,22 +1,5 @@
 package com.example.budgetapp.util;
 
-import android.app.AlertDialog;
-import android.content.Context;
-import android.os.Build;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.Button;
-
-import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-
-import com.example.budgetapp.R;
-import com.example.budgetapp.ui.CurrencyAdapter;
-
-import java.util.Arrays;
-import java.util.List;
-
 public class CurrencyUtils {
 
     // 货币符号 → ISO 代码映射
@@ -104,57 +87,6 @@ public class CurrencyUtils {
             "KD", "SR", "DH", "R", "₦", "E£"
     };
 
-    /**
-     * 显示自定义货币选择弹窗
-     * @param context 上下文
-     * @param targetBtn 需要更新文字的目标按钮
-     * @param isOverlay 是否是在悬浮窗/服务中调用 (需要设置 Window Type)
-     */
-    public static void showCurrencyDialog(Context context, Button targetBtn, boolean isOverlay) {
-        View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_currency_select, null);
-        final com.example.budgetapp.miuix.CustomViewDialog miuixDialog =
-                (!isOverlay && context instanceof android.app.Activity)
-                        ? com.example.budgetapp.miuix.MiuixDialogHelper.createCustomViewDialog(
-                        (android.app.Activity) context, dialogView, true)
-                        : null;
-        final AlertDialog dialog = miuixDialog == null
-                ? new AlertDialog.Builder(context).setView(dialogView).create()
-                : null;
-
-        // 如果是 Service/悬浮窗环境，需要设置 Window Type
-        if (dialog != null && isOverlay) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-            } else {
-                dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_PHONE);
-            }
-        }
-        
-        // 设置背景透明，以便显示圆角
-        if (dialog != null && dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        RecyclerView rv = dialogView.findViewById(R.id.rv_currency_list);
-        rv.setLayoutManager(new GridLayoutManager(context, 4));
-
-        List<String> displayList = Arrays.asList(CURRENCY_DISPLAY);
-        List<String> symbolList = Arrays.asList(CURRENCY_SYMBOLS);
-        String current = targetBtn.getText().toString();
-
-        CurrencyAdapter adapter = new CurrencyAdapter(displayList, symbolList, current, (symbol, pos) -> {
-            targetBtn.setText(symbol);
-            if (miuixDialog != null) miuixDialog.dismiss();
-            else if (dialog != null) dialog.dismiss();
-        });
-        rv.setAdapter(adapter);
-
-        com.example.budgetapp.miuix.MiuixViewStyler.applyToViewTree(context, dialogView);
-        if (miuixDialog != null) miuixDialog.show();
-        else if (dialog != null) dialog.show();
-
-    }
-
     /** 循环切换到下一个货币符号（自动记账确认页使用） */
     public static String getNextCurrency(String current) {
         if (current == null) return CURRENCY_SYMBOLS[0];
@@ -164,4 +96,5 @@ public class CurrencyUtils {
             }
         }
         return CURRENCY_SYMBOLS[0];
-    }}
+    }
+}
