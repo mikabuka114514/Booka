@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "5.0.2",
+      "platform": "android",
+      "title": "5.0.2 版本亮点",
+      "summary": "",
+      "items": [
+        "设置：新功能卡片改为自动读取版本更新日志",
+        "设置：新增新版本新功能卡片并直达对应设置页",
+        "miuix：将 GlassIconButton shape 改为 GlassShape 修复 CI 编译错误",
+        "miuix：去除重复设置入口并为顶栏及底栏同高记一笔按钮接入玻璃模糊",
+        "记一笔,资产：修复记一笔弹窗测量闪退并移除资产新增单条目菜单",
+        "设置：细化新功能卡片的更新日志筛选规则"
+      ]
+    },
+    {
       "version": "5.0.1",
       "platform": "android",
       "title": "5.0.1 版本亮点",
