@@ -545,7 +545,8 @@ fun rememberTopBarOverflowItems(
                     TopBarOverflowItem(
                         label = host.labelFor(item),
                         icon = icon,
-                        onClick = { host.invoke(item.id, null, fromOverflow = true) }
+                        onClick = { host.invoke(item.id, null, fromOverflow = true) },
+                        id = item.id
                     )
                 )
             }
@@ -591,14 +592,6 @@ fun BoxScope.MiuixTopBarActionOverlay(host: MiuixTopBarActionHost) {
             MiuixMenuEntry(
                 label = "重置筛选",
                 onClick = { host.resetDetailsFilter() }
-            ),
-            MiuixMenuEntry(
-                label = "效率工具箱",
-                onClick = { MiuixFeatureCenterActivity.start(host.context) }
-            ),
-            MiuixMenuEntry(
-                label = "设置",
-                onClick = { host.context.startActivity(Intent(host.context, SettingsActivity::class.java)) }
             )
         )
     )

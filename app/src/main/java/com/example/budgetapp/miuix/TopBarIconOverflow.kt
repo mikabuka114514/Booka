@@ -9,7 +9,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 data class TopBarOverflowItem(
     val label: String,
     val icon: ImageVector,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
+    val id: String = ""
 )
 
 /** 主页面顶栏的「更多」溢出菜单：承载用户在设置中收起、不再直接显示在顶栏的图标。需要放在页面根 BoxScope 内。 */
