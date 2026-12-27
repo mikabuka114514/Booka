@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "5.0.4",
+      "platform": "android",
+      "title": "5.0.4 版本亮点",
+      "summary": "",
+      "items": [
+        "确认记账：位置栏移到备注上方并显示具体地点而非经纬度坐标",
+        "miuix：分段 Tab 宽度约束改用 coerceIn，兼容当前 Compose 版本",
+        "记账页：顶部标题栏改用官方 GlassTopAppBar，年视图入口移至更多菜单",
+        "miuix：下拉菜单与多账本切换改用官方 GlassPopup 并移除启动手写动画",
+        "设置：navTransitionSource 仅在 NavDisplay entry 作用域启用",
+        "miuix：为分段 Tab 增加无限宽约束保护，修复固有测量闪退",
+        "miuix：长按改为旁路监听，不再手写拦截官方按钮动效",
+        "记一笔：改为页内全屏展开并消除分类与键盘间空白",
+        "设置：新手引导改走页内展开并补齐按钮展开锚点",
+        "设置：理财台账改走设置页内无缝展开动画",
+        "设置：新功能卡片只展示可直达设置页的条目",
+        "账单详情：玻璃弹窗内的操作按钮改用官方 GlassDialogButton"
+      ]
+    },
+    {
       "version": "5.0.3",
       "platform": "android",
       "title": "5.0.3 版本亮点",
