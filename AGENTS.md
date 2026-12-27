@@ -136,12 +136,9 @@ app/app/src/main/java/com/example/budgetapp/
 - 使用 Material Design 组件
 
 ### Miuix 与自动记账弹窗约定
-- `MyApplication.onActivityStarted()` 会全局调用 `MiuixViewStyler.applyToActivity()`，会覆写透明 Activity 的根背景并重绘子 View。需要自定义半透明遮罩的弹窗 Activity（如 `AutoTrackConfirmActivity`）必须在 `applyToActivity()` 中跳过。
-- `CustomHighlightEditText` 会在 `onAttachedToWindow()` 调用 `MiuixViewStyler.styleEditTextIfMiuix()`；需要无边框/自定义样式的输入框须设置 `editText.setTag(R.id.tag_miuix_text_styled, true)` 并清空背景。
-- 弹窗内次级对话框优先使用 `MiuixDialogHelper`（如 `showTextInputDialog`）的 Compose Miuix 实现，不要直接用原生 `AlertDialog.Builder`，以保持明暗主题与玻璃效果一致。
-- BottomSheet 遮罩层（`view_window_scrim`）与卡片容器（`card_window_container`）应为兄弟节点；拖拽、收起、展开动画只调整遮罩层 alpha，避免整张卡片跟着变透明。
+- 弹窗内次级对话框优先使用 `MiuixDialogHelper`（如 `showTextInputDialog`、`showConfirmDialog`）的 Compose Miuix 实现，不要直接用原生 `AlertDialog.Builder`，以保持明暗主题与玻璃效果一致。
 - 悬浮窗（AI 识别气泡、自动记账 Peek 条、悬浮 Toast 等 `TYPE_APPLICATION_OVERLAY` 窗口）不要设置 `FLAG_BLUR_BEHIND` / `setBlurBehindRadius`：HyperOS 等 ROM 会把窗口级背景模糊铺满整块屏幕，导致浮窗一出现整页背景全部被模糊。玻璃质感只用半透明的 `MiuixOs4GlassDrawable` 本体实现。
-- 保持 `window_confirm_transaction.xml` 原样，供 `QuickAddTileService` 和 `FloatingConfirmWindowHelper` 复用。
+- 快捷设置磁贴「记一笔」走 `MiuixQuickAddActivity`（全屏官方 `QuickRecordSheet`），不再使用旧 XML 悬浮窗与 `MiuixQuickOverlayController`。
 - 支付渠道词（`微信`、`支付宝`、`微信支付`、`零钱`、`零钱通`、`余额宝`、`花呗`、`银行卡`）需通过 `SampleFilter.isExcludedChannelCategory()` 排除，防止向量学习把渠道写入消费分类。
 
 ### WebDAV 自动同步规范
@@ -171,7 +168,7 @@ app/app/src/main/java/com/example/budgetapp/
 - `saveToDatabase()` - 无障碍服务监听通知自动记账
 
 **QuickAddTileService.java** (控制中心磁贴记账):
-- `saveToDatabase()` - 快捷磁贴手动记账
+- 点击拉起 `MiuixQuickAddActivity`（全屏 Miuix 记一笔），入账由 `FinanceViewModel` 触发自动同步
 
 **CategoryManager.java** (分类设置变更):
 - `saveExpenseCategories()` / `saveIncomeCategories()` - 保存分类
