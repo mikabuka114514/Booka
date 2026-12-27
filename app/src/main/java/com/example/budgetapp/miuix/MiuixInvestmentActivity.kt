@@ -79,7 +79,7 @@ class MiuixInvestmentActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         setContent {
             MiuixInvestmentScreen(

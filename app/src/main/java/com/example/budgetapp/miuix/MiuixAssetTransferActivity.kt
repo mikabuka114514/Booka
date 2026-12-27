@@ -54,7 +54,7 @@ class MiuixAssetTransferActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val prefillToAssetId = intent.getIntExtra(EXTRA_TO_ASSET_ID, -1)

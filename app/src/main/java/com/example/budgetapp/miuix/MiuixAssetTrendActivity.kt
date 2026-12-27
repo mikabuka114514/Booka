@@ -74,7 +74,7 @@ class MiuixAssetTrendActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
         setContent {
             MiuixCardExpandContainer(

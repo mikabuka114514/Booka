@@ -1,6 +1,7 @@
 package com.example.budgetapp.miuix.assets
 
 import android.app.Activity
+import com.example.budgetapp.miuix.MiuixOs4SystemBars
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -84,7 +85,6 @@ import com.example.budgetapp.miuix.MiuixAdaptiveScaffold
 import com.example.budgetapp.miuix.MiuixDialogHelper
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixToastHelper
-import com.example.budgetapp.miuix.MiuixViewStyler
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
@@ -116,7 +116,7 @@ class MiuixCardFacePickerActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         val returnResultOnly = intent.getBooleanExtra(EXTRA_RETURN_RESULT_ONLY, false)
         val accountId = intent.getIntExtra(EXTRA_ACCOUNT_ID, -1)

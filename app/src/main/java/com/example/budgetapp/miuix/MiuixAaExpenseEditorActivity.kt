@@ -87,7 +87,7 @@ class MiuixAaExpenseEditorActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         val ledgerId = intent.getLongExtra(EXTRA_LEDGER_ID, -1L)
         val editExpenseId = intent.getStringExtra(EXTRA_EXPENSE_ID)

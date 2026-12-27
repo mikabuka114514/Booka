@@ -91,7 +91,7 @@ class MiuixBatchEditActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val initialSelectionId = intent.getIntExtra(EXTRA_INITIAL_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)

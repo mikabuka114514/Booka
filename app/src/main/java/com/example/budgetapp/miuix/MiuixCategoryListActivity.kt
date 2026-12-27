@@ -72,7 +72,7 @@ class MiuixCategoryListActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val category = intent.getStringExtra(EXTRA_CATEGORY) ?: ""

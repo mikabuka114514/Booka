@@ -75,7 +75,7 @@ class MiuixTagDetailActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val initialTag = intent.getStringExtra(EXTRA_TAG_NAME).orEmpty()
         val viewModel = ViewModelProvider(this)[FinanceViewModel::class.java]
         val sourceBounds = CardSourceBounds.readFromIntent(intent)

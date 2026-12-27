@@ -119,7 +119,7 @@ class MiuixFinancialReportActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val today = LocalDate.now()
         val initYearly = intent.getBooleanExtra(EXTRA_IS_YEARLY, false)
         val initYear = intent.getIntExtra(EXTRA_YEAR, today.year)

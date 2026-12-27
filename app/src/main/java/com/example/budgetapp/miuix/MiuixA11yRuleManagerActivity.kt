@@ -77,7 +77,7 @@ class MiuixA11yRuleManagerActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         val initialSnapshotId = intent.getStringExtra(EXTRA_SNAPSHOT_ID)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)

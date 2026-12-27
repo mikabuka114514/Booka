@@ -108,7 +108,6 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.ui.SettingsActivity
-import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
@@ -163,7 +162,7 @@ private fun resolveRecordLunarRange(firstDay: LocalDate, endDay: LocalDate): Map
     return buildMap {
         var d = firstDay
         while (d < endDay) {
-            val text = recordLunarCache[d] ?: CalendarMonthPagerAdapter.getLunarText(d).also {
+            val text = recordLunarCache[d] ?: CalendarDateUtils.getLunarText(d).also {
                 recordLunarCache[d] = it
             }
             put(d, text)

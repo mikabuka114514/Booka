@@ -69,6 +69,8 @@ import kotlin.math.roundToInt
 
 object MiuixViewStyler {
 
+    private const val MIUIX_CARD_RADIUS_DP = 16f
+
     data class Palette(
         val isDark: Boolean,
         val background: Int,
@@ -212,57 +214,6 @@ object MiuixViewStyler {
     }
 
     @JvmStatic
-    fun applySystemBars(activity: Activity) {
-        val palette = resolvePalette(activity)
-        val window = activity.window ?: return
-        @Suppress("DEPRECATION")
-        window.statusBarColor = Color.TRANSPARENT
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = Color.TRANSPARENT
-        val useLightBareText = palette.isDark
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !useLightBareText
-            isAppearanceLightNavigationBars = !palette.isDark
-        }
-    }
-
-    private const val MIUIX_CARD_RADIUS_DP = 16f
-    @JvmStatic
-    fun applyToActivity(activity: Activity) {
-        if (!ThemeConfig.isMiuixMode(activity)) return
-        if (activity is MainActivity || activity is com.example.budgetapp.ui.AutoTrackConfirmActivity) return
-        val contentParent = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val root = contentParent.getChildAt(0) ?: return
-        // Skip activities already rendered via Miuix ComposeView
-        if (root is ComposeView || hasComposeRoot(root)) return
-
-        applySystemBars(activity)
-        val palette = resolvePalette(activity)
-        val radiusPx = dpToPx(activity, MIUIX_CARD_RADIUS_DP)
-        root.setBackgroundColor(palette.background)
-        styleViewTree(root, palette, radiusPx)
-        applyTopBarBlurIfEligible(activity, root, palette)
-    }
-
-    private fun applyTopBarBlurIfEligible(context: Context, root: View, palette: Palette) {
-        val linear = root as? LinearLayout ?: return
-        if (linear.orientation != LinearLayout.VERTICAL || linear.childCount < 2) return
-        val first = linear.getChildAt(0)
-        val second = linear.getChildAt(1)
-        if (second is ScrollView || second is NestedScrollView) {
-            applyTopBarStyle(context, first, second as ViewGroup, palette)
-        }
-    }
-
-    private fun hasComposeRoot(view: View): Boolean {
-        if (view is ComposeView) return true
-        if (view is ViewGroup && view.childCount == 1 && view.getChildAt(0) is ComposeView) {
-            return true
-        }
-        return false
-    }
-
-    @JvmStatic
     fun applyHyperOsGlassWindow(context: Context, window: Window?) {
         if (window == null || !ThemeConfig.isMiuixMode(context)) return
         window.setBackgroundDrawableResource(android.R.color.transparent)
@@ -317,14 +268,6 @@ object MiuixViewStyler {
         }
     }
 
-    @JvmStatic
-    fun applyHyperOsGlassToCard(context: Context, card: CardView?) {
-        if (card == null || !ThemeConfig.isMiuixMode(context)) return
-        val palette = resolvePalette(context)
-        val radiusPx = dpToPx(context, MIUIX_CARD_RADIUS_DP)
-        styleCardView(card, palette, radiusPx)
-    }
-
     private fun styleCardView(card: CardView, palette: Palette, radiusPx: Float) {
         card.radius = radiusPx
         card.cardElevation = 0f
@@ -333,366 +276,6 @@ object MiuixViewStyler {
             card.setCardBackgroundColor(palette.cardSurface)
             card.foreground = null
         }
-    }
-
-    private data class TopBarBlurHolder(
-        val hazeHost: MiuixHazeScrollHost,
-        val titleView: View,
-        val actionBtn: View?,
-        val baseScrollPadTop: Int
-    )
-
-    private fun applyTopBarStyle(
-        context: Context,
-        titleView: View?,
-        scrollView: ViewGroup,
-        palette: Palette,
-        rightActionFab: View? = null,
-        statusBarTopPx: Int = 0,
-        secondaryActionView: View? = null
-    ) {
-        if (titleView == null) return
-        val style = ThemeConfig.getMiuixTopBarStyle(context)
-        val showRightAction = rightActionFab != null &&
-            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                .getBoolean("details_quick_button", true)
-        val hasAnyAction = showRightAction || secondaryActionView != null
-        val titleHeightPx = dpToPx(context, MiuixModuleTopBarHeight.value).toInt()
-
-        if (style != ThemeConfig.MIUIX_TOPBAR_GRADIENT_BLUR) {
-            val plainHeaderBg = palette.background
-            if (titleView.tag == "miuix_topbar_plain_action_applied") {
-                val headerHost = titleView.parent as? FrameLayout
-                if (headerHost != null) {
-                    headerHost.layoutParams = headerHost.layoutParams.apply { height = statusBarTopPx + titleHeightPx }
-                    headerHost.setPadding(0, statusBarTopPx, 0, 0)
-                }
-                return
-            }
-            titleView.setBackgroundColor(plainHeaderBg)
-            if (hasAnyAction) {
-                val parent = titleView.parent as? LinearLayout ?: return
-                val idx = parent.indexOfChild(titleView)
-                if (idx >= 0) {
-                    titleView.tag = "miuix_topbar_plain_action_applied"
-                    parent.removeView(titleView)
-                    val headerHost = FrameLayout(context).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            statusBarTopPx + titleHeightPx
-                        )
-                        setPadding(0, statusBarTopPx, 0, 0)
-                        setBackgroundColor(plainHeaderBg)
-                    }
-                    titleView.layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        titleHeightPx
-                    )
-                    headerHost.addView(titleView)
-                    val actionsRow = createTopBarActionRow(
-                        context = context,
-                        palette = palette,
-                        filterView = secondaryActionView,
-                        quickRecordFab = if (showRightAction) rightActionFab else null
-                    )
-                    headerHost.addView(actionsRow)
-                    parent.addView(headerHost, idx)
-                }
-            } else {
-                titleView.layoutParams = titleView.layoutParams.apply { height = statusBarTopPx + titleHeightPx }
-                titleView.setPadding(titleView.paddingLeft, statusBarTopPx, titleView.paddingRight, titleView.paddingBottom)
-            }
-            return
-        }
-        val blurExtraPx = dpToPx(context, 60f).toInt()
-        val actionTopOffsetPx = moduleActionTopInsetPx(context)
-        // If already reparented, just update status-bar top offsets cleanly on inset changes
-        val existingHolder = titleView.tag as? TopBarBlurHolder
-        if (existingHolder != null) {
-            titleView.background = null
-            val targetPadTop = existingHolder.baseScrollPadTop + statusBarTopPx + titleHeightPx
-            val coordinatorControlsHeader = scrollView.findViewById<View>(R.id.details_controls_header)
-                ?: scrollView.findViewById<View>(R.id.stats_controls_header)
-            if (scrollView is androidx.coordinatorlayout.widget.CoordinatorLayout && coordinatorControlsHeader != null) {
-                if (scrollView.paddingTop != 0) {
-                    scrollView.setPadding(scrollView.paddingLeft, 0, scrollView.paddingRight, scrollView.paddingBottom)
-                }
-                if (coordinatorControlsHeader.paddingTop != targetPadTop) {
-                    coordinatorControlsHeader.setPadding(
-                        coordinatorControlsHeader.paddingLeft,
-                        targetPadTop,
-                        coordinatorControlsHeader.paddingRight,
-                        coordinatorControlsHeader.paddingBottom
-                    )
-                }
-            } else if (scrollView.paddingTop != targetPadTop) {
-                scrollView.setPadding(scrollView.paddingLeft, targetPadTop, scrollView.paddingRight, scrollView.paddingBottom)
-            }
-            existingHolder.hazeHost.barHeightPx.intValue = statusBarTopPx + blurExtraPx
-            val titleLp = existingHolder.titleView.layoutParams as? FrameLayout.LayoutParams
-            if (titleLp != null && titleLp.topMargin != statusBarTopPx) {
-                titleLp.topMargin = statusBarTopPx
-                existingHolder.titleView.layoutParams = titleLp
-            }
-            val btnLp = existingHolder.actionBtn?.layoutParams as? FrameLayout.LayoutParams
-            val targetBtnTop = statusBarTopPx + actionTopOffsetPx
-            if (btnLp != null && btnLp.topMargin != targetBtnTop) {
-                btnLp.topMargin = targetBtnTop
-                existingHolder.actionBtn.layoutParams = btnLp
-            }
-            return
-        }
-        val parent = titleView.parent as? LinearLayout ?: return
-        if (scrollView.parent !== parent) return
-
-        val titleIndex = parent.indexOfChild(titleView)
-        if (titleIndex < 0) return
-
-        val coordinatorControlsHeader = scrollView.findViewById<View>(R.id.details_controls_header)
-            ?: scrollView.findViewById<View>(R.id.stats_controls_header)
-        val isCoordinatorHeader = scrollView is androidx.coordinatorlayout.widget.CoordinatorLayout && coordinatorControlsHeader != null
-        val baseScrollPadTop = if (isCoordinatorHeader) coordinatorControlsHeader.paddingTop else scrollView.paddingTop
-        parent.removeView(titleView)
-        parent.removeView(scrollView)
-
-        val overlayHost = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        // Scroll content extends all the way underneath the top bar AND status bar so content glides behind both
-        scrollView.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        if (isCoordinatorHeader) {
-            scrollView.setPadding(scrollView.paddingLeft, 0, scrollView.paddingRight, scrollView.paddingBottom)
-            coordinatorControlsHeader.setPadding(
-                coordinatorControlsHeader.paddingLeft,
-                baseScrollPadTop + statusBarTopPx + titleHeightPx,
-                coordinatorControlsHeader.paddingRight,
-                coordinatorControlsHeader.paddingBottom
-            )
-        } else {
-            scrollView.setPadding(
-                scrollView.paddingLeft,
-                baseScrollPadTop + statusBarTopPx + titleHeightPx,
-                scrollView.paddingRight,
-                scrollView.paddingBottom
-            )
-        }
-        scrollView.clipToPadding = false
-
-        // Real Haze (same as Miuix settings pages): XML scroll content is the hazeSource,
-        // a Compose hazeEffect draws the identical 25dp progressive vertical-gradient blur.
-        val hazeHost = MiuixHazeScrollHost(
-            context = context,
-            scrollView = scrollView,
-            bgColor = palette.background,
-            isDark = palette.isDark,
-            initialBarHeightPx = statusBarTopPx + blurExtraPx
-        )
-        hazeHost.composeView.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        overlayHost.addView(hazeHost.composeView)
-        run {
-            val hazeFadePx = dpToPx(context, 28f).coerceAtLeast(1f)
-            val appBar = scrollView.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.appbar_details)
-                ?: scrollView.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.appbar_stats)
-            val rv = scrollView as? RecyclerView
-            if (appBar != null) {
-                appBar.addOnOffsetChangedListener(com.google.android.material.appbar.AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
-                    hazeHost.progress.floatValue = (-verticalOffset / hazeFadePx).coerceIn(0f, 1f)
-                })
-            } else if (rv != null) {
-                rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                        val offset = recyclerView.computeVerticalScrollOffset()
-                        hazeHost.progress.floatValue = (offset / hazeFadePx).coerceIn(0f, 1f)
-                    }
-                })
-            } else {
-                val updateHazeProgress = android.view.ViewTreeObserver.OnScrollChangedListener {
-                    hazeHost.progress.floatValue = (scrollView.scrollY / hazeFadePx).coerceIn(0f, 1f)
-                }
-                scrollView.viewTreeObserver.addOnScrollChangedListener(updateHazeProgress)
-                scrollView.setOnScrollChangeListener { _, _, _, _, _ ->
-                    hazeHost.progress.floatValue = (scrollView.scrollY / hazeFadePx).coerceIn(0f, 1f)
-                }
-            }
-        }
-
-        // Title sits cleanly below status bar over the blurred gradient backdrop
-        titleView.background = null
-        titleView.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            titleHeightPx,
-            Gravity.TOP
-        ).apply {
-            topMargin = statusBarTopPx
-        }
-        overlayHost.addView(titleView)
-
-        // Right-side action buttons (Filter + Quick Record) that morph into HyperOS circular solid pills on scroll
-        var createdActionBtn: View? = null
-        if (hasAnyAction) {
-            val actionsRow = createTopBarActionRow(
-                context = context,
-                palette = palette,
-                filterView = secondaryActionView,
-                quickRecordFab = if (showRightAction) rightActionFab else null
-            )
-            (actionsRow.layoutParams as? FrameLayout.LayoutParams)?.topMargin = statusBarTopPx + actionTopOffsetPx
-            createdActionBtn = actionsRow
-            overlayHost.addView(actionsRow)
-            val fadeRangePx = dpToPx(context, 28f).coerceAtLeast(1f)
-            val strokePx = dpToPx(context, 0.6f).toInt().coerceAtLeast(1)
-            val maxElevationPx = dpToPx(context, 4f)
-            val appBarForPills = scrollView.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.appbar_details)
-                ?: scrollView.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.appbar_stats)
-            val rvForPills = scrollView as? RecyclerView
-            val updatePillsWithOffset: (Int) -> Unit = { offset ->
-                val progress = (offset / fadeRangePx).coerceIn(0f, 1f)
-                val bgAlpha = ((if (palette.isDark) 0.94f else 0.96f) * 255f * progress).toInt().coerceIn(0, 255)
-                val borderAlpha = ((if (palette.isDark) 0.35f else 0.28f) * 255f * progress).toInt().coerceIn(0, 255)
-                for (i in 0 until actionsRow.childCount) {
-                    val child = actionsRow.getChildAt(i)
-                    val pillBg = child.background as? GradientDrawable
-                    pillBg?.setColor(ColorUtils.setAlphaComponent(palette.cardSurface, bgAlpha))
-                    pillBg?.setStroke(strokePx, ColorUtils.setAlphaComponent(palette.outline, borderAlpha))
-                    child.elevation = maxElevationPx * progress
-                }
-            }
-            val updatePills: () -> Unit = {
-                val offset = rvForPills?.computeVerticalScrollOffset() ?: scrollView.scrollY
-                updatePillsWithOffset(offset)
-            }
-            updatePills()
-            if (appBarForPills != null) {
-                appBarForPills.addOnOffsetChangedListener(com.google.android.material.appbar.AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
-                    updatePillsWithOffset(-verticalOffset)
-                })
-            } else if (rvForPills != null) {
-                rvForPills.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                        updatePills()
-                    }
-                })
-            } else {
-                scrollView.viewTreeObserver.addOnScrollChangedListener(updatePills)
-            }
-        }
-
-        titleView.tag = TopBarBlurHolder(hazeHost, titleView, createdActionBtn, baseScrollPadTop)
-        parent.addView(overlayHost, titleIndex)
-    }
-
-    private fun moduleActionTopInsetPx(context: Context): Int {
-        val titleHeight = dpToPx(context, MiuixModuleTopBarHeight.value).roundToInt()
-        val actionHeight = dpToPx(context, MiuixTopBarActionSize.value).roundToInt()
-        return ((titleHeight - actionHeight) / 2f).roundToInt() + moduleTopBarContentOffsetPx(context)
-    }
-
-    private fun createTopBarActionRow(
-        context: Context,
-        palette: Palette,
-        filterView: View?,
-        quickRecordFab: View?
-    ): LinearLayout {
-        val sizePx = dpToPx(context, MiuixTopBarActionSize.value).roundToInt()
-        val iconSizePx = dpToPx(context, MiuixTopBarActionIconSize.value).roundToInt()
-        val iconInsetPx = ((sizePx - iconSizePx) / 2f).roundToInt()
-        val gapPx = dpToPx(context, MiuixTopBarActionSpacing.value).roundToInt()
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply {
-                marginEnd = dpToPx(context, MiuixTopBarActionEdgePadding.value).roundToInt()
-                topMargin = moduleActionTopInsetPx(context)
-            }
-        }
-        fun buildPillBtn(
-            icon: ImageVector,
-            desc: String,
-            marginEnd: Int,
-            onClick: () -> Unit,
-            onLongClick: (() -> Boolean)? = null
-        ): FrameLayout {
-            val btn = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
-                    this.marginEnd = marginEnd
-                }
-                contentDescription = desc
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onClick() }
-                if (onLongClick != null) {
-                    isLongClickable = true
-                    setOnLongClickListener { onLongClick() }
-                }
-            }
-            btn.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-            }
-            val iconCompose = ComposeView(context).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                layoutParams = FrameLayout.LayoutParams(
-                    iconSizePx,
-                    iconSizePx,
-                    Gravity.TOP or Gravity.START
-                ).apply {
-                    topMargin = iconInsetPx
-                    marginStart = iconInsetPx
-                }
-                isClickable = false
-                isFocusable = false
-                setContent {
-                    BudgetMiuixTheme {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(MiuixTopBarActionIconSize)
-                        )
-                    }
-                }
-            }
-            btn.addView(iconCompose)
-            return btn
-        }
-        if (filterView != null) {
-            row.addView(
-                buildPillBtn(
-                    icon = MiuixIcons.Symbol.Filter.toImageVector(),
-                    desc = "筛选",
-                    marginEnd = if (quickRecordFab != null) gapPx else 0,
-                    onClick = { filterView.performClick() }
-                )
-            )
-        }
-        if (quickRecordFab != null) {
-            row.addView(
-                buildPillBtn(
-                    icon = MiuixIcons.Symbol.Add.toImageVector(),
-                    desc = "记一笔",
-                    marginEnd = 0,
-                    onClick = { quickRecordFab.performClick() },
-                    onLongClick = { quickRecordFab.performLongClick() }
-                )
-            )
-        }
-        return row
     }
 
     private fun styleViewTree(
@@ -838,40 +421,6 @@ object MiuixViewStyler {
     }
 
     @JvmStatic
-    fun styleAiChatBubble(itemView: View, isMine: Boolean) {
-        val ctx = itemView.context ?: return
-        if (!ThemeConfig.isMiuixMode(ctx)) return
-        val palette = resolvePalette(ctx)
-        val r = dpToPx(ctx, 18f)
-        val smallR = dpToPx(ctx, 5f)
-
-        itemView.findViewById<TextView>(R.id.tv_chat_text)?.let { tv ->
-            val radii = if (isMine) {
-                floatArrayOf(r, r, smallR, smallR, r, r, r, r)
-            } else {
-                floatArrayOf(smallR, smallR, r, r, r, r, r, r)
-            }
-            tv.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = radii
-                setColor(if (isMine) palette.primary else palette.cardSurface)
-            }
-            tv.setTextColor(if (isMine) palette.onPrimary else palette.onSurface)
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-            tv.typeface = miuixTypeface(400)
-        }
-        itemView.findViewById<ImageButton>(R.id.btn_refresh)?.let { btn ->
-            btn.setImageResource(R.drawable.ic_miuix_refresh)
-            btn.imageTintList = ColorStateList.valueOf(
-                ColorUtils.setAlphaComponent(
-                    palette.onSurfaceVariantSummary,
-                    if (palette.isDark) 130 else 108
-                )
-            )
-        }
-    }
-
-    @JvmStatic
     fun styleEditTextIfMiuix(editText: EditText) {
         val ctx = editText.context ?: return
         if (!ThemeConfig.isMiuixMode(ctx)) return
@@ -907,23 +456,6 @@ object MiuixViewStyler {
         }
     }
 
-    @JvmStatic
-    fun moduleTopBarContentOffsetPx(context: Context): Int =
-        if (ThemeConfig.isMiuixMode(context)) {
-            dpToPx(context, MiuixModuleTopBarContentOffset.value).roundToInt()
-        } else 0
-
-    @JvmStatic
-    fun applyModuleTitleTypography(title: TextView, compact: Boolean) {
-        if (!ThemeConfig.isMiuixMode(title.context)) return
-        title.gravity = Gravity.CENTER_VERTICAL or (if (compact) Gravity.CENTER_HORIZONTAL else Gravity.START)
-        val start = if (compact) 0 else dpToPx(title.context, MiuixModuleTitleStartPadding.value).toInt()
-        title.setPaddingRelative(start, title.paddingTop, title.paddingEnd, title.paddingBottom)
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 19f else MIUIX_MODULE_TITLE_SIZE_SP.toFloat())
-        title.typeface = miuixTypeface(if (compact) 500 else MIUIX_MODULE_TITLE_WEIGHT)
-        title.translationY = moduleTopBarContentOffsetPx(title.context).toFloat()
-    }
-
     /**
      * Normalize TextView font size & weight to Miuix typography standards while preserving
      * the original project's visual hierarchy (and keeping compact calendar cells <= 11sp untouched).
@@ -943,7 +475,14 @@ object MiuixViewStyler {
         }
 
         if (tv.id == R.id.tv_top_title) {
-            applyModuleTitleTypography(tv, compact = false)
+            tv.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            tv.setPaddingRelative(
+                dpToPx(tv.context, MiuixModuleTitleStartPadding.value).toInt(),
+                tv.paddingTop, tv.paddingEnd, tv.paddingBottom
+            )
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, MIUIX_MODULE_TITLE_SIZE_SP.toFloat())
+            tv.typeface = miuixTypeface(MIUIX_MODULE_TITLE_WEIGHT)
+            tv.translationY = dpToPx(tv.context, MiuixModuleTopBarContentOffset.value)
             return
         }
         if (tv.id == R.id.tv_month_title) {

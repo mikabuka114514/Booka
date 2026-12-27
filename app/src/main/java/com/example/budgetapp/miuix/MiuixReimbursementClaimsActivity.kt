@@ -85,7 +85,7 @@ class MiuixReimbursementClaimsActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
         setContent {
             MiuixCardExpandContainer(

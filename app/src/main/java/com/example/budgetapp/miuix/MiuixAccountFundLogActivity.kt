@@ -105,7 +105,7 @@ class MiuixAccountFundLogActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val accountId = intent.getIntExtra(EXTRA_ACCOUNT_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
         setContent {

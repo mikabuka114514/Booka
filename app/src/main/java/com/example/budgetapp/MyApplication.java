@@ -119,10 +119,6 @@ public class MyApplication extends Application {
 
             @Override
             public void onActivityStarted(Activity activity) {
-                try {
-                    com.example.budgetapp.miuix.MiuixViewStyler.applyToActivity(activity);
-                } catch (Throwable ignored) {
-                }
                 com.example.budgetapp.keepalive.KeepAliveController.onActivityStarted(MyApplication.this, activity);
             }
 

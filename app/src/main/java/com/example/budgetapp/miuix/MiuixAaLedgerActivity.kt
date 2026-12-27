@@ -95,7 +95,7 @@ class MiuixAaLedgerActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
 
         val ledgerId = intent.getLongExtra(EXTRA_LEDGER_ID, -1L)
         if (ledgerId <= 0L) {

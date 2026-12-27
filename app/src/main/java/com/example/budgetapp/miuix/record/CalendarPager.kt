@@ -52,7 +52,6 @@ import androidx.compose.ui.zIndex
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.RenewalItem
 import com.example.budgetapp.miuix.FinanceColors
-import com.example.budgetapp.ui.CalendarMonthPagerAdapter
 import com.example.budgetapp.util.CreditCardBillingHelper
 import com.example.budgetapp.util.HapticUtils
 import top.yukonga.miuix.kmp.basic.Text
@@ -236,7 +235,7 @@ private fun CalendarGrid(
     val renewals = remember(dates, renewalItems) {
         if (renewalItems.isEmpty()) emptySet()
         else dates.filterTo(hashSetOf()) { date ->
-            renewalItems.any { CalendarMonthPagerAdapter.isRenewalDate(it, date) }
+            renewalItems.any { CalendarDateUtils.isRenewalDate(it, date) }
         }
     }
     val creditAccounts = data.creditAccounts

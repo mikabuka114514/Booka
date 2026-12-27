@@ -100,7 +100,7 @@ class MiuixSavingPlanActivity : ComponentActivity() {
         ThemeConfig.applyNightMode(this)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        MiuixViewStyler.applySystemBars(this)
+        MiuixOs4SystemBars.apply(this)
         val focusPlanId = intent.getIntExtra(EXTRA_PLAN_ID, 0)
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
         setContent {
