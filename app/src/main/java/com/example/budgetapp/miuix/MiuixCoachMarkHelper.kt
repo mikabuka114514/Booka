@@ -80,7 +80,7 @@ object MiuixCoachMarkHelper {
             R.id.nav_record -> KEY_RECORD to listOf(
                 CoachStep(
                     "日历手势小贴士",
-                    "左右滑动可无缝切换月份；点击左上角「X月」可进入年视图，点击顶栏右侧日期按钮可快速跳转日期。"
+                    "左右滑动可无缝切换月份；点击右上角视图按钮可切换年/月/周视图，点击顶栏右侧日期按钮可快速跳转日期。"
                 ),
                 CoachStep(
                     "快捷操作提示",

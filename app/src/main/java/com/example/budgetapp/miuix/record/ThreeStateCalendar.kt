@@ -265,6 +265,8 @@ internal class CalendarMotion(
 ) {
     private var settledMode: CalendarMode = initialMode
     private var gestureHeight by mutableFloatStateOf(anchors.height(initialMode))
+    /** 当前已确定（或正在收尾吸附）的目标状态，供外部切换视图时比对。 */
+    val settledTarget: CalendarMode get() = settledMode
     val baseHeight: Float get() = gestureHeight
     val height: Float
         get() {
@@ -465,6 +467,13 @@ internal fun ThreeStateCalendar(
         }
         val scope = rememberCoroutineScope()
         val onSettled by rememberUpdatedState(onMode)
+        // 右上角视图切换等外部入口直接改 mode 时，让日历平滑吸附到对应状态；
+        // 手势拖动结束会同步 mode，此时 settledTarget 已一致，不会重复动画。
+        LaunchedEffect(motion, mode, yearTransition.stage) {
+            if (yearTransition.stage == YearStage.MONTH && motion.settledTarget != mode) {
+                motion.settle(scope, onSettled, target = mode)
+            }
+        }
         val list = rememberLazyListState()
         LaunchedEffect(selectedDate) { list.scrollToItem(0) }
         val inWeek by remember(motion) { derivedStateOf { motion.atWeek } }
