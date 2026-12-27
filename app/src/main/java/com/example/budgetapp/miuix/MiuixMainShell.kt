@@ -21,11 +21,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.example.budgetapp.database.LedgerEntity
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,15 +81,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -357,14 +361,31 @@ private fun MiuixMainShell(
             controller.selectTab(R.id.nav_record)
         }
         val bgColor = MiuixTheme.colorScheme.background
-        val rootBackdrop = rememberLayerBackdrop(backgroundColor = bgColor)
+        val rootBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides rootBackdrop,
             LocalMiuixInRootScaffold provides true
         ) {
             Scaffold(containerColor = bgColor) { _ ->
-                Box(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                // 宽屏（平板横屏/桌面窗口）：官方 GlassNavigationRail 侧栏替代底部玻璃底栏，正文避让侧栏
+                val wideLayout = isMiuixWideLayout(maxWidth, maxHeight)
+                val expandRail = maxWidth >= MiuixWideRailExpandBreakpoint
+                val railState = rememberGlassNavigationRailState(initialExpanded = expandRail)
+                var previousExpandRail by rememberSaveable { mutableStateOf(expandRail) }
+                LaunchedEffect(expandRail) {
+                    // 仅在跨过宽度断点时覆盖用户手动展开/收起的选择
+                    if (previousExpandRail != expandRail) {
+                        railState.expanded = expandRail
+                        previousExpandRail = expandRail
+                    }
+                }
+                val tabBottomClearance = if (wideLayout) {
+                    with(density) { navInset.toDp() + 24.dp }
+                } else {
+                    bottomClearance
+                }
                 val layerBackdropHostView = LocalView.current
                 DisposableEffect(layerBackdropHostView) {
                     CardSourceBounds.markBlurHost(layerBackdropHostView)
@@ -374,8 +395,15 @@ private fun MiuixMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(rootBackdrop)
+                        .miuixLayerBackdrop(rootBackdrop)
                         .background(bgColor)
+                        .then(
+                            if (wideLayout) {
+                                Modifier.windowInsetsPadding(MiuixRailStartInsets(railState))
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     val tabContext = LocalContext.current
                     val tabFadeMs = MotionPolicy.durationOrZero(tabContext, MotionPolicy.TOP_LEVEL_TAB_FADE_MS)
@@ -396,31 +424,31 @@ private fun MiuixMainShell(
                             when (tabId) {
                                 R.id.nav_budget -> MiuixBudgetPage(
                                     viewModel = viewModel,
-                                    bottomClearance = bottomClearance,
+                                    bottomClearance = tabBottomClearance,
                                     refreshTick = controller.refreshTick
                                 )
                                 R.id.nav_assets -> MiuixAssetsPage(
                                     viewModel = viewModel,
                                     state = assetsState,
-                                    bottomClearance = bottomClearance,
+                                    bottomClearance = tabBottomClearance,
                                     refreshTick = controller.refreshTick
                                 )
                                 R.id.nav_details -> MiuixDetailsPage(
                                     viewModel = viewModel,
                                     state = detailsState,
-                                    bottomClearance = bottomClearance,
+                                    bottomClearance = tabBottomClearance,
                                     refreshTick = controller.refreshTick
                                 )
                                 R.id.nav_stats -> MiuixStatsPage(
                                     viewModel = viewModel,
                                     state = statsState,
-                                    bottomClearance = bottomClearance,
+                                    bottomClearance = tabBottomClearance,
                                     refreshTick = controller.refreshTick
                                 )
                                 else -> MiuixRecordTabScreen(
                                     viewModel = viewModel,
                                     state = recordState,
-                                    bottomClearance = bottomClearance,
+                                    bottomClearance = tabBottomClearance,
                                     refreshTick = controller.refreshTick
                                 )
                             }
@@ -449,6 +477,7 @@ private fun MiuixMainShell(
                     }
                 )
 
+                if (!wideLayout) {
                 MiuixOs4FloatingNavBar(
                     tabs = visibleTabs,
                     selectedDestinationId = controller.currentTabId,
@@ -485,8 +514,43 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                         }
                     } else null
                 )
+                }
 
-            if (quickAddPlacement == QuickAddButtonPlacement.FLOATING) {
+            if (wideLayout) {
+                // 宽屏侧栏：沿用同一套手绘描边导航图标；折叠为顶部胶囊，展开为起始侧栏并让正文避让
+                val railItems = remember(visibleTabs) {
+                    visibleTabs.map { tab -> GlassNavigationItem(icon = tab.icon, label = tab.label) }
+                }
+                val selectedRailIndex = visibleTabs
+                    .indexOfFirst { it.destinationId == controller.currentTabId }
+                    .coerceAtLeast(0)
+                GlassNavigationRail(
+                    items = railItems,
+                    selectedIndex = selectedRailIndex,
+                    onSelect = { index ->
+                        val target = visibleTabs.getOrNull(index) ?: return@GlassNavigationRail
+                        HapticUtils.tap(hostView, HapticUtils.Scope.NAV_BAR)
+                        if (target.destinationId == R.id.nav_record &&
+                            controller.currentTabId == R.id.nav_record &&
+                            multiLedgerEnabled == true
+                        ) {
+                            showLedgerSwitcher = !showLedgerSwitcher
+                        } else {
+                            showLedgerSwitcher = false
+                            controller.selectTab(target.destinationId)
+                        }
+                    },
+                    backdrop = rootBackdrop,
+                    state = railState,
+                    modifier = Modifier.fillMaxSize(),
+                    expandContentDescription = "展开侧栏",
+                    collapseContentDescription = "收起侧栏"
+                )
+            }
+
+            if (quickAddPlacement == QuickAddButtonPlacement.FLOATING ||
+                (wideLayout && quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE)
+            ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomEnd
@@ -494,7 +558,7 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                     GlassFloatingActionButton(
                         onClick = quickAddOnClick,
                         modifier = Modifier
-                            .padding(end = 18.dp, bottom = bottomClearance + 10.dp)
+                            .padding(end = 18.dp, bottom = tabBottomClearance + 10.dp)
                             .onGloballyPositioned { quickAddBounds = it.boundsInWindow() }
                             .miuixLongPressAction(
                                 onClickLabel = "记一笔",
