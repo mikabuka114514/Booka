@@ -54,6 +54,48 @@ class ThemeConfigTest {
         assertEquals(ThemeConfig.MIUIX_COLOR_SOURCE_SEED, ThemeConfig.resolveColorSource(prefs))
     }
 
+    @Test
+    fun effectiveDarkMatchesSixCombinations() {
+        assertFalse(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_SYSTEM, false))
+        assertTrue(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_SYSTEM, true))
+        assertFalse(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_LIGHT, true))
+        assertTrue(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_DARK, false))
+        assertFalse(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_MONET_LIGHT, true))
+        assertTrue(ThemeConfig.resolveEffectiveDark(ThemeConfig.MIUIX_COLOR_MONET_DARK, false))
+    }
+
+    @Test
+    fun couiIndependentDefaultsAndClamping() {
+        val emptyPrefs = preferences()
+        assertEquals(ThemeConfig.COUI_ACCENT_PRESET_DEFAULT, ThemeConfig.resolveCouiAccentPreset(emptyPrefs))
+        assertTrue(ThemeConfig.resolveCouiContourGlow(emptyPrefs))
+
+        val outOfRangePrefs = preferences(
+            mapOf(
+                ThemeConfig.KEY_COUI_ACCENT_PRESET to 999,
+                ThemeConfig.KEY_COUI_CONTOUR_GLOW to false
+            )
+        )
+        assertEquals(ThemeConfig.COUI_ACCENT_PRESET_COLORS.lastIndex, ThemeConfig.resolveCouiAccentPreset(outOfRangePrefs))
+        assertFalse(ThemeConfig.resolveCouiContourGlow(outOfRangePrefs))
+    }
+
+    @Test
+    fun appearanceModeResolutionPreservesMonetVariant() {
+        assertEquals(
+            ThemeConfig.AppAppearanceMode.LIGHT,
+            ThemeConfig.resolveAppearanceMode(preferences(mapOf(ThemeConfig.KEY_MIUIX_COLOR_MODE to ThemeConfig.MIUIX_COLOR_MONET_LIGHT)))
+        )
+        assertEquals(
+            ThemeConfig.AppAppearanceMode.DARK,
+            ThemeConfig.resolveAppearanceMode(preferences(mapOf(ThemeConfig.KEY_MIUIX_COLOR_MODE to ThemeConfig.MIUIX_COLOR_MONET_DARK)))
+        )
+        assertEquals(
+            ThemeConfig.AppAppearanceMode.SYSTEM,
+            ThemeConfig.resolveAppearanceMode(preferences(mapOf(ThemeConfig.KEY_MIUIX_COLOR_MODE to ThemeConfig.MIUIX_COLOR_MONET_SYSTEM)))
+        )
+    }
+
     private fun preferences(values: Map<String, Any> = emptyMap()): SharedPreferences {
         val type = SharedPreferences::class.java
         val editorType = SharedPreferences.Editor::class.java

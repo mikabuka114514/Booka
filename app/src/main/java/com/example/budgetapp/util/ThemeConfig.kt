@@ -7,6 +7,58 @@ import androidx.appcompat.app.AppCompatDelegate
 object ThemeConfig {
     const val PREFS_NAME = "app_prefs"
     const val KEY_THEME_MODE = "theme_mode"
+    /** 界面设计系统：0 = Miuix（HyperOS / OS4），1 = COUI（ColorOS 独立主题）。 */
+    const val KEY_UI_ENGINE = "ui_theme_engine"
+    const val UI_ENGINE_MIUIX = 0
+    const val UI_ENGINE_COUI = 1
+
+    /** COUI 独立外观配置键（与 Miuix 种子色/调色板/玻璃设置完全隔离）。 */
+    const val KEY_COUI_ACCENT_PRESET = "coui_accent_preset"
+    const val KEY_COUI_CONTOUR_GLOW = "coui_contour_glow"
+    const val COUI_ACCENT_PRESET_DEFAULT = 0
+
+    @JvmStatic
+    val COUI_ACCENT_PRESET_LABELS = arrayOf(
+        "官方默认",
+        "翠绿",
+        "蔚蓝",
+        "珊瑚红",
+        "琥珀橙",
+        "暮紫"
+    )
+
+    @JvmStatic
+    val COUI_ACCENT_PRESET_COLORS = intArrayOf(
+        0, // 0 = 保留 CouiPresets 官方强调色
+        0xFF1F9D55.toInt(),
+        0xFF0A7AFF.toInt(),
+        0xFFE84026.toInt(),
+        0xFFEA8A00.toInt(),
+        0xFF7B5BF2.toInt()
+    )
+
+    enum class AppDesignSystem(val engineId: Int) {
+        MIUIX(UI_ENGINE_MIUIX),
+        COUI(UI_ENGINE_COUI)
+    }
+
+    enum class AppAppearanceMode(val modeId: Int) {
+        SYSTEM(MIUIX_DARK_SYSTEM),
+        LIGHT(MIUIX_DARK_LIGHT),
+        DARK(MIUIX_DARK_DARK);
+
+        companion object {
+            @JvmStatic
+            fun fromModeId(modeId: Int): AppAppearanceMode = when (modeId) {
+                MIUIX_DARK_LIGHT -> LIGHT
+                MIUIX_DARK_DARK -> DARK
+                else -> SYSTEM
+            }
+        }
+    }
+
+    @JvmStatic
+    val UI_ENGINE_LABELS = arrayOf("Miuix", "COUI")
     const val KEY_MIUIX_COLOR_MODE = "miuix_color_mode"
     const val KEY_MIUIX_TOPBAR_STYLE = "miuix_topbar_style"
 
@@ -197,15 +249,39 @@ object ThemeConfig {
     }
 
     @JvmStatic
-    fun isMiuixEffectiveDark(context: Context): Boolean {
+    fun isEffectiveDark(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val colorMode = getSafeInt(prefs, KEY_MIUIX_COLOR_MODE, MIUIX_COLOR_SYSTEM)
         val systemDark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return resolveEffectiveDark(colorMode, systemDark)
+    }
+
+    internal fun resolveEffectiveDark(colorMode: Int, systemDark: Boolean): Boolean = when (colorMode) {
+        MIUIX_COLOR_LIGHT, MIUIX_COLOR_MONET_LIGHT -> false
+        MIUIX_COLOR_DARK, MIUIX_COLOR_MONET_DARK -> true
+        else -> systemDark
+    }
+
+    @JvmStatic
+    fun isMiuixEffectiveDark(context: Context): Boolean = isEffectiveDark(context)
+
+    @JvmStatic
+    fun getAppearanceMode(context: Context): AppAppearanceMode =
+        AppAppearanceMode.fromModeId(getMiuixDarkMode(context))
+
+    @JvmStatic
+    fun setAppearanceMode(context: Context, mode: AppAppearanceMode) {
+        // 切换亮暗模式仅改档位，保留 MIUIX 的 Monet 位，绝不改动当前设计系统。
+        setMiuixAppearance(context, mode.modeId, isMiuixMonetEnabled(context))
+    }
+
+    internal fun resolveAppearanceMode(prefs: SharedPreferences): AppAppearanceMode {
+        val colorMode = getSafeInt(prefs, KEY_MIUIX_COLOR_MODE, MIUIX_COLOR_SYSTEM)
         return when (colorMode) {
-            MIUIX_COLOR_LIGHT, MIUIX_COLOR_MONET_LIGHT -> false
-            MIUIX_COLOR_DARK, MIUIX_COLOR_MONET_DARK -> true
-            else -> systemDark
+            MIUIX_COLOR_LIGHT, MIUIX_COLOR_MONET_LIGHT -> AppAppearanceMode.LIGHT
+            MIUIX_COLOR_DARK, MIUIX_COLOR_MONET_DARK -> AppAppearanceMode.DARK
+            else -> AppAppearanceMode.SYSTEM
         }
     }
 
@@ -301,18 +377,23 @@ object ThemeConfig {
         context: Context,
         asset: com.example.budgetapp.database.AssetAccount?
     ): Int {
-        val isDark = isMiuixEffectiveDark(context)
-        val scheme = com.example.budgetapp.miuix.resolveMiuixColors(
-            context,
-            getMiuixColorMode(context),
-            isDark
-        )
-        val defaultColor = scheme.onSurfaceVariantSummary.hashCode()
+        val isDark = isEffectiveDark(context)
+        val defaultComposeColor = if (isCouiMode(context)) {
+            val couiPreset = if (isDark) com.itos.coui.theme.CouiPresets.Dark else com.itos.coui.theme.CouiPresets.Light
+            couiPreset.onSurfaceVariant
+        } else {
+            val scheme = com.example.budgetapp.miuix.resolveMiuixColors(
+                context,
+                getMiuixColorMode(context),
+                isDark
+            )
+            scheme.onSurfaceVariantSummary
+        }
         val fallbackDefault = android.graphics.Color.argb(
-            (scheme.onSurfaceVariantSummary.alpha * 255).toInt(),
-            (scheme.onSurfaceVariantSummary.red * 255).toInt(),
-            (scheme.onSurfaceVariantSummary.green * 255).toInt(),
-            (scheme.onSurfaceVariantSummary.blue * 255).toInt()
+            (defaultComposeColor.alpha * 255).toInt(),
+            (defaultComposeColor.red * 255).toInt(),
+            (defaultComposeColor.green * 255).toInt(),
+            (defaultComposeColor.blue * 255).toInt()
         )
         if (asset == null) return fallbackDefault
         return when (asset.colorType) {
@@ -462,6 +543,82 @@ object ThemeConfig {
         val monetPalette = isMiuixMonetUsePaletteStyle(context)
         val tiltLight = isMiuixTiltLightEnabled(context)
         return "$source|$seed|$style|$monetPalette|$tiltLight"
+    }
+
+    @JvmStatic
+    fun isCouiSupported(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+    @JvmStatic
+    fun getUiEngine(context: Context): Int {
+        if (!isCouiSupported()) return UI_ENGINE_MIUIX
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return getSafeInt(prefs, KEY_UI_ENGINE, UI_ENGINE_MIUIX)
+            .coerceIn(UI_ENGINE_MIUIX, UI_ENGINE_COUI)
+    }
+
+    @JvmStatic
+    fun setUiEngine(context: Context, engine: Int) {
+        val resolved = if (isCouiSupported()) {
+            engine.coerceIn(UI_ENGINE_MIUIX, UI_ENGINE_COUI)
+        } else {
+            UI_ENGINE_MIUIX
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_UI_ENGINE, resolved)
+            .apply()
+    }
+
+    @JvmStatic
+    fun isCouiMode(context: Context): Boolean = getUiEngine(context) == UI_ENGINE_COUI
+
+    @JvmStatic
+    fun getDesignSystem(context: Context): AppDesignSystem =
+        if (isCouiMode(context)) AppDesignSystem.COUI else AppDesignSystem.MIUIX
+
+    @JvmStatic
+    fun setDesignSystem(context: Context, designSystem: AppDesignSystem) {
+        // 仅写入界面设计系统键，绝不修改原有亮暗模式设置。
+        setUiEngine(context, designSystem.engineId)
+    }
+
+    @JvmStatic
+    fun getCouiAccentPreset(context: Context): Int =
+        resolveCouiAccentPreset(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    internal fun resolveCouiAccentPreset(prefs: SharedPreferences): Int =
+        getSafeInt(prefs, KEY_COUI_ACCENT_PRESET, COUI_ACCENT_PRESET_DEFAULT)
+            .coerceIn(0, COUI_ACCENT_PRESET_COLORS.lastIndex)
+
+    @JvmStatic
+    fun setCouiAccentPreset(context: Context, presetIndex: Int) {
+        val clamped = presetIndex.coerceIn(0, COUI_ACCENT_PRESET_COLORS.lastIndex)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_COUI_ACCENT_PRESET, clamped)
+            .apply()
+    }
+
+    @JvmStatic
+    fun isCouiContourGlowEnabled(context: Context): Boolean =
+        resolveCouiContourGlow(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    internal fun resolveCouiContourGlow(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_COUI_CONTOUR_GLOW, true)
+
+    @JvmStatic
+    fun setCouiContourGlowEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_COUI_CONTOUR_GLOW, enabled)
+            .apply()
+    }
+
+    @JvmStatic
+    fun getCouiThemeSignature(context: Context): String {
+        val accent = getCouiAccentPreset(context)
+        val contour = isCouiContourGlowEnabled(context)
+        return "coui|$accent|$contour"
     }
 
     @JvmStatic

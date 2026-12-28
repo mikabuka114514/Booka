@@ -48,6 +48,8 @@ public class MainActivity extends AppCompatActivity {
     private int attachedMiuixColorMode = ThemeConfig.MIUIX_COLOR_SYSTEM;
     private int attachedMiuixTopBarStyle = ThemeConfig.MIUIX_TOPBAR_GRADIENT_BLUR;
     private String attachedMiuixColorSig = "";
+    private int attachedUiEngine = ThemeConfig.UI_ENGINE_MIUIX;
+    private String attachedCouiSig = "";
     private MiuixMainShellController shellController;
 
     private final ActivityResultLauncher<String> exportLauncher = registerForActivityResult(
@@ -163,6 +165,8 @@ public class MainActivity extends AppCompatActivity {
         attachedMiuixColorMode = ThemeConfig.getMiuixColorMode(this);
         attachedMiuixTopBarStyle = ThemeConfig.getMiuixTopBarStyle(this);
         attachedMiuixColorSig = ThemeConfig.getMiuixColorStateSignature(this);
+        attachedUiEngine = ThemeConfig.getUiEngine(this);
+        attachedCouiSig = ThemeConfig.getCouiThemeSignature(this);
 
         MiuixOs4SystemBars.apply(this);
         logStartupStage("onCreate: 主题/系统栏已应用");
@@ -389,9 +393,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldShowAfterPause(
+                com.example.budgetapp.util.AppLock.isPasswordSet(this),
+                com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(this))) {
+            com.example.budgetapp.miuix.AppLockPrivacyState.show();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         logStartupStage("onResume 进入");
+        if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldHideOnResume(
+                com.example.budgetapp.util.AppLock.isPasswordSet(this),
+                MyApplication.isUnlocked)) {
+            com.example.budgetapp.miuix.AppLockPrivacyState.hide();
+        }
 
         // 【资产快照】前台补采节流执行；写入在后台线程，失败不影响首页。
         com.example.budgetapp.assets.AssetSnapshotManager.captureIfDue(getApplicationContext());
@@ -399,9 +418,13 @@ public class MainActivity extends AppCompatActivity {
         int nowColorMode = ThemeConfig.getMiuixColorMode(this);
         int nowTopBarStyle = ThemeConfig.getMiuixTopBarStyle(this);
         String nowColorSig = ThemeConfig.getMiuixColorStateSignature(this);
+        int nowUiEngine = ThemeConfig.getUiEngine(this);
+        String nowCouiSig = ThemeConfig.getCouiThemeSignature(this);
         if (nowColorMode != attachedMiuixColorMode
                 || nowTopBarStyle != attachedMiuixTopBarStyle
-                || !nowColorSig.equals(attachedMiuixColorSig)) {
+                || !nowColorSig.equals(attachedMiuixColorSig)
+                || nowUiEngine != attachedUiEngine
+                || !nowCouiSig.equals(attachedCouiSig)) {
             recreate();
             return;
         }
