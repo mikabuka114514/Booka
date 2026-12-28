@@ -124,7 +124,10 @@ import com.example.budgetapp.database.BigItem
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
+import com.example.budgetapp.miuix.MiuixReimburseActionDialog
+import com.example.budgetapp.miuix.MiuixRevokeReimburseDialog
 import com.example.budgetapp.miuix.MiuixSymbolIcon
+import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
 import com.example.budgetapp.miuix.WindowBottomSheet
@@ -137,6 +140,7 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.LocationHelper
 import com.example.budgetapp.util.MotionPolicy
+import com.example.budgetapp.util.PayerLabelMemory
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -179,8 +183,8 @@ private fun quickChipExit(exitMs: Int): ExitTransition =
 /**
  * 「记一笔」页内全屏面板（Like 记账风格的 Miuix 实现）：
  * 顶部分段类型（居中胶囊）→ 粉彩圆底线性图标分类网格 / 二级分类 → 备注 + 金额卡片 →
- * 图标化快捷属性胶囊 → 带 + − × ÷ 的计算器键盘（再记 / 保存）。
- * 仅用于新建账单，编辑账单仍走全屏 MiuixRecordEditorActivity。
+ * 图标化快捷属性胶囊 → 带 + − × ÷ 的计算器键盘（再记/删除 / 保存）。
+ * 支持新建账单与编辑已有账单（editTxId > 0）。
  */
 @Composable
 internal fun QuickRecordSheet(
@@ -188,10 +192,13 @@ internal fun QuickRecordSheet(
     viewModel: FinanceViewModel,
     sessionKey: Int,
     initialDate: LocalDate = LocalDate.now(),
+    editTxId: Int = -1,
     onDismiss: () -> Unit,
     fullscreen: Boolean = false,
     anchorBounds: Rect? = null
 ) {
+    val isEditMode = editTxId > 0
+    val sheetTitle = if (isEditMode) "编辑账单" else "记一笔"
     val hostView = LocalView.current
     val context = LocalContext.current
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
@@ -283,7 +290,7 @@ internal fun QuickRecordSheet(
                         onDismiss()
                     }
                     Text(
-                        text = "记一笔",
+                        text = sheetTitle,
                         style = MiuixTheme.textStyles.title4,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface
@@ -306,6 +313,7 @@ internal fun QuickRecordSheet(
                     QuickRecordSheetBody(
                         viewModel = viewModel,
                         initialDate = initialDate,
+                        editTxId = editTxId,
                         searchActive = searchActive,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
@@ -321,7 +329,7 @@ internal fun QuickRecordSheet(
 
     WindowBottomSheet(
         show = show,
-        title = "记一笔",
+        title = sheetTitle,
         backgroundColor = if (isDark) Color.Black else null,
         startAction = {
             QuickSheetHeaderButton(
@@ -354,6 +362,7 @@ internal fun QuickRecordSheet(
             QuickRecordSheetBody(
                 viewModel = viewModel,
                 initialDate = initialDate,
+                editTxId = editTxId,
                 searchActive = searchActive,
                 searchQuery = searchQuery,
                 onSearchQueryChange = { searchQuery = it },
@@ -401,6 +410,7 @@ private fun QuickSheetHeaderButton(
 private fun QuickRecordSheetBody(
     viewModel: FinanceViewModel,
     initialDate: LocalDate,
+    editTxId: Int = -1,
     searchActive: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
@@ -414,6 +424,11 @@ private fun QuickRecordSheetBody(
     val uiPrefs = remember { context.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE) }
     val assistantConfig = remember { AssistantConfig(context) }
 
+    val isEditMode = editTxId > 0
+    val existingTx = if (isEditMode) {
+        val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
+        remember(editTxId, allTransactions) { allTransactions.firstOrNull { it.id == editTxId } }
+    } else null
     val allAssets by viewModel.allAssets.observeAsState(emptyList())
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
 
@@ -423,13 +438,16 @@ private fun QuickRecordSheetBody(
     val isPhotoBackupEnabled = remember { prefs.getBoolean("enable_photo_backup", false) }
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
     val isMultiLedgerEnabled = remember { LedgerManager.isMultiLedgerEnabled(context) }
+    val rememberPayerEnabled = remember { PayerLabelMemory.isEnabled(context) }
     val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
     val colors = MiuixTheme.colorScheme
     val reduceMotion = remember(context) { MotionPolicy.isReducedMotion(context) }
     val zoneAnimMs = if (reduceMotion) 0 else QUICK_ZONE_ANIM_MS
     val zoneExitMs = if (reduceMotion) 0 else QUICK_ZONE_EXIT_MS
 
-    val selectableLedgers = remember(allLedgers) { allLedgers.filter { !it.isArchived } }
+    val selectableLedgers = remember(allLedgers, isEditMode) {
+        if (isEditMode) allLedgers.filter { it.isNormalMode } else allLedgers.filter { !it.isArchived }
+    }
     val selectableAssets = remember(allAssets) {
         buildList {
             add(AssetAccount("不关联资产", 0.0, 0).apply { id = 0 })
@@ -454,6 +472,7 @@ private fun QuickRecordSheetBody(
     var targetObjectText by remember { mutableStateOf("") }
     var remarkText by remember { mutableStateOf("") }
     var locationText by remember { mutableStateOf("") }
+    var payerLabelText by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
     var excludeFromBudget by remember { mutableStateOf(false) }
     var excludeFromStats by remember { mutableStateOf(false) }
@@ -482,6 +501,10 @@ private fun QuickRecordSheetBody(
     // Dialog states
     var showRemarkDialog by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
+    var showPayerDialog by remember { mutableStateOf(false) }
+    var showReimburseDialog by remember { mutableStateOf(false) }
+    var showRevokeReimburseDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
     var showTargetDialog by remember { mutableStateOf(false) }
     var showCustomCategoryDialog by remember { mutableStateOf(false) }
@@ -493,11 +516,14 @@ private fun QuickRecordSheetBody(
     var showAddSubCategoryDialog by remember { mutableStateOf(false) }
     var newSubCategoryText by remember { mutableStateOf("") }
     var subCategoryRevision by remember { mutableIntStateOf(0) }
+    var initializedFromExisting by remember { mutableStateOf(false) }
+    var assetSyncedFromExisting by remember { mutableStateOf(false) }
+    var payerPrefilled by remember { mutableStateOf(false) }
 
     val selectedLedgerEntity = remember(selectableLedgers, selectedLedgerId) {
         selectableLedgers.firstOrNull { it.id == selectedLedgerId }
     }
-    val isAaLedgerSelected = isMultiLedgerEnabled && (selectedLedgerEntity?.isAaMode == true)
+    val isAaLedgerSelected = !isEditMode && isMultiLedgerEnabled && (selectedLedgerEntity?.isAaMode == true)
 
     // 每个支出/收入分类各自记住上次使用的账户，下次选中该分类时自动带出
     fun resolveAssetIndex(type: Int, category: String): Int {
@@ -549,17 +575,86 @@ private fun QuickRecordSheetBody(
     }
 
     // 默认账本
-    LaunchedEffect(allLedgers) {
-        if (!ledgerInitialized && allLedgers.isNotEmpty()) {
+    LaunchedEffect(allLedgers, isEditMode) {
+        if (!isEditMode && !ledgerInitialized && allLedgers.isNotEmpty()) {
             selectedLedgerId = LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
             ledgerInitialized = true
         }
     }
+    // 新建账单时按所选账本预填上次付款人/角色
+    LaunchedEffect(allLedgers, isEditMode, selectedLedgerId, ledgerInitialized) {
+        if (isEditMode || !rememberPayerEnabled || payerPrefilled || !ledgerInitialized) return@LaunchedEffect
+        payerPrefilled = true
+        val saved = PayerLabelMemory.getLastPayer(context, selectedLedgerId)
+        if (saved.isNotEmpty() && payerLabelText.isBlank()) {
+            payerLabelText = saved
+        }
+    }
     // 首次资产列表就绪时，按当前分类带出上次使用的账户（无记忆时回退到默认资产）
-    LaunchedEffect(selectableAssets) {
-        if (assetMemoryInitialized || selectableAssets.size <= 1) return@LaunchedEffect
+    LaunchedEffect(selectableAssets, isEditMode) {
+        if (isEditMode || assetMemoryInitialized || selectableAssets.size <= 1) return@LaunchedEffect
         selectedAssetIndex = resolveAssetIndex(typeTabIndex, selectedCategory)
         assetMemoryInitialized = true
+    }
+    // 编辑模式：回填已有账单（仅执行一次，资产列表晚到时再补同步账户下标）
+    LaunchedEffect(existingTx, selectableAssets) {
+        val tx = existingTx ?: return@LaunchedEffect
+        if (!assetSyncedFromExisting && selectableAssets.size > 1) {
+            if (tx.assetId != 0) {
+                val idx = selectableAssets.indexOfFirst { it.id == tx.assetId }
+                if (idx >= 0) selectedAssetIndex = idx
+            }
+            assetSyncedFromExisting = true
+        }
+        if (initializedFromExisting) return@LaunchedEffect
+        initializedFromExisting = true
+        typeTabIndex = when (tx.type) {
+            1 -> 1
+            3 -> 2
+            4 -> 3
+            else -> 0
+        }
+        amountText = String.format(Locale.US, "%.2f", tx.amount)
+        timestampMillis = tx.date
+        remarkText = ThemeConfig.extractEditableRemark(tx.note, tx.remark)
+        photoPath = tx.photoPath ?: ""
+        targetObjectText = tx.targetObject ?: ""
+        locationText = tx.location ?: ""
+        payerLabelText = tx.payerLabel ?: ""
+        excludeFromBudget = tx.excludeFromBudget
+        excludeFromStats = tx.excludeFromStats
+        markPendingReimburse = tx.type == 0 && tx.reimburseStatus == Transaction.REIMBURSE_PENDING
+        amortizeEnabled = tx.type == 0 && tx.amortizeMonths >= 2
+        if (tx.amortizeMonths >= 2) {
+            amortizeMonthsText = tx.amortizeMonths.toString()
+        }
+        selectedTags = TagManager.parseTags(tx.tags)
+        if (!tx.currencySymbol.isNullOrEmpty()) {
+            currencySymbol = tx.currencySymbol
+        }
+        val listForType = if (typeTabIndex == 1) incomeCategories else expenseCategories
+        val txCat = tx.category ?: ""
+        if (typeTabIndex == 0 || typeTabIndex == 1) {
+            val resolvedCat = when {
+                listForType.contains(txCat) -> txCat
+                txCat.isNotEmpty() -> {
+                    customCategoryText = txCat
+                    "自定义"
+                }
+                else -> listForType.firstOrNull() ?: if (typeTabIndex == 1) "工资" else "餐饮"
+            }
+            if (typeTabIndex == 1) {
+                incomeCategory = resolvedCat
+                incomeSubCategory = tx.subCategory ?: ""
+            } else {
+                expenseCategory = resolvedCat
+                expenseSubCategory = tx.subCategory ?: ""
+            }
+        }
+        if (tx.ledgerId > 0L) {
+            selectedLedgerId = tx.ledgerId
+            ledgerInitialized = true
+        }
     }
 
     fun subCategoriesFor(category: String): List<String> =
@@ -613,9 +708,17 @@ private fun QuickRecordSheetBody(
     }
 
     fun performSave(keepOpen: Boolean) {
+        if (existingTx != null && existingTx.type == 2) {
+            MiuixToastHelper.showShort(
+                context,
+                "转账记录不支持在此改为收支，请先删除原转账（将自动退回双边余额）后再记一笔"
+            )
+            HapticUtils.reject(hostView)
+            return
+        }
         val amount = QuickAmountExpression.evaluate(amountText)
         if (amount == null || amount <= 0.0) {
-            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入有效金额")
+            MiuixToastHelper.showShort(context, "请输入有效金额")
             HapticUtils.reject(hostView)
             return
         }
@@ -632,7 +735,7 @@ private fun QuickRecordSheetBody(
                 if (selectedCategory == "自定义") {
                     val custom = customCategoryText.trim()
                     if (custom.isEmpty()) {
-                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入自定义分类")
+                        MiuixToastHelper.showShort(context, "请输入自定义分类")
                         HapticUtils.reject(hostView)
                         return
                     }
@@ -645,7 +748,7 @@ private fun QuickRecordSheetBody(
         val finalTarget = if (txType == 3 || txType == 4) {
             val t = targetObjectText.trim()
             if (t.isEmpty()) {
-                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入负债/借出对象")
+                MiuixToastHelper.showShort(context, "请输入负债/借出对象")
                 HapticUtils.reject(hostView)
                 return
             }
@@ -655,8 +758,8 @@ private fun QuickRecordSheetBody(
         val assetId = if (isAssetEnabled && selectedAssetIndex in selectableAssets.indices) {
             selectableAssets[selectedAssetIndex].id
         } else 0
-        // 记住「该分类 + 该账户」的组合，下次选中同一分类时自动带出（0 = 明确不关联）
-        if (isQuickAssetMemoryEnabled(uiPrefs) && isAssetEnabled &&
+        // 新建时记住「该分类 + 该账户」的组合，下次选中同一分类时自动带出（0 = 明确不关联）
+        if (!isEditMode && isQuickAssetMemoryEnabled(uiPrefs) && isAssetEnabled &&
             (txType == 0 || txType == 1) && !isAaLedgerSelected
         ) {
             writeRememberedAssetId(uiPrefs, txType, finalCategory, assetId)
@@ -664,7 +767,7 @@ private fun QuickRecordSheetBody(
 
         // AA 账本快捷入账分流：默认自己买单 + 全员均摊，不写入个人 transactions 与资产余额
         val liveTargetLedger = selectableLedgers.firstOrNull { it.id == selectedLedgerId }
-        if (isMultiLedgerEnabled && liveTargetLedger != null && liveTargetLedger.isAaMode) {
+        if (!isEditMode && isMultiLedgerEnabled && liveTargetLedger != null && liveTargetLedger.isAaMode) {
             if (txType != 0) {
                 com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "AA 账本仅支持记录支出")
                 HapticUtils.reject(hostView)
@@ -723,10 +826,17 @@ private fun QuickRecordSheetBody(
             this.excludeFromBudget = if (txType == 0) excludeFromBudget else false
             this.excludeFromStats = if (txType == 0 || txType == 1) excludeFromStats else false
             if (txType == 0) {
-                this.reimbursedAmount = 0.0
-                this.reimburseTime = 0L
-                this.reimburseAssetId = 0
-                this.reimburseStatus = if (markPendingReimburse) Transaction.REIMBURSE_PENDING else Transaction.REIMBURSE_NONE
+                val prevReimbursed = existingTx?.reimbursedAmount ?: 0.0
+                val clampedReimbursed = prevReimbursed.coerceIn(0.0, amount)
+                this.reimbursedAmount = clampedReimbursed
+                this.reimburseTime = existingTx?.reimburseTime ?: 0L
+                this.reimburseAssetId = existingTx?.reimburseAssetId ?: 0
+                this.reimburseStatus = when {
+                    amount - clampedReimbursed <= 0.005 && clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
+                    markPendingReimburse -> Transaction.REIMBURSE_PENDING
+                    clampedReimbursed > 0.004 -> Transaction.REIMBURSE_DONE
+                    else -> Transaction.REIMBURSE_NONE
+                }
             } else {
                 this.reimburseStatus = Transaction.REIMBURSE_NONE
                 this.reimbursedAmount = 0.0
@@ -742,15 +852,36 @@ private fun QuickRecordSheetBody(
             this.tags = TagManager.encodeTags(mergedTags)
             TagManager.recordUsedTags(context, mergedTags)
             this.location = locationText.trim()
+            this.payerLabel = payerLabelText.trim()
             this.photoPath = photoPath
             this.ledgerId = if (isMultiLedgerEnabled && selectedLedgerId > 0L) {
                 selectedLedgerId
+            } else if (existingTx != null && existingTx.ledgerId > 0L) {
+                existingTx.ledgerId
             } else {
                 LedgerManager.resolveInAppDefaultTargetLedgerId(context, allLedgers)
+            }
+            if (existingTx != null) {
+                this.id = existingTx.id
+                this.isSettled = existingTx.isSettled
+                this.recurringRuleId = existingTx.recurringRuleId
+                this.scheduledExecuteTime = existingTx.scheduledExecuteTime
             }
         }
 
         HapticUtils.confirm(hostView)
+        if (existingTx != null) {
+            viewModel.updateTransactionWithAssetSync(existingTx, newTx) { ok ->
+                if (ok == true) {
+                    MiuixToastHelper.showShort(context, "已更新账单")
+                }
+                onDismiss()
+            }
+            return
+        }
+        if (rememberPayerEnabled) {
+            PayerLabelMemory.remember(context.applicationContext, newTx.ledgerId, newTx.payerLabel)
+        }
         val optionalBigItem = if (txType == 0 && !isAaLedgerSelected && syncToBigItem) {
             val itemName = remarkText.trim()
                 .ifEmpty { selectedSubCategory.ifBlank { finalCategory } }
@@ -1298,6 +1429,14 @@ private fun QuickRecordSheetBody(
                 HapticUtils.tap(hostView)
                 showLocationDialog = true
             }
+            QuickChip(
+                text = if (payerLabelText.isBlank()) "付款人" else payerLabelText.trim().take(4),
+                iconRes = QuickRecordVisuals.Tags,
+                active = payerLabelText.isNotBlank()
+            ) {
+                HapticUtils.tap(hostView)
+                showPayerDialog = true
+            }
             AnimatedVisibility(
                 visible = typeTabIndex == 0 && !isAaLedgerSelected,
                 enter = quickChipEnter(zoneAnimMs),
@@ -1353,13 +1492,35 @@ private fun QuickRecordSheetBody(
                 }
             }
             AnimatedVisibility(
-                visible = typeTabIndex == 0 && !isAaLedgerSelected,
+                visible = !isEditMode && typeTabIndex == 0 && !isAaLedgerSelected,
                 enter = quickChipEnter(zoneAnimMs),
                 exit = quickChipExit(zoneExitMs)
             ) {
                 QuickChip(text = "大件", iconRes = QuickRecordVisuals.PackageBox, active = syncToBigItem) {
                     HapticUtils.toggle(hostView, !syncToBigItem)
                     syncToBigItem = !syncToBigItem
+                }
+            }
+            if (isEditMode && existingTx != null && existingTx.type == 0) {
+                if (existingTx.remainingReimbursableAmount > 0.004) {
+                    QuickChip(
+                        text = "报销抵扣",
+                        iconRes = QuickRecordVisuals.Receipt,
+                        active = existingTx.hasReimbursement()
+                    ) {
+                        HapticUtils.tap(hostView)
+                        showReimburseDialog = true
+                    }
+                }
+                if (existingTx.hasReimbursement()) {
+                    QuickChip(
+                        text = "撤销抵扣",
+                        iconRes = QuickRecordVisuals.Receipt,
+                        active = false
+                    ) {
+                        HapticUtils.tap(hostView)
+                        showRevokeReimburseDialog = true
+                    }
                 }
             }
             if (isCurrencyEnabled) {
@@ -1398,8 +1559,17 @@ private fun QuickRecordSheetBody(
                 HapticUtils.tap(hostView, HapticUtils.Scope.KEYBOARD)
                 amountText = ""
             },
-            onAgain = { performSave(keepOpen = true) },
-            onDone = { performSave(keepOpen = false) }
+            onAgain = {
+                if (isEditMode) {
+                    HapticUtils.tap(hostView)
+                    showDeleteConfirm = true
+                } else {
+                    performSave(keepOpen = true)
+                }
+            },
+            onDone = { performSave(keepOpen = false) },
+            secondaryLabel = if (isEditMode) "删除" else "再记",
+            secondaryTextColor = if (isEditMode) colors.error else colors.onSurface
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -1929,6 +2099,120 @@ private fun QuickRecordSheetBody(
             }
         }
     }
+
+    if (showPayerDialog) {
+        var draft by remember(payerLabelText) { mutableStateOf(payerLabelText) }
+        WindowDialog(
+            show = true,
+            title = "付款人 / 角色",
+            onDismissRequest = { showPayerDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = "例如：我 / 家人 / 公司",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "清空",
+                        onClick = {
+                            payerLabelText = ""
+                            showPayerDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            payerLabelText = draft.trim()
+                            showPayerDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (isEditMode) {
+        MiuixReimburseActionDialog(
+            tx = if (showReimburseDialog) existingTx else null,
+            assets = allAssets,
+            showCurrency = isCurrencyEnabled,
+            defaultSymbol = currencySymbol,
+            onDismiss = { showReimburseDialog = false },
+            onConfirm = { txId, deltaAmount, targetAssetId, reimburseTime ->
+                viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
+                    if (ok) {
+                        MiuixToastHelper.showShort(context, "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}")
+                        onDismiss()
+                    } else {
+                        MiuixToastHelper.showShort(context, "抵扣失败，请检查金额")
+                    }
+                }
+                showReimburseDialog = false
+            }
+        )
+
+        MiuixRevokeReimburseDialog(
+            tx = if (showRevokeReimburseDialog) existingTx else null,
+            showCurrency = isCurrencyEnabled,
+            defaultSymbol = currencySymbol,
+            onDismiss = { showRevokeReimburseDialog = false },
+            onConfirm = { txId, revertToPending ->
+                viewModel.revokeReimbursement(txId, revertToPending) { ok ->
+                    if (ok) {
+                        MiuixToastHelper.showShort(context, "已撤销抵扣并回滚资产余额")
+                        onDismiss()
+                    }
+                }
+                showRevokeReimburseDialog = false
+            }
+        )
+
+        WindowDialog(
+            show = showDeleteConfirm && existingTx != null,
+            title = "删除账单",
+            summary = "确定要删除这条记录吗？删除后将无法恢复。",
+            onDismissRequest = { showDeleteConfirm = false }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showDeleteConfirm = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "删除",
+                    colors = ButtonDefaults.textButtonColors(
+                        color = colors.errorContainer,
+                        textColor = colors.onErrorContainer
+                    ),
+                    onClick = {
+                        val tx = existingTx ?: return@TextButton
+                        viewModel.deleteTransaction(tx) { ok ->
+                            showDeleteConfirm = false
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "已删除")
+                                onDismiss()
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -2148,7 +2432,9 @@ private fun QuickNumberPad(
     onBackspace: () -> Unit,
     onClear: () -> Unit,
     onAgain: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    secondaryLabel: String = "再记",
+    secondaryTextColor: Color? = null
 ) {
     val colors = MiuixTheme.colorScheme
     val keyBg = colors.surface
@@ -2206,8 +2492,15 @@ private fun QuickNumberPad(
             modifier = Modifier.fillMaxWidth().height(rowHeight),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            // 「再记」使用频率低于小数点，放到最左的次要位置，把靠右的黄金位留给小数点
-            QuickPadKey("再记", Modifier.weight(0.95f), keyBg, keyBorder, small = true) { onAgain() }
+            // 「再记」（编辑模式下为「删除」）使用频率低于小数点，放到最左的次要位置
+            QuickPadKey(
+                text = secondaryLabel,
+                modifier = Modifier.weight(0.95f),
+                keyBg = keyBg,
+                keyBorder = keyBorder,
+                small = true,
+                textColor = secondaryTextColor
+            ) { onAgain() }
             QuickPadKey("0", Modifier.weight(1f), keyBg, keyBorder) { onDigit("0") }
             QuickPadKey(".", Modifier.weight(1f), keyBg, keyBorder) { onDot() }
             QuickPadSaveKey("保存", Modifier.weight(1.55f), colors.primary) { onDone() }
@@ -2222,6 +2515,7 @@ private fun QuickPadKey(
     keyBg: Color,
     keyBorder: Color,
     small: Boolean = false,
+    textColor: Color? = null,
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
@@ -2237,7 +2531,7 @@ private fun QuickPadKey(
     ) {
         Text(
             text = text,
-            color = colors.onSurface,
+            color = textColor ?: colors.onSurface,
             fontSize = if (small) 16.sp else 23.sp,
             fontWeight = if (small) FontWeight.Medium else FontWeight.SemiBold
         )

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
@@ -150,15 +151,19 @@ class MiuixRecordEditorActivity : ComponentActivity() {
         val sourceBounds = CardSourceBounds.readFromIntent(intent)
 
         setContent {
+            val sessionKey = remember { (SystemClock.uptimeMillis() and 0x7fffffffL).toInt() }
             MiuixCardExpandContainer(
                 sourceBounds = sourceBounds,
                 onDismissed = { finish() }
             ) { controller ->
-                MiuixRecordEditorScreen(
-                    editTxId = editTxId,
-                    initialDate = initialDate,
+                com.example.budgetapp.miuix.record.QuickRecordSheet(
+                    show = true,
                     viewModel = viewModel,
-                    onFinish = { controller.dismiss() }
+                    sessionKey = sessionKey,
+                    initialDate = initialDate,
+                    editTxId = editTxId,
+                    onDismiss = { controller.dismiss() },
+                    fullscreen = true
                 )
             }
         }
