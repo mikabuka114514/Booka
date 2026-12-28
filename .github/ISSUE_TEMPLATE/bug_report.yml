@@ -114,8 +114,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: "崩溃日志或错误堆栈（可选）"
-      description: "如有 logcat 或应用内导出的报错信息，请粘贴在下方（注意脱敏）。"
+      label: "完整 .log 日志文件 / 错误堆栈（可选）"
+      description: "应用内直接复制日志可能不完整，请通过「分享」或「保存」导出完整 .log 文件后拖入此处，或粘贴关键报错堆栈（上传前注意脱敏）。"
       render: text
 
   - type: textarea
