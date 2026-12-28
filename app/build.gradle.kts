@@ -267,6 +267,10 @@ dependencies {
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.nav)
 
+    // 11b. COUI-Kit（独立 COUI 主题与图标库，与 Miuix 互不干扰）
+    implementation(libs.coui)
+    implementation(libs.coui.icons)
+
 
     // 12. AA 多人同步（HTTP / WebSocket 与二维码生成/相册解码）
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

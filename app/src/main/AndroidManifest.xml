@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur,com.itos.coui,com.itos.coui.icons" />
 
     <!-- 允许查询 Shizuku 服务及澎湃小爱/钱包 -->
     <queries>
@@ -1061,6 +1061,12 @@
                 <action android:name="${applicationId}.action.DAILY_INTEREST" />
             </intent-filter>
         </receiver>
+
+        <!-- 独立 COUI-Kit 主题预览（与 Miuix 主题完全隔离） -->
+        <activity
+            android:name=".coui.CouiThemePreviewActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- 澎湃 OS 4 小爱 AI 记账劫持接收器 -->
         <receiver

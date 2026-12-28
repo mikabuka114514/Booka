@@ -385,6 +385,60 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
             }
 
             item {
+                val couiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SmallTitle(text = "COUI 独立主题")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = couiSupported) {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        context,
+                                        com.example.budgetapp.coui.CouiThemePreviewActivity::class.java
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "打开 COUI 独立主题预览",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (couiSupported) {
+                                    MiuixTheme.colorScheme.onSurface
+                                } else {
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                }
+                            )
+                            Text(
+                                text = if (couiSupported) {
+                                    "独立 Activity 与主题树，不影响 Miuix"
+                                } else {
+                                    "需要 Android 12 (API 31) 及以上系统"
+                                },
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (couiSupported) {
+                            Text(
+                                text = "进入 ›",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
