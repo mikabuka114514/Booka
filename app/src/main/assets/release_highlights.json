@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "5.0.7.8",
+      "platform": "android",
+      "title": "5.0.7.8 版本亮点",
+      "summary": "",
+      "items": [
+        "haptic：适配 HyperOS/ColorOS 震动并统一悬浮控件触感入口",
+        "无障碍：增强掉线状态感知、断线提醒与 ColorOS 权限解除引导",
+        "流体云：接入 Android 16+ 原生 Live Updates 适配 ColorOS 流体云，并精简提醒样式",
+        "更新日志：仅保留本软件自身更新条目并收紧来源校验",
+        "github：移除日志框 render 选项以支持上传 .log/.txt 文件",
+        "github：补充 .log/.txt 日志与脱敏截图上传提示",
+        "github：提示通过分享或保存导出完整 .log 日志文件",
+        "github：新增中文 Issue 表单模板与配置"
+      ]
+    },
+    {
       "version": "5.0.7",
       "platform": "android",
       "title": "5.0.7 版本亮点",
