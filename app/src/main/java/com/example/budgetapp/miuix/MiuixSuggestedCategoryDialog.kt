@@ -18,10 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.CategoryManager
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * AI 建议新建分类的 Miuix 确认弹窗。
