@@ -15,7 +15,6 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -28,6 +27,7 @@ import com.example.budgetapp.R
 import com.example.budgetapp.automation.AutoAccountingEngine
 import com.example.budgetapp.miuix.MiuixOs4GlassDrawable
 import com.example.budgetapp.miuix.MiuixViewStyler
+import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -380,7 +380,7 @@ object ScreenshotBubbleWatcher {
                                         v.animate().alpha(1f).setDuration(120L).start()
                                     }
                                 } else {
-                                    v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    HapticUtils.tap(v, HapticUtils.Scope.BUTTON_ACTION)
                                     dismissBubble()
                                     recognizeScreenshot(app, targetUri)
                                 }

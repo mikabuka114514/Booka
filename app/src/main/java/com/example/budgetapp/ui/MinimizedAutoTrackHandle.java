@@ -12,7 +12,6 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -26,6 +25,7 @@ import android.widget.TextView;
 
 
 import com.example.budgetapp.R;
+import com.example.budgetapp.util.HapticUtils;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -140,7 +140,7 @@ public final class MinimizedAutoTrackHandle {
                 btnClose.setTextColor(palette.getOnSurfaceSecondary());
                 btnClose.setIncludeFontPadding(false);
                 btnClose.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                    HapticUtils.tap(v, HapticUtils.Scope.BUTTON_ACTION);
                     dismissImmediate();
                     if (onClose != null) {
                         onClose.run();
@@ -185,7 +185,7 @@ public final class MinimizedAutoTrackHandle {
                                     v.setScaleY(1f + ratio * 0.16f);
                                     if (dy < -expandThresholdPx && onExpand != null) {
                                         expanding = true;
-                                        v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                                        HapticUtils.tap(v, HapticUtils.Scope.BUTTON_ACTION);
                                         onExpand.run();
                                     }
                                 } else {
@@ -198,7 +198,7 @@ public final class MinimizedAutoTrackHandle {
                                 if (expanding) return true;
                                 if (maxMoveDist < touchSlop && onExpand != null) {
                                     expanding = true;
-                                    v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                                    HapticUtils.tap(v, HapticUtils.Scope.BUTTON_ACTION);
                                     onExpand.run();
                                 } else {
                                     resetStretch(v);

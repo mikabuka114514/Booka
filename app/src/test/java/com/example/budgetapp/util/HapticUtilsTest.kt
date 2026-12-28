@@ -106,4 +106,36 @@ class HapticUtilsTest {
         assertFalse(gate.onOffsetChanged(0f))
         assertTrue(gate.onOffsetChanged(-12f))
     }
+
+    @Test
+    fun detectRomType_identifiesHyperOsAndMiui() {
+        assertEquals(
+            HapticUtils.RomType.HYPER_OS,
+            HapticUtils.detectRomType("OS1.0.3.0.UNCCNXM", null, null, null)
+        )
+        assertEquals(
+            HapticUtils.RomType.HYPER_OS,
+            HapticUtils.detectRomType(null, "V816", null, null)
+        )
+    }
+
+    @Test
+    fun detectRomType_identifiesColorOsAndOplusRom() {
+        assertEquals(
+            HapticUtils.RomType.COLOR_OS,
+            HapticUtils.detectRomType(null, null, "V15.0.0", null)
+        )
+        assertEquals(
+            HapticUtils.RomType.COLOR_OS,
+            HapticUtils.detectRomType(null, null, null, "V12.1")
+        )
+    }
+
+    @Test
+    fun detectRomType_fallsBackToOtherWhenNoOemPropPresent() {
+        assertEquals(
+            HapticUtils.RomType.OTHER,
+            HapticUtils.detectRomType(null, "   ", "", null)
+        )
+    }
 }

@@ -7,8 +7,10 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -16,8 +18,26 @@ import java.util.concurrent.ConcurrentHashMap
  * Respects the global "振动" toggle ("app_prefs", "haptic_enabled") as well as per-scope flags.
  */
 object HapticUtils {
+    private const val TAG = "HapticUtils"
     private const val PREFS_NAME = "app_prefs"
     private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+
+    internal enum class RomType {
+        HYPER_OS,
+        COLOR_OS,
+        OTHER
+    }
+
+    internal enum class OemEffect {
+        TICK,
+        TAP,
+        TOGGLE_ON,
+        TOGGLE_OFF,
+        CONFIRM,
+        REJECT,
+        LONG_PRESS,
+        SCROLL_EDGE
+    }
 
     enum class Scope(
         val prefKey: String,
@@ -97,6 +117,260 @@ object HapticUtils {
     @Volatile
     private var lastVibrateElapsedMs: Long = 0L
 
+    @Volatile
+    private var cachedRomType: RomType? = null
+
+    @Volatile
+    private var hyperOsAdapterResolved = false
+
+    @Volatile
+    private var hyperOsConstants: Map<OemEffect, Int> = emptyMap()
+
+    @Volatile
+    private var colorOsAdapterResolved = false
+
+    @Volatile
+    private var colorOsVibrator: Any? = null
+
+    @Volatile
+    private var colorOsVibrateMethod: Method? = null
+
+    @Volatile
+    private var colorOsBuilderCtor: java.lang.reflect.Constructor<*>? = null
+
+    @Volatile
+    private var colorOsSetEffectTypeMethod: Method? = null
+
+    @Volatile
+    private var colorOsBuildMethod: Method? = null
+
+    @Volatile
+    private var colorOsEffects: Map<OemEffect, Int> = emptyMap()
+
+    internal fun detectRomType(
+        miOsVersion: String?,
+        miuiVersion: String?,
+        oplusRomVersion: String?,
+        oppoRomVersion: String?
+    ): RomType {
+        return when {
+            !miOsVersion.isNullOrBlank() || !miuiVersion.isNullOrBlank() -> RomType.HYPER_OS
+            !oplusRomVersion.isNullOrBlank() || !oppoRomVersion.isNullOrBlank() -> RomType.COLOR_OS
+            else -> RomType.OTHER
+        }
+    }
+
+    private fun readSystemProperty(key: String): String? {
+        return try {
+            val clazz = Class.forName("android.os.SystemProperties")
+            val getter = clazz.getMethod("get", String::class.java, String::class.java)
+            (getter.invoke(null, key, "") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    @JvmStatic
+    internal fun currentRomType(): RomType {
+        cachedRomType?.let { return it }
+        val detected = detectRomType(
+            miOsVersion = readSystemProperty("ro.mi.os.version.name"),
+            miuiVersion = readSystemProperty("ro.miui.ui.version.name"),
+            oplusRomVersion = readSystemProperty("ro.build.version.oplusrom"),
+            oppoRomVersion = readSystemProperty("ro.build.version.opporom")
+        )
+        cachedRomType = detected
+        Log.i(TAG, "Detected ROM type: $detected")
+        return detected
+    }
+
+    private fun resolveIntField(clazz: Class<*>, vararg names: String): Int? {
+        for (name in names) {
+            try {
+                val field = clazz.getField(name)
+                return field.getInt(null)
+            } catch (_: Throwable) {
+                // Try next candidate field name
+            }
+        }
+        return null
+    }
+
+    private fun ensureHyperOsAdapter(): Map<OemEffect, Int> {
+        if (hyperOsAdapterResolved) return hyperOsConstants
+        synchronized(this) {
+            if (hyperOsAdapterResolved) return hyperOsConstants
+            val resolved = HashMap<OemEffect, Int>()
+            try {
+                val constClass = Class.forName("miui.view.MiuiHapticFeedbackConstants")
+                fun putIfPresent(effect: OemEffect, vararg fieldNames: String) {
+                    resolveIntField(constClass, *fieldNames)?.let { resolved[effect] = it }
+                }
+                putIfPresent(
+                    OemEffect.TICK,
+                    "FLAG_MIUI_HAPTIC_MESH_LIGHT",
+                    "FLAG_MIUI_HAPTIC_PICK_UP",
+                    "FLAG_MIUI_HAPTIC_FLICK_LIGHT"
+                )
+                putIfPresent(
+                    OemEffect.TAP,
+                    "FLAG_MIUI_HAPTIC_TAP_NORMAL",
+                    "FLAG_MIUI_HAPTIC_TAP_LIGHT"
+                )
+                putIfPresent(
+                    OemEffect.TOGGLE_ON,
+                    "FLAG_MIUI_HAPTIC_SWITCH",
+                    "FLAG_MIUI_HAPTIC_TAP_NORMAL"
+                )
+                putIfPresent(
+                    OemEffect.TOGGLE_OFF,
+                    "FLAG_MIUI_HAPTIC_SWITCH",
+                    "FLAG_MIUI_HAPTIC_TAP_LIGHT"
+                )
+                putIfPresent(
+                    OemEffect.LONG_PRESS,
+                    "FLAG_MIUI_HAPTIC_LONG_PRESS",
+                    "FLAG_MIUI_HAPTIC_POPUP_NORMAL"
+                )
+                putIfPresent(
+                    OemEffect.SCROLL_EDGE,
+                    "FLAG_MIUI_HAPTIC_MESH_LIGHT",
+                    "FLAG_MIUI_HAPTIC_FLICK_LIGHT",
+                    "FLAG_MIUI_HAPTIC_TAP_LIGHT"
+                )
+            } catch (t: Throwable) {
+                Log.i(TAG, "HyperOS haptic constants unavailable, fallback to native: ${t.javaClass.simpleName}")
+            }
+            hyperOsConstants = resolved
+            hyperOsAdapterResolved = true
+            Log.i(TAG, "HyperOS adapter ready, mapped effects=${resolved.keys}")
+            return resolved
+        }
+    }
+
+    private fun ensureColorOsAdapter(context: Context): Boolean {
+        if (colorOsAdapterResolved) return colorOsVibrator != null && colorOsEffects.isNotEmpty()
+        synchronized(this) {
+            if (colorOsAdapterResolved) return colorOsVibrator != null && colorOsEffects.isNotEmpty()
+            try {
+                val appCtx = context.applicationContext
+                val service = appCtx.getSystemService("linearmotor")
+                val vibratorClass = Class.forName("com.oplus.os.LinearmotorVibrator")
+                val effectClass = Class.forName("com.oplus.os.WaveformEffect")
+                val builderClass = Class.forName("com.oplus.os.WaveformEffect\$Builder")
+                if (service != null && vibratorClass.isInstance(service)) {
+                    val resolved = HashMap<OemEffect, Int>()
+                    fun putIfPresent(effect: OemEffect, vararg fieldNames: String) {
+                        resolveIntField(effectClass, *fieldNames)?.let { resolved[effect] = it }
+                    }
+                    putIfPresent(
+                        OemEffect.TICK,
+                        "EFFECT_WEAKEST_SHORT_VIBRATE_ONCE",
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.TAP,
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE",
+                        "EFFECT_HEAVY_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.TOGGLE_ON,
+                        "EFFECT_HEAVY_SHORT_VIBRATE_ONCE",
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.TOGGLE_OFF,
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE",
+                        "EFFECT_WEAKEST_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.CONFIRM,
+                        "EFFECT_WEAK_SHORT_VIBRATE_TWICE",
+                        "EFFECT_HEAVY_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.LONG_PRESS,
+                        "EFFECT_HEAVY_SHORT_VIBRATE_ONCE",
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE"
+                    )
+                    putIfPresent(
+                        OemEffect.SCROLL_EDGE,
+                        "EFFECT_WEAKEST_SHORT_VIBRATE_ONCE",
+                        "EFFECT_MODERATE_SHORT_VIBRATE_ONCE"
+                    )
+                    if (resolved.isNotEmpty()) {
+                        colorOsBuilderCtor = builderClass.getConstructor()
+                        colorOsSetEffectTypeMethod = builderClass.getMethod("setEffectType", Int::class.javaPrimitiveType)
+                        colorOsBuildMethod = builderClass.getMethod("build")
+                        colorOsVibrateMethod = vibratorClass.getMethod("vibrate", effectClass)
+                        colorOsEffects = resolved
+                        colorOsVibrator = service
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "ColorOS linear motor unavailable, fallback to native: ${t.javaClass.simpleName}")
+                colorOsVibrator = null
+                colorOsEffects = emptyMap()
+            }
+            colorOsAdapterResolved = true
+            Log.i(TAG, "ColorOS adapter ready, active=${colorOsVibrator != null}, mapped effects=${colorOsEffects.keys}")
+            return colorOsVibrator != null && colorOsEffects.isNotEmpty()
+        }
+    }
+
+    private fun tryAcquirePlayWindow(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastVibrateElapsedMs < 25L) return false
+        lastVibrateElapsedMs = now
+        return true
+    }
+
+    private fun tryPlayOemEffect(view: View, effect: OemEffect): Boolean {
+        return when (currentRomType()) {
+            RomType.HYPER_OS -> {
+                val flag = ensureHyperOsAdapter()[effect] ?: return false
+                if (!tryAcquirePlayWindow()) return true
+                try {
+                    view.performHapticFeedback(flag)
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            RomType.COLOR_OS -> {
+                if (!ensureColorOsAdapter(view.context)) return false
+                val effectType = colorOsEffects[effect] ?: return false
+                val vib = colorOsVibrator ?: return false
+                val ctor = colorOsBuilderCtor ?: return false
+                val setType = colorOsSetEffectTypeMethod ?: return false
+                val build = colorOsBuildMethod ?: return false
+                val vibrate = colorOsVibrateMethod ?: return false
+                if (!tryAcquirePlayWindow()) return true
+                try {
+                    val builder = ctor.newInstance()
+                    setType.invoke(builder, effectType)
+                    val waveform = build.invoke(builder) ?: return false
+                    vibrate.invoke(vib, waveform)
+                    true
+                } catch (t: Throwable) {
+                    Log.i(TAG, "ColorOS vibrate failed, disabling adapter: ${t.javaClass.simpleName}")
+                    colorOsVibrator = null
+                    false
+                }
+            }
+            RomType.OTHER -> false
+        }
+    }
+
+    /** Returns the active backend label for diagnostics (e.g. adb logcat or settings debug). */
+    @JvmStatic
+    fun getActiveBackendName(context: Context): String {
+        return when (currentRomType()) {
+            RomType.HYPER_OS -> if (ensureHyperOsAdapter().isNotEmpty()) "HYPER_OS" else "ANDROID_NATIVE"
+            RomType.COLOR_OS -> if (ensureColorOsAdapter(context)) "COLOR_OS" else "ANDROID_NATIVE"
+            RomType.OTHER -> "ANDROID_NATIVE"
+        }
+    }
+
     @JvmStatic
     fun isEnabled(context: Context?): Boolean {
         if (context == null) return false
@@ -168,9 +442,7 @@ object HapticUtils {
     }
 
     private fun playEffect(view: View, effect: VibrationEffect, fallbackConstant: Int) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastVibrateElapsedMs < 25L) return
-        lastVibrateElapsedMs = now
+        if (!tryAcquirePlayWindow()) return
         try {
             val vib = getVibrator(view.context)
             if (vib != null) {
@@ -218,6 +490,7 @@ object HapticUtils {
     fun tick(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_TICK)) return
+        if (tryPlayOemEffect(view, OemEffect.TICK)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -250,6 +523,7 @@ object HapticUtils {
     fun tap(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_TAP)) return
+        if (tryPlayOemEffect(view, OemEffect.TAP)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -282,6 +556,7 @@ object HapticUtils {
     fun toggle(view: View?, checked: Boolean, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_TAP)) return
+        if (tryPlayOemEffect(view, if (checked) OemEffect.TOGGLE_ON else OemEffect.TOGGLE_OFF)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -319,6 +594,7 @@ object HapticUtils {
     fun confirm(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_STRONG)) return
+        if (tryPlayOemEffect(view, OemEffect.CONFIRM)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -352,6 +628,7 @@ object HapticUtils {
     fun reject(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_STRONG)) return
+        if (tryPlayOemEffect(view, OemEffect.REJECT)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -387,6 +664,7 @@ object HapticUtils {
     fun longPress(view: View?, scope: Scope) {
         if (view == null || !isScopeEnabled(view.context, scope)) return
         if (!tryAcquirePulse(PRIORITY_STRONG)) return
+        if (tryPlayOemEffect(view, OemEffect.LONG_PRESS)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveClick(vib) -> {
@@ -414,6 +692,7 @@ object HapticUtils {
     fun scrollEdge(view: View?) {
         if (view == null || !isScopeEnabled(view.context, Scope.SCROLL_EDGE)) return
         if (!tryAcquirePulse(PRIORITY_TICK)) return
+        if (tryPlayOemEffect(view, OemEffect.SCROLL_EDGE)) return
         val vib = getVibrator(view.context)
         val effect = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsPrimitiveTick(vib) -> {
