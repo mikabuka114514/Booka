@@ -41,8 +41,9 @@ import com.example.budgetapp.util.ReleaseHighlight
 import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.UpdateChecker
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -229,13 +230,15 @@ internal fun SettingsWhatsNewCard(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
+    val isCoui = MiuixTheme.isCoui
+    val couiScheme = MiuixTheme.colorScheme
     val reducedMotion = MotionPolicy.isReducedMotion(context)
 
-    // 仅在卡片显示期间驱动背景光斑缓慢流动；系统移除动画时保持静止。
+    // 仅在卡片显示期间驱动背景光斑缓慢流动；系统移除动画或 COUI 主题下保持静止。
     var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(reducedMotion) {
-        if (reducedMotion) {
+    LaunchedEffect(reducedMotion, isCoui) {
+        if (reducedMotion || isCoui) {
             phase = 0f
             return@LaunchedEffect
         }
@@ -248,22 +251,24 @@ internal fun SettingsWhatsNewCard(
     }
 
     val shape = RoundedCornerShape(24.dp)
-    val baseColors = if (isDark) {
-        listOf(Color(0xFF3A1F68), Color(0xFF1E2560), Color(0xFF15112D))
-    } else {
-        listOf(Color(0xFFDCC7FF), Color(0xFFFBD3EC), Color(0xFFC9DEFF))
+    // COUI 独立主题：沿用卡片结构，去掉 Miuix OS4 专属的紫色流动光斑/高光带，
+    // 改用 COUI 的 surface、container、primary 语义色。
+    val baseColors = when {
+        isCoui -> listOf(couiScheme.surface, couiScheme.surface, couiScheme.surface)
+        isDark -> listOf(Color(0xFF3A1F68), Color(0xFF1E2560), Color(0xFF15112D))
+        else -> listOf(Color(0xFFDCC7FF), Color(0xFFFBD3EC), Color(0xFFC9DEFF))
     }
-    val titleColor = if (isDark) Color(0xFFF7F3FF) else Color(0xFF23193B)
-    val subtitleColor = if (isDark) Color(0xFFC5BCE2) else Color(0xFF564A73)
-    val rowBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.62f)
-    val rowBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
-    val rowTitleColor = if (isDark) Color(0xFFF4F0FF) else Color(0xFF2B2142)
-    val chevronTint = if (isDark) Color(0xFFCFC6EA) else Color(0xFF7A6C99)
-    val closeBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.66f)
-    val closeTint = if (isDark) Color(0xFFEDE8FB) else Color(0xFF483D62)
-    val pillBg = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
-    val pillTint = if (isDark) Color(0xFFD9CCFF) else Color(0xFF5B3FD6)
-    val transitionContainerColor = if (isDark) Color(0xFF1E1936) else Color(0xFFF4E8FD)
+    val titleColor = if (isCoui) couiScheme.onSurface else if (isDark) Color(0xFFF7F3FF) else Color(0xFF23193B)
+    val subtitleColor = if (isCoui) couiScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFC5BCE2) else Color(0xFF564A73)
+    val rowBg = if (isCoui) couiScheme.surfaceContainerHigh else if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.62f)
+    val rowBorder = if (isCoui) couiScheme.outline.copy(alpha = 0.5f) else if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
+    val rowTitleColor = if (isCoui) couiScheme.onSurface else if (isDark) Color(0xFFF4F0FF) else Color(0xFF2B2142)
+    val chevronTint = if (isCoui) couiScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFCFC6EA) else Color(0xFF7A6C99)
+    val closeBg = if (isCoui) couiScheme.surfaceContainerHigh else if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.66f)
+    val closeTint = if (isCoui) couiScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFEDE8FB) else Color(0xFF483D62)
+    val pillBg = if (isCoui) couiScheme.primary.copy(alpha = 0.14f) else if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
+    val pillTint = if (isCoui) couiScheme.primary else if (isDark) Color(0xFFD9CCFF) else Color(0xFF5B3FD6)
+    val transitionContainerColor = if (isCoui) couiScheme.background else if (isDark) Color(0xFF1E1936) else Color(0xFFF4E8FD)
     val rowCorners = remember {
         NavTransitionCorners(topLeft = 16.dp, topRight = 16.dp, bottomRight = 16.dp, bottomLeft = 16.dp)
     }
@@ -276,6 +281,10 @@ internal fun SettingsWhatsNewCard(
             .fillMaxWidth()
             .clip(shape)
             .drawBehind {
+                if (isCoui) {
+                    drawRect(color = couiScheme.surface)
+                    return@drawBehind
+                }
                 val w = size.width
                 val h = size.height
                 drawRect(
@@ -328,15 +337,21 @@ internal fun SettingsWhatsNewCard(
                     )
                 )
             }
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (isDark) 0.32f else 0.90f),
-                        Color.White.copy(alpha = if (isDark) 0.06f else 0.25f)
+            .then(
+                if (isCoui) {
+                    Modifier.border(0.5.dp, couiScheme.outline.copy(alpha = 0.6f), shape)
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (isDark) 0.32f else 0.90f),
+                                Color.White.copy(alpha = if (isDark) 0.06f else 0.25f)
+                            )
+                        ),
+                        shape = shape
                     )
-                ),
-                shape = shape
+                }
             )
     ) {
         Column(
@@ -445,7 +460,7 @@ internal fun SettingsWhatsNewCard(
                         modifier = rowModifier,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SettingsIconBadge(MiuixIcons.Symbol.Starred, feature.accent)
+                        SettingsIconBadge(MiuixIcons.Symbol.Starred, if (isCoui) couiScheme.primary else feature.accent)
                         Column(
                             modifier = Modifier
                                 .weight(1f)

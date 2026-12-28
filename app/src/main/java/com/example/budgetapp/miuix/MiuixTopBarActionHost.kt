@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -490,13 +490,15 @@ private fun MiuixTopBarActionButton(host: MiuixTopBarActionHost, item: TopBarIco
         }
         host.invoke(item.id, bounds, fromOverflow = false)
     }
-    val anchorModifier: Modifier = when (item.id) {
+    val anchorModifier: Modifier = if (MiuixTheme.isCoui) {
+        Modifier
+    } else when (item.id) {
         TopBarIconPrefs.DETAILS_FILTER -> Modifier.glassPopupAnchor(host.filterAnchor, cornerRadius = 21.dp)
         TopBarIconPrefs.BUDGET_ADD_GOAL -> Modifier.glassPopupAnchor(host.budgetAddAnchor, cornerRadius = 21.dp, floating = true)
         TopBarIconPrefs.ASSETS_ADD -> Modifier.glassPopupAnchor(host.assetsAddAnchor, cornerRadius = 21.dp, floating = true)
         else -> Modifier
     }
-    val iconModifier: Modifier = if (item.id == TopBarIconPrefs.DETAILS_FILTER) {
+    val iconModifier: Modifier = if (!MiuixTheme.isCoui && item.id == TopBarIconPrefs.DETAILS_FILTER) {
         Modifier.glassPopupAnchorContent(host.filterAnchor)
     } else {
         Modifier

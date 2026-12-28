@@ -51,9 +51,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.R
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Switch
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 @Composable
 internal fun OnboardingPageHeader(
@@ -86,7 +86,7 @@ internal fun OnboardingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(20.dp))
             .background(cardColor)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
@@ -167,6 +167,25 @@ internal fun CategoryChipItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    if (MiuixTheme.isCoui) {
+        val couiScheme = com.itos.coui.theme.CouiTheme.colorScheme
+        val baseColors = com.itos.coui.chip.CouiChipDefaults.colors(com.itos.coui.theme.CouiTheme.isDark)
+        val chipColors = if (selected) {
+            baseColors.copy(
+                container = couiScheme.accent.copy(alpha = 0.16f),
+                content = couiScheme.accentOnSurface
+            )
+        } else {
+            baseColors
+        }
+        com.itos.coui.chip.Chip(
+            onClick = onClick,
+            colors = chipColors
+        ) {
+            com.itos.coui.text.Text(text = label, kind = com.itos.coui.text.CouiTextKind.Chip)
+        }
+        return
+    }
     val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
     else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f)
     val borderColor = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.5f)
@@ -282,29 +301,31 @@ internal fun OnboardingPageWelcome(
                     modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OnboardingPillOption(
-                    label = "Monet 跟随系统",
-                    selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_SYSTEM,
-                    onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_SYSTEM) },
-                    modifier = Modifier.weight(1f)
-                )
-                OnboardingPillOption(
-                    label = "Monet 浅色",
-                    selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_LIGHT,
-                    onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_LIGHT) },
-                    modifier = Modifier.weight(1f)
-                )
-                OnboardingPillOption(
-                    label = "Monet 深色",
-                    selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_DARK,
-                    onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_DARK) },
-                    modifier = Modifier.weight(1f)
-                )
+            if (!MiuixTheme.isCoui) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OnboardingPillOption(
+                        label = "Monet 跟随系统",
+                        selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_SYSTEM,
+                        onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_SYSTEM) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OnboardingPillOption(
+                        label = "Monet 浅色",
+                        selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_LIGHT,
+                        onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_LIGHT) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OnboardingPillOption(
+                        label = "Monet 深色",
+                        selected = colorMode == ThemeConfig.MIUIX_COLOR_MONET_DARK,
+                        onClick = { onSelectColorMode(ThemeConfig.MIUIX_COLOR_MONET_DARK) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -479,6 +500,10 @@ internal fun OnboardingPageReady(
 
 @Composable
 private fun rememberHeroGradient(): Brush {
+    if (MiuixTheme.isCoui) {
+        val background = MiuixTheme.colorScheme.background
+        return remember(background) { Brush.verticalGradient(listOf(background, background)) }
+    }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val colors = if (isDark) {
         listOf(
@@ -508,8 +533,10 @@ internal fun OnboardingPageStart(
         runCatching { context.packageManager.getApplicationIcon(context.applicationInfo) }.getOrNull()
     }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val titleColor = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1B1F)
-    val buttonBg = if (isDark) Color(0xFF4A4854) else Color(0xFF635F66)
+    val isCoui = MiuixTheme.isCoui
+    val titleColor = if (isCoui) MiuixTheme.colorScheme.onSurface else if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1B1F)
+    val buttonBg = if (isCoui) MiuixTheme.colorScheme.primary else if (isDark) Color(0xFF4A4854) else Color(0xFF635F66)
+    val arrowColor = if (isCoui) MiuixTheme.colorScheme.onPrimary else Color.White
 
     Box(
         modifier = Modifier
@@ -561,21 +588,21 @@ internal fun OnboardingPageStart(
                 val h = size.height
                 val stroke = 2.6.dp.toPx()
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.14f, h * 0.5f),
                     end = Offset(w * 0.84f, h * 0.5f),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round
                 )
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.54f, h * 0.22f),
                     end = Offset(w * 0.86f, h * 0.5f),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round
                 )
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.54f, h * 0.78f),
                     end = Offset(w * 0.86f, h * 0.5f),
                     strokeWidth = stroke,
@@ -595,9 +622,11 @@ internal fun OnboardingPageEnd(
     onFinish: () -> Unit
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val titleColor = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1B1F)
-    val subColor = if (isDark) Color(0xFFBEBFC8) else Color(0xFF5D5A62)
-    val buttonBg = if (isDark) Color(0xFF4A4854) else Color(0xFF635F66)
+    val isCoui = MiuixTheme.isCoui
+    val titleColor = if (isCoui) MiuixTheme.colorScheme.onSurface else if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1B1F)
+    val subColor = if (isCoui) MiuixTheme.colorScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFBEBFC8) else Color(0xFF5D5A62)
+    val buttonBg = if (isCoui) MiuixTheme.colorScheme.primary else if (isDark) Color(0xFF4A4854) else Color(0xFF635F66)
+    val arrowColor = if (isCoui) MiuixTheme.colorScheme.onPrimary else Color.White
     val accent = MiuixTheme.colorScheme.primary
 
     Box(
@@ -672,21 +701,21 @@ internal fun OnboardingPageEnd(
                 val h = size.height
                 val stroke = 2.6.dp.toPx()
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.14f, h * 0.5f),
                     end = Offset(w * 0.84f, h * 0.5f),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round
                 )
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.54f, h * 0.22f),
                     end = Offset(w * 0.86f, h * 0.5f),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round
                 )
                 drawLine(
-                    color = Color.White,
+                    color = arrowColor,
                     start = Offset(w * 0.54f, h * 0.78f),
                     end = Offset(w * 0.86f, h * 0.5f),
                     strokeWidth = stroke,

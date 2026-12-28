@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.LocalView
 import com.example.budgetapp.util.MotionPolicy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,8 +31,20 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import android.os.Build
 import com.example.budgetapp.database.LedgerEntity
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.example.budgetapp.design.BookaNativeCouiMenu
+import com.example.budgetapp.design.HorizontalDivider
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.floatingactionbutton.Fab as CouiFab
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.menu.CouiMenuItem
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -79,10 +94,10 @@ import com.example.budgetapp.util.UpgradeHighlightResult
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.example.budgetapp.design.Scaffold
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
-import top.yukonga.miuix.kmp.glass.GlassIconButton
+import com.example.budgetapp.design.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
@@ -93,8 +108,9 @@ import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.LocalContentColor
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.example.budgetapp.events.LedgerChangeBus
 
 class MiuixMainShellController private constructor(
     initialTabId: Int,
@@ -131,6 +147,10 @@ class MiuixMainShellController private constructor(
         ) {
             currentTabId = R.id.nav_record
         }
+        refreshTick++
+    }
+
+    internal fun onLedgerChange() {
         refreshTick++
     }
 
@@ -199,6 +219,12 @@ private fun MiuixMainShell(
     val context = LocalContext.current
     val density = LocalDensity.current
     val hostView = LocalView.current
+    val privacyMasked = AppLockPrivacyState.masked
+    DisposableEffect(controller) {
+        val listener = LedgerChangeBus.Listener { controller.onLedgerChange() }
+        LedgerChangeBus.addListener(listener)
+        onDispose { LedgerChangeBus.removeListener(listener) }
+    }
     val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
     // 页内记一笔从 + 按钮位置原样展开成整屏，这里记录按钮在窗口中的位置用于展开动画
     var quickAddBounds by remember { mutableStateOf<Rect?>(null) }
@@ -362,6 +388,7 @@ private fun MiuixMainShell(
         }
         val bgColor = MiuixTheme.colorScheme.background
         val rootBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
+        val couiBodyBackdrop = if (MiuixTheme.isCoui) rememberCouiBackdrop() else null
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides rootBackdrop,
@@ -369,8 +396,8 @@ private fun MiuixMainShell(
         ) {
             Scaffold(containerColor = bgColor) { _ ->
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                // 宽屏（平板横屏/桌面窗口）：官方 GlassNavigationRail 侧栏替代底部玻璃底栏，正文避让侧栏
-                val wideLayout = isMiuixWideLayout(maxWidth, maxHeight)
+                // 宽屏（平板横屏/桌面窗口）：Miuix 使用官方 GlassNavigationRail 侧栏；COUI 统一使用 COUI 底栏，避免混入 Miuix 侧栏。
+                val wideLayout = isMiuixWideLayout(maxWidth, maxHeight) && !MiuixTheme.isCoui
                 val expandRail = maxWidth >= MiuixWideRailExpandBreakpoint
                 val railState = rememberGlassNavigationRailState(initialExpanded = expandRail)
                 var previousExpandRail by rememberSaveable { mutableStateOf(expandRail) }
@@ -395,8 +422,10 @@ private fun MiuixMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (couiBodyBackdrop != null) Modifier.couiBackdrop(couiBodyBackdrop) else Modifier)
                         .miuixLayerBackdrop(rootBackdrop)
                         .background(bgColor)
+                        .then(if (privacyMasked) Modifier.blur(18.dp) else Modifier)
                         .then(
                             if (wideLayout) {
                                 Modifier.windowInsetsPadding(MiuixRailStartInsets(railState))
@@ -482,6 +511,7 @@ private fun MiuixMainShell(
                     tabs = visibleTabs,
                     selectedDestinationId = controller.currentTabId,
                     backdrop = rootBackdrop,
+                    couiBackdrop = couiBodyBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onGloballyPositioned { navBarBounds = it.boundsInWindow() }
@@ -512,6 +542,11 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                                 onBounds = { quickAddBounds = it }
                             )
                         }
+                    } else null,
+                    couiTrailingOnClick = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) quickAddOnClick else null,
+                    couiTrailingOnLongClick = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) quickAddOnLongClick else null,
+                    couiTrailingOnBounds = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
+                        { quickAddBounds = it }
                     } else null
                 )
                 }
@@ -555,6 +590,60 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomEnd
                 ) {
+                    if (MiuixTheme.isCoui) {
+                        val fabRenderer = remember(couiBodyBackdrop) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && couiBodyBackdrop != null) {
+                                runCatching { CouiFloatingRenderer.standalone() }.getOrNull()
+                            } else {
+                                null
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                            couiBodyBackdrop != null &&
+                            fabRenderer != null
+                        ) {
+                            CouiFab(
+                                modifier = Modifier
+                                    .padding(end = 18.dp, bottom = tabBottomClearance + 10.dp)
+                                    .onGloballyPositioned { quickAddBounds = it.boundsInWindow() }
+                                    .miuixLongPressAction(
+                                        onClickLabel = "记一笔",
+                                        onLongClickLabel = "快捷记一笔",
+                                        onLongClick = quickAddOnLongClick
+                                    ),
+                                backdrop = couiBodyBackdrop,
+                                renderer = fabRenderer,
+                                onClick = quickAddOnClick
+                            ) {
+                                CouiIcon(
+                                    modifier = Modifier.size(MiuixTopBarActionIconSize),
+                                    imageVector = CouiIcons.Filled.Add,
+                                    contentDescription = "记一笔"
+                                )
+                            }
+                        } else {
+                            CouiButton(
+                                modifier = Modifier
+                                    .padding(end = 18.dp, bottom = tabBottomClearance + 10.dp)
+                                    .size(56.dp)
+                                    .miuixLongPressAction(
+                                        onClickLabel = "记一笔",
+                                        onLongClickLabel = "快捷记一笔",
+                                        onLongClick = quickAddOnLongClick
+                                    )
+                                    .onGloballyPositioned { quickAddBounds = it.boundsInWindow() },
+                                onClick = quickAddOnClick,
+                                style = CouiButtonStyle.Primary,
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                CouiIcon(
+                                    modifier = Modifier.size(MiuixTopBarActionIconSize),
+                                    imageVector = CouiIcons.Filled.Add,
+                                    contentDescription = "记一笔"
+                                )
+                            }
+                        }
+                    } else {
                     GlassFloatingActionButton(
                         onClick = quickAddOnClick,
                         modifier = Modifier
@@ -573,6 +662,7 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                             modifier = Modifier.size(MiuixTopBarActionIconSize),
                             tint = LocalContentColor.current
                         )
+                    }
                     }
                 }
             }
@@ -608,6 +698,9 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                     }
                 }
             )
+            if (privacyMasked) {
+                AppLockPrivacyOverlay(modifier = Modifier.fillMaxSize())
+            }
             }
         }
     }
@@ -624,6 +717,61 @@ private fun BoxScope.MiuixLedgerSwitcherMenu(
     onSelectLedger: (Long) -> Unit,
     onManageLedgers: () -> Unit
 ) {
+if (MiuixTheme.isCoui) {
+        val manageKey = Long.MIN_VALUE
+        val menuItems = remember(activeLedgerId, ledgers) {
+            buildList {
+                add(
+                    CouiMenuItem(
+                        value = LedgerManager.TOTAL_LEDGER_ID,
+                        text = "总账本（汇总）",
+                        selected = activeLedgerId == LedgerManager.TOTAL_LEDGER_ID
+                    )
+                )
+                ledgers.forEach { ledger ->
+                    val badge = when {
+                        ledger.isAaMode() -> " (AA)"
+                        ledger.isDefault -> " (默认)"
+                        else -> ""
+                    }
+                    add(
+                        CouiMenuItem(
+                            value = ledger.id,
+                            text = "${ledger.name.ifBlank { "未命名账本" }}$badge",
+                            selected = activeLedgerId == ledger.id
+                        )
+                    )
+                }
+                add(
+                    CouiMenuItem(
+                        value = manageKey,
+                        text = "管理账本…",
+                        dividerBefore = true
+                    )
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 24.dp, bottom = 84.dp)
+        ) {
+            BookaNativeCouiMenu(
+                expanded = show,
+                onDismissRequest = onDismissRequest,
+                items = menuItems,
+                showSelectionCheckmark = true,
+                onItemClick = { clicked ->
+                    if (clicked.value == manageKey) {
+                        onManageLedgers()
+                    } else {
+                        onSelectLedger(clicked.value)
+                    }
+                }
+            )
+        }
+        return
+    }
     GlassPopup(
         show = show,
         onDismissRequest = onDismissRequest,
@@ -697,3 +845,4 @@ private fun MiuixDockQuickAddButton(
         )
     }
 }
+

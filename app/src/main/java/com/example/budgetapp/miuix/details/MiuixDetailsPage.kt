@@ -89,19 +89,19 @@ import com.example.budgetapp.util.TopBarIconPage
 import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Card
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.example.budgetapp.design.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Scaffold
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -110,7 +110,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.DayOfWeek
 import java.time.Instant
@@ -314,7 +314,7 @@ fun MiuixDetailsPage(
                     backdrop = tabBackdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = tabBackdrop != null,
-                    stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                    stroke = if (MiuixTheme.isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing),
@@ -329,7 +329,7 @@ fun MiuixDetailsPage(
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showOverflowMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
                             )
                         }
                     }
@@ -348,7 +348,10 @@ fun MiuixDetailsPage(
                     .miuixLayerBackdrop(tabBackdrop)
                     .background(bgColor)
                     .scrollEdgeHaptic()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(
+                        if (MiuixTheme.isCoui) Modifier
+                        else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    )
             ) {
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
                     Column(
@@ -818,8 +821,9 @@ private fun DetailsPeriodContent(
                     contentType = { "detail_tx_row" }
                 ) { idx ->
                     val tx = dayList[idx]
-                    val topR = if (idx == 0) 16.dp else 0.dp
-                    val bottomR = if (idx == dayList.lastIndex) 16.dp else 0.dp
+                    val cardCorner = if (MiuixTheme.isCoui) 24.dp else 16.dp
+                    val topR = if (idx == 0) cardCorner else 0.dp
+                    val bottomR = if (idx == dayList.lastIndex) cardCorner else 0.dp
                     val isLastRowOfGroup = idx == dayList.lastIndex
                     val groupBottomSpace = when {
                         !isLastRowOfGroup -> 0.dp
@@ -830,12 +834,27 @@ private fun DetailsPeriodContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = groupBottomSpace)
-                            .squircleSurface(
-                                color = MiuixTheme.colorScheme.surfaceContainer,
-                                topStart = topR,
-                                topEnd = topR,
-                                bottomEnd = bottomR,
-                                bottomStart = bottomR
+                            .then(
+                                if (MiuixTheme.isCoui) {
+                                    Modifier
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = topR,
+                                                topEnd = topR,
+                                                bottomEnd = bottomR,
+                                                bottomStart = bottomR
+                                            )
+                                        )
+                                        .background(MiuixTheme.colorScheme.surfaceContainer)
+                                } else {
+                                    Modifier.squircleSurface(
+                                        color = MiuixTheme.colorScheme.surfaceContainer,
+                                        topStart = topR,
+                                        topEnd = topR,
+                                        bottomEnd = bottomR,
+                                        bottomStart = bottomR
+                                    )
+                                }
                             )
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {

@@ -46,12 +46,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.AppIconManager
 import com.example.budgetapp.util.ThemeConfig
+import com.itos.coui.segmentbutton.SegmentedControl
+import com.itos.coui.theme.CouiPresets
 import top.yukonga.miuix.kmp.basic.ColorPalette
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.GlassDropdownPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,7 +74,17 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
     var tiltLightEnabled by remember { mutableStateOf(ThemeConfig.isMiuixTiltLightEnabled(context)) }
     var smoothCornersEnabled by remember { mutableStateOf(ThemeConfig.isMiuixSmoothCornersEnabled(context)) }
     var blurEnabled by remember { mutableStateOf(ThemeConfig.isMiuixBlurEnabled(context)) }
-    val runtimeShaderSupported = remember { isRuntimeShaderSupported() }
+    var couiAccentPreset by remember { mutableIntStateOf(ThemeConfig.getCouiAccentPreset(context)) }
+    var couiContourGlow by remember { mutableStateOf(ThemeConfig.isCouiContourGlowEnabled(context)) }
+    var uiEngine by remember { mutableIntStateOf(ThemeConfig.getUiEngine(context)) }
+    val couiSupported = remember { ThemeConfig.isCouiSupported() }
+    val runtimeShaderSupported = remember(uiEngine) {
+        if (uiEngine == ThemeConfig.UI_ENGINE_COUI) {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        } else {
+            isRuntimeShaderSupported()
+        }
+    }
     var currentAppIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
 
     val colorMode = remember(selectedDarkMode, selectedColorSource) {
@@ -85,6 +97,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
     }
 
     var focusedKey by remember { mutableStateOf<String?>(null) }
+    val isCoui = MiuixTheme.isCoui
     AutoClearFocusHighlight(focusedKey = focusedKey, onClear = { focusedKey = null })
 
     MiuixAdaptiveScaffold(
@@ -97,10 +110,10 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         monetUsePaletteOverride = monetUsePalette,
         tiltLightEnabledOverride = tiltLightEnabled
     ) { paddingValues, listState ->
+        val hasPaletteSection = !isCoui && selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
         LaunchedEffect(Unit) {
             val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.ThemeSettings) ?: return@LaunchedEffect
             focusedKey = target
-            val hasPaletteSection = selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
             val sectionIndex = when {
                 target.contains("应用图标") -> if (hasPaletteSection) 2 else 1
                 target.contains("调色板") || target.contains("种子色") || target.contains("OS4") ->
@@ -141,37 +154,39 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             ThemeConfig.applyNightMode(context)
                         }
                     )
-                    GlassDropdownPreference(
-                        title = "配色来源",
-                        summary = colorSourceItems.getOrElse(selectedColorSource) { "官方默认" },
-                        items = colorSourceItems,
-                        selectedIndex = selectedColorSource,
-                        backdrop = backdrop,
-                        onSelectedIndexChange = { index ->
-                            selectedColorSource = index
-                            ThemeConfig.setMiuixColorSource(context, index)
-                            ThemeConfig.applyNightMode(context)
-                        }
-                    )
-                    GlassDropdownPreference(
-                        title = "顶栏样式",
-                        summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
-                        items = topBarStyleItems,
-                        selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
-                        backdrop = backdrop,
-                        onSelectedIndexChange = { index ->
-                            topBarStyle = index
-                            ThemeConfig.setMiuixTopBarStyle(context, index)
-                            MiuixToastHelper.showShort(
-                                context,
-                                "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}"
-                            )
-                        }
-                    )
+                    if (!isCoui) {
+                        GlassDropdownPreference(
+                            title = "配色来源",
+                            summary = colorSourceItems.getOrElse(selectedColorSource) { "官方默认" },
+                            items = colorSourceItems,
+                            selectedIndex = selectedColorSource,
+                            backdrop = backdrop,
+                            onSelectedIndexChange = { index ->
+                                selectedColorSource = index
+                                ThemeConfig.setMiuixColorSource(context, index)
+                                ThemeConfig.applyNightMode(context)
+                            }
+                        )
+                        GlassDropdownPreference(
+                            title = "顶栏样式",
+                            summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
+                            items = topBarStyleItems,
+                            selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
+                            backdrop = backdrop,
+                            onSelectedIndexChange = { index ->
+                                topBarStyle = index
+                                ThemeConfig.setMiuixTopBarStyle(context, index)
+                                MiuixToastHelper.showShort(
+                                    context,
+                                    "顶栏样式已设置为：${topBarStyleItems.getOrElse(index) { "" }}"
+                                )
+                            }
+                        )
+                    }
                 }
             }
 
-            if (selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT) {
+            if (!isCoui && selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT) {
                 item {
                     SmallTitle(text = "OS4 调色板与种子色")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -245,15 +260,17 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                                         )
                                     }
                                 }
-                                ColorPalette(
-                                    color = Color(seedColorArgb),
-                                    onColorChanged = { color ->
-                                        val argb = color.toArgb()
-                                        seedColorArgb = argb
-                                        ThemeConfig.setMiuixSeedColor(context, argb)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                if (!isCoui) {
+                                    ColorPalette(
+                                        color = Color(seedColorArgb),
+                                        onColorChanged = { color ->
+                                            val argb = color.toArgb()
+                                            seedColorArgb = argb
+                                            ThemeConfig.setMiuixSeedColor(context, argb)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                     }
@@ -336,6 +353,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            if (!isCoui) {
             item {
                 SmallTitle(text = "液态玻璃质感")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -383,58 +401,139 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            }
 
-            item {
-                val couiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                SmallTitle(text = "COUI 独立主题")
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = couiSupported) {
-                                context.startActivity(
-                                    android.content.Intent(
-                                        context,
-                                        com.example.budgetapp.coui.CouiThemePreviewActivity::class.java
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            if (isCoui) {
+                item {
+                    val presetLabels = remember { ThemeConfig.COUI_ACCENT_PRESET_LABELS.toList() }
+                    val presetColors = remember { ThemeConfig.COUI_ACCENT_PRESET_COLORS.toList() }
+                    val defaultAccent = if (MiuixTheme.isDark) CouiPresets.Dark.accent else CouiPresets.Light.accent
+                    SmallTitle(text = "COUI 独立配色与材质")
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "打开 COUI 独立主题预览",
+                                text = "COUI 强调色预设（${presetLabels.getOrElse(couiAccentPreset) { "官方默认" }}）",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (couiSupported) {
-                                    MiuixTheme.colorScheme.onSurface
-                                } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                }
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (couiSupported) {
-                                    "独立 Activity 与主题树，不影响 Miuix"
-                                } else {
-                                    "需要 Android 12 (API 31) 及以上系统"
-                                },
+                                text = "独立于 Miuix 种子色与 Monet 设置，切换设计系统互不干扰。",
                                 fontSize = 12.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                presetColors.forEachIndexed { idx, argb ->
+                                    val selected = idx == couiAccentPreset
+                                    val swatch = if (argb == 0) defaultAccent else Color(argb)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.border(2.5.dp, MiuixTheme.colorScheme.onSurface, CircleShape)
+                                                } else Modifier
+                                            )
+                                            .clickable {
+                                                couiAccentPreset = idx
+                                                ThemeConfig.setCouiAccentPreset(context, idx)
+                                            }
+                                    )
+                                }
+                            }
                         }
-                        if (couiSupported) {
+                        SwitchPreference(
+                            title = "轮廓流光效果",
+                            summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                "为 COUI 悬浮栏、按钮与玻璃面板启用轮廓光效"
+                            } else {
+                                "需要 Android 13 (API 33) 及以上系统支持"
+                            },
+                            checked = couiContourGlow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                            onCheckedChange = { checked ->
+                                couiContourGlow = checked
+                                ThemeConfig.setCouiContourGlowEnabled(context, checked)
+                            }
+                        )
+                    }
+                }
+            }
+
+            item {
+                val engineLabels = remember { listOf("Miuix", "COUI") }
+                SmallTitle(text = "界面设计系统")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    if (isCoui) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
-                                text = "进入 ›",
+                                text = "当前使用 COUI 独立主题：配色、排版、弹窗、菜单与底栏均由 COUI-Kit 独立驱动（API ${Build.VERSION.SDK_INT}，${if (Build.VERSION.SDK_INT >= 34) "已启用完整悬浮材质" else if (Build.VERSION.SDK_INT >= 33) "已启用模糊材质，悬浮控件降级" else "基础填色兼容模式"}）。",
                                 fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.primary
+                                lineHeight = 19.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            if (couiSupported) {
+                                SegmentedControl(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    labels = engineLabels,
+                                    selectedIndex = uiEngine.coerceIn(0, 1),
+                                    onSelected = { idx ->
+                                        ThemeConfig.setUiEngine(context, idx)
+                                        uiEngine = ThemeConfig.getUiEngine(context)
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        SwitchPreference(
+                            title = "COUI 独立主题",
+                            summary = if (couiSupported) {
+                                "使用 ColorOS / COUI 原生组件与配色；切换不改变亮暗模式，即时生效"
+                            } else {
+                                "需要 Android 12 (API 31) 及以上系统"
+                            },
+                            checked = uiEngine == ThemeConfig.UI_ENGINE_COUI,
+                            enabled = couiSupported,
+                            onCheckedChange = { checked ->
+                                val engine = if (checked) ThemeConfig.UI_ENGINE_COUI else ThemeConfig.UI_ENGINE_MIUIX
+                                ThemeConfig.setUiEngine(context, engine)
+                                uiEngine = ThemeConfig.getUiEngine(context)
+                            }
+                        )
+                    }
+                    MiuixArrowPreference(
+                        title = "打开 COUI 主题预览",
+                        summary = if (couiSupported) {
+                            "独立 Activity 展示 COUI 原生组件（不影响当前主题设置）"
+                        } else {
+                            "需要 Android 12 (API 31) 及以上系统"
+                        },
+                        enabled = couiSupported,
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    context,
+                                    com.example.budgetapp.coui.CouiThemePreviewActivity::class.java
+                                )
                             )
                         }
-                    }
+                    )
                 }
             }
 
@@ -444,3 +543,4 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         }
     }
 }
+

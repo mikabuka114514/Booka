@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,10 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import java.util.function.Consumer
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiInputDialogHost
+import com.example.budgetapp.design.CouiSingleChoiceDialogHost
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.GlassDialogButton
+import com.example.budgetapp.design.GlassDialogButtonRole
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.dialog.CouiSingleChoiceItem
 import android.view.View
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -177,6 +183,22 @@ object MiuixDialogHelper {
             setContent {
                 BudgetMiuixTheme {
                     LaunchedEffect(Unit) { show = true }
+                    if (MiuixTheme.isCoui) {
+                        CouiConfirmDialog(
+                            visible = show,
+                            title = title,
+                            message = summary.ifEmpty { null },
+                            confirmText = confirmText,
+                            cancelText = cancelText,
+                            isDestructive = isDestructive,
+                            onConfirm = {
+                                dismissAndRemove()
+                                onConfirm.run()
+                            },
+                            onDismissRequest = { dismissAndRemove() }
+                        )
+                        return@BudgetMiuixTheme
+                    }
                     val isLongSummary = summary.length > 160 || summary.count { it == '\n' } >= 5
                     WindowDialog(
                         show = show,
@@ -341,6 +363,29 @@ object MiuixDialogHelper {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 BudgetMiuixTheme {
+                    if (MiuixTheme.isCoui) {
+                        val draft = rememberTextFieldState()
+                        LaunchedEffect(Unit) { show = true }
+                        CouiInputDialogHost(
+                            visible = show,
+                            state = draft,
+                            title = title,
+                            placeholder = hint,
+                            confirmText = confirmText,
+                            cancelText = cancelText,
+                            confirmEnabled = draft.text.isNotBlank(),
+                            onConfirm = {
+                                val trimmed = draft.text.toString().replace("\n", "").trim()
+                                if (trimmed.isEmpty()) {
+                                    MiuixToastHelper.showShort(activity, "请输入名称")
+                                } else {
+                                    dismissAndRemove { onConfirm.accept(trimmed) }
+                                }
+                            },
+                            onDismissRequest = { dismissAndRemove() }
+                        )
+                        return@BudgetMiuixTheme
+                    }
                     var inputText by remember { mutableStateOf("") }
                     LaunchedEffect(Unit) { show = true }
                     BackHandler(enabled = show) { dismissAndRemove() }
@@ -434,6 +479,22 @@ object MiuixDialogHelper {
             setContent {
                 BudgetMiuixTheme {
                     LaunchedEffect(Unit) { show = true }
+                    if (MiuixTheme.isCoui) {
+                        val items = remember(actions) {
+                            actions.mapIndexed { idx, label -> CouiSingleChoiceItem(idx, label) }
+                        }
+                        CouiSingleChoiceDialogHost(
+                            visible = show,
+                            title = title,
+                            items = items,
+                            selectedValue = -1,
+                            onItemSelected = { index ->
+                                dismissAndRemove { onAction.accept(index) }
+                            },
+                            onDismissRequest = { dismissAndRemove() }
+                        )
+                        return@BudgetMiuixTheme
+                    }
                     WindowDialog(
                         show = show,
                         title = title,

@@ -99,11 +99,11 @@ import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.TopBarOverflowItem
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.example.budgetapp.design.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -121,14 +121,14 @@ import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -342,12 +342,22 @@ fun MiuixRecordTabScreen(
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
-    val dark = isMiuixDarkTheme(ThemeConfig.getMiuixColorMode(context))
+    val isCoui = MiuixTheme.isCoui
+    val dark = MiuixTheme.isDark
     val colors = MiuixTheme.colorScheme
-    val monet = ThemeConfig.getMiuixColorSource(context) != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
-    val calendarBackground = if (dark) Color.Black else if (monet) colors.surface else Color.White
-    val summaryBackground = if (monet || dark) colors.surfaceContainer else Color.White
-    val drawerBackground = if (dark) Color.Black else colors.surface
+    val monet = !isCoui && ThemeConfig.getMiuixColorSource(context) != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
+    val calendarBackground = when {
+        isCoui -> colors.background
+        dark -> Color.Black
+        monet -> colors.surface
+        else -> Color.White
+    }
+    val summaryBackground = if (isCoui || monet || dark) colors.surfaceContainer else Color.White
+    val drawerBackground = when {
+        isCoui -> colors.background
+        dark -> Color.Black
+        else -> colors.surface
+    }
 
     val zone = ZoneId.systemDefault()
     var anchorMonth by remember { mutableStateOf(month) }
@@ -452,26 +462,33 @@ fun MiuixRecordTabScreen(
                         title = topBarTitle,
                         largeTitle = topBarTitle,
                         subtitle = if (isYearTitle) " " else relativeDate,
-                        contentModifier = Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val lift = topBarTitleLiftPx.coerceAtMost(placeable.height)
-                            layout(placeable.width, placeable.height - lift) {
-                                placeable.placeRelative(0, -lift)
+                        // Miuix 用上移量压掉 GlassTopAppBar 预留的 52dp 折叠行；
+                        // COUI 大标题顶栏本身没有这行留白，继续上移会把状态栏内边距一起抵消，
+                        // 导致标题钻进状态栏。COUI 下保持顶栏原始布局高度。
+                        contentModifier = if (isCoui) {
+                            Modifier
+                        } else {
+                            Modifier.layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val lift = topBarTitleLiftPx.coerceAtMost(placeable.height)
+                                layout(placeable.width, placeable.height - lift) {
+                                    placeable.placeRelative(0, -lift)
+                                }
                             }
                         },
                         backdrop = pageBackdrop,
                         progressiveBlur = pageBackdrop != null,
                         scrollBehavior = null,
-                        bandBrush = GlassTopAppBarDefaults.bandBrush(calendarBackground),
+                        bandBrush = if (isCoui) null else GlassTopAppBarDefaults.bandBrush(calendarBackground),
                         titleAlpha = {
                             if (isYearTitle) state.yearTransition.yearTitleAlpha else state.yearTransition.monthTitleAlpha
                         },
-                        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                        stroke = if (isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                         actions = {
                             Row(
                                 modifier = Modifier
                                     .padding(end = MiuixTopBarActionEdgePadding)
-                                    .offset(y = RecordTopBarTitleLift),
+                                    .offset(y = if (isCoui) 0.dp else RecordTopBarTitleLift),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing)
                             ) {

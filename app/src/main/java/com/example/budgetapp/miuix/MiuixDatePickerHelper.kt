@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,18 +40,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.R
+import com.itos.coui.picker.couiPickerSelectionLines
+import com.itos.coui.sheet.CouiSheetDefaults
+import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.NumberPicker
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.NumberPicker
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -278,13 +284,16 @@ private fun MiuixDatePickerSheetContent(
         }
     }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = com.example.budgetapp.util.ThemeConfig.isMiuixEffectiveDark(context)
-
-    BudgetMiuixTheme {
-        val baseScheme = MiuixTheme.colorScheme
-        val sheetBg = if (isDark) baseScheme.surfaceContainerHigh else baseScheme.surfaceContainer
-        MiuixSubPageCard(
+    val isDark = MiuixTheme.isDark
+    val baseScheme = MiuixTheme.colorScheme
+    val sheetBg = if (MiuixTheme.isCoui) {
+        CouiSheetDefaults.colors(isDark).surface
+    } else if (isDark) {
+        baseScheme.surfaceContainerHigh
+    } else {
+        baseScheme.surfaceContainer
+    }
+    MiuixSubPageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -313,50 +322,57 @@ private fun MiuixDatePickerSheetContent(
             Spacer(modifier = Modifier.height(18.dp))
 
             val pickerTextStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NumberPicker(
-                    value = year,
-                    onValueChange = {
-                        year = it
-                        com.example.budgetapp.util.HapticUtils.tick(hostView)
-                    },
-                    range = 2000..2050,
-                    label = { "${it}年" },
-                    wrapAround = false,
-                    textStyle = pickerTextStyle,
-                    itemHeight = 42.dp,
-                    modifier = Modifier.weight(1.35f)
-                )
-                NumberPicker(
-                    value = month,
-                    onValueChange = {
-                        month = it
-                        com.example.budgetapp.util.HapticUtils.tick(hostView)
-                    },
-                    range = 1..12,
-                    label = { "${it}月" },
-                    wrapAround = true,
-                    textStyle = pickerTextStyle,
-                    itemHeight = 42.dp,
-                    modifier = Modifier.weight(1f)
-                )
-                NumberPicker(
-                    value = day.coerceIn(1, maxDay),
-                    onValueChange = {
-                        day = it
-                        com.example.budgetapp.util.HapticUtils.tick(hostView)
-                    },
-                    range = 1..maxDay,
-                    label = { "${it}日" },
-                    wrapAround = true,
-                    textStyle = pickerTextStyle,
-                    itemHeight = 42.dp,
-                    modifier = Modifier.weight(1f)
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (MiuixTheme.isCoui) Modifier.couiPickerSelectionLines(CouiTheme.colorScheme.outlineVariant)
+                            else Modifier
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NumberPicker(
+                        value = year,
+                        onValueChange = {
+                            year = it
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        range = 2000..2050,
+                        label = { "${it}年" },
+                        wrapAround = false,
+                        textStyle = pickerTextStyle,
+                        itemHeight = 42.dp,
+                        modifier = Modifier.weight(1.35f)
+                    )
+                    NumberPicker(
+                        value = month,
+                        onValueChange = {
+                            month = it
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        range = 1..12,
+                        label = { "${it}月" },
+                        wrapAround = true,
+                        textStyle = pickerTextStyle,
+                        itemHeight = 42.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumberPicker(
+                        value = day.coerceIn(1, maxDay),
+                        onValueChange = {
+                            day = it
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        range = 1..maxDay,
+                        label = { "${it}日" },
+                        wrapAround = true,
+                        textStyle = pickerTextStyle,
+                        itemHeight = 42.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -381,7 +397,6 @@ private fun MiuixDatePickerSheetContent(
             }
             }
         }
-    }
 }
 
 @Composable
@@ -399,13 +414,16 @@ private fun MiuixTimePickerSheetContent(
         String.format(Locale.CHINA, "%02d:%02d", hour, minute)
     }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = com.example.budgetapp.util.ThemeConfig.isMiuixEffectiveDark(context)
-
-    BudgetMiuixTheme {
-        val baseScheme = MiuixTheme.colorScheme
-        val sheetBg = if (isDark) baseScheme.surfaceContainerHigh else baseScheme.surfaceContainer
-        MiuixSubPageCard(
+    val isDark = MiuixTheme.isDark
+    val baseScheme = MiuixTheme.colorScheme
+    val sheetBg = if (MiuixTheme.isCoui) {
+        CouiSheetDefaults.colors(isDark).surface
+    } else if (isDark) {
+        baseScheme.surfaceContainerHigh
+    } else {
+        baseScheme.surfaceContainer
+    }
+    MiuixSubPageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -434,37 +452,44 @@ private fun MiuixTimePickerSheetContent(
             Spacer(modifier = Modifier.height(18.dp))
 
             val pickerTextStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NumberPicker(
-                    value = hour,
-                    onValueChange = {
-                        hour = it
-                        com.example.budgetapp.util.HapticUtils.tick(hostView)
-                    },
-                    range = 0..23,
-                    label = { String.format(Locale.CHINA, "%02d 时", it) },
-                    wrapAround = true,
-                    textStyle = pickerTextStyle,
-                    itemHeight = 42.dp,
-                    modifier = Modifier.weight(1f)
-                )
-                NumberPicker(
-                    value = minute,
-                    onValueChange = {
-                        minute = it
-                        com.example.budgetapp.util.HapticUtils.tick(hostView)
-                    },
-                    range = 0..59,
-                    label = { String.format(Locale.CHINA, "%02d 分", it) },
-                    wrapAround = true,
-                    textStyle = pickerTextStyle,
-                    itemHeight = 42.dp,
-                    modifier = Modifier.weight(1f)
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (MiuixTheme.isCoui) Modifier.couiPickerSelectionLines(CouiTheme.colorScheme.outlineVariant)
+                            else Modifier
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NumberPicker(
+                        value = hour,
+                        onValueChange = {
+                            hour = it
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        range = 0..23,
+                        label = { String.format(Locale.CHINA, "%02d 时", it) },
+                        wrapAround = true,
+                        textStyle = pickerTextStyle,
+                        itemHeight = 42.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumberPicker(
+                        value = minute,
+                        onValueChange = {
+                            minute = it
+                            com.example.budgetapp.util.HapticUtils.tick(hostView)
+                        },
+                        range = 0..59,
+                        label = { String.format(Locale.CHINA, "%02d 分", it) },
+                        wrapAround = true,
+                        textStyle = pickerTextStyle,
+                        itemHeight = 42.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -489,7 +514,6 @@ private fun MiuixTimePickerSheetContent(
             }
             }
         }
-    }
 }
 
 @Composable
@@ -522,13 +546,16 @@ private fun MiuixDateTimePickerSheetContent(
         String.format(Locale.CHINA, "%s %02d:%02d", d, hour, minute)
     }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = com.example.budgetapp.util.ThemeConfig.isMiuixEffectiveDark(context)
-
-    BudgetMiuixTheme {
-        val baseScheme = MiuixTheme.colorScheme
-        val sheetBg = if (isDark) baseScheme.surfaceContainerHigh else baseScheme.surfaceContainer
-        MiuixSubPageCard(
+    val isDark = MiuixTheme.isDark
+    val baseScheme = MiuixTheme.colorScheme
+    val sheetBg = if (MiuixTheme.isCoui) {
+        CouiSheetDefaults.colors(isDark).surface
+    } else if (isDark) {
+        baseScheme.surfaceContainerHigh
+    } else {
+        baseScheme.surfaceContainer
+    }
+    MiuixSubPageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -564,84 +591,96 @@ private fun MiuixDateTimePickerSheetContent(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 val pickerTextStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                if (tabIndex == 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        NumberPicker(
-                            value = year,
-                            onValueChange = {
-                                year = it
-                                com.example.budgetapp.util.HapticUtils.tick(hostView)
-                            },
-                            range = 2000..2050,
-                            label = { "${it}年" },
-                            wrapAround = false,
-                            textStyle = pickerTextStyle,
-                            itemHeight = 42.dp,
-                            modifier = Modifier.weight(1.35f)
-                        )
-                        NumberPicker(
-                            value = month,
-                            onValueChange = {
-                                month = it
-                                com.example.budgetapp.util.HapticUtils.tick(hostView)
-                            },
-                            range = 1..12,
-                            label = { "${it}月" },
-                            wrapAround = true,
-                            textStyle = pickerTextStyle,
-                            itemHeight = 42.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NumberPicker(
-                            value = day.coerceIn(1, maxDay),
-                            onValueChange = {
-                                day = it
-                                com.example.budgetapp.util.HapticUtils.tick(hostView)
-                            },
-                            range = 1..maxDay,
-                            label = { "${it}日" },
-                            wrapAround = true,
-                            textStyle = pickerTextStyle,
-                            itemHeight = 42.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        NumberPicker(
-                            value = hour,
-                            onValueChange = {
-                                hour = it
-                                com.example.budgetapp.util.HapticUtils.tick(hostView)
-                            },
-                            range = 0..23,
-                            label = { String.format(Locale.CHINA, "%02d 时", it) },
-                            wrapAround = true,
-                            textStyle = pickerTextStyle,
-                            itemHeight = 42.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NumberPicker(
-                            value = minute,
-                            onValueChange = {
-                                minute = it
-                                com.example.budgetapp.util.HapticUtils.tick(hostView)
-                            },
-                            range = 0..59,
-                            label = { String.format(Locale.CHINA, "%02d 分", it) },
-                            wrapAround = true,
-                            textStyle = pickerTextStyle,
-                            itemHeight = 42.dp,
-                            modifier = Modifier.weight(1f)
-                        )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    if (tabIndex == 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (MiuixTheme.isCoui) Modifier.couiPickerSelectionLines(CouiTheme.colorScheme.outlineVariant)
+                                    else Modifier
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NumberPicker(
+                                value = year,
+                                onValueChange = {
+                                    year = it
+                                    com.example.budgetapp.util.HapticUtils.tick(hostView)
+                                },
+                                range = 2000..2050,
+                                label = { "${it}年" },
+                                wrapAround = false,
+                                textStyle = pickerTextStyle,
+                                itemHeight = 42.dp,
+                                modifier = Modifier.weight(1.35f)
+                            )
+                            NumberPicker(
+                                value = month,
+                                onValueChange = {
+                                    month = it
+                                    com.example.budgetapp.util.HapticUtils.tick(hostView)
+                                },
+                                range = 1..12,
+                                label = { "${it}月" },
+                                wrapAround = true,
+                                textStyle = pickerTextStyle,
+                                itemHeight = 42.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            NumberPicker(
+                                value = day.coerceIn(1, maxDay),
+                                onValueChange = {
+                                    day = it
+                                    com.example.budgetapp.util.HapticUtils.tick(hostView)
+                                },
+                                range = 1..maxDay,
+                                label = { "${it}日" },
+                                wrapAround = true,
+                                textStyle = pickerTextStyle,
+                                itemHeight = 42.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (MiuixTheme.isCoui) Modifier.couiPickerSelectionLines(CouiTheme.colorScheme.outlineVariant)
+                                    else Modifier
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NumberPicker(
+                                value = hour,
+                                onValueChange = {
+                                    hour = it
+                                    com.example.budgetapp.util.HapticUtils.tick(hostView)
+                                },
+                                range = 0..23,
+                                label = { String.format(Locale.CHINA, "%02d 时", it) },
+                                wrapAround = true,
+                                textStyle = pickerTextStyle,
+                                itemHeight = 42.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            NumberPicker(
+                                value = minute,
+                                onValueChange = {
+                                    minute = it
+                                    com.example.budgetapp.util.HapticUtils.tick(hostView)
+                                },
+                                range = 0..59,
+                                label = { String.format(Locale.CHINA, "%02d 分", it) },
+                                wrapAround = true,
+                                textStyle = pickerTextStyle,
+                                itemHeight = 42.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -680,5 +719,5 @@ private fun MiuixDateTimePickerSheetContent(
                 }
             }
         }
-    }
 }
+

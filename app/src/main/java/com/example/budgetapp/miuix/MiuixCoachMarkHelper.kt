@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.R
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 首次完成引导进入主页后的轻量气泡引导（Coach Mark），每个核心模块仅提示一次，点击「知道了」即关闭。
@@ -133,10 +133,10 @@ object MiuixCoachMarkHelper {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val hostView = LocalView.current
-                val isDark = remember { ThemeConfig.isMiuixEffectiveDark(activity) }
                 var stepIndex by remember { mutableIntStateOf(0) }
 
                 BudgetMiuixTheme {
+                    val isDark = MiuixTheme.isDark
                     LaunchedEffect(Unit) { visible = true }
                     val step = steps[stepIndex.coerceIn(0, steps.lastIndex)]
                     val isLastStep = stepIndex >= steps.lastIndex
@@ -161,8 +161,8 @@ object MiuixCoachMarkHelper {
                             enter = fadeIn() + slideInVertically { it / 3 },
                             exit = fadeOut() + slideOutVertically { it / 3 }
                         ) {
-                            val shape = RoundedCornerShape(20.dp)
-                            val bg = if (isDark) MiuixTheme.colorScheme.surfaceContainerHigh else Color.White
+                            val shape = if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(20.dp)
+                            val bg = if (MiuixTheme.isCoui) MiuixTheme.colorScheme.surfaceContainer else if (isDark) MiuixTheme.colorScheme.surfaceContainerHigh else Color.White
                             val border = MiuixTheme.colorScheme.outline.copy(alpha = 0.22f)
                             val cardMod = Modifier
                                 .background(bg)

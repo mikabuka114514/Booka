@@ -1,13 +1,43 @@
 package com.example.budgetapp.miuix
 
+import android.os.Build
 import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.budgetapp.design.Icon as BookaIcon
+import com.example.budgetapp.design.Text as BookaText
+import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.navigation.CouiNavigationBarAction
+import com.itos.coui.navigation.CouiNavigationBarDefaults
+import com.itos.coui.navigation.CouiNavigationItem
+import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
+import com.itos.coui.theme.CouiTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -24,6 +54,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -39,7 +71,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 data class MiuixNavTab(
     val destinationId: Int,
@@ -171,16 +203,26 @@ class MiuixFloatingNavController(
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         composeView.setContent {
             BudgetMiuixTheme(miuixColorMode = colorModeState.intValue) {
-                val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
-                MiuixOs4FloatingNavBar(
-                    tabs = visibleTabsState.value,
-                    selectedDestinationId = selectedIdState.intValue,
-                    backdrop = backdrop,
-                    onSelect = { destId ->
-                        selectedIdState.intValue = destId
-                        onSelectDestination(destId)
-                    }
-                )
+                val onSelect: (Int) -> Unit = { destId ->
+                    selectedIdState.intValue = destId
+                    onSelectDestination(destId)
+                }
+                if (MiuixTheme.isCoui) {
+                    MiuixOs4FloatingNavBar(
+                        tabs = visibleTabsState.value,
+                        selectedDestinationId = selectedIdState.intValue,
+                        backdrop = null,
+                        onSelect = onSelect
+                    )
+                } else {
+                    val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+                    MiuixOs4FloatingNavBar(
+                        tabs = visibleTabsState.value,
+                        selectedDestinationId = selectedIdState.intValue,
+                        backdrop = backdrop,
+                        onSelect = onSelect
+                    )
+                }
             }
         }
     }
@@ -263,11 +305,31 @@ fun MiuixOs4FloatingNavBar(
     modifier: Modifier = Modifier,
     onRecordLongPress: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
-    trailingAction: (@Composable () -> Unit)? = null
+    trailingAction: (@Composable () -> Unit)? = null,
+    couiBackdrop: CouiBackdrop? = null,
+    couiTrailingOnClick: (() -> Unit)? = null,
+    couiTrailingOnLongClick: (() -> Unit)? = null,
+    couiTrailingOnBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null
 ) {
     val hostView = LocalView.current
     val selectedIndex = tabs.indexOfFirst { it.destinationId == selectedDestinationId }
         .coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+    if (MiuixTheme.isCoui) {
+        CouiBookaFloatingNavBar(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            modifier = modifier,
+            hostView = hostView,
+            couiBackdrop = couiBackdrop,
+            onSelect = onSelect,
+            onRecordLongPress = onRecordLongPress,
+            trailingOnClick = couiTrailingOnClick,
+            trailingOnLongClick = couiTrailingOnLongClick,
+            trailingOnBounds = couiTrailingOnBounds,
+            hasTrailing = trailingAction != null
+        )
+        return
+    }
     val items = tabs.map { tab ->
         GlassNavigationItem(
             icon = tab.icon,
@@ -341,5 +403,217 @@ private fun handleNavTabLongPress(
     if (destinationId == R.id.nav_record && onRecordLongPress != null) {
         HapticUtils.longPress(hostView)
         onRecordLongPress()
+    }
+}
+
+
+@Composable
+private fun CouiBookaFloatingNavBar(
+    tabs: List<MiuixNavTab>,
+    selectedIndex: Int,
+    modifier: Modifier,
+    hostView: View,
+    couiBackdrop: CouiBackdrop?,
+    onSelect: (Int) -> Unit,
+    onRecordLongPress: (() -> Unit)?,
+    trailingOnClick: (() -> Unit)?,
+    trailingOnLongClick: (() -> Unit)?,
+    trailingOnBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)?,
+    hasTrailing: Boolean
+) {
+    // API 34+ 且具备独立正文背景源时，使用 COUI 官方悬浮 NavigationBar；
+    // API 31–33 或渲染器创建失败时在同一槽位平稳降级为 COUI 主题色胶囊栏。
+    val couiRenderer = remember(couiBackdrop) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && couiBackdrop != null) {
+            runCatching { CouiFloatingRenderer() }.getOrNull()
+        } else {
+            null
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        couiBackdrop != null &&
+        couiRenderer != null &&
+        tabs.isNotEmpty()
+    ) {
+        val navItems = remember(tabs) {
+            tabs.map { tab ->
+                CouiNavigationItem(
+                    title = tab.label,
+                    icon = tab.icon,
+                    selectedIcon = tab.icon
+                )
+            }
+        }
+        val rightAction = if (trailingOnClick != null || hasTrailing) {
+            CouiNavigationBarAction(
+                icon = CouiIcons.Outlined.Add,
+                contentDescription = "记一笔",
+                visible = true,
+                onClick = trailingOnClick,
+                style = CouiNavigationBarDefaults.coloredActionStyle()
+            )
+        } else null
+
+        Box(modifier = modifier.fillMaxWidth()) {
+            CouiNavigationBar(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(tabs, rightAction != null) {
+                        val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+                        coroutineScope {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val tabCount = tabs.size.coerceAtLeast(1)
+                                val trailingReservePx = if (rightAction != null) 72.dp.toPx() else 0f
+                                val tabsWidth = (size.width.toFloat() - trailingReservePx).coerceAtLeast(1f)
+                                val idx = ((down.position.x / tabsWidth) * tabCount)
+                                    .toInt()
+                                    .coerceIn(0, tabCount - 1)
+                                val tab = tabs[idx]
+                                var triggered = false
+                                val job = launch {
+                                    delay(longPressTimeoutMs)
+                                    triggered = true
+                                    handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
+                                }
+                                val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                                job.cancel()
+                                if (triggered) up?.consume()
+                            }
+                        }
+                    },
+                backdrop = couiBackdrop,
+                renderer = couiRenderer,
+                items = navItems,
+                selectedIndex = selectedIndex,
+                rightAction = rightAction,
+                showSelectionIndicator = true,
+                onSelection = { idx ->
+                    val target = tabs.getOrNull(idx) ?: return@CouiNavigationBar
+                    HapticUtils.tap(hostView, HapticUtils.Scope.NAV_BAR)
+                    onSelect(target.destinationId)
+                }
+            )
+            if (rightAction != null && trailingOnBounds != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 10.dp)
+                        .size(56.dp)
+                        .onGloballyPositioned { trailingOnBounds(it.boundsInWindow()) }
+                )
+            }
+        }
+        return
+    }
+
+    val couiColors = CouiTheme.colorScheme
+    val isDark = CouiTheme.isDark
+    val density = LocalDensity.current
+    val trailingReserve = with(density) {
+        if (trailingOnClick != null || hasTrailing) 56.dp.toPx() else 0f
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clip(RoundedCornerShape(32.dp))
+                .background(couiColors.barMaterialBase.copy(alpha = 0.96f))
+                .border(0.5.dp, couiColors.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(32.dp))
+                .pointerInput(tabs, trailingOnClick != null, hasTrailing) {
+                    val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+                    coroutineScope {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val tabCount = tabs.size.coerceAtLeast(1)
+                            val tabsWidth = (size.width.toFloat() - trailingReserve).coerceAtLeast(1f)
+                            val idx = ((down.position.x / tabsWidth) * tabCount)
+                                .toInt()
+                                .coerceIn(0, tabCount - 1)
+                            val tab = tabs[idx]
+                            var triggered = false
+                            val job = launch {
+                                delay(longPressTimeoutMs)
+                                triggered = true
+                                handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
+                            }
+                            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                            job.cancel()
+                            if (triggered) up?.consume()
+                        }
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { idx, tab ->
+                val selected = idx == selectedIndex
+                val source = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (selected) couiColors.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .couiButtonFeedback(isDark, source, true, list = false)
+                        .clickable(interactionSource = source, indication = null) {
+                            HapticUtils.tap(hostView, HapticUtils.Scope.NAV_BAR)
+                            onSelect(tab.destinationId)
+                        }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val tint = if (selected) couiColors.accentOnSurface else couiColors.onSurfaceVariant
+                    BookaIcon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    BookaText(
+                        text = tab.label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (trailingOnClick != null || hasTrailing) {
+                Spacer(modifier = Modifier.width(6.dp))
+                com.itos.coui.button.Button(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .then(
+                            if (trailingOnBounds != null) {
+                                Modifier.onGloballyPositioned { trailingOnBounds(it.boundsInWindow()) }
+                            } else Modifier
+                        )
+                        .miuixLongPressAction(
+                            onClickLabel = "记一笔",
+                            onLongClickLabel = "快捷记一笔",
+                            onLongClick = trailingOnLongClick
+                        ),
+                    onClick = { trailingOnClick?.invoke() },
+                    style = com.itos.coui.button.CouiButtonStyle.Primary,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                ) {
+                    BookaIcon(
+                        imageVector = CouiIcons.Outlined.Add,
+                        contentDescription = "记一笔",
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
     }
 }

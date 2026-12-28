@@ -12,8 +12,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -95,20 +98,20 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import com.example.budgetapp.design.BasicComponent
+import com.example.budgetapp.design.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.example.budgetapp.design.SwitchPreference
 
 interface MiuixSettingsCallbacks {
     fun onBackupAction(actionKey: String)
@@ -422,7 +425,7 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.FeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "效率工具箱",
-                                        summary = "记账模板、批量编辑、报销单、财务体检报告等",
+                                        summary = "记账模板、批量编辑、报销单、关联与对账等",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFFFF8F1F)) },
                                         onClick = { navState.push(MiuixSettingsRoute.FeatureCenter) }
                                     )
@@ -626,6 +629,20 @@ fun MiuixSettingsScreen(
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReimburseRefund, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "关联与对账",
+                                        summary = "报销与退款集中管理：待报销、已抵扣与退款冲抵净额",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF14B8A6)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.ReimburseRefund) }
+                                    )
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PayerRoles, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "付款人角色管理",
+                                        summary = "调整当前账本付款人顺序、改名迁移与删除保护",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF7B61FF)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.PayerRoles) }
+                                    )
                                     SwitchPreference(
                                         title = "记住上次付款人",
                                         summary = "新建账单时自动带出当前账本上次填写的付款人/角色",
@@ -729,7 +746,7 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DuplicateCleanup, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "疑似重复账单处理",
-                                        summary = "防重复记账开关与历史疑似重复账单扫描处理",
+                                        summary = "防重复记账开关、历史疑似重复账单扫描、合并与清理",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.SimilarFilter, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.DuplicateCleanup) }
                                     )
@@ -910,6 +927,11 @@ fun MiuixSettingsScreen(
                     onBack = popPage
                 )
                 MiuixSettingsRoute.ReimbursementClaims -> MiuixReimbursementClaimsScreen(onBack = popPage)
+                MiuixSettingsRoute.ReimburseRefund -> MiuixReimburseScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.PayerRoles -> MiuixPayerRoleScreen(onBack = popPage)
                 MiuixSettingsRoute.FinancialReport -> {
                     val today = remember { java.time.LocalDate.now() }
                     MiuixFinancialReportScreen(
@@ -1206,6 +1228,10 @@ private fun MiuixSettingsSearchOverlay(
     onDismissRequest: () -> Unit,
     onOpenRoute: (MiuixSettingsRoute) -> Unit
 ) {
+    if (MiuixTheme.isCoui) {
+        CouiSettingsSearchOverlay(expanded, onDismissRequest, onOpenRoute)
+        return
+    }
     val blurActive = LocalMiuixBlurActive.current
     val resultsListState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1285,6 +1311,115 @@ private fun MiuixSettingsSearchOverlay(
                                         }
                                     }
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CouiSettingsSearchOverlay(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onOpenRoute: (MiuixSettingsRoute) -> Unit
+) {
+    val searchState = com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
+    var query by remember { mutableStateOf("") }
+    val resultsListState = rememberLazyListState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val pageColors = com.itos.coui.layout.CouiPageDefaults.themeColors()
+    val searchActive = searchState.active || expanded
+    if (!searchActive) return
+    androidx.activity.compose.BackHandler(enabled = expanded) {
+        query = ""
+        onDismissRequest()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(pageColors.background)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = statusBarTop + 4.dp)
+        ) {
+            com.itos.coui.search.SearchBar(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                state = searchState,
+                query = query,
+                onQueryChange = { query = it },
+                onExpandedChange = { open ->
+                    if (!open) {
+                        query = ""
+                        onDismissRequest()
+                    }
+                },
+                placeholder = "搜索设置",
+                cancelText = "取消",
+                clearDescription = "清除"
+            )
+            val keyword = query.trim()
+            LazyColumn(
+                state = resultsListState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = 8.dp,
+                    bottom = navigationBarBottom + 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (keyword.isEmpty()) {
+                    item {
+                        com.itos.coui.layout.Group(title = "搜索设置", colors = pageColors) {
+                            BasicComponent(
+                                title = "输入关键词搜索设置项",
+                                summary = "可搜索：分类、预算、AI 记账、WebDAV、日志等"
+                            )
+                        }
+                    }
+                } else {
+                    val miuixOnlyTitleKeywords = listOf(
+                        "配色来源", "调色板", "种子色", "顶栏样式", "液态玻璃", "平滑圆角",
+                        "边缘高光", "TiltLight"
+                    )
+                    val results = MiuixSettingsSearchIndex.search(keyword).filter { entry ->
+                        miuixOnlyTitleKeywords.none { entry.title.contains(it, ignoreCase = true) }
+                    }
+                    item {
+                        com.itos.coui.layout.Group(title = "搜索结果（${results.size}）", colors = pageColors) {
+                            if (results.isEmpty()) {
+                                BasicComponent(
+                                    title = "未找到匹配的设置项",
+                                    summary = "试试搜索：分类、预算、AI、WebDAV、日志"
+                                )
+                            } else {
+                                results.forEachIndexed { idx, entry ->
+                                    if (idx > 0) com.itos.coui.layout.Divider()
+                                    ArrowPreference(
+                                        title = entry.title,
+                                        summary = entry.path,
+                                        onClick = {
+                                            when (val action = entry.action) {
+                                                is SettingsSearchAction.Route -> {
+                                                    query = ""
+                                                    onDismissRequest()
+                                                    MiuixSettingsFocus.request(action.route, "${entry.title} $keyword")
+                                                    onOpenRoute(action.route)
+                                                }
+                                                SettingsSearchAction.ClearSearch -> {
+                                                    query = ""
+                                                    onDismissRequest()
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

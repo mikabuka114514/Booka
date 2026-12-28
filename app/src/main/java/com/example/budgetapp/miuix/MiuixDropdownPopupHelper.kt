@@ -56,10 +56,12 @@ import com.example.budgetapp.R
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CardDefaults
+import com.example.budgetapp.design.CouiSingleChoiceDialogHost
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.dialog.CouiSingleChoiceItem
 import java.text.DecimalFormat
 import kotlin.math.abs
 import kotlin.math.max
@@ -205,21 +207,45 @@ object MiuixDropdownPopupHelper {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 BudgetMiuixTheme {
-                    MiuixDropdownListContent(
-                        rows = rows,
-                        selectedIndex = selectedPos,
-                        widthPx = finalWidth,
-                        listHeightPx = listHeightPx,
-                        xPx = x,
-                        yPx = y,
-                        alignRight = alignRight,
-                        showAbove = showAbove,
-                        onSelect = { index ->
-                            spinner.setSelection(index)
-                            dialog.dismiss()
-                        },
-                        onDismiss = { dialog.dismiss() }
-                    )
+                    if (MiuixTheme.isCoui) {
+                        val choiceItems = remember(rows) {
+                            rows.mapIndexed { idx, row ->
+                                val text = if (!row.balanceText.isNullOrBlank()) {
+                                    "${row.label}  ${row.balanceText}"
+                                } else {
+                                    row.label
+                                }
+                                CouiSingleChoiceItem(idx, text)
+                            }
+                        }
+                        CouiSingleChoiceDialogHost(
+                            visible = true,
+                            title = spinner.prompt?.toString()?.takeIf { it.isNotBlank() },
+                            items = choiceItems,
+                            selectedValue = selectedPos.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+                            onItemSelected = { index ->
+                                spinner.setSelection(index)
+                                dialog.dismiss()
+                            },
+                            onDismissRequest = { dialog.dismiss() }
+                        )
+                    } else {
+                        MiuixDropdownListContent(
+                            rows = rows,
+                            selectedIndex = selectedPos,
+                            widthPx = finalWidth,
+                            listHeightPx = listHeightPx,
+                            xPx = x,
+                            yPx = y,
+                            alignRight = alignRight,
+                            showAbove = showAbove,
+                            onSelect = { index ->
+                                spinner.setSelection(index)
+                                dialog.dismiss()
+                            },
+                            onDismiss = { dialog.dismiss() }
+                        )
+                    }
                 }
             }
         }

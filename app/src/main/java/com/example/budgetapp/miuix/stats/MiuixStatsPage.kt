@@ -95,7 +95,7 @@ import com.example.budgetapp.miuix.rememberMiuixTopBarActionHost
 import com.example.budgetapp.miuix.rememberTopBarOverflowItems
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
-import top.yukonga.miuix.kmp.glass.GlassIconButton
+import com.example.budgetapp.design.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.util.AssistantConfig
@@ -125,15 +125,15 @@ import com.github.mikephil.charting.listener.OnChartValueSelectedListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Scaffold
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -143,7 +143,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.DayOfWeek
 import java.time.Instant
@@ -331,7 +331,7 @@ fun MiuixStatsPage(
                     backdrop = tabBackdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = tabBackdrop != null,
-                    stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                    stroke = if (MiuixTheme.isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing),
@@ -346,7 +346,7 @@ fun MiuixStatsPage(
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = Modifier.glassPopupAnchor(
+                                modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(
                                     sectionAnchor,
                                     cornerRadius = 21.dp,
                                     floating = true
@@ -369,7 +369,10 @@ fun MiuixStatsPage(
                     .miuixLayerBackdrop(tabBackdrop)
                     .background(bgColor)
                     .scrollEdgeHaptic()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(
+                        if (MiuixTheme.isCoui) Modifier
+                        else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    )
             ) {
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
                     Column(

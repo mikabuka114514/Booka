@@ -89,16 +89,16 @@ import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.util.UpdateDownloader
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CardDefaults
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.IconButton
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.YearMonth
 import java.util.Calendar
 
@@ -247,7 +247,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
         }
     }
 
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -329,24 +329,30 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
     }
 
     BudgetMiuixTheme {
-        val pageBg = MiuixTheme.colorScheme.background
-        val cardBg = if (isDark) {
-            MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f + 0.12f * collapseProgress)
-        } else {
-            Color.White.copy(alpha = 0.88f + 0.12f * collapseProgress)
+        val isCouiTheme = MiuixTheme.isCoui
+        val scheme = MiuixTheme.colorScheme
+        val pageBg = scheme.background
+        // COUI 的 card token 本身就是给页面底色叠加的半透明白，不能再 copy(alpha=0.88)：
+        // 否则深色下会变成 88% 白卡片 + 白色文字，整页几乎不可读。
+        // COUI 模式直接使用标准卡片色并去掉 Miuix 专属的紫色渐变光球 hero。
+        val cardBg = when {
+            isCouiTheme -> scheme.surfaceContainer
+            isDark -> scheme.surfaceContainer.copy(alpha = 0.88f + 0.12f * collapseProgress)
+            else -> Color.White.copy(alpha = 0.88f + 0.12f * collapseProgress)
         }
-        val titleBrush = if (isDark) {
-            Brush.horizontalGradient(
+        val titleBrush = when {
+            isCouiTheme -> Brush.horizontalGradient(listOf(scheme.onSurface, scheme.onSurface))
+            isDark -> Brush.horizontalGradient(
                 listOf(Color(0xFFA6B8FF), Color(0xFFD6B2FF), Color(0xFFFFB2CE))
             )
-        } else {
-            Brush.horizontalGradient(
+            else -> Brush.horizontalGradient(
                 listOf(Color(0xFF4D28A8), Color(0xFF7B3788), Color(0xFF9F4872))
             )
         }
-        val versionColor = if (isDark) Color(0xFFB8B3C8) else Color(0xFF5A5468)
-        val milestoneColor = if (isDark) Color(0xFF9A94AC) else Color(0xFF716A80)
-        val backIconTint = MiuixTheme.colorScheme.onSurface
+        val versionColor = if (isCouiTheme) scheme.onSurfaceVariantSummary else if (isDark) Color(0xFFB8B3C8) else Color(0xFF5A5468)
+        val milestoneColor = if (isCouiTheme) scheme.onSurfaceVariantSummary else if (isDark) Color(0xFF9A94AC) else Color(0xFF716A80)
+        val backIconTint = scheme.onSurface
+        val aboutCardRadius = if (isCouiTheme) 16.dp else 20.dp
         val gradientAlpha = (1f - collapseProgress).coerceIn(0f, 1f)
 
         Box(
@@ -386,7 +392,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                     }
                 )
                 .drawBehind {
-                    if (gradientAlpha <= 0.005f) return@drawBehind
+                    if (isCouiTheme || gradientAlpha <= 0.005f) return@drawBehind
                     val w = size.width
                     val h = size.height
                     drawRect(
@@ -511,7 +517,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                     // 开发者卡片：GitHub 头像 + 昵称 + @handle，整行可点跳 GitHub 主页。
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
+                        cornerRadius = aboutCardRadius,
                         insideMargin = PaddingValues(0.dp),
                         colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
@@ -618,7 +624,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
+                        cornerRadius = aboutCardRadius,
                         insideMargin = PaddingValues(0.dp),
                         colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
@@ -655,7 +661,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
+                        cornerRadius = aboutCardRadius,
                         insideMargin = PaddingValues(0.dp),
                         colors = CardDefaults.defaultColors(color = cardBg)
                     ) {
@@ -1116,6 +1122,9 @@ internal fun MiuixSecurityScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
     var hasPassword by remember { mutableStateOf(com.example.budgetapp.util.AppLock.isPasswordSet(context)) }
+    var privacyMaskEnabled by remember {
+        mutableStateOf(com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(context))
+    }
     val showPwdDialog = remember { mutableStateOf(false) }
 
     MiuixSubPageScaffold(title = "密码与生物识别", onBack = onBack) { paddingValues, listState ->
@@ -1153,6 +1162,27 @@ internal fun MiuixSecurityScreen(
                             }
                         }
                     )
+                    SwitchPreference(
+                        title = "后台隐私遮罩",
+                        summary = if (hasPassword) {
+                            "应用进入后台或息屏时模糊遮挡内容，解锁后恢复"
+                        } else {
+                            "请先设置应用密码"
+                        },
+                        checked = privacyMaskEnabled && hasPassword,
+                        enabled = hasPassword,
+                        onCheckedChange = { checked ->
+                            privacyMaskEnabled = checked
+                            com.example.budgetapp.util.AppLock.setPrivacyMaskEnabled(context, checked)
+                            if (!checked) {
+                                com.example.budgetapp.miuix.AppLockPrivacyState.hide()
+                            }
+                            MiuixToastHelper.showShort(
+                                context,
+                                if (checked) "后台隐私遮罩已开启" else "后台隐私遮罩已关闭"
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -1187,6 +1217,7 @@ internal fun MiuixSecurityScreen(
                                 com.example.budgetapp.util.AppLock.setPassword(context, "")
                                 hasPassword = false
                                 biometricState.value = false
+                                com.example.budgetapp.miuix.AppLockPrivacyState.hide()
                                 showPwdDialog.value = false
                                 MiuixToastHelper.showShort(context, "密码已清除，生物识别已自动关闭")
                             },

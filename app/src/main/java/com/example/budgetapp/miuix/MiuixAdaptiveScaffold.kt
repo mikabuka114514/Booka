@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -39,42 +44,60 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.budgetapp.design.BookaTheme
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiWindowBottomSheetHost
+import com.example.budgetapp.design.CouiWindowDialogHost
+import com.example.budgetapp.design.GlassDialogButton
+import com.example.budgetapp.design.GlassDialogButtonRole
+import com.example.budgetapp.design.GlassIconButton
+import com.example.budgetapp.design.GlassTopAppBar
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.Scaffold as BookaScaffold
+import com.example.budgetapp.design.Symbol
+import com.example.budgetapp.design.TabRowColors
+import com.example.budgetapp.design.TabRowDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.TextButtonColors
+import com.example.budgetapp.design.TextFieldDefaults as BookaTextFieldDefaults
+import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.util.HapticUtils
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.segmentbutton.SegmentedControl
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
+import com.itos.coui.textfield.TextField as CouiTextField
+import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRowColors
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButtonColors
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixBaseTextButton
+import top.yukonga.miuix.kmp.basic.TextButtonColors as MiuixTextButtonColors
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixBaseSmallTitle
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet as MiuixGlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassDialog as MiuixGlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTextField as MiuixGlassTextField
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme as MiuixNativeTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixBaseSmallTitle
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixBaseTextButton
 
 internal val LocalMiuixInRootScaffold = compositionLocalOf { false }
 
@@ -86,6 +109,8 @@ internal val LocalMiuixInGlassSurface = compositionLocalOf { false }
  */
 @Composable
 internal fun Modifier.scrollEdgeHaptic(): Modifier {
+    // COUI 模式不套用 Miuix 的纵向回弹修饰符，避免混入 Miuix 交互视觉；滚动仍保留系统默认回弹。
+    if (BookaTheme.isCoui) return this
     val hostView = LocalView.current
     val density = LocalDensity.current
     val gate = remember(density) { HapticUtils.ScrollEdgeGate(with(density) { 6.dp.toPx() }) }
@@ -117,16 +142,14 @@ fun TextButton(
         if (haptic) HapticUtils.tap(hostView)
         onClick()
     }
-    // 弹层（GlassDialog / GlassBottomSheet）内的操作按钮必须使用官方 GlassDialogButton + Text；
-    // 保持原有 TextButton 调用签名不变，按 colors 推断 Primary / Destructive 角色。
-    // 显式定制了尺寸/圆角/内边距的调用仍回退基础 TextButton，避免破坏特殊排版。
+    // 弹层（GlassDialog / GlassBottomSheet）内的操作按钮使用 GlassDialogButton；COUI 下同样是 COUI 按钮。
     if (LocalMiuixInGlassSurface.current &&
         cornerRadius == ButtonDefaults.CornerRadius &&
         minWidth == ButtonDefaults.MinWidth &&
         minHeight == ButtonDefaults.MinHeight &&
         insideMargin == ButtonDefaults.InsideMargin
     ) {
-        val scheme = MiuixTheme.colorScheme
+        val scheme = BookaTheme.colorScheme
         val role = when (colors) {
             ButtonDefaults.textButtonColorsPrimary() -> GlassDialogButtonRole.Primary
             ButtonDefaults.textButtonColors(
@@ -141,16 +164,55 @@ fun TextButton(
             enabled = enabled,
             role = role
         ) {
-            Text(text = text, style = MiuixTheme.textStyles.button)
+            Text(text = text, style = BookaTheme.textStyles.button)
         }
         return
     }
+    if (BookaTheme.isCoui) {
+        val couiScheme = CouiTheme.colorScheme
+        val style = when {
+            colors.containerColor == Color.Transparent -> CouiButtonStyle.Transparent
+            colors.containerColor == couiScheme.accent || colors.containerColor == couiScheme.controlAccent ->
+                CouiButtonStyle.Primary
+            else -> CouiButtonStyle.Secondary
+        }
+        val couiColors = when (style) {
+            CouiButtonStyle.Primary -> CouiButtonDefaults.primaryColors()
+            CouiButtonStyle.Transparent -> CouiButtonDefaults.transparentColors().copy(
+                content = colors.contentColor,
+                disabledContent = colors.disabledContentColor
+            )
+            CouiButtonStyle.Secondary -> CouiButtonDefaults.secondaryColors().copy(
+                surface = colors.containerColor,
+                content = colors.contentColor,
+                disabledSurface = colors.disabledContainerColor,
+                disabledContent = colors.disabledContentColor
+            )
+        }
+        CouiButton(
+            modifier = modifier.defaultMinSize(minWidth = minWidth, minHeight = minHeight),
+            onClick = resolvedOnClick,
+            enabled = enabled,
+            style = style,
+            colors = couiColors,
+            contentPadding = insideMargin
+        ) {
+            CouiText(text = text, kind = CouiTextKind.Button, maxLines = 1)
+        }
+        return
+    }
+    val miuixColors: MiuixTextButtonColors = MiuixButtonDefaults.textButtonColors(
+        color = colors.containerColor,
+        disabledColor = colors.disabledContainerColor,
+        textColor = colors.contentColor,
+        disabledTextColor = colors.disabledContentColor
+    )
     MiuixBaseTextButton(
         text = text,
         onClick = resolvedOnClick,
         modifier = modifier,
         enabled = enabled,
-        colors = colors,
+        colors = miuixColors,
         cornerRadius = cornerRadius,
         minWidth = minWidth,
         minHeight = minHeight,
@@ -172,9 +234,34 @@ fun TextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    cornerRadius: Dp = TextFieldDefaults.CornerRadius
+    cornerRadius: Dp = BookaTextFieldDefaults.CornerRadius
 ) {
-    GlassTextField(
+    if (BookaTheme.isCoui) {
+        val couiColors = CouiTheme.colorScheme
+        val fieldShape = if (cornerRadius == BookaTextFieldDefaults.CornerRadius) CouiPageDefaults.shape else RoundedCornerShape(cornerRadius)
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(fieldShape)
+                .background(couiColors.container)
+        ) {
+            CouiTextField(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                readOnly = readOnly,
+                placeholder = label,
+                minLines = minLines.coerceAtLeast(1),
+                maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines.coerceAtLeast(1)),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation
+            )
+        }
+        return
+    }
+    MiuixGlassTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
@@ -208,7 +295,7 @@ fun MiuixGlassTextButton(
         modifier = modifier,
         role = if (primary) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal
     ) {
-        Text(text = text, style = MiuixTheme.textStyles.button)
+        Text(text = text, style = BookaTheme.textStyles.button)
     }
 }
 
@@ -252,7 +339,7 @@ fun MiuixSubPageCard(
 
 /**
  * 给官方玻璃按钮补充长按动作，但不自己接管点击：
- * 只在 Initial 阶段旁路观察指针，普通点击/按下动效仍交给 Miuix 官方组件（GlassIconButton / GlassFloatingActionButton），
+ * 只在 Initial 阶段旁路观察指针，普通点击/按下动效仍交给官方组件，
  * 长按触发后吞掉松手事件，避免抬手时又触发一次 onClick。
  */
 @Composable
@@ -324,7 +411,7 @@ fun MiuixTopBarCircleButton(
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.onSurface,
+            tint = if (BookaTheme.isCoui) Color.Unspecified else BookaTheme.colorScheme.onSurface,
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
@@ -334,8 +421,6 @@ fun MiuixTopBarCircleButton(
             action()
         }
     }
-    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边、尺寸与按压缩放，
-    // 非玻璃顶栏（如首页自绘标题栏）用传入的 backdrop 采样，无法采样时回退为 fill 实色药丸。
     GlassIconButton(
         onClick = {
             HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
@@ -347,7 +432,7 @@ fun MiuixTopBarCircleButton(
             onLongClick = resolvedLongClick
         ),
         backdrop = backdrop,
-        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
+        stroke = if (BookaTheme.isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
         iconContent()
     }
@@ -369,7 +454,7 @@ fun MiuixTopBarCircleButton(
         Symbol(
             symbol = symbol,
             contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.onSurface,
+            tint = if (BookaTheme.isCoui) Color.Unspecified else BookaTheme.colorScheme.onSurface,
             modifier = Modifier.size(MiuixTopBarActionIconSize).then(iconModifier)
         )
     }
@@ -379,8 +464,6 @@ fun MiuixTopBarCircleButton(
             action()
         }
     }
-    // 按 Miuix 规范使用官方 GlassIconButton：在 GlassTopAppBar 内自动继承顶栏材质、描边、尺寸与按压缩放，
-    // 非玻璃顶栏（如首页自绘标题栏）用传入的 backdrop 采样，无法采样时回退为 fill 实色药丸。
     GlassIconButton(
         onClick = {
             HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
@@ -392,7 +475,7 @@ fun MiuixTopBarCircleButton(
             onLongClick = resolvedLongClick
         ),
         backdrop = backdrop,
-        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
+        stroke = if (BookaTheme.isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
     ) {
         iconContent()
     }
@@ -414,6 +497,41 @@ fun MiuixAdaptiveScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues, LazyListState) -> Unit
 ) {
+    if (BookaTheme.isCoui) {
+        val couiBody: @Composable () -> Unit = {
+            val bgColor = BookaTheme.colorScheme.background
+            BookaScaffold(
+                containerColor = bgColor,
+                topBar = {
+                    GlassTopAppBar(
+                        title = title,
+                        navigationIcon = {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.ChevronBackward,
+                                contentDescription = "返回",
+                                onClick = onBack,
+                                modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
+                            )
+                        },
+                        actions = actions
+                    )
+                },
+                floatingActionButton = floatingActionButton
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+                    content(innerPadding, listState)
+                }
+            }
+        }
+        // 主题设置页传入 colorMode 时在局部重建 CouiTheme，让深浅色切换即时生效；
+        // 普通页面不重复嵌套窗口背景源，直接复用根部 COUI 主题。
+        if (colorMode != null) {
+            BudgetMiuixTheme(miuixColorMode = colorMode) { couiBody() }
+        } else {
+            couiBody()
+        }
+        return
+    }
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
     BudgetMiuixTheme(
@@ -424,14 +542,14 @@ fun MiuixAdaptiveScaffold(
         monetUsePaletteOverride = monetUsePaletteOverride,
         tiltLightEnabledOverride = tiltLightEnabledOverride
     ) {
-        val bgColor = MiuixTheme.colorScheme.background
+        val bgColor = BookaTheme.colorScheme.background
         val backdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides backdrop,
             LocalMiuixInRootScaffold provides true
         ) {
-            Scaffold(
+            MiuixScaffold(
                 containerColor = bgColor,
                 topBar = {
                     GlassTopAppBar(
@@ -465,7 +583,10 @@ fun MiuixAdaptiveScaffold(
                         .miuixLayerBackdrop(backdrop)
                         .background(bgColor)
                         .scrollEdgeHaptic()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .then(
+                            if (BookaTheme.isCoui) Modifier
+                            else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                        )
                 ) {
                     content(innerPadding, listState)
                 }
@@ -477,9 +598,9 @@ fun MiuixAdaptiveScaffold(
 @Composable
 fun miuixBareWallpaperTextColor(isSecondary: Boolean = false): Color {
     return if (isSecondary) {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
+        BookaTheme.colorScheme.onSurfaceVariantSummary
     } else {
-        MiuixTheme.colorScheme.onSurface
+        BookaTheme.colorScheme.onSurface
     }
 }
 
@@ -493,12 +614,23 @@ fun SmallTitle(
     textColor: Color = Color.Unspecified,
     insideMargin: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 ) {
-    MiuixBaseSmallTitle(
-        text = text,
-        modifier = modifier,
-        textColor = if (textColor != Color.Unspecified) textColor else MiuixTheme.colorScheme.onBackgroundVariant,
-        insideMargin = insideMargin
-    )
+    val resolvedColor = if (textColor != Color.Unspecified) textColor else BookaTheme.colorScheme.onBackgroundVariant
+    if (BookaTheme.isCoui) {
+        val couiColor = if (textColor != Color.Unspecified) textColor else CouiPageDefaults.themeColors().summary
+        CouiText(
+            text = text,
+            modifier = modifier.padding(insideMargin),
+            kind = CouiTextKind.GroupTitle,
+            color = couiColor
+        )
+    } else {
+        MiuixBaseSmallTitle(
+            text = text,
+            modifier = modifier,
+            textColor = resolvedColor,
+            insideMargin = insideMargin
+        )
+    }
 }
 
 @Composable
@@ -509,12 +641,22 @@ fun TabRow(
     colors: TabRowColors = TabRowDefaults.tabRowColors(),
     onTabSelected: (Int) -> Unit
 ) {
-    MiuixSlidingTabRow(
-        tabs = tabs,
-        selectedTabIndex = selectedTabIndex,
-        onTabSelected = onTabSelected,
-        modifier = modifier
-    )
+    if (BookaTheme.isCoui) {
+        if (tabs.isEmpty()) return
+        SegmentedControl(
+            modifier = modifier.fillMaxWidth(),
+            labels = tabs,
+            selectedIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex),
+            onSelected = onTabSelected
+        )
+    } else {
+        MiuixSlidingTabRow(
+            tabs = tabs,
+            selectedTabIndex = selectedTabIndex,
+            onTabSelected = onTabSelected,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -548,25 +690,35 @@ fun WindowDialog(
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    // 弹窗显示期间禁用宿主窗口的系统 pan/resize，由 GlassDialog 内部 imePadding 单独避让，避免双重抬升（issue #4）
+    // 弹窗显示期间禁用宿主窗口的系统 pan/resize，避免双重抬升（issue #4）
     DialogSoftInputGuardEffect(active = show)
-    val inRootScaffold = LocalMiuixInRootScaffold.current
     val glassContent: @Composable () -> Unit = {
         CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
             content()
         }
     }
+    if (BookaTheme.isCoui) {
+        CouiWindowDialogHost(
+            visible = show,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismissRequest ?: {},
+            content = glassContent
+        )
+        return
+    }
+    val inRootScaffold = LocalMiuixInRootScaffold.current
     if (!inRootScaffold) {
         if (!show) return
         BudgetMiuixTheme {
             val backdrop = LocalMiuixBackdrop.current
-            Scaffold(containerColor = Color.Transparent) {
+            MiuixScaffold(containerColor = Color.Transparent) {
                 CompositionLocalProvider(
                     LocalMiuixInRootScaffold provides true,
                     LocalMiuixBackdrop provides backdrop
                 ) {
                     val stroke = rememberOs4EdgeStroke(GlassDialogDefaults.stroke())
-                    GlassDialog(
+                    MiuixGlassDialog(
                         onDismissRequest = onDismissRequest ?: {},
                         show = show,
                         backdrop = backdrop,
@@ -583,7 +735,7 @@ fun WindowDialog(
     }
     val backdrop = LocalMiuixBackdrop.current
     val stroke = rememberOs4EdgeStroke(GlassDialogDefaults.stroke())
-    GlassDialog(
+    MiuixGlassDialog(
         onDismissRequest = onDismissRequest ?: {},
         show = show,
         backdrop = backdrop,
@@ -607,20 +759,36 @@ fun WindowBottomSheet(
     content: @Composable () -> Unit
 ) {
     DialogSoftInputGuardEffect(active = show)
+    if (BookaTheme.isCoui) {
+        CouiWindowBottomSheetHost(
+            visible = show,
+            title = title,
+            startAction = startAction,
+            endAction = endAction,
+            allowDismiss = allowDismiss,
+            backgroundColor = backgroundColor,
+            onDismissRequest = onDismissRequest ?: {}
+        ) {
+            CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
+                content()
+            }
+        }
+        return
+    }
     val inRootScaffold = LocalMiuixInRootScaffold.current
     val useProgressiveBlur = backgroundColor == null && LocalMiuixBlurActive.current
     if (!inRootScaffold) {
         if (!show) return
         BudgetMiuixTheme {
             val backdrop = if (backgroundColor != null) null else LocalMiuixBackdrop.current
-            Scaffold(containerColor = Color.Transparent) {
+            MiuixScaffold(containerColor = Color.Transparent) {
                 CompositionLocalProvider(
                     LocalMiuixInRootScaffold provides true,
                     LocalMiuixBackdrop provides backdrop
                 ) {
                     val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
                     val sheetContent: @Composable () -> Unit = {
-                        GlassBottomSheet(
+                        MiuixGlassBottomSheet(
                             onDismissRequest = onDismissRequest ?: {},
                             show = show,
                             backdrop = backdrop,
@@ -640,14 +808,14 @@ fun WindowBottomSheet(
                         }
                     }
                     if (backgroundColor != null) {
-                        val originalColors = MiuixTheme.colorScheme
+                        val originalColors = MiuixNativeTheme.colorScheme
                         val oledColors = originalColors.copy(
                             background = backgroundColor,
                             surface = backgroundColor,
                             surfaceContainer = backgroundColor
                         )
-                        MiuixTheme(colors = oledColors) {
-                            GlassBottomSheet(
+                        MiuixNativeTheme(colors = oledColors) {
+                            MiuixGlassBottomSheet(
                                 onDismissRequest = onDismissRequest ?: {},
                                 show = show,
                                 backdrop = null,
@@ -659,7 +827,7 @@ fun WindowBottomSheet(
                                 endAction = endAction,
                                 stroke = stroke
                             ) { innerPadding ->
-                                MiuixTheme(colors = originalColors) {
+                                MiuixNativeTheme(colors = originalColors) {
                                     Box(modifier = Modifier.padding(innerPadding)) {
                                         CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
                                             content()
@@ -679,14 +847,14 @@ fun WindowBottomSheet(
     val resolvedBackdrop = if (backgroundColor != null) null else LocalMiuixBackdrop.current
     val stroke = rememberOs4EdgeStroke(GlassBottomSheetDefaults.stroke())
     if (backgroundColor != null) {
-        val originalColors = MiuixTheme.colorScheme
+        val originalColors = MiuixNativeTheme.colorScheme
         val oledColors = originalColors.copy(
             background = backgroundColor,
             surface = backgroundColor,
             surfaceContainer = backgroundColor
         )
-        MiuixTheme(colors = oledColors) {
-            GlassBottomSheet(
+        MiuixNativeTheme(colors = oledColors) {
+            MiuixGlassBottomSheet(
                 onDismissRequest = onDismissRequest ?: {},
                 show = show,
                 backdrop = null,
@@ -698,7 +866,7 @@ fun WindowBottomSheet(
                 endAction = endAction,
                 stroke = stroke
             ) { innerPadding ->
-                MiuixTheme(colors = originalColors) {
+                MiuixNativeTheme(colors = originalColors) {
                     Box(modifier = Modifier.padding(innerPadding)) {
                         CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {
                             content()
@@ -708,7 +876,7 @@ fun WindowBottomSheet(
             }
         }
     } else {
-        GlassBottomSheet(
+        MiuixGlassBottomSheet(
             onDismissRequest = onDismissRequest ?: {},
             show = show,
             backdrop = resolvedBackdrop,
@@ -738,10 +906,11 @@ fun Modifier.miuixDialogItemGlass(
     highlighted: Boolean = false
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
+    val scheme = BookaTheme.colorScheme
     val resolvedBg = when {
         fallbackBg != Color.Unspecified -> fallbackBg
-        highlighted -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-        else -> MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        highlighted -> scheme.primary.copy(alpha = 0.14f)
+        else -> scheme.surfaceVariant.copy(alpha = 0.45f)
     }
     return this
         .clip(shape)

@@ -24,7 +24,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.example.budgetapp.design.BookaNativeCouiMenu
+import com.example.budgetapp.design.BookaTheme
+import com.example.budgetapp.design.HorizontalDivider
+import com.itos.coui.menu.CouiMenuItem
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -69,6 +72,15 @@ fun BoxScope.MiuixAnchorDropdownMenu(
     modifier: Modifier = Modifier
 ) {
     if (entries.isEmpty()) return
+    if (BookaTheme.isCoui) {
+        CouiAnchorDropdownMenu(
+            show = show,
+            onDismissRequest = onDismissRequest,
+            entries = entries,
+            maxHeight = maxHeight
+        )
+        return
+    }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val pageBackdrop = LocalMiuixBackdrop.current
@@ -219,4 +231,57 @@ fun BoxScope.MiuixAnchorDropdownMenu(
             }
         }
     }
+}
+@Composable
+private fun CouiAnchorDropdownMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    entries: List<MiuixMenuEntry>,
+    maxHeight: Dp
+) {
+    // 映射为 COUI 官方 Menu + CouiMenuItem（原生两级子菜单、背景模糊、投影与退场动画）。
+    val actionMap = remember(entries) {
+        val map = LinkedHashMap<String, MiuixMenuEntry>()
+        entries.forEachIndexed { idx, entry ->
+            map["p_$idx"] = entry
+            entry.submenu?.forEachIndexed { sIdx, sub ->
+                map["s_${idx}_$sIdx"] = sub
+            }
+        }
+        map
+    }
+    val couiItems = remember(entries) {
+        entries.mapIndexed { idx, entry ->
+            val children = entry.submenu?.mapIndexed { sIdx, sub ->
+                CouiMenuItem(
+                    value = "s_${idx}_$sIdx",
+                    text = sub.label,
+                    icon = sub.icon,
+                    selected = sub.selected,
+                    enabled = sub.enabled
+                )
+            }
+            CouiMenuItem(
+                value = "p_$idx",
+                text = entry.label,
+                icon = entry.icon,
+                selected = entry.selected,
+                enabled = entry.enabled,
+                children = children.orEmpty()
+            )
+        }
+    }
+    BookaNativeCouiMenu(
+        expanded = show,
+        onDismissRequest = onDismissRequest,
+        items = couiItems,
+        showSelectionCheckmark = true,
+        onItemClick = { clicked ->
+            val entry = actionMap[clicked.value] ?: return@BookaNativeCouiMenu
+            entry.onClick()
+            if (entry.closeOnClick) {
+                onDismissRequest()
+            }
+        }
+    )
 }

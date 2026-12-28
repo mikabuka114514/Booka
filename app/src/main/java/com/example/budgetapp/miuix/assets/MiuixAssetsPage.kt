@@ -94,14 +94,14 @@ import com.example.budgetapp.util.TopBarIconPage
 import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.suspendCancellableCoroutine
-import top.yukonga.miuix.kmp.basic.Card
+import com.example.budgetapp.design.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Scaffold
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -112,7 +112,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.Sort2
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.Instant
 import java.time.ZoneId
@@ -500,7 +500,7 @@ fun MiuixAssetsPage(
                     backdrop = tabBackdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = tabBackdrop != null,
-                    stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                    stroke = if (MiuixTheme.isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                     actions = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing),
@@ -516,7 +516,7 @@ fun MiuixAssetsPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = Modifier.glassPopupAnchor(
+                                    modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(
                                         overflowAnchor,
                                         cornerRadius = 21.dp,
                                         floating = true
@@ -540,7 +540,12 @@ fun MiuixAssetsPage(
                     .miuixLayerBackdrop(tabBackdrop)
                     .background(bgColor)
                     .scrollEdgeHaptic()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    // COUI 顶栏不消费 Miuix ScrollBehavior 的状态：未挂接 Miuix 顶栏时其
+                    // nestedScrollConnection 会把上滑距离全部当作折叠消耗，列表永远滑不动。
+                    .then(
+                        if (MiuixTheme.isCoui) Modifier
+                        else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    )
             ) {
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
                     LazyColumn(
