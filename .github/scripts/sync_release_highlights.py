@@ -19,6 +19,10 @@ HIGHLIGHTS_PATH = os.path.join("app", "src", "main", "assets", "release_highligh
 DEFAULT_NOTES_PATH = "release_notes.md"
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 160
+NON_APP_SCOPE_RE = re.compile(
+    r"^(?:readme|官网|website|license|发布)(?:\s*/\s*(?:readme|官网|website|license|发布))*\s*[:：]",
+    re.I,
+)
 
 
 def normalize_version(tag: str) -> str:
@@ -44,6 +48,8 @@ def clean_bullet(line: str):
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     text = text.strip()
     if not text or text.startswith("完整对比") or text == "---":
+        return None
+    if NON_APP_SCOPE_RE.match(text):
         return None
     if len(text) > MAX_ITEM_CHARS:
         text = text[:MAX_ITEM_CHARS].rstrip() + "…"

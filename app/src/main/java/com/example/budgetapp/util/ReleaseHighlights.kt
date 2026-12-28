@@ -25,6 +25,18 @@ object ReleaseHighlightRules {
 
     const val ASSET_FILE_NAME = "release_highlights.json"
 
+    // 仅排除明确属于仓库周边（文档/官网/许可证/发布脚本）而非本软件本体的更新条目。
+    private val NON_APP_SCOPE_RE = Regex(
+        "^(?:readme|官网|website|license|发布)(?:\\s*/\\s*(?:readme|官网|website|license|发布))*\\s*[:：]",
+        RegexOption.IGNORE_CASE
+    )
+
+    internal fun isAppOwnItem(item: String): Boolean {
+        val trimmed = item.trim()
+        if (trimmed.isEmpty()) return false
+        return !NON_APP_SCOPE_RE.containsMatchIn(trimmed)
+    }
+
     fun parse(json: String): List<ReleaseHighlight> {
         if (json.isBlank()) return emptyList()
         return try {
@@ -40,7 +52,7 @@ object ReleaseHighlightRules {
                 if (rawItems != null) {
                     for (j in 0 until rawItems.length()) {
                         val item = rawItems.optString(j, "").trim()
-                        if (item.isNotEmpty()) items += item
+                        if (isAppOwnItem(item)) items += item
                     }
                 }
                 result += ReleaseHighlight(
@@ -202,6 +214,7 @@ object ReleaseHighlightRules {
         if (line.isEmpty() || line == "---" || line == "*" || line == "-") return null
         if (line.startsWith("```")) return null
         if (line.startsWith("完整对比")) return null
+        if (!isAppOwnItem(line)) return null
         return line
     }
 
@@ -307,7 +320,7 @@ object ReleaseHighlightsManager {
             if (array != null) {
                 for (i in 0 until array.length()) {
                     val item = array.optString(i, "").trim()
-                    if (item.isNotEmpty()) items += item
+                    if (ReleaseHighlightRules.isAppOwnItem(item)) items += item
                 }
             }
             ReleaseHighlight(

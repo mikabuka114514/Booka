@@ -113,6 +113,54 @@ class ReleaseHighlightsTest {
             "bundled release_highlights.json has no entry for current version $versionName",
             ReleaseHighlightRules.findForVersion(parsed, versionName!!, "android")
         )
+        assertTrue(
+            "bundled release_highlights.json should only contain app-own items",
+            parsed.all { release -> release.items.all { ReleaseHighlightRules.isAppOwnItem(it) } }
+        )
+    }
+
+    @Test
+    fun filtersOutNonAppScopeItemsWhilePreservingAppItemsAndOrder() {
+        val json = """
+            {
+              "releases": [
+                {
+                  "version": "5.0.7",
+                  "platform": "android",
+                  "title": "5.0.7 版本亮点",
+                  "items": [
+                    "启动页：修复崩溃",
+                    "README/官网：同步截图",
+                    "website：重构官网",
+                    "license：更新协议",
+                    "发布：调整打包脚本",
+                    "设置：修复搜索跳转"
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = ReleaseHighlightRules.parse(json)
+        assertEquals(listOf("启动页：修复崩溃", "设置：修复搜索跳转"), parsed.single().items)
+
+        val notes = """
+            - **readme**: 更新文档 (`abcd123`)
+            - 记账：支持自动定位
+            - **官网**: 更换截图
+            - 首页：新增视图切换
+        """.trimIndent()
+        val converted = ReleaseHighlightRules.fromReleaseNotes("v5.0.8", "v5.0.8", notes)
+        assertNotNull(converted)
+        assertEquals(listOf("记账：支持自动定位", "首页：新增视图切换"), converted!!.items)
+    }
+
+    @Test
+    fun updateCheckerOnlyAllowsOwnRepoReleaseUrls() {
+        assertTrue(UpdateChecker.isAllowedReleaseUrl("https://github.com/mikabuka114514/Booka/releases/tag/v5.0.7"))
+        assertTrue(UpdateChecker.isAllowedReleaseUrl("/mikabuka114514/Booka/releases/tag/v5.0.7"))
+        assertFalse(UpdateChecker.isAllowedReleaseUrl("https://github.com/other/repo/releases/tag/v5.0.7"))
+        assertFalse(UpdateChecker.isAllowedReleaseUrl("https://github.com/IPADS-SAI/Mobiinfer-Android/releases/tag/v1.0.0"))
+        assertFalse(UpdateChecker.isAllowedReleaseUrl("https://evil.example/mikabuka114514/Booka/releases/tag/v5.0.7"))
     }
 
     @Test

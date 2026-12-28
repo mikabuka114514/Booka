@@ -138,7 +138,8 @@ object UpdateChecker {
         val target = normalizeVersion(version)
         if (target.isEmpty()) return@withContext null
         try {
-            val info = fetchReleasesWithCache().firstOrNull { it.version == target }
+            val info = fetchReleasesWithCache()
+                .firstOrNull { !it.version.contains('-') && it.version == target }
                 ?: return@withContext null
             ReleaseDetails(
                 version = target,
@@ -246,6 +247,7 @@ object UpdateChecker {
             val tag = obj.optString("tag_name", "").trim()
             val version = versionFromTag(tag) ?: continue
             val url = obj.optString("html_url", "").trim().ifBlank { "$RELEASES_URL/tag/$tag" }
+            if (!isAllowedReleaseUrl(url)) continue
             val apkUrl = pickApkAssetUrl(obj.optJSONArray("assets"))
             releases += ReleaseInfo(
                 version = version,
@@ -256,6 +258,13 @@ object UpdateChecker {
             )
         }
         return releases
+    }
+
+    /** 仅放行官方仓库 Releases 页面地址，防止镜像或异常响应混入其他项目/来源条目。 */
+    internal fun isAllowedReleaseUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        return trimmed.startsWith("https://github.com/$REPO/releases/tag/") ||
+            trimmed.startsWith("/$REPO/releases/tag/")
     }
 
     /** 仅放行官方仓库 Releases 下载地址，防止第三方镜像伪造跨包名木马直链。 */
@@ -288,6 +297,7 @@ object UpdateChecker {
         for (entry in ENTRY_RE.findAll(xml)) {
             val block = entry.groupValues[1]
             val href = LINK_HREF_RE.find(block)?.groupValues?.get(1) ?: continue
+            if (!isAllowedReleaseUrl(href)) continue
             val rawTag = TAG_RE.find(href)?.groupValues?.get(1) ?: continue
             val tag = runCatching { URLDecoder.decode(rawTag, "UTF-8") }.getOrDefault(rawTag)
             val version = versionFromTag(tag) ?: continue
