@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,9 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.ai.AiThinkingStore
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * 可复用的 Miuix「思考过程」按钮与弹窗，用于放在各 AI 调用点旁边。
@@ -49,17 +47,18 @@ fun AiThinkingProcessButton(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = 34.dp)
+            .clip(CircleShape)
             .clickable { showDialog = true },
-        color = MiuixTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(10.dp)
+        color = MiuixTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape
     ) {
         Text(
             text = "思考过程",
-            color = MiuixTheme.colorScheme.onSecondaryContainer,
-            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 

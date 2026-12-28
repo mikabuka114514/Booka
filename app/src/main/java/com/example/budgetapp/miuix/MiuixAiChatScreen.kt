@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,14 +39,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -84,8 +88,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.aa.AaQuickRecordHelper
@@ -107,9 +112,12 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
@@ -117,8 +125,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -233,6 +241,7 @@ private fun MiuixAiChatScreen(
     val hostView = LocalView.current
     val bgColor = MiuixTheme.colorScheme.background
     val chatBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
+    val blurActive = LocalMiuixBlurActive.current
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
@@ -246,7 +255,11 @@ private fun MiuixAiChatScreen(
         }
     }
 
-    val chatSurface: @Composable (Modifier, () -> Unit) -> Unit = { headerDragModifier, onCloseRequest ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+    ) {
         CompositionLocalProvider(
             LocalMiuixBackdrop provides chatBackdrop,
             LocalMiuixInRootScaffold provides true
@@ -254,35 +267,51 @@ private fun MiuixAiChatScreen(
             Scaffold(
                 containerColor = bgColor,
                 topBar = {
-                    if (dialogMode) {
-                        AiChatDialogHeader(
-                            isSaveHistoryEnabled = state.isSaveHistoryEnabled,
-                            onClose = onCloseRequest,
-                            onClearHistory = { showClearDialog = true },
-                            onOpenSettings = onOpenSettings,
-                            modifier = headerDragModifier
-                        )
-                    } else {
-                        MiuixAdaptiveTopAppBar(
-                            title = "AI 记账",
-                            onBack = onBack,
-                            scrollBehavior = scrollBehavior,
-                            actions = {
+                    GlassTopAppBar(
+                        title = "AI 记账",
+                        backdrop = chatBackdrop,
+                        scrollBehavior = scrollBehavior,
+                        progressiveBlur = blurActive && chatBackdrop != null,
+                        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                        navigationIcon = {
+                            MiuixTopBarCircleButton(
+                                symbol = MiuixIcons.Symbol.ChevronBackward,
+                                contentDescription = "返回",
+                                onClick = {
+                                    HapticUtils.tap(hostView)
+                                    onBack()
+                                },
+                                modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
+                            )
+                        },
+                        actions = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(MiuixTopBarActionSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
+                            ) {
+                                AiThinkingProcessButton()
                                 if (state.isSaveHistoryEnabled) {
                                     MiuixTopBarCircleButton(
                                         symbol = MiuixIcons.Symbol.Delete,
                                         contentDescription = "删除历史记录",
-                                        onClick = { showClearDialog = true }
+                                        onClick = {
+                                            HapticUtils.tap(hostView)
+                                            showClearDialog = true
+                                        }
                                     )
                                 }
                                 MiuixTopBarCircleButton(
                                     symbol = MiuixIcons.Symbol.Settings,
                                     contentDescription = "AI 设置",
-                                    onClick = onOpenSettings
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        onOpenSettings()
+                                    }
                                 )
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             ) { innerPadding ->
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
@@ -297,26 +326,19 @@ private fun MiuixAiChatScreen(
                             .fillMaxSize()
                             .miuixLayerBackdrop(chatBackdrop)
                             .background(bgColor)
-                            .then(if (dialogMode) Modifier else Modifier.imePadding())
+                            .imePadding()
                     ) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .then(
-                                    if (dialogMode) {
-                                        Modifier
-                                            .padding(top = innerPadding.calculateTopPadding())
-                                            .clipToBounds()
-                                    } else {
-                                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    }
-                                ),
+                                .clipToBounds()
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
-                                top = if (dialogMode) 8.dp else innerPadding.calculateTopPadding() + 8.dp,
+                                top = innerPadding.calculateTopPadding() + 8.dp,
                                 bottom = 12.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -366,7 +388,10 @@ private fun MiuixAiChatScreen(
                                     callbacks.onSendText(trimmed)
                                 }
                             },
-                            onPickImage = callbacks::onPickImage,
+                            onPickImage = {
+                                HapticUtils.tap(hostView)
+                                callbacks.onPickImage()
+                            },
                             onVoiceDown = {
                                 HapticUtils.tap(hostView)
                                 callbacks.onVoiceDown()
@@ -377,16 +402,6 @@ private fun MiuixAiChatScreen(
                     }
                 }
             }
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (dialogMode) {
-            AiChatDialogFrame(onDismiss = onBack) { dragModifier, onCloseRequest ->
-                chatSurface(dragModifier, onCloseRequest)
-            }
-        } else {
-            chatSurface(Modifier, onBack)
         }
 
         if (state.showVoiceListeningSheet) {
@@ -488,169 +503,26 @@ private fun MiuixAiChatScreen(
 
 private val AiDialogHyperOsEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
-/**
- * 弹窗形态的 AI 记账外壳：半透明遮罩 + 贴底全宽面板（非悬浮窗）。
- * - 拖动面板顶部的小白条：自由放大/缩小面板高度，上方原页面与下方面板所占比例随心调整。
- * - 面板高度会被记住，下次打开回到上次调整的高度。
- * - 返回键 / 点击遮罩 / 关闭按钮：播完收起动画后回调 [onDismiss]。
- * 仅调整容器尺寸与手势，不改变聊天/记账交互逻辑。
- */
 @Composable
-private fun AiChatDialogFrame(
-    onDismiss: () -> Unit,
-    content: @Composable (dragModifier: Modifier, onCloseRequest: () -> Unit) -> Unit
+private fun AiChatHeaderButton(
+    symbol: VariableSymbol,
+    label: String,
+    tint: Color = MiuixTheme.colorScheme.onSurface,
+    onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
-    val scrimAlpha = remember { Animatable(0f) }
-    val slideInOffsetY = remember { Animatable(with(density) { 36.dp.toPx() }) }
-    var isClosing by remember { mutableStateOf(false) }
-    var exitOffsetYPx by remember { mutableFloatStateOf(0f) }
-
-    var containerWidthPx by remember { mutableFloatStateOf(0f) }
-    var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    var panelHeightRatio by remember { mutableFloatStateOf(0f) }
-    var boundsReady by remember { mutableStateOf(false) }
-
-    val panelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    val topGapPx = with(density) { 8.dp.toPx() }
-    val minHeightPx = with(density) { 280.dp.toPx() }
-    val topBoundPx = WindowInsets.statusBars.getTop(density).toFloat() + topGapPx
-    val scrimMax = 0.42f
-
-    fun maxPanelHeightPx(): Float = (containerHeightPx - topBoundPx).coerceAtLeast(0f)
-    fun minPanelHeightPx(): Float = minHeightPx.coerceAtMost(maxPanelHeightPx())
-
-    fun persistPanelHeight() {
-        if (containerHeightPx <= 0f) return
-        prefs.edit()
-            .putFloat("ai_dialog_h_ratio", panelHeightRatio)
-            .apply()
-    }
-
-    // 首次拿到容器尺寸：恢复上次调整的面板高度；没有记录时取默认占比
-    LaunchedEffect(containerWidthPx, containerHeightPx) {
-        if (containerWidthPx <= 0f || containerHeightPx <= 0f) return@LaunchedEffect
-        if (!boundsReady) {
-            val savedRatio = prefs.getFloat("ai_dialog_h_ratio", -1f)
-            val rawHeight = (if (savedRatio > 0f) savedRatio else 0.55f) * containerHeightPx
-            panelHeightRatio = rawHeight.coerceIn(minPanelHeightPx(), maxPanelHeightPx()) / containerHeightPx
-            boundsReady = true
-        }
-    }
-
-    // 统一关闭入口：先播放收起动画（遮罩淡出 + 面板下滑出屏），结束后再关闭
-    val requestDismiss: () -> Unit = {
-        if (!isClosing) {
-            isClosing = true
-            persistPanelHeight()
-            scope.launch {
-                launch { scrimAlpha.animateTo(0f, tween(220, easing = AiDialogHyperOsEase)) }
-                animate(
-                    initialValue = 0f,
-                    targetValue = containerHeightPx + with(density) { 48.dp.toPx() },
-                    animationSpec = tween(260, easing = AiDialogHyperOsEase)
-                ) { value, _ ->
-                    exitOffsetYPx = value
-                }
-                onDismiss()
-            }
-        }
-    }
-
-    // 系统返回键 / 手势返回同样走收起动画
-    BackHandler(enabled = !isClosing) { requestDismiss() }
-
-    // 拖动顶部小白条：上下自由调整底部面板高度（上方原页面与下方 AI 面板所占空间随心变化）
-    val heightDragModifier = Modifier.pointerInput(Unit) {
-        detectDragGestures(
-            onDragEnd = { persistPanelHeight() }
-        ) { change, dragAmount ->
-            if (isClosing || containerHeightPx <= 0f) return@detectDragGestures
-            change.consume()
-            val maxH = maxPanelHeightPx()
-            val minH = minHeightPx.coerceAtMost(maxH)
-            val currentH = containerHeightPx * panelHeightRatio
-            val nextH = (currentH - dragAmount.y).coerceIn(minH, maxH)
-            panelHeightRatio = nextH / containerHeightPx
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        launch { scrimAlpha.animateTo(scrimMax, tween(220)) }
-        launch { slideInOffsetY.animateTo(0f, tween(280, easing = AiDialogHyperOsEase)) }
-    }
-
-    val panelHeightPx = if (containerHeightPx > 0f) {
-        (containerHeightPx * panelHeightRatio).coerceIn(minPanelHeightPx(), maxPanelHeightPx())
-    } else 0f
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .onSizeChanged {
-                containerWidthPx = it.width.toFloat()
-                containerHeightPx = it.height.toFloat()
-            }
-    ) {
-        // 遮罩：与面板为兄弟节点，点击遮罩关闭弹窗
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha.value.coerceIn(0f, 0.45f)))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = requestDismiss
-                )
+    GlassIconButton(onClick = onClick) {
+        MiuixSymbolIcon(
+            symbol = symbol,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+            tint = tint
         )
-
-        if (boundsReady && containerHeightPx > 0f) {
-            // 贴底全宽面板：只由小白条上下拖动调整高度
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(with(density) { panelHeightPx.toDp() })
-                    .graphicsLayer { translationY = slideInOffsetY.value + exitOffsetYPx }
-                    .clip(panelShape)
-                    .background(MiuixTheme.colorScheme.background)
-                    .border(
-                        width = 0.5.dp,
-                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
-                        shape = panelShape
-                    )
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // 顶部小白条：按住上下拖动自由调整面板高度
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .then(heightDragModifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(CircleShape)
-                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f))
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        content(Modifier, requestDismiss)
-                    }
-                }
-            }
-        }
     }
 }
 
+/** 统一顶部栏：对齐「记一笔」全屏模式的单行 GlassIconButton 设计。 */
 @Composable
-private fun AiChatDialogHeader(
+private fun AiChatHeader(
     isSaveHistoryEnabled: Boolean,
     onClose: () -> Unit,
     onClearHistory: () -> Unit,
@@ -658,39 +530,38 @@ private fun AiChatDialogHeader(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .then(modifier)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 12.dp)
+            .padding(top = 6.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MiuixTopBarCircleButton(
+        AiChatHeaderButton(
             symbol = MiuixIcons.Symbol.Close1,
-            contentDescription = "关闭",
+            label = "关闭",
             onClick = onClose
         )
         Text(
             text = "AI 记账",
-            fontSize = 17.sp,
+            style = MiuixTheme.textStyles.title4,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 8.dp)
+                .padding(start = 4.dp)
         )
-        AiThinkingProcessButton(modifier = Modifier.padding(end = 6.dp))
+        AiThinkingProcessButton()
         if (isSaveHistoryEnabled) {
-            MiuixTopBarCircleButton(
+            AiChatHeaderButton(
                 symbol = MiuixIcons.Symbol.Delete,
-                contentDescription = "删除历史记录",
-                onClick = onClearHistory,
-                modifier = Modifier.padding(end = 8.dp)
+                label = "删除历史记录",
+                onClick = onClearHistory
             )
         }
-        MiuixTopBarCircleButton(
+        AiChatHeaderButton(
             symbol = MiuixIcons.Symbol.Settings,
-            contentDescription = "AI 设置",
+            label = "AI 设置",
             onClick = onOpenSettings
         )
     }
@@ -1459,89 +1330,96 @@ private fun AiChatBottomInputBar(
     onVoiceMove: (Boolean) -> Unit,
     onVoiceUp: (Boolean) -> Unit
 ) {
-    Row(
+    val canSend = text.isNotBlank()
+    val colors = MiuixTheme.colorScheme
+    val controlBg = colors.surfaceContainerHigh
+    val barDivider = colors.dividerLine.copy(alpha = 0.25f)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .background(colors.background)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
+        HorizontalDivider(color = barDivider, thickness = 0.5.dp)
+        Row(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val startY = down.position.y
-                        var canceled = false
-                        onVoiceDown()
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                onVoiceUp(canceled)
-                                break
-                            }
-                            val nextCancel = (startY - change.position.y) > 200f
-                            if (nextCancel != canceled) {
-                                canceled = nextCancel
-                                onVoiceMove(canceled)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(controlBg)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startY = down.position.y
+                            var canceled = false
+                            onVoiceDown()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    onVoiceUp(canceled)
+                                    break
+                                }
+                                val nextCancel = (startY - change.position.y) > 200f
+                                if (nextCancel != canceled) {
+                                    canceled = nextCancel
+                                    onVoiceMove(canceled)
+                                }
                             }
                         }
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Mic,
-                contentDescription = "按住说话",
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Mic,
+                    contentDescription = "按住说话",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
 
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onPickImage),
-            contentAlignment = Alignment.Center
-        ) {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.MiuixImageIcon,
-                contentDescription = "选择图片",
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+            GlassIconButton(onClick = onPickImage) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.MiuixImageIcon,
+                    contentDescription = "选择图片",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
 
-        MiuixOs4TextField(
-            value = text,
-            onValueChange = onTextChange,
-            label = "输入记账或提问...",
-            singleLine = true,
-            modifier = Modifier.weight(1f)
-        )
-
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primary)
-                .clickable(onClick = onSend),
-            contentAlignment = Alignment.Center
-        ) {
-            MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Send,
-                contentDescription = "发送",
-                tint = MiuixTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp)
+            TextField(
+                value = text,
+                onValueChange = onTextChange,
+                label = "输入记账或提问...",
+                singleLine = true,
+                cornerRadius = 22.dp,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                modifier = Modifier.weight(1f)
             )
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (canSend) colors.primary else controlBg)
+                    .clickable(enabled = canSend, onClick = onSend),
+                contentAlignment = Alignment.Center
+            ) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Send,
+                    contentDescription = "发送",
+                    tint = if (canSend) colors.onPrimary else colors.onSurfaceVariantSummary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
