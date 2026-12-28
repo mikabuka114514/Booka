@@ -124,14 +124,21 @@ import com.example.budgetapp.database.BigItem
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.LocalMiuixBackdrop
+import com.example.budgetapp.miuix.LocalMiuixBlurActive
+import com.example.budgetapp.miuix.LocalMiuixInRootScaffold
 import com.example.budgetapp.miuix.MiuixReimburseActionDialog
 import com.example.budgetapp.miuix.MiuixRevokeReimburseDialog
 import com.example.budgetapp.miuix.MiuixSymbolIcon
 import com.example.budgetapp.miuix.MiuixToastHelper
+import com.example.budgetapp.miuix.MiuixTopBarActionEdgePadding
+import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
 import com.example.budgetapp.miuix.WindowBottomSheet
 import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.miuix.miuixLayerBackdrop
+import com.example.budgetapp.miuix.rememberMiuixBackdrop
+import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.ui.PhotoActionActivity
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.BookkeepingToastHelper
@@ -148,8 +155,11 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -263,64 +273,85 @@ internal fun QuickRecordSheet(
                 }
                 .background(background)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                    .graphicsLayer {
-                        val p = progressState.value
-                        alpha = ((p - 0.05f) / 0.55f).coerceIn(0f, 1f)
-                    }
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 6.dp)
+            val blurActive = LocalMiuixBlurActive.current
+            val quickBackdrop = rememberMiuixBackdrop(backgroundColor = background)
+            val topBarStroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke())
+            CompositionLocalProvider(
+                LocalMiuixBackdrop provides quickBackdrop,
+                LocalMiuixInRootScaffold provides true
             ) {
-                Row(
+                Scaffold(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    QuickSheetHeaderButton(
-                        symbol = MiuixIcons.Symbol.Close1,
-                        label = "关闭",
-                        tint = colors.onSurface
-                    ) {
-                        HapticUtils.tap(hostView)
-                        onDismiss()
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = progressState.value
+                            alpha = ((p - 0.05f) / 0.55f).coerceIn(0f, 1f)
+                        },
+                    containerColor = background,
+                    topBar = {
+                        GlassTopAppBar(
+                            title = sheetTitle,
+                            backdrop = quickBackdrop,
+                            progressiveBlur = blurActive && quickBackdrop != null,
+                            stroke = topBarStroke,
+                            navigationIcon = {
+                                MiuixTopBarCircleButton(
+                                    symbol = MiuixIcons.Symbol.Close1,
+                                    contentDescription = "关闭",
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
+                                )
+                            },
+                            actions = {
+                                Box(modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)) {
+                                    QuickSheetHeaderButton(
+                                        symbol = MiuixIcons.Symbol.Search,
+                                        label = if (searchActive) "关闭分类搜索" else "搜索分类",
+                                        tint = if (searchActive) colors.primary else colors.onSurface
+                                    ) {
+                                        HapticUtils.tap(hostView)
+                                        if (searchActive) {
+                                            searchActive = false
+                                            searchQuery = ""
+                                        } else {
+                                            searchActive = true
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     }
-                    Text(
-                        text = sheetTitle,
-                        style = MiuixTheme.textStyles.title4,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface
-                    )
-                    QuickSheetHeaderButton(
-                        symbol = MiuixIcons.Symbol.Search,
-                        label = if (searchActive) "关闭分类搜索" else "搜索分类",
-                        tint = if (searchActive) colors.primary else colors.onSurface
-                    ) {
-                        HapticUtils.tap(hostView)
-                        if (searchActive) {
-                            searchActive = false
-                            searchQuery = ""
-                        } else {
-                            searchActive = true
+                ) { innerPadding ->
+                    CompositionLocalProvider(LocalMiuixBackdrop provides null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .miuixLayerBackdrop(quickBackdrop)
+                                .padding(
+                                    top = innerPadding.calculateTopPadding(),
+                                    bottom = innerPadding.calculateBottomPadding(),
+                                    start = 12.dp,
+                                    end = 12.dp
+                                )
+                        ) {
+                            key(sessionKey) {
+                                QuickRecordSheetBody(
+                                    viewModel = viewModel,
+                                    initialDate = initialDate,
+                                    editTxId = editTxId,
+                                    searchActive = searchActive,
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    onDismiss = onDismiss,
+                                    applyNavigationBarsPadding = false,
+                                    expandVertically = true
+                                )
+                            }
                         }
                     }
-                }
-                key(sessionKey) {
-                    QuickRecordSheetBody(
-                        viewModel = viewModel,
-                        initialDate = initialDate,
-                        editTxId = editTxId,
-                        searchActive = searchActive,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onDismiss = onDismiss,
-                        applyNavigationBarsPadding = false,
-                        expandVertically = true
-                    )
                 }
             }
         }
