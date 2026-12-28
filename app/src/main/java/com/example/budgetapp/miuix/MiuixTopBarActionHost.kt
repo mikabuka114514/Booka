@@ -39,7 +39,7 @@ import com.example.budgetapp.miuix.record.CalendarDateSelection
 import com.example.budgetapp.miuix.record.CalendarMode
 import com.example.budgetapp.miuix.record.MiuixRecordTabState
 import com.example.budgetapp.miuix.record.YearStage
-import com.example.budgetapp.ui.AiChatDialogActivity
+import com.example.budgetapp.ui.AiChatActivity
 import com.example.budgetapp.ui.BudgetHistoryActivity
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.util.HapticUtils
@@ -292,7 +292,7 @@ class MiuixTopBarActionHost internal constructor(
     private fun openRecordQuickAi() {
         if (AiConfig.load(context).isEnabledAndReady) {
             HapticUtils.longPress(hostView)
-            AiChatDialogActivity.launch(context)
+            AiChatActivity.startFromBounds(context, null)
         } else {
             MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
         }
@@ -301,7 +301,7 @@ class MiuixTopBarActionHost internal constructor(
     internal fun openDetailsQuickAi() {
         val aiCfg = AiConfig.load(context)
         if (aiCfg.isEnabledAndReady) {
-            AiChatDialogActivity.launch(context)
+            AiChatActivity.startFromBounds(context, null)
         } else {
             MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
         }
@@ -314,7 +314,7 @@ class MiuixTopBarActionHost internal constructor(
             2 -> {
                 val aiCfg = AiConfig.load(context)
                 if (aiCfg.isEnabledAndReady) {
-                    AiChatDialogActivity.launch(context)
+                    AiChatActivity.startFromBounds(context, null)
                 } else {
                     MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
                 }

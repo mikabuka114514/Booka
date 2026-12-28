@@ -9,7 +9,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="io.github.poorka.booka"
-            android:targetClass="com.example.budgetapp.ui.AiChatDialogActivity" />
+            android:targetClass="com.example.budgetapp.ui.AiChatActivity" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
 

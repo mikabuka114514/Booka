@@ -78,7 +78,7 @@ import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
-import com.example.budgetapp.ui.AiChatDialogActivity
+import com.example.budgetapp.ui.AiChatActivity
 import com.example.budgetapp.ui.ImageViewerActivity
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.util.AssetIconHelper
@@ -271,7 +271,7 @@ fun MiuixDetailsPage(
             2 -> {
                 val aiCfg = AiConfig.load(context)
                 if (aiCfg.isEnabledAndReady) {
-                    AiChatDialogActivity.launch(context)
+                    AiChatActivity.startFromBounds(context, null)
                 } else {
                     com.example.budgetapp.miuix.MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
                 }
@@ -284,7 +284,7 @@ fun MiuixDetailsPage(
         val aiCfg = AiConfig.load(context)
         if (aiCfg.isEnabledAndReady) {
             HapticUtils.longPress(hostView)
-            AiChatDialogActivity.launch(context)
+            AiChatActivity.startFromBounds(context, null)
         } else {
             com.example.budgetapp.miuix.MiuixToastHelper.showLong(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
         }
