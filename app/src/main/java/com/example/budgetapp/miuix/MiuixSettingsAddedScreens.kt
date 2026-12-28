@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.BackupManager
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.metrics.AutoTrackAccuracyMetrics
+import com.example.budgetapp.keepalive.AccessibilityExitTracker
+import com.example.budgetapp.keepalive.AccessibilityStatusHelper
 import com.example.budgetapp.metrics.AutoTrackDiagnostics
 import com.example.budgetapp.util.LedgerItemScope
 import com.example.budgetapp.util.TagManager
@@ -317,6 +319,9 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
         com.google.android.accessibility.selecttospeak.SelectToSpeakService.isRunning()
     }
     val systemEnabled = remember(refresh) { AutoTrackDiagnostics.isAutoTrackServiceEnabled(context) }
+    val a11yStatus = remember(refresh) { AccessibilityStatusHelper.getStatus(context) }
+    val lastExitSummary = remember(refresh) { AccessibilityExitTracker.latestSummary(context) }
+    val isColorOs = remember { AccessibilityStatusHelper.isColorOs() }
     val appVersion = remember {
         try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -370,6 +375,34 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                     ) {
                         MetricRow("无障碍服务进程", if (serviceRunning) "运行中" else "未运行")
                         MetricRow("系统无障碍开关", if (systemEnabled) "已启用" else "未启用")
+                        MetricRow(
+                            "综合状态",
+                            when {
+                                systemEnabled && !serviceRunning -> "已启用但未绑定（可能被系统回收）"
+                                a11yStatus == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND -> "已启用但未绑定（可能被系统回收）"
+                                a11yStatus == AccessibilityStatusHelper.Status.SWITCH_OFF -> "开关已关闭"
+                                else -> "运行正常"
+                            }
+                        )
+                        if (!lastExitSummary.isNullOrBlank()) {
+                            MetricRow("最近断线/自愈", lastExitSummary)
+                        }
+                        if (!serviceRunning || a11yStatus != AccessibilityStatusHelper.Status.RUNNING) {
+                            MiuixArrowPreference(
+                                title = if (systemEnabled) "前往重新开启无障碍" else "前往开启无障碍",
+                                summary = if (systemEnabled) {
+                                    "系统开关已开启但进程未运行，重新开关一次或排查后台限制"
+                                } else {
+                                    "打开系统无障碍设置以启用自动记账"
+                                },
+                                onClick = { AccessibilityStatusHelper.openAccessibilitySettings(context) }
+                            )
+                        }
+                        MiuixArrowPreference(
+                            title = if (isColorOs) "ColorOS 权限与后台限制排查" else "权限与后台限制排查",
+                            summary = "检查受限设置、电池优化、自启动与自动撤回权限",
+                            onClick = { navigator?.invoke(MiuixSettingsRoute.KeepAliveSettings) }
+                        )
                         MiuixSwitchPreference(
                             title = "记录诊断统计",
                             summary = "仅本机按应用包名计数，不记录金额/商户/页面原文；关闭后不再记录新数据",

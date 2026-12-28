@@ -21,6 +21,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import com.example.budgetapp.R
 import com.example.budgetapp.database.AppDatabase
+import com.example.budgetapp.keepalive.AccessibilityStatusHelper
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.util.AppIconManager
@@ -48,7 +49,9 @@ class KeepAliveService : Service() {
     private var quietNotification = false
     private var isForegroundStarted = false
     private var lastRenderedSignature: String? = null
-    private var cachedA11yRunning = true
+    private var cachedA11yStatus = AccessibilityStatusHelper.Status.RUNNING
+    private var lastObservedA11yStatus: AccessibilityStatusHelper.Status? = null
+    private var lastDisconnectAlertElapsedMs = 0L
     private var lastA11yCheckElapsedMs = 0L
 
     private val expenseObserver = Observer<Double?> { value ->
@@ -78,8 +81,9 @@ class KeepAliveService : Service() {
     private val periodicStatusCheckRunnable: Runnable = Runnable {
         if (!running) return@Runnable
         try {
-            val previous = cachedA11yRunning
-            val current = queryA11yRunning(forceRefresh = true)
+            val previous = cachedA11yStatus
+            val current = queryA11yStatus(forceRefresh = true)
+            syncA11yDisconnectAlert(previous, current)
             if (current != previous) {
                 scheduleNotificationUpdate()
             }
@@ -218,22 +222,101 @@ class KeepAliveService : Service() {
         }
     }
 
-    private fun queryA11yRunning(forceRefresh: Boolean = false): Boolean {
+    private fun queryA11yStatus(forceRefresh: Boolean = false): AccessibilityStatusHelper.Status {
         val now = android.os.SystemClock.elapsedRealtime()
         if (!forceRefresh && lastA11yCheckElapsedMs > 0L && now - lastA11yCheckElapsedMs < A11Y_STATUS_CACHE_MS) {
-            return cachedA11yRunning
+            return cachedA11yStatus
         }
         lastA11yCheckElapsedMs = now
-        cachedA11yRunning = try {
-            com.example.budgetapp.util.ShizukuManager.isAccessibilityRunning(this)
+        cachedA11yStatus = try {
+            AccessibilityStatusHelper.getStatus(this)
         } catch (_: Throwable) {
-            true
+            AccessibilityStatusHelper.Status.RUNNING
         }
-        return cachedA11yRunning
+        if (lastObservedA11yStatus == null) {
+            lastObservedA11yStatus = cachedA11yStatus
+        }
+        return cachedA11yStatus
+    }
+
+    /**
+     * 仅在无障碍状态从「运行中 → 掉线」跳变时发送一次高可见告警通知（带冷却），
+     * 恢复运行后立即撤回，避免持续打扰用户。
+     */
+    private fun syncA11yDisconnectAlert(
+        previous: AccessibilityStatusHelper.Status,
+        current: AccessibilityStatusHelper.Status,
+    ) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (current == AccessibilityStatusHelper.Status.RUNNING) {
+            try {
+                manager.cancel(ALERT_NOTIFICATION_ID)
+            } catch (_: Throwable) {
+            }
+            lastObservedA11yStatus = current
+            return
+        }
+        val wasRunning = previous == AccessibilityStatusHelper.Status.RUNNING ||
+            lastObservedA11yStatus == AccessibilityStatusHelper.Status.RUNNING
+        lastObservedA11yStatus = current
+        if (!wasRunning) return
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastDisconnectAlertElapsedMs > 0L && now - lastDisconnectAlertElapsedMs < ALERT_COOLDOWN_MS) {
+            return
+        }
+        lastDisconnectAlertElapsedMs = now
+        try {
+            ensureChannel()
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val openSettingsPi = PendingIntent.getActivity(
+                this,
+                REQUEST_CODE_ALERT_OPEN,
+                Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                flags,
+            )
+            val openAppDetailsPi = PendingIntent.getActivity(
+                this,
+                REQUEST_CODE_ALERT_DETAILS,
+                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:$packageName")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                flags,
+            )
+            val title = if (current == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                "无障碍服务已断开"
+            } else {
+                "无障碍开关已关闭"
+            }
+            val body = if (current == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                "服务进程可能被系统回收，点击重新开启或解除后台限制以恢复自动记账"
+            } else {
+                "点击前往系统无障碍设置重新开启自动记账"
+            }
+            val alert = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_booka)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setContentIntent(openSettingsPi)
+                .addAction(0, "去开启", openSettingsPi)
+                .addAction(0, "排查限制", openAppDetailsPi)
+                .build()
+            manager.notify(ALERT_NOTIFICATION_ID, alert)
+        } catch (t: Throwable) {
+            Log.w(TAG, "post disconnect alert failed", t)
+        }
     }
 
     private fun computeRenderSignature(quiet: Boolean): String {
-        val a11yRunning = queryA11yRunning()
+        val a11yStatus = queryA11yStatus()
         val symbol = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .getString("default_currency_symbol", "¥") ?: "¥"
         val showExpense = KeepAliveSettings.isNotificationShowExpense(this)
@@ -246,7 +329,7 @@ class KeepAliveService : Service() {
             0
         }
         return listOf(
-            quiet, AppIconManager.getCurrentIcon(this).key, a11yRunning, symbol, todayExpense, todayIncome,
+            quiet, AppIconManager.getCurrentIcon(this).key, a11yStatus.name, symbol, todayExpense, todayIncome,
             showExpense, showIncome, leftAction, rightAction, accentColor,
             KeepAliveSettings.isEnabled(this)
         ).joinToString("|")
@@ -294,6 +377,13 @@ class KeepAliveService : Service() {
                 setShowBadge(false)
             }
             manager.createNotificationChannel(quietChannel)
+            val alertChannel = NotificationChannel(
+                ALERT_CHANNEL_ID, "无障碍断开提醒", NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "当无障碍自动记账服务意外断开或被关闭时提醒一次"
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(alertChannel)
         }
         channelReady = true
     }
@@ -390,9 +480,15 @@ class KeepAliveService : Service() {
         ensureChannel()
         val channelId = if (quiet) CHANNEL_ID_QUIET else CHANNEL_ID
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val a11yRunning = queryA11yRunning()
+        val a11yStatus = queryA11yStatus()
+        val a11yRunning = a11yStatus == AccessibilityStatusHelper.Status.RUNNING
         if (!a11yRunning) {
-            com.example.budgetapp.keepalive.AccessibilityExitTracker.recordDisconnected(this, "无障碍服务已断开")
+            val reason = if (a11yStatus == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                "无障碍服务未绑定（可能被系统回收）"
+            } else {
+                "无障碍开关已关闭"
+            }
+            com.example.budgetapp.keepalive.AccessibilityExitTracker.recordDisconnected(this, reason)
         } else {
             com.example.budgetapp.keepalive.AccessibilityExitTracker.recordRestored(this, "无障碍运行中")
         }
@@ -403,6 +499,40 @@ class KeepAliveService : Service() {
             PendingIntent.getActivity(this, 0, settingsIntent, flags)
         } else {
             PendingIntent.getActivity(this, 0, AppIconManager.createLaunchIntent(this), flags)
+        }
+        val accentColor = try {
+            com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(this).primary
+        } catch (_: Throwable) {
+            0
+        }
+        // 掉线时退回系统原生通知样式，避免自定义 RemoteViews 收支数字遮住告警标题。
+        if (!a11yRunning) {
+            val title = if (a11yStatus == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                "无障碍已断开，点此恢复"
+            } else {
+                "无障碍开关已关闭，点此开启"
+            }
+            val subtitle = if (a11yStatus == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                "服务进程可能被系统回收，点击重新开关或排查后台限制"
+            } else {
+                "点击前往系统无障碍设置恢复自动记账"
+            }
+            val alertBuilder = NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(R.drawable.ic_stat_booka)
+                .setContentTitle(title)
+                .setContentText(subtitle)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(subtitle))
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .setContentIntent(contentIntent)
+                .addAction(0, "去开启", contentIntent)
+            AppIconManager.getNotificationLargeIcon(this)?.let { alertBuilder.setLargeIcon(it) }
+            if (accentColor != 0) alertBuilder.setColor(accentColor)
+            return alertBuilder.build()
         }
         // 展开通知后的「记一笔」快捷操作，直接进入记账编辑页（与悬浮交易窗/小组件同一入口）。
         val quickAddIntent = Intent(this, MiuixRecordEditorActivity::class.java).apply {
@@ -416,11 +546,6 @@ class KeepAliveService : Service() {
         val symbol = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .getString("default_currency_symbol", "¥")
             ?.takeIf { it.isNotBlank() } ?: "¥"
-        val accentColor = try {
-            com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(this).primary
-        } catch (_: Throwable) {
-            0
-        }
         // 自定义布局：左侧竖排「支出 / 收入」（可分别开关），右侧两个可自定义快捷图标按钮。
         val showExpense = KeepAliveSettings.isNotificationShowExpense(this)
         val showIncome = KeepAliveSettings.isNotificationShowIncome(this)
@@ -437,13 +562,11 @@ class KeepAliveService : Service() {
             bindActionButton(this, R.id.btn_keep_alive_right, rightAction, quickAddPendingIntent, REQUEST_CODE_RIGHT_ACTION, flags)
         }
         val titleText = when {
-            !a11yRunning -> "无障碍已断开，点此重新开启"
             showExpense -> "今日支出 $expenseText"
             showIncome -> "今日收入 $incomeText"
             else -> "后台保活运行中"
         }
         val subtitleText = when {
-            !a11yRunning -> "点击前往系统无障碍设置恢复自动记账"
             showExpense && showIncome -> "今日收入 $incomeText"
             else -> ""
         }
@@ -554,14 +677,19 @@ class KeepAliveService : Service() {
         private const val TAG = "TallyKeepAlive"
         private const val CHANNEL_ID = "tally_keep_alive"
         private const val CHANNEL_ID_QUIET = "tally_keep_alive_quiet"
+        private const val ALERT_CHANNEL_ID = "tally_a11y_alert"
         private const val NOTIFICATION_ID = 9999
         private const val NOTIFICATION_ID_QUIET = 9998
+        private const val ALERT_NOTIFICATION_ID = 9997
         private const val REQUEST_CODE_QUICK_ADD = 1001
         private const val REQUEST_CODE_LEFT_ACTION = 1002
         private const val REQUEST_CODE_RIGHT_ACTION = 1003
+        private const val REQUEST_CODE_ALERT_OPEN = 1004
+        private const val REQUEST_CODE_ALERT_DETAILS = 1005
         const val ACTION_TRIGGER_SCREENSHOT = "com.example.budgetapp.action.TRIGGER_SCREENSHOT"
         private const val A11Y_STATUS_CACHE_MS = 2500L
         private const val PERIODIC_STATUS_CHECK_MS = 30_000L
+        private const val ALERT_COOLDOWN_MS = 10 * 60_000L
 
         @Volatile
         private var running = false

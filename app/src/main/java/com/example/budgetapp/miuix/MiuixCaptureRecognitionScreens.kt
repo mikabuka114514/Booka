@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +37,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +53,7 @@ import com.example.budgetapp.capture.CaptureActivity
 import com.example.budgetapp.capture.CaptureSettings
 import com.example.budgetapp.capture.ScreenshotBubbleSettings
 import com.example.budgetapp.keepalive.AccessibilityExitTracker
+import com.example.budgetapp.keepalive.AccessibilityStatusHelper
 import com.example.budgetapp.keepalive.KeepAliveSettings
 import com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper
 import com.example.budgetapp.recognition.RecognitionSettings
@@ -485,6 +489,8 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
     var shizukuPermission by remember { mutableStateOf(ShizukuManager.hasShizukuPermission()) }
     val rootAvailable = remember { PrivilegedKeepAliveHelper.isRootAvailable() }
     var a11yRunning by remember { mutableStateOf(ShizukuManager.isAccessibilityRunning(context)) }
+    var a11yStatus by remember { mutableStateOf(AccessibilityStatusHelper.getStatus(context)) }
+    val isColorOs = remember { AccessibilityStatusHelper.isColorOs() }
     var lastExitSummary by remember { mutableStateOf(AccessibilityExitTracker.latestSummary(context)) }
     var autoHealA11y by remember {
         mutableStateOf(KeepAliveSettings.isAutoHealAccessibilityEnabled(context))
@@ -498,7 +504,9 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
         writeSecureGranted = PrivilegedKeepAliveHelper.hasWriteSecureSettings(context)
         shizukuAvailable = ShizukuManager.isShizukuAvailable()
         shizukuPermission = ShizukuManager.hasShizukuPermission()
-        a11yRunning = ShizukuManager.isAccessibilityRunning(context)
+        val nextStatus = AccessibilityStatusHelper.getStatus(context)
+        a11yStatus = nextStatus
+        a11yRunning = nextStatus == AccessibilityStatusHelper.Status.RUNNING
         lastExitSummary = AccessibilityExitTracker.latestSummary(context)
         rootKeepAlive = KeepAliveSettings.isRootKeepAliveEnabled(context)
     }
@@ -533,22 +541,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
 
     val openBatterySettings: () -> Unit = {
         HapticUtils.tap(hostView)
-        try {
-            context.startActivity(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-        } catch (t: Throwable) {
-            try {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-            } catch (_: Throwable) {
-                MiuixToastHelper.showLong(context, "无法打开电池优化设置，请手动前往系统设置")
-            }
-        }
+        AccessibilityStatusHelper.openBatteryOptimization(context)
     }
 
     var showNotificationDisplay by remember { mutableStateOf(false) }
@@ -588,6 +581,147 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
+                }
+            }
+
+            item {
+                val dotColor = when (a11yStatus) {
+                    AccessibilityStatusHelper.Status.RUNNING -> Color(0xFF22C55E)
+                    AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND -> Color(0xFFF59E0B)
+                    AccessibilityStatusHelper.Status.SWITCH_OFF -> Color(0xFFEF4444)
+                }
+                SmallTitle(text = "无障碍运行状态")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = AccessibilityStatusHelper.statusTitle(a11yStatus),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = AccessibilityStatusHelper.statusSummary(a11yStatus),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        if (!lastExitSummary.isNullOrBlank()) {
+                            Text(
+                                text = "最近记录：$lastExitSummary",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        if (a11yStatus != AccessibilityStatusHelper.Status.RUNNING) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = if (a11yStatus == AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND) {
+                                        "前往重新开启"
+                                    } else {
+                                        "前往开启无障碍"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .clickable {
+                                            HapticUtils.tap(hostView)
+                                            AccessibilityStatusHelper.openAccessibilitySettings(context)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(
+                    text = if (isColorOs) "ColorOS 权限与后台限制检查" else "权限与后台限制检查",
+                )
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    MiuixArrowPreference(
+                        title = "1. 允许受限设置",
+                        summary = if (isColorOs) {
+                            "ColorOS 无障碍开关置灰时：点此进入应用信息 → 右上角 ⋮ → 允许受限设置"
+                        } else {
+                            "若无障碍开关置灰：点此进入应用信息 → 右上角 ⋮ → 允许受限设置"
+                        },
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            AccessibilityStatusHelper.openAppDetails(context)
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "2. 电池优化与完全后台行为",
+                        summary = if (ignoringBattery) {
+                            "已加入电池优化白名单 ✓；ColorOS 建议同时在「耗电管理」开启「允许完全后台行为」"
+                        } else {
+                            "待设置：点击申请忽略电池优化，并在「耗电管理」开启「允许完全后台行为」"
+                        },
+                        onClick = openBatterySettings,
+                    )
+                    MiuixArrowPreference(
+                        title = "3. 自启动与关联启动",
+                        summary = if (isColorOs) {
+                            "防止 ColorOS 拦截后台恢复；点此前往自启动管理开启"
+                        } else {
+                            "点此尝试打开自启动管理，若未直达请在应用详情中手动开启"
+                        },
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            AccessibilityStatusHelper.openColorOsAutoStart(context)
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "4. 关闭「暂停未使用应用活动」",
+                        summary = "防止长期未打开应用时被系统自动撤回权限或休眠",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            AccessibilityStatusHelper.openAutoRevokeSettings(context)
+                        },
+                    )
+                    MiuixArrowPreference(
+                        title = "5. 多任务卡片加锁",
+                        summary = "上滑进入最近任务 → 点布卡记账卡片右上角 ⋮ → 锁定，避免一键清理杀后台",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            MiuixToastHelper.showLong(context, "请在系统最近任务中为布卡记账卡片加锁")
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = "无障碍与 OCR 说明")
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = AccessibilityStatusHelper.DISCLOSURE_TEXT,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(16.dp),
+                    )
                 }
             }
 

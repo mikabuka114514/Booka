@@ -4,12 +4,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,15 +26,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.budgetapp.keepalive.AccessibilityStatusHelper
 import com.example.budgetapp.ui.AssistantManagerActivity
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 自动记账统一入口：把原先散落在设置根页的「记账助手设置 / 识别方式 / 截图方式」
@@ -73,11 +90,21 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
     var silentPostToast by remember { mutableStateOf(assistantConfig.isSilentPostToastEnabled) }
     var autoStripOrderNo by remember { mutableStateOf(assistantConfig.isAutoStripOrderNoEnabled) }
     var lowConfidenceConfirm by remember { mutableStateOf(assistantConfig.isLowConfidenceConfirmEnabled) }
+    var a11yStatus by remember { mutableStateOf(AccessibilityStatusHelper.getStatus(context)) }
+    val isColorOs = remember { AccessibilityStatusHelper.isColorOs() }
     var silentPost by remember { mutableStateOf(assistantConfig.isAutoTrackSilentPostEnabled) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val previousStatus = a11yStatus
+                val nextStatus = AccessibilityStatusHelper.getStatus(context)
+                a11yStatus = nextStatus
+                if (previousStatus != AccessibilityStatusHelper.Status.RUNNING &&
+                    nextStatus == AccessibilityStatusHelper.Status.RUNNING
+                ) {
+                    MiuixToastHelper.showShort(context, "无障碍自动记账已就绪")
+                }
                 recognitionLabel = com.example.budgetapp.recognition.RecognitionSettings.label(
                     com.example.budgetapp.recognition.RecognitionSettings.getMode(context)
                 )
@@ -103,16 +130,16 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
         focusedKey = target
         val sectionIndex = when {
             target.contains("AI 兜底", ignoreCase = true) || target.contains("无感", ignoreCase = true) ||
-                target.contains("截图", ignoreCase = true) || target.contains("识别方式", ignoreCase = true) -> 1
+                target.contains("截图", ignoreCase = true) || target.contains("识别方式", ignoreCase = true) -> 2
             target.contains("智能补全", ignoreCase = true) || target.contains("早中晚", ignoreCase = true) ||
                 target.contains("定位", ignoreCase = true) || target.contains("关联账户", ignoreCase = true) ||
                 target.contains("记忆类别", ignoreCase = true) || target.contains("标签", ignoreCase = true) ||
-                target.contains("单号", ignoreCase = true) -> 2
+                target.contains("单号", ignoreCase = true) -> 3
             target.contains("静默", ignoreCase = true) || target.contains("重复", ignoreCase = true) ||
                 target.contains("退款", ignoreCase = true) || target.contains("大额", ignoreCase = true) ||
-                target.contains("置信度", ignoreCase = true) || target.contains("确认与入账", ignoreCase = true) -> 3
-            target.contains("快捷", ignoreCase = true) || target.contains("识屏", ignoreCase = true) -> 4
-            else -> 0
+                target.contains("置信度", ignoreCase = true) || target.contains("确认与入账", ignoreCase = true) -> 4
+            target.contains("快捷", ignoreCase = true) || target.contains("识屏", ignoreCase = true) -> 5
+            else -> 1
         }
         kotlinx.coroutines.delay(150)
         listState.animateScrollToItem(sectionIndex)
@@ -130,6 +157,83 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                val dotColor = when (a11yStatus) {
+                    AccessibilityStatusHelper.Status.RUNNING -> Color(0xFF22C55E)
+                    AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND -> Color(0xFFF59E0B)
+                    AccessibilityStatusHelper.Status.SWITCH_OFF -> Color(0xFFEF4444)
+                }
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = AccessibilityStatusHelper.statusTitle(a11yStatus),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = AccessibilityStatusHelper.statusSummary(a11yStatus),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (a11yStatus != AccessibilityStatusHelper.Status.RUNNING) {
+                                Text(
+                                    text = "去开启",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .clickable {
+                                            AccessibilityStatusHelper.openAccessibilitySettings(context)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                            Text(
+                                text = if (isColorOs) "排查 ColorOS 限制" else "保活与限制排查",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .clickable {
+                                        navigator?.invoke(MiuixSettingsRoute.KeepAliveSettings)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
+                        }
+                        Text(
+                            text = AccessibilityStatusHelper.DISCLOSURE_TEXT,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
             item {
                 SmallTitle(text = "自动记账通道")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
