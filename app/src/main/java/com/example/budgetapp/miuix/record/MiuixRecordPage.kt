@@ -108,7 +108,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.miuix.isMiuixDarkTheme
-import com.example.budgetapp.ui.AiChatDialogActivity
 import com.example.budgetapp.ui.SettingsActivity
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils

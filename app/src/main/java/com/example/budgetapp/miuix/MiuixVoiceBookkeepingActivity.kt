@@ -33,7 +33,7 @@ import java.util.Locale
  * 设计要点：
  * 1. 语音转写只调用 Android 系统自带的语音识别（{@link SpeechRecognizer}），不再录制音频上传给音频大模型；
  * 2. 整个界面为 MIUIX / HyperOS 风格的底部弹窗，由 Compose 自绘遮罩、圆角卡片与拖拽关闭；
- * 3. 与「AI 记账助手」（{@link com.example.budgetapp.ui.AiChatDialogActivity}）完全解耦，
+ * 3. 与「AI 记账助手」（{@link com.example.budgetapp.ui.AiChatActivity}）完全解耦，
  *    触发语音记账时只弹出本弹窗，不再连带打开聊天界面。
  */
 class MiuixVoiceBookkeepingActivity : AppCompatActivity() {
