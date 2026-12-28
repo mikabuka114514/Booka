@@ -113,16 +113,28 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()) {
             splashScreen.setOnExitAnimationListener(provider -> {
                 View splashView = provider.getView();
-                View iconView = provider.getIconView();
+                View iconView = null;
+                try {
+                    // Android 12+ 部分 ROM（如 OnePlus/ColorOS）退出启动页时 platformView.iconView 可能为 null，
+                    // core-splashscreen 1.0.1 内部使用非空断言 `!!`（R8 后表现为 Object.getClass() NPE）。
+                    iconView = provider.getIconView();
+                } catch (RuntimeException ignored) {
+                }
+                if (splashView == null) {
+                    provider.remove();
+                    return;
+                }
                 AccelerateInterpolator interpolator = new AccelerateInterpolator();
 
-                iconView.animate()
-                        .scaleX(1.12f)
-                        .scaleY(1.12f)
-                        .alpha(0f)
-                        .setDuration(260L)
-                        .setInterpolator(interpolator)
-                        .start();
+                if (iconView != null) {
+                    iconView.animate()
+                            .scaleX(1.12f)
+                            .scaleY(1.12f)
+                            .alpha(0f)
+                            .setDuration(260L)
+                            .setInterpolator(interpolator)
+                            .start();
+                }
 
                 splashView.animate()
                         .alpha(0f)
