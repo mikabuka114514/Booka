@@ -55,7 +55,7 @@ body:
     id: detail
     attributes:
       label: "问题现象与报错信息"
-      description: "请描述操作步骤、失败提示、导入数量差异或字段错乱情况。"
+      description: "请描述操作步骤、失败提示、导入数量差异或字段错乱情况；如有报错弹窗，可直接拖入脱敏截图或 .log / .txt 日志文件。"
     validations:
       required: true
 
