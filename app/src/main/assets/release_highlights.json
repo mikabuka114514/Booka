@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "5.0.7",
+      "platform": "android",
+      "title": "5.0.7 版本亮点",
+      "summary": "",
+      "items": [
+        "启动页：避免退出启动页时 iconView 为空触发 NPE 并升级 core-splashscreen 至 1.2.0",
+        "确认窗/AI：避免确认记账金额被按钮裁切，未设预算时不再误判超支",
+        "设置：修复新功能卡片与设置搜索跳转未传递具体关键词导致无法自动定位",
+        "README/官网：同步 v5.0 功能与 schema v50，更换新截图并改为 2×5 布局"
+      ]
+    },
+    {
       "version": "5.0.6.7",
       "platform": "android",
       "title": "5.0.6.7 版本亮点",
