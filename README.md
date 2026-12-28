@@ -269,6 +269,7 @@ Booka/
 │   │   ├── batch/           # 批量编辑、安全删除与 5 分钟撤销
 │   │   ├── budget/          # 预算计算与月度口径
 │   │   ├── capture/         # 截图记账（MediaProjection / Shizuku / Root）
+│   │   ├── coui/            # 独立 COUI-Kit 主题预览（与 Miuix 完全隔离）
 │   │   ├── database/        # Room 实体、DAO 与迁移（schema v50）
 │   │   ├── entrytemplate/   # 记账模板
 │   │   ├── hyperai/         # HyperAI 桥接与 OCR 引擎
@@ -304,7 +305,7 @@ Booka/
 | 层次 | 选型 |
 |---|---|
 | 语言 / 构建 | Java 21 · Kotlin 2.4.21 · Gradle 9.3.1 · AGP 9.1.1 |
-| UI | Jetpack Compose · Miuix `0.9.5-rc06` OS4 · ViewBinding |
+| UI | Jetpack Compose · Miuix `0.9.5-rc06` OS4 · COUI-Kit `17.0.3-alpha2` · ViewBinding |
 | 数据与架构 | Room `2.6.1`（schema v50）· ViewModel + LiveData · WorkManager `2.9.0` |
 | 离线推理 | ONNX Runtime `1.22.0`（PP-OCRv6 Small + `bge-small-zh-v1.5`）· ML Kit 中文 OCR `16.0.1` |
 | 网络与导入 | OkHttp `4.12.0` · WebDAV · `jxl` `2.6.12` + 自研 `.xlsx` 解析 · pdfbox-android `2.0.27.0` · ZXing `3.5.3` |
@@ -318,6 +319,7 @@ Booka/
 
 - **仅 `arm64-v8a`**：不提供 32 位与 x86 安装包，x86 模拟器无法安装。
 - **Android 13 以下**：Miuix OS4 实时模糊与陀螺仪边缘高光降级为普通材质。
+- **COUI 独立主题**：入口位于「设置 → 主题设置 → COUI 独立主题」，独立 `ComponentActivity` 与主题树，与 Miuix 互不干扰；仅支持 Android 12（API 31）及以上（API 34+ 启用顶栏玻璃按钮，API 31–33 安全降级）。
 - **微信节点保护**：8.0.81+ 部分页面不暴露无障碍文本，请改用分享 / 截图 / 手动确认。
 - **小爱 Hook**：仅支持 HyperOS 4 + LSPosed，其他环境自动不生效。
 - **离线组件包**：首次使用离线 OCR / 向量分类需下载组件包，直连受限时支持手动导入 zip。
@@ -338,7 +340,7 @@ Booka/
 ## 致谢
 
 - [cypressincloud/Tally](https://github.com/cypressincloud/Tally) — 上游基础项目
-- [Miuix](https://github.com/compose-miuix-ui/miuix) · [Jetpack Compose](https://developer.android.com/jetpack) · [ONNX Runtime](https://github.com/microsoft/onnxruntime) · [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5)
+- [Miuix](https://github.com/compose-miuix-ui/miuix) · [COUI-Kit](https://github.com/ItosEO/COUI-Kit) · [Jetpack Compose](https://developer.android.com/jetpack) · [ONNX Runtime](https://github.com/microsoft/onnxruntime) · [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5)
 - [OkHttp](https://square.github.io/okhttp/) · [ZXing](https://github.com/zxing/zxing) · [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart) · [jxl](https://sourceforge.net/projects/jexcelapi/) · [pdfbox-android](https://github.com/TomRoush/PdfBox-Android) · [Shizuku API](https://github.com/RikkaApps/Shizuku-API) · [lunar-java](https://github.com/6tail/lunar-java)
 - [Hyper-pick-up-code](https://github.com/badnng/Hyper-pick-up-code) — 截图与无障碍快捷触发实现参考（AGPL 3.0）
 
