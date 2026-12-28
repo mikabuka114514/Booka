@@ -1,21 +1,20 @@
 package com.example.budgetapp.util;
 
 import android.app.Notification;
+import android.os.Build;
 import android.os.Bundle;
 
 /**
- * 多厂商实况通知 / 灵动胶囊协议适配接口。
+ * 多厂商实况通知协议适配接口。
  * <p>
- * 仅通过 Notification Extras 附加厂商公开/常见字段，任何不支持的机型或异常都会
- * 安全降级为普通通知，不引入额外跨应用插件依赖。
+ * 当前仅保留小米超级岛（见 {@link SuperIslandNotifier}）与 ColorOS 流体云（Android 16+ 原生 Live Updates），
+ * 其余机型安全降级为普通通知。
  */
 public interface OemLiveNoticeAdapter {
 
     enum Platform {
         XIAOMI_HYPEROS("小米 / Redmi（HyperOS）", "小米超级岛 / 焦点通知"),
         OPPO_COLOROS("OPPO / 一加 / 真我（ColorOS）", "流体云"),
-        VIVO_ORIGINOS("vivo / iQOO（OriginOS）", "原子岛"),
-        HONOR_MAGICOS("荣耀（MagicOS）", "灵动胶囊"),
         NONE("标准 Android", "普通通知");
 
         public final String displayName;
@@ -31,8 +30,15 @@ public interface OemLiveNoticeAdapter {
 
     boolean attachLiveExtras(Notification.Builder builder, String title, String content, String amountText, boolean ongoing);
 
-    /** OPPO / 一加 / 真我（ColorOS 流体云 / SeedlingCard 扩展参数） */
+    /**
+     * OPPO / 一加 / 真我（ColorOS 16+ 流体云）。
+     * 通过 Android 16（API 36+）原生 Live Updates（Promoted Ongoing Notifications）接入；
+     * 低版本系统安全降级为普通高优先级通知，不再写入无效的私有 oplus.seedling.card.* 字段。
+     */
     final class OppoColorOsAdapter implements OemLiveNoticeAdapter {
+        static final String EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing";
+        static final int MAX_SHORT_CRITICAL_TEXT_LEN = 12;
+
         @Override
         public Platform platform() {
             return Platform.OPPO_COLOROS;
@@ -40,70 +46,35 @@ public interface OemLiveNoticeAdapter {
 
         @Override
         public boolean attachLiveExtras(Notification.Builder builder, String title, String content, String amountText, boolean ongoing) {
-            if (builder == null) return false;
+            if (builder == null || Build.VERSION.SDK_INT < 36) {
+                return false;
+            }
             try {
+                // Android 16+ Live Updates / ColorOS 流体云要求通知为 ongoing 且声明提升标志
+                builder.setOngoing(true);
+                builder.setAutoCancel(false);
                 Bundle extras = new Bundle();
-                extras.putString("oplus.seedling.card.title", title);
-                extras.putString("oplus.seedling.card.content", content);
-                extras.putString("oplus.seedling.card.highlight", amountText);
-                extras.putBoolean("oplus.seedling.card.ongoing", ongoing);
-                extras.putInt("oplus.live.notice.type", ongoing ? 1 : 2);
+                extras.putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true);
                 builder.addExtras(extras);
+
+                String shortText = buildShortCriticalText(amountText, title);
+                if (!shortText.isEmpty()) {
+                    builder.setShortCriticalText(shortText);
+                }
                 return true;
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
                 return false;
             }
         }
-    }
 
-    /** vivo / iQOO（OriginOS 原子岛 / SuperX 实况扩展参数） */
-    final class VivoOriginOsAdapter implements OemLiveNoticeAdapter {
-        @Override
-        public Platform platform() {
-            return Platform.VIVO_ORIGINOS;
-        }
-
-        @Override
-        public boolean attachLiveExtras(Notification.Builder builder, String title, String content, String amountText, boolean ongoing) {
-            if (builder == null) return false;
-            try {
-                Bundle extras = new Bundle();
-                extras.putBoolean("vivo.notification.superx.enable", true);
-                extras.putString("vivo.notification.superx.title", title);
-                extras.putString("vivo.notification.superx.content", content);
-                extras.putString("vivo.notification.superx.shortText", amountText);
-                extras.putBoolean("vivo.notification.superx.ongoing", ongoing);
-                builder.addExtras(extras);
-                return true;
-            } catch (Exception ignored) {
-                return false;
+        static String buildShortCriticalText(String amountText, String fallbackTitle) {
+            String raw = amountText != null && !amountText.trim().isEmpty()
+                    ? amountText.trim()
+                    : (fallbackTitle == null ? "" : fallbackTitle.trim());
+            if (raw.length() <= MAX_SHORT_CRITICAL_TEXT_LEN) {
+                return raw;
             }
-        }
-    }
-
-    /** 荣耀（MagicOS 灵动胶囊 / YOYO KitProvider 扩展参数） */
-    final class HonorMagicOsAdapter implements OemLiveNoticeAdapter {
-        @Override
-        public Platform platform() {
-            return Platform.HONOR_MAGICOS;
-        }
-
-        @Override
-        public boolean attachLiveExtras(Notification.Builder builder, String title, String content, String amountText, boolean ongoing) {
-            if (builder == null) return false;
-            try {
-                Bundle extras = new Bundle();
-                extras.putBoolean("honor.capsule.enable", true);
-                extras.putString("honor.capsule.title", title);
-                extras.putString("honor.capsule.content", content);
-                extras.putString("honor.capsule.highlight", amountText);
-                extras.putString("honor.kit.provider", "yoyo_live_notice");
-                extras.putBoolean("honor.capsule.ongoing", ongoing);
-                builder.addExtras(extras);
-                return true;
-            } catch (Exception ignored) {
-                return false;
-            }
+            return raw.substring(0, MAX_SHORT_CRITICAL_TEXT_LEN);
         }
     }
 }

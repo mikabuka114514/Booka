@@ -37,8 +37,6 @@ public final class SuperIslandNotifier {
     public static final String MODE_FLOATING = "floating";
     public static final String MODE_SUPER_ISLAND = "super_island";
     public static final String MODE_OPPO_FLUID = "oppo_fluid";
-    public static final String MODE_VIVO_ATOMIC = "vivo_atomic";
-    public static final String MODE_HONOR_CAPSULE = "honor_capsule";
     public static final String MODE_LIVE = "live";
 
     private static final String PREFS_NAME = "app_prefs";
@@ -71,8 +69,15 @@ public final class SuperIslandNotifier {
     public static String getMode(Context context) {
         if (context == null) return MODE_FLOATING;
         String fallback = canShowIsland(context) ? MODE_SUPER_ISLAND : MODE_FLOATING;
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        String saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_MODE, fallback);
+        if (MODE_FLOATING.equals(saved)
+                || MODE_SUPER_ISLAND.equals(saved)
+                || MODE_OPPO_FLUID.equals(saved)
+                || MODE_LIVE.equals(saved)) {
+            return saved;
+        }
+        return fallback;
     }
 
     public static void setMode(Context context, String mode) {
@@ -80,8 +85,6 @@ public final class SuperIslandNotifier {
         if (!MODE_FLOATING.equals(mode)
                 && !MODE_SUPER_ISLAND.equals(mode)
                 && !MODE_OPPO_FLUID.equals(mode)
-                && !MODE_VIVO_ATOMIC.equals(mode)
-                && !MODE_HONOR_CAPSULE.equals(mode)
                 && !MODE_LIVE.equals(mode)) {
             return;
         }
@@ -91,6 +94,34 @@ public final class SuperIslandNotifier {
 
     public static boolean isIslandAvailable(Context context) {
         return context != null && canShowIsland(context);
+    }
+
+    /** 是否支持 Android 16+ 原生实况更新（ColorOS 16+ 流体云等）。 */
+    public static boolean canPostPromotedNotifications(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < 36) {
+            return false;
+        }
+        try {
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            return manager != null && manager.canPostPromotedNotifications();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 构造跳转到系统「实况通知/提升通知」授权页的 Intent（API 36+）。 */
+    public static Intent createPromotedNotificationSettingsIntent(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < 36) {
+            return null;
+        }
+        return new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private static boolean shouldUseOppoFluid(String mode) {
+        return MODE_OPPO_FLUID.equals(mode)
+                || (MODE_LIVE.equals(mode) && OemLiveNoticeRouter.detectPlatform() == OemLiveNoticeAdapter.Platform.OPPO_COLOROS);
     }
 
     /** 记账成功后调用；内部切到后台线程做能力探测与发送。 */
@@ -119,12 +150,19 @@ public final class SuperIslandNotifier {
     public static boolean showProgress(Context context, String shortLabel, String content) {
         if (context == null) return false;
         final Context app = context.getApplicationContext();
-        if (!isEnabled(app) || !MODE_SUPER_ISLAND.equals(getMode(app)) || !canShowIsland(app)) {
+        if (!isEnabled(app)) {
             return false;
         }
+        String mode = getMode(app);
         String label = (shortLabel == null || shortLabel.trim().isEmpty()) ? "识别中" : shortLabel.trim();
         String text = (content == null || content.trim().isEmpty()) ? "正在处理…" : content.trim();
-        return postIslandStatus(app, label, text, label, "", true, 0, 30_000L);
+        if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(app)) {
+            return postIslandStatus(app, label, text, label, "", true, 0, 30_000L);
+        }
+        if (shouldUseOppoFluid(mode) && canPostPromotedNotifications(app)) {
+            return postPromotedStatus(app, label, text, label, 30_000L);
+        }
+        return false;
     }
 
     /**
@@ -134,13 +172,20 @@ public final class SuperIslandNotifier {
     public static boolean showDedupBlocked(Context context, String sourceTag, double amount, boolean mergedFields) {
         if (context == null) return false;
         final Context app = context.getApplicationContext();
-        if (!isEnabled(app) || !MODE_SUPER_ISLAND.equals(getMode(app)) || !canShowIsland(app)) {
+        if (!isEnabled(app)) {
             return false;
         }
+        String mode = getMode(app);
         String amtText = "¥" + String.format(Locale.CHINA, "%.2f", amount);
         String src = (sourceTag == null || sourceTag.trim().isEmpty()) ? "防重复" : sourceTag.trim();
         String detail = mergedFields ? (src + " · 已合并字段") : (src + " · 已跳过");
-        return postIslandStatus(app, "已拦截重复", detail, "已拦截 " + amtText, amtText, false, 4, 15_000L);
+        if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(app)) {
+            return postIslandStatus(app, "已拦截重复", detail, "已拦截 " + amtText, amtText, false, 4, 15_000L);
+        }
+        if (shouldUseOppoFluid(mode) && canPostPromotedNotifications(app)) {
+            return postPromotedStatus(app, "已拦截重复", detail, amtText, 15_000L);
+        }
+        return false;
     }
 
     /** 关闭当前超级岛/记账通知（例如识别失败或改走手动确认窗时）。 */
@@ -255,6 +300,54 @@ public final class SuperIslandNotifier {
         }
     }
 
+    private static boolean postPromotedStatus(
+            Context context,
+            String title,
+            String content,
+            String shortCriticalText,
+            long timeoutAfterMs
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return false;
+
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID_FLOATING, "记账提醒（悬浮/实况）", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("记账成功后的提醒通知");
+        manager.createNotificationChannel(channel);
+
+        Intent openIntent = AppIconManager.createLaunchIntent(context)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID_FLOATING)
+                .setSmallIcon(R.drawable.ic_stat_booka)
+                .setLargeIcon(AppIconManager.getNotificationLargeIcon(context))
+                .setContentTitle(title)
+                .setContentText(content)
+                .setContentIntent(contentIntent)
+                .setOnlyAlertOnce(true)
+                .setTimeoutAfter(timeoutAfterMs);
+
+        boolean promoted = OemLiveNoticeRouter.attachExtrasForPlatform(
+                OemLiveNoticeAdapter.Platform.OPPO_COLOROS, builder, title, content, shortCriticalText, true);
+        if (!promoted) {
+            return false;
+        }
+        try {
+            manager.notify(NOTIFICATION_ID, builder.build());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private static boolean post(Context context, Transaction transaction) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -267,8 +360,6 @@ public final class SuperIslandNotifier {
         String mode = getMode(context);
         boolean useFloatingChannel = MODE_FLOATING.equals(mode)
                 || MODE_OPPO_FLUID.equals(mode)
-                || MODE_VIVO_ATOMIC.equals(mode)
-                || MODE_HONOR_CAPSULE.equals(mode)
                 || MODE_LIVE.equals(mode);
         String channelId = useFloatingChannel ? CHANNEL_ID_FLOATING : CHANNEL_ID;
         int importance = useFloatingChannel ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT;
@@ -318,12 +409,15 @@ public final class SuperIslandNotifier {
         boolean islandShown = false;
         if (MODE_SUPER_ISLAND.equals(mode) && canShowIsland(context)) {
             islandShown = attachIslandParams(context, builder, contentIntent, typeLabel, amountText, categoryText, title);
-        } else if (MODE_OPPO_FLUID.equals(mode)) {
-            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.OPPO_COLOROS, builder, title, content, amountText, false);
-        } else if (MODE_VIVO_ATOMIC.equals(mode)) {
-            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.VIVO_ORIGINOS, builder, title, content, amountText, false);
-        } else if (MODE_HONOR_CAPSULE.equals(mode)) {
-            OemLiveNoticeRouter.attachExtrasForPlatform(OemLiveNoticeAdapter.Platform.HONOR_MAGICOS, builder, title, content, amountText, false);
+        } else if (shouldUseOppoFluid(mode)) {
+            if (canPostPromotedNotifications(context)) {
+                // 流体云（Android 16+ Live Updates）要求 ongoing；缩短 timeoutAfter 让记账结果自动收起
+                islandShown = OemLiveNoticeRouter.attachExtrasForPlatform(
+                        OemLiveNoticeAdapter.Platform.OPPO_COLOROS, builder, title, content, amountText, true);
+                if (islandShown) {
+                    builder.setTimeoutAfter(15_000L);
+                }
+            }
         } else if (MODE_LIVE.equals(mode)) {
             // 非小米机型尝试厂商实况协议；不支持时直接降级为普通高优先级弹出通知
             OemLiveNoticeRouter.attachNonXiaomiLiveExtras(builder, title, content, amountText, false);

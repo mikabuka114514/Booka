@@ -525,9 +525,7 @@ fun MiuixSettingsScreen(
                                         val remindModes = listOf(
                                             com.example.budgetapp.util.SuperIslandNotifier.MODE_FLOATING to "弹出悬浮通知",
                                             com.example.budgetapp.util.SuperIslandNotifier.MODE_SUPER_ISLAND to "小米超级岛",
-                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_OPPO_FLUID to "OPPO 流体云",
-                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_VIVO_ATOMIC to "vivo 原子岛",
-                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_HONOR_CAPSULE to "荣耀灵动胶囊",
+                                            com.example.budgetapp.util.SuperIslandNotifier.MODE_OPPO_FLUID to "ColorOS 流体云",
                                             com.example.budgetapp.util.SuperIslandNotifier.MODE_LIVE to "实况通知（自动适配）"
                                         )
                                         val selectedRemindIndex = remindModes.indexOfFirst { it.first == superIslandMode }.coerceAtLeast(0)
@@ -542,6 +540,27 @@ fun MiuixSettingsScreen(
                                                 superIslandMode = next
                                             }
                                         )
+                                        val isOppoFluidSelected = superIslandMode == com.example.budgetapp.util.SuperIslandNotifier.MODE_OPPO_FLUID ||
+                                            (superIslandMode == com.example.budgetapp.util.SuperIslandNotifier.MODE_LIVE &&
+                                                com.example.budgetapp.util.OemLiveNoticeRouter.detectPlatform() ==
+                                                    com.example.budgetapp.util.OemLiveNoticeAdapter.Platform.OPPO_COLOROS)
+                                        if (isOppoFluidSelected &&
+                                            android.os.Build.VERSION.SDK_INT >= 36 &&
+                                            !com.example.budgetapp.util.SuperIslandNotifier.canPostPromotedNotifications(context)
+                                        ) {
+                                            ArrowPreference(
+                                                title = "开启实况通知权限",
+                                                summary = "ColorOS 16+ 流体云需在系统设置中允许本应用展示实况通知",
+                                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notifications, Color(0xFF00B86B)) },
+                                                onClick = {
+                                                    val intent = com.example.budgetapp.util.SuperIslandNotifier
+                                                        .createPromotedNotificationSettingsIntent(context)
+                                                    if (intent != null) {
+                                                        runCatching { context.startActivity(intent) }
+                                                    }
+                                                }
+                                            )
+                                        }
                                     }
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetReminder, corners = middleRowCorners, containerColor = cardSurfaceColor),

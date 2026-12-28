@@ -1115,7 +1115,7 @@ internal fun MiuixAssistantManagerScreen(
                                         "以横幅弹出「待记账 · 金额」，稍后自动收起，不打断当前操作"
                                     SmsBillParser.DELIVERY_LIVE ->
                                         if (liveIslandAvailable) {
-                                            "以实况通知（超级岛 / 灵动胶囊）常驻展示，点击即可核对入账"
+                                            "以实况通知（超级岛 / 流体云）常驻展示，点击即可核对入账"
                                         } else {
                                             "当前设备不支持实况通知，将以弹出式通知展示"
                                         }
