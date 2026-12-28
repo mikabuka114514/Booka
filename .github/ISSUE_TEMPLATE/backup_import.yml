@@ -1,0 +1,67 @@
+name: "💾 备份 / 同步 / 导入问题"
+description: "反馈 WebDAV 同步、本地 ZIP/CSV 导出导入、第三方账单导入或批次撤销异常"
+title: "[Data]: "
+labels:
+  - bug
+  - data
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **安全提醒**：请勿在 Issue 中粘贴或上传：
+        - WebDAV 服务器地址中的账号/密码/Token
+        - 包含真实个人消费记录的完整备份文件或 CSV
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "提交前自查"
+      options:
+        - label: "我已确认不会公开上传真实账单文件、密码或授权 Token"
+          required: true
+        - label: "我已更新到最新版本，问题仍然存在"
+          required: true
+
+  - type: dropdown
+    id: scenario
+    attributes:
+      label: "涉及功能"
+      options:
+        - "WebDAV 云端备份 / 恢复 / 自动同步"
+        - "本地 ZIP 备份 / 恢复"
+        - "本地 CSV 导出 / 导入"
+        - "一木记账数据导入"
+        - "蜜蜂记账数据导入"
+        - "其他第三方账单导入"
+        - "导入预演 / 去重 / 按批次撤销"
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: "Booka 版本 / 设备与系统"
+      placeholder: "例如：Booka 5.0.7 / Android 15"
+    validations:
+      required: true
+
+  - type: input
+    id: server_or_format
+    attributes:
+      label: "云盘服务商 / 文件格式（可选）"
+      placeholder: "例如：坚果云 / Nextcloud / Alist / CSV（UTF-8）"
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: "问题现象与报错信息"
+      description: "请描述操作步骤、失败提示、导入数量差异或字段错乱情况。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample
+    attributes:
+      label: "脱敏后的最小复现样例（可选）"
+      description: "如果是格式解析问题，可粘贴 1~2 行完全虚构/脱敏后的表头与样例行。"
+      render: text

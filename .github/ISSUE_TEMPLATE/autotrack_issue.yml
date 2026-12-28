@@ -1,0 +1,93 @@
+name: "🤖 自动记账 / 识别异常"
+description: "反馈无障碍、OCR、短信、通知或无感 AI 识别错漏、重复弹窗、分类/账户匹配错误"
+title: "[AutoTrack]: "
+labels:
+  - autotrack
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **隐私提醒**：上传截图或日志前，请务必**打码/遮挡**以下内容：
+        - 银行卡号、完整账户名、手机号、身份证号
+        - 订单号 / 交易流水号 / 真实姓名 / 收货地址
+        - 验证码、密码或其他敏感信息
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "提交前自查"
+      options:
+        - label: "我已确认无障碍服务 / 通知使用权等对应权限已正常开启"
+          required: true
+        - label: "我已确认未在「敏感页/密码页」等受保护页面触发预期外行为"
+          required: false
+        - label: "我已对截图与文本内容完成隐私脱敏"
+          required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: "触发来源"
+      options:
+        - "无障碍页面识别（实时扫描）"
+        - "本地 OCR 识别"
+        - "短信识别（系统通知 / 剪贴板）"
+        - "支付通知栏监听"
+        - "无感 AI 兜底识别"
+        - "不确定"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: "异常类型"
+      multiple: true
+      options:
+        - "完全未弹出确认窗（漏识别）"
+        - "在非账单页面误弹出（误识别）"
+        - "金额识别错误"
+        - "收支方向识别错误（支出/收入/转账）"
+        - "商户名 / 备注提取错误"
+        - "分类匹配不准确"
+        - "资产账户匹配错误"
+        - "同一笔交易重复弹窗"
+        - "不同交易被错误去重/吞掉"
+        - "确认后入账或余额变动异常"
+        - "其他"
+    validations:
+      required: true
+
+  - type: input
+    id: channel
+    attributes:
+      label: "涉及渠道 / App 及版本"
+      placeholder: "例如：支付宝 10.x / 微信 8.x / 招商银行 / 拼多多 / 短信"
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: "Booka 版本 / 设备与系统"
+      placeholder: "例如：Booka 5.0.7 / 小米 15 / Android 15 / HyperOS 2"
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: "期望结果与实际结果"
+      description: "请说明这笔交易的真实页面情况、Booka 实际识别成了什么，以及你期望它识别成什么。"
+      value: |
+        - 实际识别结果：
+        - 期望识别结果：
+        - 补充说明（是否使用了组合支付/红包/立减/分期/退款等）：
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "脱敏截图 / 自动记账日志（可选）"
+      description: "可附上脱敏后的支付结果页截图、确认窗截图或应用内「自动记账日志」片段。"

@@ -1,0 +1,56 @@
+name: "➕ 新渠道适配申请"
+description: "申请为新的银行、支付、电商或出行 App 添加自动记账识别支持"
+title: "[Channel]: "
+labels:
+  - autotrack
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交新渠道适配前，请先确认该 App 是否为**公开常见应用**，并对截图中的金额、卡号、姓名、订单号等信息做好脱敏。
+
+  - type: input
+    id: app_name
+    attributes:
+      label: "App 名称"
+      placeholder: "例如：XX 银行 / XX 外卖 / XX 打车"
+    validations:
+      required: true
+
+  - type: input
+    id: package_name
+    attributes:
+      label: "App 包名（可选）"
+      description: "如方便获取，请填写 Android 包名，有助于快速加入智能白名单与规则注册。"
+      placeholder: "例如：com.example.bank"
+
+  - type: dropdown
+    id: scenarios
+    attributes:
+      label: "希望适配的页面 / 场景"
+      multiple: true
+      options:
+        - "支付成功结果页"
+        - "收款 / 转账结果页"
+        - "账单详情页"
+        - "退款详情页"
+        - "通知栏消息"
+        - "银行短信"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "场景说明"
+      description: "简单描述常见交易类型、是否包含组合支付/优惠/手续费等特殊字段。"
+      placeholder: "例如：希望能识别支付成功页的金额、商户、时间及扣款卡尾号。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "脱敏页面截图（强烈建议）"
+      description: "可直接拖入打码后的结果页或账单详情页截图，没有截图通常无法准确编写解析规则。"

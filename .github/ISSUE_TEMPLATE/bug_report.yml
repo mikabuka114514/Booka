@@ -1,0 +1,125 @@
+name: "🐛 Bug / 崩溃反馈"
+description: "报告应用闪退、界面异常、数据计算错误或功能不符合预期的问题"
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量完整填写以下信息，有助于更快定位问题。
+        > 如果问题与**自动记账/识别错漏**有关，请返回并选择「自动记账 / 识别异常」模板；
+        > 如果与**备份/同步/导入**有关，请选择「备份 / 同步 / 导入问题」模板。
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "提交前自查"
+      options:
+        - label: "我已搜索现有 Issues 和 Discussions，确认不是重复反馈"
+          required: true
+        - label: "我已尝试更新到最新版本，问题仍然存在"
+          required: true
+        - label: "我已对上传的截图/日志中的隐私信息（姓名、卡号、手机号、订单号等）做脱敏处理"
+          required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: "涉及模块"
+      options:
+        - "交易记录 / 编辑器"
+        - "资产账户 / 负债 / 信用卡"
+        - "理财买卖台账"
+        - "预算管理"
+        - "统计与报表"
+        - "存钱计划 / 储蓄目标"
+        - "自动续费 / 周期账单"
+        - "报销单 / 退款抵扣"
+        - "多账本 / 分类与标签"
+        - "小组件 / 流体云 / 实时通知"
+        - "AI 对话 / 辅助功能"
+        - "应用启动 / 闪退 / 卡顿"
+        - "其他"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: "复现频率"
+      options:
+        - "必现（每次操作都会触发）"
+        - "偶现（有时触发）"
+        - "仅出现过一次"
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: "问题描述"
+      description: "简要说明遇到了什么问题。"
+      placeholder: "例如：在编辑某笔分期账单时修改金额并保存后，应用直接闪退。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤"
+      description: "请按步骤列出触发问题的操作路径。"
+      value: |
+        1. 打开「...」页面
+        2. 点击「...」
+        3. 输入/选择「...」
+        4. 出现错误
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "预期行为"
+      placeholder: "你原本希望发生什么？"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: "实际行为"
+      placeholder: "实际发生了什么？如果有错误提示文案，请完整贴出。"
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: "Booka 版本"
+      description: "可在应用「设置 → 关于」中查看。"
+      placeholder: "例如：5.0.7"
+    validations:
+      required: true
+
+  - type: input
+    id: device_info
+    attributes:
+      label: "设备型号与系统版本"
+      description: "请注明机型、Android 版本及厂商 ROM（如 ColorOS / HyperOS / OriginOS / One UI 等）。"
+      placeholder: "例如：一加 13 / Android 16 / ColorOS 16"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "崩溃日志或错误堆栈（可选）"
+      description: "如有 logcat 或应用内导出的报错信息，请粘贴在下方（注意脱敏）。"
+      render: text
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "截图 / 录屏与补充信息（可选）"
+      description: "可直接将脱敏后的截图或录屏拖入此输入框。"

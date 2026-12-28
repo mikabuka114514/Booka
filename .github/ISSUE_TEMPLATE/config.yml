@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "💬 使用答疑与社区讨论"
+    url: "https://github.com/mikabuka114514/Booka/discussions"
+    about: "使用疑问、规则配置交流、记账模板与经验分享，请前往 Discussions 提问。"
+  - name: "📦 查看最新版本与更新日志"
+    url: "https://github.com/mikabuka114514/Booka/releases"
+    about: "反馈问题前，建议先确认是否已更新至最新版本。"
+  - name: "🔒 安全与隐私问题反馈"
+    url: "https://github.com/mikabuka114514/Booka/security/advisories/new"
+    about: "如发现涉及账户凭证、加密存储或敏感数据泄露的安全漏洞，请勿公开提交 Issue，改用私密安全报告。"
