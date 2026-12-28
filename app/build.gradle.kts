@@ -43,7 +43,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 125
-        versionName = "5.0.7.8"
+        versionName = "5.0.7.9.9"
         base.archivesName.set("Booka-v$versionName")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

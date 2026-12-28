@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "5.0.7.9.9",
+      "platform": "android",
+      "title": "5.0.7.9.9 版本亮点",
+      "summary": "",
+      "items": [
+        "coui：添加独立 COUI-Kit 主题预览与图标依赖",
+        "record：对齐 QuickRecordSheet 全屏顶栏至 OS4 GlassTopAppBar",
+        "ai-chat：适配 Miuix OS4 顶栏、采样层与底部输入栏",
+        "ai-chat：统一全部 AI 记账入口为全屏 AiChatActivity",
+        "记一笔：统一全部新建与编辑账单入口为 QuickRecordSheet 界面",
+        "miuix：切换剩余 TextButton/TextField 导入至 OS4 封装",
+        "miuix：切换剩余弹窗至 OS4 GlassDialog 封装",
+        "miuix：清理未使用的旧顶栏辅助函数与 AiChatDialogActivity 引用"
+      ]
+    },
+    {
       "version": "5.0.7.8",
       "platform": "android",
       "title": "5.0.7.8 版本亮点",
