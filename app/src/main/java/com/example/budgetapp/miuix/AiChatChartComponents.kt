@@ -502,9 +502,10 @@ private fun DonutChartBody(spec: AiChartSpec.Donut) {
     val hostView = LocalView.current
     val total = remember(spec.items) { spec.items.sumOf { it.value }.coerceAtLeast(0.0001) }
     var selectedIdx by remember(spec) { mutableIntStateOf(-1) }
-    val sliceColors = remember(spec.items) {
+    val sliceColors = remember(spec.items, colors.primary) {
         spec.items.mapIndexed { idx, item ->
-            parseColorOrDefault(item.colorHex, CHART_PALETTE[idx % CHART_PALETTE.size])
+            val fallback = if (idx == 0) colors.primary else CHART_PALETTE[idx % CHART_PALETTE.size]
+            parseColorOrDefault(item.colorHex, fallback)
         }
     }
 
@@ -997,7 +998,8 @@ private fun RankChartBody(spec: AiChartSpec.Rank) {
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         spec.items.forEachIndexed { idx, item ->
-            val barColor = parseColorOrDefault(item.colorHex, CHART_PALETTE[idx % CHART_PALETTE.size])
+            val fallback = if (idx == 0) colors.primary else CHART_PALETTE[idx % CHART_PALETTE.size]
+            val barColor = parseColorOrDefault(item.colorHex, fallback)
             val fraction = (item.value / maxVal).toFloat().coerceIn(0.04f, 1f)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(

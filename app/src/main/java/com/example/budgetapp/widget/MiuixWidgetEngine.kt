@@ -119,10 +119,7 @@ object MiuixWidgetEngine {
         val monthBalance: Double
     )
 
-    fun isDarkMode(context: Context): Boolean {
-        val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return mode == Configuration.UI_MODE_NIGHT_YES
-    }
+    fun isDarkMode(context: Context): Boolean = ThemeConfig.isEffectiveDark(context)
 
     fun getCurrencySymbol(context: Context): String {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -481,7 +478,8 @@ object MiuixWidgetEngine {
     fun renderCapsuleProgressBitmap(
         progress: Int,
         isExceeded: Boolean,
-        isDark: Boolean
+        isDark: Boolean,
+        accentColor: Int = 0xFF4B9EFF.toInt()
     ): Bitmap {
         val width = 480
         val height = 22
@@ -500,7 +498,7 @@ object MiuixWidgetEngine {
             val startColor = when {
                 isExceeded -> 0xFFFF7875.toInt()
                 clamped >= 80 -> 0xFFFFB84D.toInt()
-                else -> 0xFF4B9EFF.toInt()
+                else -> accentColor
             }
             val endColor = when {
                 isExceeded -> 0xFFEB3B42.toInt()
@@ -518,7 +516,8 @@ object MiuixWidgetEngine {
     fun renderBudgetRingBitmap(
         usedPercent: Int,
         hasBudget: Boolean,
-        isDark: Boolean
+        isDark: Boolean,
+        accentColor: Int = 0xFF4B9EFF.toInt()
     ): Bitmap {
         val size = 300
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -544,7 +543,7 @@ object MiuixWidgetEngine {
             val colors = when {
                 usedPercent >= 100 -> intArrayOf(0xFFFF7875.toInt(), 0xFFEB3B42.toInt(), 0xFFFF7875.toInt())
                 usedPercent >= 80 -> intArrayOf(0xFFFFB84D.toInt(), 0xFFF08C00.toInt(), 0xFFFFB84D.toInt())
-                else -> intArrayOf(0xFF4B9EFF.toInt(), 0xFF28C78E.toInt(), 0xFF4B9EFF.toInt())
+                else -> intArrayOf(accentColor, 0xFF28C78E.toInt(), accentColor)
             }
             val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -592,7 +591,8 @@ object MiuixWidgetEngine {
     fun renderSevenDayBarsBitmap(
         values: DoubleArray,
         labels: Array<String>,
-        isDark: Boolean
+        isDark: Boolean,
+        accentColor: Int = 0xFF2B7BFF.toInt()
     ): Bitmap {
         val width = 640
         val height = 128
@@ -640,7 +640,8 @@ object MiuixWidgetEngine {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         0f, top, 0f, bottom,
-                        0xFF56A0FF.toInt(), 0xFF2B7BFF.toInt(),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 220),
+                        accentColor,
                         Shader.TileMode.CLAMP
                     )
                 }
@@ -648,8 +649,8 @@ object MiuixWidgetEngine {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         0f, top, 0f, bottom,
-                        if (isDark) 0x8C8BB8FF.toInt() else 0x853482FF.toInt(),
-                        if (isDark) 0x455E94FF else 0x403482FF,
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, if (isDark) 140 else 133),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, if (isDark) 69 else 64),
                         Shader.TileMode.CLAMP
                     )
                 }
@@ -657,7 +658,7 @@ object MiuixWidgetEngine {
             canvas.drawRoundRect(RectF(left, top, right, bottom), radius, radius, paint)
 
             labelPaint.color = if (i == count - 1) {
-                if (isDark) 0xFF66A6FF.toInt() else 0xFF2B7BFF.toInt()
+                accentColor
             } else if (isDark) {
                 0xFFB3BDD2.toInt()
             } else {

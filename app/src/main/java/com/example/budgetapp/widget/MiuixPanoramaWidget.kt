@@ -40,11 +40,12 @@ class MiuixPanoramaWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = MiuixWidgetEngine.loadPanoramaSnapshot(context)
-                val isDark = MiuixWidgetEngine.isDarkMode(context)
+                val palette = com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(context)
                 val barsBitmap = MiuixWidgetEngine.renderSevenDayBarsBitmap(
                     values = snap.last7DaysExpense,
                     labels = snap.last7DaysLabels,
-                    isDark = isDark
+                    isDark = palette.isDark,
+                    accentColor = palette.primary
                 )
                 val monthTag = "${LocalDate.now().monthValue}月 · 近7天"
                 val balSign = if (snap.monthBalance >= 0) "+" else ""

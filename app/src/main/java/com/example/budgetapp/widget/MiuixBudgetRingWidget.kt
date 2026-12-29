@@ -42,11 +42,12 @@ class MiuixBudgetRingWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadBudgetSnapshot(context)
-                val isDark = MiuixWidgetEngine.isDarkMode(context)
+                val palette = com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(context)
                 val ringBitmap = MiuixWidgetEngine.renderBudgetRingBitmap(
                     usedPercent = snap.monthUsedPercent,
                     hasBudget = snap.hasBudget,
-                    isDark = isDark
+                    isDark = palette.isDark,
+                    accentColor = palette.primary
                 )
                 val monthBadge = "${LocalDate.now().monthValue}月"
                 val primaryColor = ContextCompat.getColor(context, R.color.widget_text_primary)

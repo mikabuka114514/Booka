@@ -41,7 +41,6 @@ class MiuixQuickSpendWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadBudgetSnapshot(context)
-                val isDark = MiuixWidgetEngine.isDarkMode(context)
                 val today = LocalDate.now()
                 val dateBadge = "${today.monthValue}月${today.dayOfMonth}日"
 
@@ -68,10 +67,12 @@ class MiuixQuickSpendWidget : AppWidgetProvider() {
                 } else {
                     0
                 }
+                val palette = com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(context)
                 val barBitmap = MiuixWidgetEngine.renderCapsuleProgressBitmap(
                     progress = progress,
                     isExceeded = snap.todayExceeded,
-                    isDark = isDark
+                    isDark = palette.isDark,
+                    accentColor = palette.primary
                 )
 
                 for (id in appWidgetIds) {

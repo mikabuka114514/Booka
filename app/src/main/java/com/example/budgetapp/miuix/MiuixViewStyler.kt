@@ -1,13 +1,14 @@
 package com.example.budgetapp.miuix
 
 import android.content.Context
-import androidx.compose.ui.graphics.toArgb
 import com.example.budgetapp.R
+import com.example.budgetapp.design.resolveAppPalette
 import com.example.budgetapp.util.ThemeConfig
 
 /**
  * 旧全量 View 样式器已随 OS4 迁移精简：
- * 仅保留 Compose 与少量系统组件（通知、截图气泡、图表等）共用的调色板解析。
+ * 现委托 [resolveAppPalette] 按当前设计系统（COUI / MIUIX）与亮暗模式解析，
+ * 供通知、截图气泡、悬浮手柄、Markdown、图表与桌面小组件统一读取。
  */
 object MiuixViewStyler {
 
@@ -35,33 +36,27 @@ object MiuixViewStyler {
 
     @JvmStatic
     fun resolvePalette(context: Context): Palette {
-        val colorMode = ThemeConfig.getMiuixColorMode(context)
-        val isDark = ThemeConfig.isEffectiveDark(context)
-        val scheme = resolveMiuixColors(context, colorMode, isDark)
-        val cardSurface = scheme.surfaceContainer.toArgb()
-        val incomeRed = (if (isDark) FinanceColors.RedDark else FinanceColors.RedLight).toArgb()
-        val expenseGreen = (if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight).toArgb()
-
+        val p = resolveAppPalette(context)
         return Palette(
-            isDark = isDark,
-            background = scheme.background.toArgb(),
-            cardSurface = cardSurface,
-            surfaceContainerHigh = scheme.surfaceContainerHigh.toArgb(),
-            primary = scheme.primary.toArgb(),
-            onPrimary = scheme.onPrimary.toArgb(),
-            primaryContainer = scheme.primaryContainer.toArgb(),
-            secondaryContainer = scheme.secondaryContainer.toArgb(),
-            onSecondaryContainer = scheme.onSecondaryContainer.toArgb(),
-            error = scheme.error.toArgb(),
-            errorContainer = scheme.errorContainer.toArgb(),
-            onErrorContainer = scheme.onErrorContainer.toArgb(),
-            onSurface = scheme.onSurface.toArgb(),
-            onSurfaceSecondary = scheme.onSurfaceSecondary.toArgb(),
-            onSurfaceVariantSummary = scheme.onSurfaceVariantSummary.toArgb(),
-            outline = scheme.outline.toArgb(),
-            dividerLine = scheme.dividerLine.toArgb(),
-            incomeRed = incomeRed,
-            expenseGreen = expenseGreen
+            isDark = p.isDark,
+            background = p.background,
+            cardSurface = p.cardSurface,
+            surfaceContainerHigh = p.surfaceContainerHigh,
+            primary = p.primary,
+            onPrimary = p.onPrimary,
+            primaryContainer = p.primaryContainer,
+            secondaryContainer = p.secondaryContainer,
+            onSecondaryContainer = p.onSecondaryContainer,
+            error = p.error,
+            errorContainer = p.errorContainer,
+            onErrorContainer = p.onErrorContainer,
+            onSurface = p.onSurface,
+            onSurfaceSecondary = p.onSurfaceSecondary,
+            onSurfaceVariantSummary = p.onSurfaceVariantSummary,
+            outline = p.outline,
+            dividerLine = p.dividerLine,
+            incomeRed = p.incomeRed,
+            expenseGreen = p.expenseGreen
         )
     }
 

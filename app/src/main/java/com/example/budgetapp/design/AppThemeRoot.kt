@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -36,8 +35,6 @@ import com.example.budgetapp.util.ThemeConfig.AppAppearanceMode
 import com.example.budgetapp.util.ThemeConfig.AppDesignSystem
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
-import com.itos.coui.theme.CouiColorScheme
-import com.itos.coui.theme.CouiPresets
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.CouiTypography
 import com.itos.coui.theme.LocalCouiDarkTheme
@@ -49,31 +46,6 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 
 /** 记录当前 Composition 树是否已挂载窗口背景源 [ProvideCouiMenuBackdrop]，防止嵌套覆盖重复包裹。 */
 private val LocalBookaCouiMenuBackdropProvided = compositionLocalOf { false }
-
-/**
- * 构建完全独立的 COUI [CouiColorScheme]：
- * 只基于 COUI-Kit 官方 [CouiPresets.light] / [CouiPresets.dark] 及 COUI 自有强调色预设，
- * 绝不读取 Miuix 种子色、Monet 配置或 MaterialTheme。
- */
-internal fun buildCouiColorScheme(isDark: Boolean, accentPreset: Int): CouiColorScheme {
-    val base = if (isDark) CouiPresets.Dark else CouiPresets.Light
-    val clamped = accentPreset.coerceIn(0, ThemeConfig.COUI_ACCENT_PRESET_COLORS.lastIndex)
-    if (clamped == ThemeConfig.COUI_ACCENT_PRESET_DEFAULT) return base
-    val rawAccent = Color(ThemeConfig.COUI_ACCENT_PRESET_COLORS[clamped])
-    val resolvedAccent = if (isDark) {
-        // 深色下稍微提亮强调色保证文本与图标对比度，但不混入 Miuix 色板
-        Color.White.copy(alpha = 0.16f).compositeOver(rawAccent)
-    } else {
-        rawAccent
-    }
-    return base.copy(
-        accent = resolvedAccent,
-        accentOnSurface = resolvedAccent,
-        checkboxAccent = resolvedAccent,
-        menuCheckboxAccent = resolvedAccent,
-        controlAccentOverride = resolvedAccent
-    )
-}
 
 /**
  * 统一的双设计系统根调度中心（MIUIX × COUI-Kit 完全独立）。

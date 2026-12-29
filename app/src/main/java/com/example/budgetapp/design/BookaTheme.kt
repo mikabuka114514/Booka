@@ -42,7 +42,7 @@ class BookaColors internal constructor(
     private val resolvedCoui: CouiColorScheme
         get() = couiColors ?: if (isDark) CouiPresets.Dark else CouiPresets.Light
     private val couiError: Color
-        get() = if (isDark) Color(0xFFFF6B5E) else Color(0xFFE84026)
+        get() = couiErrorColor(isDark)
 
     val primary: Color get() = miuixColors?.primary ?: resolvedCoui.accent
     val onPrimary: Color get() = miuixColors?.onPrimary ?: resolvedCoui.onAccent
