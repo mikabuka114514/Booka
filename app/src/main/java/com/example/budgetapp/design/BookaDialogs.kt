@@ -1,44 +1,75 @@
-@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
-
 package com.example.budgetapp.design
 
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog as ComposeDialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.dialog.CouiDialogPlacement
-import com.itos.coui.dialog.CouiDialogWindow
 import com.itos.coui.dialog.CouiSingleChoiceItem
 import com.itos.coui.dialog.Dialog as CouiDialog
-import com.itos.coui.dialog.DialogText
-import com.itos.coui.dialog.DialogTextKind
-import com.itos.coui.dialog.DialogTitle
 import com.itos.coui.dialog.InputDialog as CouiInputDialog
 import com.itos.coui.dialog.LoadingDialog as CouiLoadingDialog
 import com.itos.coui.dialog.SingleChoiceDialog as CouiSingleChoiceDialog
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.effect.CouiGlassPanelDefaults
+import com.itos.coui.effect.LocalCouiContourGlowEnabled
+import com.itos.coui.effect.couiGlassPanel
 import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.sheet.BottomSheet as CouiBottomSheet
 import com.itos.coui.sheet.CouiSheetDefaults
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiContentColor
+
+private const val COUI_DIALOG_ENTER_MS = 260
+private const val COUI_DIALOG_EXIT_MS = 200
 
 @Composable
 internal fun rememberCouiDialogPlacement(): CouiDialogPlacement {
@@ -88,6 +119,34 @@ fun CouiConfirmDialog(
         dismissAction = dismissAction,
         material = material,
         backdrop = backdrop
+    )
+}
+
+/** 公开 API 封装：COUI 原生多行操作弹窗（`actionRows` 需 1..4 行且每行非空）。 */
+@Composable
+fun CouiActionDialogHost(
+    visible: Boolean,
+    title: String?,
+    message: String? = null,
+    actionRows: List<List<CouiDialogAction>>,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit = {}
+) {
+    val backdrop = rememberCouiWindowBackdrop()
+    val dark = CouiTheme.isDark
+    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
+        CouiDialogDefaults.material(dark)
+    } else null
+    CouiDialog(
+        visible = visible,
+        onDismissRequest = onDismissRequest,
+        title = title,
+        message = message,
+        actionRows = actionRows,
+        placement = rememberCouiDialogPlacement(),
+        material = material,
+        backdrop = backdrop,
+        content = content
     )
 }
 
@@ -180,8 +239,11 @@ fun <T : Any> CouiSingleChoiceDialogHost(
 }
 
 /**
- * COUI 弹窗宿主（仅用于正文自绘按钮的通用 WindowDialog 桥接，保持常驻组合以保留进退场动画）。
- * 常规确认/输入/单选/加载请优先使用 [CouiConfirmDialog]、[CouiInputDialogHost]、[CouiSingleChoiceDialogHost]、[CouiLoadingDialogHost]。
+ * COUI 自定义正文弹窗宿主（100% 公开 API，无任何 internal 抑制）：
+ * - 基于 Compose 公开 [ComposeDialog] + COUI 公开 [CouiDialogDefaults] 尺寸/色板/时长。
+ * - API 34+ 且有窗口背景源时启用公开 `couiGlassPanel` 玻璃材质；低版本或渲染器创建失败自动回退纯色卡片。
+ * - 常规确认/多行操作/输入/单选/加载请优先使用 [CouiConfirmDialog]、[CouiActionDialogHost]、
+ *   [CouiInputDialogHost]、[CouiSingleChoiceDialogHost]、[CouiLoadingDialogHost]。
  */
 @Composable
 fun CouiWindowDialogHost(
@@ -191,62 +253,203 @@ fun CouiWindowDialogHost(
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    var mounted by remember { mutableStateOf(visible) }
+    val progress = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            mounted = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(COUI_DIALOG_ENTER_MS, easing = FastOutSlowInEasing)
+            )
+        } else if (mounted) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(COUI_DIALOG_EXIT_MS, easing = FastOutSlowInEasing)
+            )
+            mounted = false
+        }
+    }
+    if (!mounted) return
+
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
-    } else {
-        null
-    }
     val colors = CouiDialogDefaults.themeColors(dark)
-    CouiDialogWindow(
+    val placement = rememberCouiDialogPlacement()
+    val density = LocalDensity.current.density
+    val contourGlow = LocalCouiContourGlowEnabled.current
+    val renderer = remember(dark, backdrop != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && backdrop != null) {
+            runCatching { CouiFloatingRenderer.standalone() }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    ComposeDialog(
         onDismissRequest = onDismissRequest,
-        colors = colors,
-        dark = dark,
-        placement = rememberCouiDialogPlacement(),
-        material = material,
-        backdrop = backdrop,
-        visible = visible,
-        themeTint = CouiTheme.materialTintFor(dark)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            if (!title.isNullOrEmpty()) {
-                DialogTitle(title, colors.title)
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { window ->
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(0f)
+                window.setWindowAnimations(0)
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                if (!summary.isNullOrEmpty()) {
-                    DialogText(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = CouiDialogDefaults.contentPadding)
-                            .padding(
-                                top = if (title.isNullOrEmpty()) CouiDialogDefaults.messageTopWithoutTitle else 0.dp,
-                                bottom = if (title.isNullOrEmpty()) {
-                                    CouiDialogDefaults.messageBottomWithoutTitle
-                                } else {
-                                    CouiDialogDefaults.messageBottom
-                                }
-                            ),
-                        text = summary,
-                        kind = DialogTextKind.Message,
-                        color = colors.message
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = colors.dimAmount * progress.value))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest
                     )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = CouiDialogDefaults.contentPadding,
-                            end = CouiDialogDefaults.contentPadding,
-                            top = if (title.isNullOrEmpty() && summary.isNullOrEmpty()) {
-                                CouiDialogDefaults.contentPadding
-                            } else {
-                                0.dp
-                            },
-                            bottom = CouiDialogDefaults.contentPadding
-                        )
+            )
+
+            val surfaceModifier = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                backdrop != null &&
+                renderer != null &&
+                CouiDialogDefaults.isMaterialSupported()
+            ) {
+                Modifier.couiGlassPanel(
+                    backdrop = backdrop,
+                    renderer = renderer,
+                    dark = dark,
+                    shape = CouiGlassPanelDefaults.shape,
+                    material = CouiGlassPanelDefaults.material(
+                        dark = dark,
+                        themeTint = CouiTheme.materialTintFor(dark)
+                    ),
+                    shadow = CouiGlassPanelDefaults.shadow(
+                        dark = dark,
+                        density = density,
+                        contourGlowEnabled = contourGlow
+                    ),
+                    contourGlowEnabled = contourGlow,
+                    alpha = progress.value
+                )
+            } else {
+                Modifier
+                    .clip(CouiDialogDefaults.shape)
+                    .background(colors.surface)
+            }
+
+            val cardAlignment = if (placement == CouiDialogPlacement.Center) {
+                Alignment.Center
+            } else {
+                Alignment.BottomCenter
+            }
+            val verticalMargin = if (placement == CouiDialogPlacement.Center) {
+                24.dp
+            } else {
+                CouiDialogDefaults.bottomMargin
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(cardAlignment)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = CouiDialogDefaults.horizontalMargin, vertical = verticalMargin)
+                    .widthIn(max = CouiDialogDefaults.maxWidth)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = progress.value
+                        val scale = 0.94f + 0.06f * progress.value
+                        scaleX = scale
+                        scaleY = scale
+                        if (placement == CouiDialogPlacement.Bottom) {
+                            translationY = (1f - progress.value) * 32.dp.toPx()
+                        }
+                    }
+                    .then(surfaceModifier)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                CompositionLocalProvider(
+                    LocalCouiContentColor provides colors.title,
+                    LocalBookaContentColor provides colors.title
                 ) {
-                    content()
+                    if (!title.isNullOrEmpty()) {
+                        BasicText(
+                            text = title,
+                            style = TextStyle(
+                                color = colors.title,
+                                fontFamily = CouiTheme.typography.dialogTitleFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 25.sp
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = CouiDialogDefaults.contentPadding)
+                                .padding(
+                                    top = CouiDialogDefaults.titleTop,
+                                    bottom = CouiDialogDefaults.titleBottom
+                                )
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (!summary.isNullOrEmpty()) {
+                            BasicText(
+                                text = summary,
+                                style = TextStyle(
+                                    color = colors.message,
+                                    fontFamily = CouiTheme.typography.dialogMessageFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    lineHeight = 22.sp
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+                                    .padding(
+                                        top = if (title.isNullOrEmpty()) {
+                                            CouiDialogDefaults.messageTopWithoutTitle
+                                        } else {
+                                            0.dp
+                                        },
+                                        bottom = if (title.isNullOrEmpty()) {
+                                            CouiDialogDefaults.messageBottomWithoutTitle
+                                        } else {
+                                            CouiDialogDefaults.messageBottom
+                                        }
+                                    )
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = CouiDialogDefaults.contentPadding,
+                                    end = CouiDialogDefaults.contentPadding,
+                                    top = if (title.isNullOrEmpty() && summary.isNullOrEmpty()) {
+                                        CouiDialogDefaults.contentPadding
+                                    } else {
+                                        0.dp
+                                    },
+                                    bottom = CouiDialogDefaults.contentPadding
+                                )
+                        ) {
+                            content()
+                        }
+                    }
                 }
             }
         }

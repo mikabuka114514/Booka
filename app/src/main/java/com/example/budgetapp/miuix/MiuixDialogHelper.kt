@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import java.util.function.Consumer
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.CouiInputDialogHost
 import com.example.budgetapp.design.CouiSingleChoiceDialogHost
@@ -34,6 +35,8 @@ import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDialogButton
 import com.example.budgetapp.design.GlassDialogButtonRole
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiSingleChoiceItem
 import android.view.View
 import androidx.compose.ui.viewinterop.AndroidView
@@ -290,6 +293,37 @@ object MiuixDialogHelper {
             setContent {
                 BudgetMiuixTheme {
                     LaunchedEffect(Unit) { show = true }
+                    if (MiuixTheme.isCoui) {
+                        CouiActionDialogHost(
+                            visible = show,
+                            title = "添加照片备注",
+                            actionRows = listOf(
+                                listOf(
+                                    CouiDialogAction(
+                                        text = "拍照",
+                                        onClick = { dismissAndRemove { onCamera.run() } },
+                                        style = CouiButtonStyle.Primary
+                                    )
+                                ),
+                                listOf(
+                                    CouiDialogAction(
+                                        text = "从相册选择",
+                                        onClick = { dismissAndRemove { onGallery.run() } },
+                                        style = CouiButtonStyle.Secondary
+                                    )
+                                ),
+                                listOf(
+                                    CouiDialogAction(
+                                        text = "取消",
+                                        onClick = { dismissAndRemove { onCancel.run() } },
+                                        style = CouiButtonStyle.Secondary
+                                    )
+                                )
+                            ),
+                            onDismissRequest = { dismissAndRemove { onCancel.run() } }
+                        )
+                        return@BudgetMiuixTheme
+                    }
                     WindowDialog(
                         show = show,
                         title = "添加照片备注",
