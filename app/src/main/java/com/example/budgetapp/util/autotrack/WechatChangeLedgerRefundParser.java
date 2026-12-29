@@ -21,7 +21,8 @@ public final class WechatChangeLedgerRefundParser {
     };
 
     private static final String[] NON_REFUND_GUARD_TOKENS = {
-            "确认付款", "输入支付密码", "请输入密码", "指纹支付", "面容支付"
+            "确认付款", "输入支付密码", "请输入密码", "指纹支付", "面容支付",
+            "退款中", "退款处理中", "处理中", "退款失败", "待退款", "申请退款"
     };
 
     private WechatChangeLedgerRefundParser() {

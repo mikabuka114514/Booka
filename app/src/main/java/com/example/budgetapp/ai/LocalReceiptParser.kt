@@ -6,6 +6,7 @@ import com.example.budgetapp.util.AiCategoryRuleManager
 import com.example.budgetapp.recognition.DefaultCategoryRules
 import com.example.budgetapp.recognition.ExplicitCategoryRules
 import com.example.budgetapp.recognition.LocalAutoTrackRulePack
+import com.example.budgetapp.recognition.CategoryTreeMapper
 import com.example.budgetapp.recognition.RecognitionRulePack
 import com.example.budgetapp.util.autotrack.DecisionEngine
 import com.example.budgetapp.util.autotrack.LabelValueExtractor
@@ -19,10 +20,20 @@ import kotlin.math.abs
  */
 object LocalReceiptParser {
     private val amountRegex = Regex(
-        """(?:[+\-−]?\s*[¥￥]\s*[+\-−]?\s*|(?:RMB|CNY)\s*[+\-−]?\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([+\-−]?[0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:元|块)""",
+        """(?:[+\-−]?\s*[¥￥]\s*[+\-−]?\s*|(?:RMB|CNY)\s*[+\-−]?\s*)((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)(?![0-9.]|,[0-9])|([+\-−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)\s*(?:元|块)(?![0-9.])""",
         RegexOption.IGNORE_CASE,
     )
-    private val plainNumberRegex = Regex("""(?<![0-9A-Za-z])([0-9]{1,6}(?:\.[0-9]{1,2})?)(?![0-9A-Za-z])""")
+    private val plainNumberRegex = Regex("""(?<![0-9A-Za-z.])([0-9]{1,6}(?:\.[0-9]{1,2})?)(?![0-9A-Za-z.])""")
+    private val multiSpaceRegex = Regex("[ \\t]+")
+    private val multiNewlineRegex = Regex("\\n{2,}")
+    private val longDigitsRegex = Regex("""\d{10,}""")
+    private val fourDigitsRegex = Regex("""\d{4,}""")
+    private val groupPatternRegex = Regex("""^(.{1,20}?发起的群收款)$""")
+    private val leadingNoiseRegex = Regex("""^[：:\-·\s]+""")
+    private val trailingNoiseRegex = Regex("""[\s>＞›»]+$""")
+    private val trailingParenRegex = Regex("""\s*[（(].*?[）)]\s*$""")
+    private val trailingDoubleSpaceRegex = Regex("""\s{2,}.*$""")
+    private val strictGroupedAmountRegex = Regex("""^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$""")
     /** 独立成行的带正号金额（如支付宝收入明细里的「+0.02」），用于无强收入短语时判方向。 */
     private val explicitPositiveAmountLineRegex = Regex(
         """^(?:[+＋]\s*(?:[¥￥]\s*)?\d[0-9,]*(?:\.\d{1,2})?\s*元?|[¥￥]\s*[+＋]\s*\d[0-9,]*(?:\.\d{1,2})?\s*元?)$"""
@@ -190,8 +201,9 @@ object LocalReceiptParser {
         val classificationText = listOf(merchant, signalText)
             .filter { it.isNotBlank() }
             .joinToString(" ")
-        // 本地规则总库层 1：截图正文命中绝对屏蔽词（营销领券/物流/验证码等）不当作账单。
-        if (LocalAutoTrackRulePack.matchBlockWord(classificationText) != null) return emptyList()
+        // 本地规则总库层 1：同时校验原始文本（保留「实付」与硬屏蔽词）与清洗分类文本，避免截断绕过。
+        if (LocalAutoTrackRulePack.matchBlockWord(text) != null
+                || LocalAutoTrackRulePack.matchBlockWord(classificationText) != null) return emptyList()
         val foundDate = findDate(text)
         val date = foundDate ?: System.currentTimeMillis()
 
@@ -268,8 +280,8 @@ object LocalReceiptParser {
             .replace('（', '(')
             .replace('）', ')')
             .replace('\u00A0', ' ')
-            .replace(Regex("[ \\t]+"), " ")
-            .replace(Regex("\\n{2,}"), "\n")
+            .replace(multiSpaceRegex, " ")
+            .replace(multiNewlineRegex, "\n")
             .trim()
     }
 
@@ -316,7 +328,7 @@ object LocalReceiptParser {
             if (looksLikeDate && !hasAmountLabel) return@forEachIndexed
             // 过滤订单号、手机号、卡号等长数字。
             val compact = line.filterNot { it.isWhitespace() }
-            if (!hasCurrency && !hasAmountLabel && Regex("""\d{10,}""").containsMatchIn(compact)) return@forEachIndexed
+            if (!hasCurrency && !hasAmountLabel && longDigitsRegex.containsMatchIn(compact)) return@forEachIndexed
 
             val candidates = mutableListOf<Pair<Double, Int>>()
             amountRegex.findAll(line).forEach { match ->
@@ -339,7 +351,7 @@ object LocalReceiptParser {
                     .replace("RMB", "", ignoreCase = true).replace("CNY", "", ignoreCase = true)
                     .replace("元", "").replace(" ", "").replace("，", ",")
                 if (compactAmount.length in 1..16 &&
-                    Regex("""^[+\-−]?[0-9][0-9,]*(?:\.[0-9]{1,2})?$""").matches(compactAmount)
+                    Regex("""^[+\-−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$""").matches(compactAmount)
                 ) {
                     parseAmount(compactAmount)?.let { candidates += it to 0 }
                 }
@@ -370,9 +382,9 @@ object LocalReceiptParser {
             candidates.forEach { (amount, position) ->
                 val prefix = line.substring(0, position.coerceAtMost(line.length)).takeLast(14)
                 val localScore = lineScore +
-                    if (expenseKeywords.any { prefix.contains(it) }) 25 else 0 -
-                    if (amountNoiseKeywords.any { prefix.contains(it) }) 160 else 0 +
-                    if (line.substring(position).contains("元")) 8 else 0
+                    (if (expenseKeywords.any { prefix.contains(it) }) 25 else 0) -
+                    (if (amountNoiseKeywords.any { prefix.contains(it) }) 160 else 0) +
+                    (if (line.substring(position).contains("元")) 8 else 0)
                 val total = localScore + amountPrecisionBonus(amount)
                 if (total > bestScore) {
                     bestScore = total
@@ -393,8 +405,10 @@ object LocalReceiptParser {
     }
 
     private fun parseAmount(raw: String): Double? {
-        val cleaned = raw.replace(",", "").trim().trimStart('+', '-', '−')
-        return cleaned.toDoubleOrNull()?.takeIf { it > 0.0 && it < 100_000_000.0 }
+        val normalized = raw.replace("，", ",").trim().trimStart('+', '-', '−')
+        if (!strictGroupedAmountRegex.matches(normalized)) return null
+        val cleaned = normalized.replace(",", "")
+        return cleaned.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it < 100_000_000.0 }
     }
 
     private fun findMerchant(text: String, amountLineIndex: Int): String {
@@ -403,7 +417,7 @@ object LocalReceiptParser {
         // 微信/支付宝群收款详情：优先使用「XX发起的群收款」作为商户/备注，避免把名单里的人名或
         // 「活动收款」当商户，也不把总额行当商户。
         if (text.contains("群收款")) {
-            val groupPattern = Regex("""^(.{1,20}?发起的群收款)$""")
+            val groupPattern = groupPatternRegex
             for (line in lines) {
                 val match = groupPattern.find(line) ?: continue
                 val value = match.groupValues[1].trim()
@@ -426,7 +440,7 @@ object LocalReceiptParser {
                 if (merchantLabels.any { trimmedLabel.equals(it, ignoreCase = true) }) continue
                 val match = pattern.find(line) ?: continue
                 val value = cleanupMerchant(match.groupValues[1])
-                if (value.isNotBlank() && !value.any { it.isDigit() } || value.length in 2..24 && !looksLikeStatus(value)) {
+                if (((value.isNotBlank() && !value.any { it.isDigit() }) || value.length in 2..24) && !looksLikeStatus(value)) {
                     if (value.isNotBlank() && value.length <= 36) return value
                 }
             }
@@ -473,7 +487,7 @@ object LocalReceiptParser {
             if (looksLikeStatus(cleaned)) return@forEachIndexed
             if (dateTimeRegex.any { it.containsMatchIn(cleaned) }) return@forEachIndexed
             if (cleaned.any { it.isDigit() } && amountRegex.containsMatchIn(cleaned)) return@forEachIndexed
-            if (cleaned.any { it.isDigit() } && Regex("""\d{4,}""").containsMatchIn(cleaned)) return@forEachIndexed
+            if (cleaned.any { it.isDigit() } && fourDigitsRegex.containsMatchIn(cleaned)) return@forEachIndexed
             if (cleaned.contains("¥") || cleaned.contains("￥") || cleaned.contains("账单") || cleaned.contains("支付")) return@forEachIndexed
             val cjkCount = cleaned.count { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
             if (cjkCount == 0 && !cleaned.all { it.isLetter() || it in " &.-_'·" }) return@forEachIndexed
@@ -516,10 +530,10 @@ object LocalReceiptParser {
 
     private fun cleanupMerchant(raw: String): String {
         val cleaned = raw.lineSequence().firstOrNull().orEmpty()
-            .replace(Regex("""^[：:\-·\s]+"""), "")
-            .replace(Regex("""[\s>＞›»]+$"""), "")
-            .replace(Regex("""\s*[（(].*?[）)]\s*$"""), "")
-            .replace(Regex("""\s{2,}.*$"""), "")
+            .replace(leadingNoiseRegex, "")
+            .replace(trailingNoiseRegex, "")
+            .replace(trailingParenRegex, "")
+            .replace(trailingDoubleSpaceRegex, "")
             .trim()
             .take(36)
         // 商品说明里的客服QQ、订单号、电话、链接等不是商户名，交给页面标题兜底。
@@ -562,7 +576,8 @@ object LocalReceiptParser {
         // 1.5 本地规则总库层 4：超级平台精准拆解（美团/京东/阿里/腾讯/字节/苹果华为小米/运营商积分商城）。
         if (!shellOnly && type != 1) {
             LocalAutoTrackRulePack.matchPriority4(text, type, tree)?.let {
-                return it.category to it.subCategory
+                val mapped = CategoryTreeMapper.map(it.type, it.category, it.subCategory, tree)
+                if (mapped != null && mapped[0] in valid) return mapped[0] to mapped[1]
             }
         }
 
@@ -574,7 +589,10 @@ object LocalReceiptParser {
                 if (type == 1) null else tree,
                 if (type == 1) tree else null,
             )
-            if (layer5 != null && layer5.type == type) return layer5.category to layer5.subCategory
+            if (layer5 != null && layer5.type == type) {
+                val mapped = CategoryTreeMapper.map(layer5.type, layer5.category, layer5.subCategory, tree)
+                if (mapped != null && mapped[0] in valid) return mapped[0] to mapped[1]
+            }
         }
 
         // 2. 内置品牌 / 预设同义词规则（DefaultCategoryRules 已按关键词长度降序，并校验用户启用树）。
@@ -604,7 +622,10 @@ object LocalReceiptParser {
                 if (type == 1) null else tree,
                 if (type == 1) tree else null,
             )
-            if (lower != null && lower.type == type) return lower.category to lower.subCategory
+            if (lower != null && lower.type == type) {
+                val mapped = CategoryTreeMapper.map(lower.type, lower.category, lower.subCategory, tree)
+                if (mapped != null && mapped[0] in valid) return mapped[0] to mapped[1]
+            }
         }
         // 兜底必须落在用户当前启用的树内（支出优先「杂项 > 其他支出」，收入优先「其他收入/其他/补贴」）
         val fallback = DecisionEngine.chooseFallbackCategory(type, tree)

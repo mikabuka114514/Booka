@@ -256,8 +256,8 @@ object AaAiCategoryMatcher {
                 JSONObject().apply {
                     put("id", exp.expenseId)
                     put("title", com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(exp.title.orEmpty()))
-                    put("origCategory", exp.category.orEmpty())
-                    put("origSubCategory", exp.subCategory.orEmpty())
+                    put("origCategory", com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(exp.category.orEmpty()))
+                    put("origSubCategory", com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(exp.subCategory.orEmpty()))
                     put("note", com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(exp.note.orEmpty()))
                     put("totalYuan", AaSplitCalculator.formatCents(exp.totalAmount))
                     put("myShareYuan", AaSplitCalculator.formatCents(myShareCents))
@@ -265,8 +265,9 @@ object AaAiCategoryMatcher {
             )
         }
 
+        val safeLedgerName = com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(ledgerName)
         val systemPrompt = buildString {
-            append("你是个人记账分类助手。请为 AA 行程「").append(ledgerName).append("」的每一笔待导入支出，严格从下方【用户支出分类树】中选择最贴合的一级分类")
+            append("你是个人记账分类助手。请为 AA 行程「").append(safeLedgerName).append("」的每一笔待导入支出，严格从下方【用户支出分类树】中选择最贴合的一级分类")
             if (subEnabled) {
                 append("与二级分类（若该一级分类下无合适二级分类则 subCategory 填空字符串 \"\"）")
             } else {

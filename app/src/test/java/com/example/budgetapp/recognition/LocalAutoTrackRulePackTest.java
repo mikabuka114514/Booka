@@ -397,6 +397,57 @@ public class LocalAutoTrackRulePackTest {
         assertTrue(noKeywordAtLayer(6, "面包车"));
     }
 
+    @Test
+    public void batch3Regression_refundCloseSpacedBlockWalletAndEvCollisions() {
+        assertNull("退款完成页伴随交易关闭不得被屏蔽",
+                LocalAutoTrackRulePack.matchBlockWord("退款成功\n交易关闭\n退款金额 ¥38.00"));
+        assertNotNull("OCR 断字空格不得绕过硬屏蔽词",
+                LocalAutoTrackRulePack.matchBlockWord("验 证 码 482910"));
+        assertNotNull("OCR 断字空格不得绕过支付失败",
+                LocalAutoTrackRulePack.matchBlockWord("支 付 失 败"));
+        assertNull("外部微信红包已转入零钱不得误判内部转账",
+                LocalAutoTrackRulePack.matchFlow("微信红包已转入零钱"));
+        assertEquals(com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.REFUND_SUCCESS,
+                com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve("退款成功\n交易关闭\n退款金额 ¥38.00"));
+
+        assertEquals("城市交通/共享电单车",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("美团骑行电单车", 0, null, null).target());
+        assertEquals("城市交通/电动车充换电",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("哈啰单车换电", 0, null, null).target());
+        assertEquals("城市交通/电动车充换电",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("电动车换电", 0, null, null).target());
+        assertEquals("城市交通/电动车充换电",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("电动自行车换电", 0, null, null).target());
+        assertEquals("城市交通/共享单车",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("摩拜单车", 0, null, null).target());
+        assertEquals("私家车/租车代驾",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("神州租车", 0, null, null).target());
+        String[] mappedRental = CategoryTreeMapper.map(0, "私家车", "租车代驾", null);
+        assertEquals("交通", mappedRental[0]);
+        assertEquals("租车代驾", mappedRental[1]);
+
+        LocalAutoTrackRulePack.Result pet = LocalAutoTrackRulePack.evaluate("瑞鹏", 0, 200.0, 0L);
+        assertNotNull(pet);
+        assertEquals("宠物/宠物医疗", pet.target());
+
+        // Batch 4：消除同层截胡与缺失映射
+        assertEquals("城市交通/共享单车",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("滴滴出行 青桔单车", 0, null, null).target());
+        assertEquals("商超日用/生活杂货",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("拼多多 洗衣液", 0, null, null).target());
+        assertEquals("通讯物流/宽带固话",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("中国联通 宽带", 0, null, null).target());
+        assertEquals("餐饮/现制咖啡",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("酒店咖啡", 0, null, null).target());
+        assertEquals("私家车/燃油加油",
+                LocalAutoTrackRulePack.matchLayer6OrFallback("中石化易捷 加油站", 0, null, null).target());
+        assertNotNull("退款入账应命中退款冲正", LocalAutoTrackRulePack.matchFlow("信用卡发生退款 88.50元"));
+
+        // Batch 5：先享后付阻断、移除单字「播」
+        assertEquals("先享后付", LocalAutoTrackRulePack.matchBlockWord("先享后付 0元下单"));
+        assertTrue("规则库不应再包含单字「播」", noKeywordAtLayer(6, "播"));
+    }
+
     private static boolean noKeywordAtLayer(int layer, String keyword) {
         for (LocalAutoTrackRuleData.Group g : LocalAutoTrackRuleData.GROUPS) {
             if (g.layer != layer) continue;

@@ -97,12 +97,17 @@ public final class SampleFilter {
     }
 
     public static boolean isCategoryValid(Context ctx, String category, int type) {
-        if (category == null || category.isEmpty()) return false;
-        if (isExcludedChannelCategory(category)) return false;
+        if (category == null || category.trim().isEmpty()) return false;
+        String trimmed = category.trim();
+        if ("自定义".equals(trimmed)
+                || com.example.budgetapp.recognition.DefaultCategoryRules.isGenericCategoryName(trimmed)) {
+            return false;
+        }
+        if (isExcludedChannelCategory(trimmed)) return false;
         List<String> list = (type == 1)
                 ? CategoryManager.getIncomeCategories(ctx)
                 : CategoryManager.getExpenseCategories(ctx);
-        return list != null && list.contains(category);
+        return list != null && list.contains(trimmed);
     }
 
     /**

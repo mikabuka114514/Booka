@@ -118,6 +118,7 @@ public final class SeamlessAiFallback {
                                   final String triggerSource) {
         if (service == null || packageName == null || packageName.isEmpty()) return false;
         final Context app = service.getApplicationContext();
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(app)) return false;
         if (!isEnabled(app)) return false;
         if (!isAiReady(app)) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;

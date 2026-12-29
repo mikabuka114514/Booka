@@ -47,4 +47,11 @@ public class WechatChangeLedgerRefundParserTest {
                 Collections.singletonList("¥32.50"));
         assertNull(result);
     }
+
+    @Test
+    public void parse_pendingOrFailedRefund_returnsNull() {
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList("退款详情", "退款处理中", "¥20.00")));
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList("退款详情", "退款失败", "¥20.00")));
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList("退款详情", "申请退款", "¥20.00")));
+    }
 }

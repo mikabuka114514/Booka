@@ -255,12 +255,16 @@ public final class BgeEmbedder {
 
     private static float[] l2normalize(float[] v) {
         double sum = 0;
-        for (float x : v) sum += x * x;
+        for (float x : v) {
+            if (!Float.isFinite(x)) return new float[v.length];
+            sum += x * x;
+        }
         double norm = Math.sqrt(sum);
-        if (norm < 1e-8) return v;
+        if (!Double.isFinite(norm) || norm < 1e-8) return v;
         float[] out = new float[v.length];
         for (int i = 0; i < v.length; i++) {
-            out[i] = (float) (v[i] / norm);
+            float val = (float) (v[i] / norm);
+            out[i] = Float.isFinite(val) ? val : 0f;
         }
         return out;
     }

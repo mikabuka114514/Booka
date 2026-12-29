@@ -103,6 +103,18 @@ public final class WalletHook {
         return sBroadcastToken != null ? sBroadcastToken : "";
     }
 
+    private static boolean isValidIncomingToken(Context ctx, String provided) {
+        if (ctx == null || provided == null || provided.isEmpty()) return false;
+        String expected = sBroadcastToken;
+        if (expected == null || expected.isEmpty()) {
+            expected = queryBroadcastToken(ctx);
+        }
+        if (expected == null || expected.isEmpty()) return false;
+        return java.security.MessageDigest.isEqual(
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                provided.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     public static void init(XposedModule module, ClassLoader classLoader) {
         sModule = module;
         hookOkHttpClientCapture(module, classLoader);
@@ -145,11 +157,18 @@ public final class WalletHook {
                         Intent intent = (Intent) args.get(0);
                         String billId = intent.getStringExtra(XiaoAiHookConfig.EXTRA_BILL_ID);
                         long billTimeMs = intent.getLongExtra(XiaoAiHookConfig.EXTRA_BILL_TIME, 0L);
+                        String token = intent.getStringExtra(XiaoAiHookConfig.EXTRA_BROADCAST_TOKEN);
                         if (!TextUtils.isEmpty(billId) && chain.getThisObject() instanceof android.app.Service) {
                             Context ctx = ((android.app.Service) chain.getThisObject()).getApplicationContext();
                             sAppContext = ctx;
-                            log("MipayService.onBind woke wallet for billId=" + billId + " time=" + billTimeMs);
-                            EXECUTOR.execute(() -> fetchAndForwardBill(ctx, classLoader, billId, billTimeMs));
+                            EXECUTOR.execute(() -> {
+                                if (!isValidIncomingToken(ctx, token)) {
+                                    log("rejected unauthenticated MipayService.onBind fetch");
+                                    return;
+                                }
+                                log("MipayService.onBind woke wallet for billId=" + billId + " time=" + billTimeMs);
+                                fetchAndForwardBill(ctx, classLoader, billId, billTimeMs);
+                            });
                         }
                     }
                 } catch (Throwable t) {
@@ -215,10 +234,17 @@ public final class WalletHook {
                 }
                 final String billId = intent.getStringExtra(XiaoAiHookConfig.EXTRA_BILL_ID);
                 final long billTimeMs = intent.getLongExtra(XiaoAiHookConfig.EXTRA_BILL_TIME, 0L);
+                final String token = intent.getStringExtra(XiaoAiHookConfig.EXTRA_BROADCAST_TOKEN);
                 if (TextUtils.isEmpty(billId)) return;
 
-                log("received fetch request for billId=" + billId + " time=" + billTimeMs);
-                EXECUTOR.execute(() -> fetchAndForwardBill(appContext, classLoader, billId, billTimeMs));
+                EXECUTOR.execute(() -> {
+                    if (!isValidIncomingToken(appContext, token)) {
+                        log("rejected unauthenticated wallet fetch broadcast");
+                        return;
+                    }
+                    log("received fetch request for billId=" + billId + " time=" + billTimeMs);
+                    fetchAndForwardBill(appContext, classLoader, billId, billTimeMs);
+                });
             }
         };
 
@@ -254,9 +280,7 @@ public final class WalletHook {
                     JSONObject detail = findDetailById(body, billId);
                     if (detail != null) {
                         log("found full bill detail on attempt " + attempt
-                                + " (maxTime=" + queryMaxTime + ") billId=" + billId
-                                + " note=" + detail.optString("note")
-                                + " cat=" + detail.optString("categoryName"));
+                                + " (maxTime=" + queryMaxTime + ") idLen=" + billId.length());
                         sendDetailToBudgetApp(appContext, billId, detail.toString(), false);
                         return;
                     } else {
@@ -370,10 +394,7 @@ public final class WalletHook {
                             String billId = detail.optString("id", "");
                             if (TextUtils.isEmpty(billId)) continue;
                             FORWARDED_AUTO_IDS.put(billId, System.currentTimeMillis());
-                            log("[AutoBK] forwarded billId=" + billId
-                                    + " amount=" + detail.optLong("amount")
-                                    + " note=" + detail.optString("note")
-                                    + " cat=" + detail.optString("categoryName"));
+                            log("[AutoBK] forwarded idLen=" + billId.length());
                             sendDetailToBudgetApp(ctx, billId, detail.toString(), true);
                         }
                         return;
@@ -495,8 +516,7 @@ public final class WalletHook {
                 }
             }
         } catch (Throwable t) {
-            log("parse pageQuery json error: " + t + " snippet="
-                    + (responseBody.length() > 120 ? responseBody.substring(0, 120) : responseBody));
+            log("parse pageQuery json error: " + t.getClass().getSimpleName() + " bodyLen=" + responseBody.length());
         }
         return null;
     }

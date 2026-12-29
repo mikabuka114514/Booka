@@ -675,8 +675,14 @@ public class AutoTrackLogManager {
         String safeMessage = entry.message != null
                 ? com.example.budgetapp.util.autotrack.LogRedactor.redact(entry.message)
                 : "";
-        LogEntry sanitized = new LogEntry(entry.time, entry.packageName, safeMessage,
-                entry.level, entry.module, entry.tag, entry.repeatCount);
+        String safePackage = entry.packageName != null
+                ? com.example.budgetapp.util.autotrack.LogRedactor.redact(entry.packageName)
+                : "";
+        String safeTag = entry.tag != null
+                ? com.example.budgetapp.util.autotrack.LogRedactor.redact(entry.tag)
+                : "";
+        LogEntry sanitized = new LogEntry(entry.time, safePackage, safeMessage,
+                entry.level, entry.module, safeTag, entry.repeatCount);
         synchronized (AutoTrackLogManager.class) {
             if (recordPackage && sanitized.packageName != null && !sanitized.packageName.isEmpty()) {
                 packages.add(sanitized.packageName);

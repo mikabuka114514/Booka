@@ -212,4 +212,38 @@ public class TransactionAmountResolverTest {
 
         assertFalse(amounts.hasActualPaid());
     }
+
+    @Test
+    public void redPacketDiscountAndPaidAfterDiscountAndServiceNameResolveCorrectly() {
+        NormalizedTransaction.AmountBreakdown redPacket = TransactionAmountResolver.resolve(
+                Arrays.asList("支付成功", "某店订单 123号", "¥7.00", "支付宝红包 -¥3.00"),
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertFalse("无实付标签且存在红包抵扣时不得把红包金额当成实付", redPacket.hasActualPaid());
+        assertTrue(redPacket.coupon != null);
+        assertEquals(300L, redPacket.coupon.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown redPacketLabeled = TransactionAmountResolver.resolve(
+                Arrays.asList("支付成功", "实付¥7.00", "支付宝红包 -¥3.00"),
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertTrue(redPacketLabeled.hasActualPaid());
+        assertEquals(700L, redPacketLabeled.actualPaid.getMinorUnits());
+        assertTrue(redPacketLabeled.coupon != null);
+        assertEquals(300L, redPacketLabeled.coupon.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown afterDiscount = TransactionAmountResolver.resolve(
+                Arrays.asList("优惠后实付：¥28.00"),
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertTrue(afterDiscount.hasActualPaid());
+        assertEquals(2800L, afterDiscount.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown propertyFee = TransactionAmountResolver.resolve(
+                Arrays.asList("物业费用 ¥200.00"),
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertTrue(propertyFee.hasActualPaid());
+        assertEquals(20000L, propertyFee.actualPaid.getMinorUnits());
+    }
 }

@@ -257,7 +257,8 @@ public final class LocalAutoTrackRulePack {
     /** 两轮电动车语境词：充电桩/换电品牌与之同现时归 城市交通/电动车充换电 而非 私家车/新能源充换电。 */
     private static final String[] TWO_WHEEL_WORDS = {
             "电动车", "电瓶车", "电动自行车", "两轮", "小电驴", "助力车", "电单车",
-            "小绿人", "驴充充", "猛犸充电", "铁塔换电", "哈啰换电"
+            "小绿人", "驴充充", "猛犸充电", "铁塔换电", "哈啰换电", "小哈换电",
+            "雅迪", "爱玛", "台铃", "九号", "小牛", "绿源"
     };
 
     /** 网购充电宝的常见品牌/渠道词：出现时「充电宝」应归数码配件而非共享充电宝。 */
@@ -301,10 +302,14 @@ public final class LocalAutoTrackRulePack {
             WALLET_TERM + WALLET_SEP + "(?:单次转入|自动转入|定时转入|工资转入|心愿转入|笔笔攒|转入|买入|充值|存入)"
                     + "|(?:转入|充值到?|充入|(?<!已)存入|转出到|提现到)" + WALLET_SEP + WALLET_TERM);
 
-    /** 从钱包转出/提现：余额宝-快速转出、余额宝提现、零钱提现、余额宝转出到银行卡、转出余额宝 … */
+    /** 从钱包转出/提现：余额宝-快速转出、余额宝提现、零钱提现、余额宝转出到银行卡、转出余额宝 …（排除「提现到<钱包>」入账方向） */
     private static final Pattern WALLET_OUT_PATTERN = Pattern.compile(
             WALLET_TERM + WALLET_SEP + "(?:快速转出|普通转出|转出|提现|赎回|取出)"
-                    + "|(?<![卡行户])(?<!账户)(?:快速转出|普通转出|转出|提现)到?" + WALLET_SEP + WALLET_TERM);
+                    + "|(?<![卡行户])(?<!账户)(?:快速转出|普通转出|转出|提现)(?!到)" + WALLET_SEP + WALLET_TERM);
+
+    /** 外部资金「已转入零钱/零钱通」视为入账到账（仅在无银行卡/余额宝/本人等内部划转前缀时中和）。 */
+    private static final Pattern EXTERNAL_WALLET_RECEIVED = Pattern.compile(
+            "(?<!银行卡)(?<!余额宝)(?<!零钱通)(?<!本人)(?<!已从)已转入零钱通?");
 
     /** 钱包是否为转出方（如「余额宝转出到银行卡」「零钱提现」）；「银行卡转出到余额宝」不算转出。 */
     public static boolean isWalletTransferOutbound(String text) {
@@ -574,8 +579,10 @@ public final class LocalAutoTrackRulePack {
     /** 应用横跨同类目的消歧（如「贴膜」：车身/汽车语境归 私家车/洗车美容，否则 数码家居/手机电脑）。 */
     private static String[] resolveTarget(CompiledGroup g, String keyword, String normalizedText) {
         String[] target = resolveTargetRaw(g, keyword, normalizedText);
-        // 全局负向词/上下文校验：不通过时返回空目标，调用方的 validStandardTarget 会跳过该命中，继续匹配更具体的规则
-        if (!CategoryTaxonomy.allowsText(0, target[0], target[1], normalizedText, keyword)) {
+        // 全局负向词/上下文校验：CategoryTaxonomy.OVERRIDES 以预设分类树命名，先映射后再校验；
+        // 不通过时返回空目标，调用方跳过该命中，继续匹配更具体的规则。
+        String[] taxonomyKey = CategoryTreeMapper.map(0, target[0], target[1], null);
+        if (taxonomyKey != null && !CategoryTaxonomy.allowsText(0, taxonomyKey[0], taxonomyKey[1], normalizedText, keyword)) {
             return new String[]{"", ""};
         }
         return target;
@@ -588,12 +595,14 @@ public final class LocalAutoTrackRulePack {
         if (CHARGING_KEYWORDS.contains(keyword) && containsAny(normalizedText, TWO_WHEEL_WORDS)) {
             return new String[]{"城市交通", "电动车充换电"};
         }
-        // 哈啰出行/哈啰单车是泛品牌词，带两轮语境时细分到共享电单车或电动车充换电。
-        if (("哈啰出行".equals(keyword) || "哈啰单车".equals(keyword)) && containsAny(normalizedText, TWO_WHEEL_WORDS)) {
+        // 哈啰出行/哈啰单车/美团骑行是泛两轮品牌词：带充换电/电池词直接归电动车充换电，带两轮语境归共享电单车。
+        if ("哈啰出行".equals(keyword) || "哈啰单车".equals(keyword) || "美团骑行".equals(keyword)) {
             if (containsAny(normalizedText, new String[]{"换电", "充电", "电瓶", "电池"})) {
                 return new String[]{"城市交通", "电动车充换电"};
             }
-            return new String[]{"城市交通", "共享电单车"};
+            if (containsAny(normalizedText, TWO_WHEEL_WORDS)) {
+                return new String[]{"城市交通", "共享电单车"};
+            }
         }
         // 充电宝：网购品牌/移动电源语境归数码配件，否则归共享充电宝。
         if ("充电宝".equals(keyword) && containsAny(normalizedText, PURCHASED_POWER_BANK_HINTS)) {
@@ -606,11 +615,21 @@ public final class LocalAutoTrackRulePack {
             return new String[]{"数码家居", "手机电脑"};
         }
         // 易捷便利店：挂在石化加油站内时随加油归燃油，独立易捷便利店归商超/便利店。
-        if ("易捷".equals(keyword)) {
+        if ("易捷".equals(keyword) || "中石化易捷".equals(keyword)) {
             if (containsAny(normalizedText, new String[]{"中国石化", "中石化", "中国石油", "中石油", "石化", "加油站"})) {
                 return new String[]{"私家车", "燃油加油"};
             }
             return new String[]{"商超日用", "便利店"};
+        }
+        // 酒店咖啡归现制咖啡，避免落到餐饮/中式正餐。
+        if ("酒店咖啡".equals(keyword)) {
+            return new String[]{"餐饮", "现制咖啡"};
+        }
+        // 运营商名 + 宽带语境优先归宽带固话，避免被同层更长的「中国联通」吞掉。
+        if (("中国移动".equals(keyword) || "中国联通".equals(keyword)
+                || "中国电信".equals(keyword) || "中国广电".equals(keyword))
+                && normalizedText.contains("宽带")) {
+            return new String[]{"通讯物流", "宽带固话"};
         }
         // 乘车码：页面带地铁/轨道/轻轨语境归地铁轨交，否则默认公交通用。
         if ("乘车码".equals(keyword) || "微信乘车码".equals(keyword) || "腾讯乘车码".equals(keyword)
@@ -739,6 +758,8 @@ public final class LocalAutoTrackRulePack {
         for (int i = 0; i < lines.length; i++) {
             cleanedLines[i] = cleanBlockLine(lines[i]);
         }
+        boolean refundFact = text.contains("退款成功") || text.contains("退款到账")
+                || text.contains("已退款") || text.contains("撤单退款");
         for (int i = 0; i < cleanedLines.length; i++) {
             String cleaned = cleanedLines[i];
             if (cleaned.isEmpty()) continue;
@@ -751,6 +772,10 @@ public final class LocalAutoTrackRulePack {
             for (Hit h : hits) {
                 if (h.keyword.length() < 2) continue;
                 if (!(shortLine || STRONG_BLOCK_WORDS.contains(h.keyword))) continue;
+                // 退款完成态页面常伴随「交易关闭/订单关闭/撤单」，不得拦截真实退款。
+                if (refundFact && ("交易关闭".equals(h.keyword) || "订单关闭".equals(h.keyword) || "撤单".equals(h.keyword))) {
+                    continue;
+                }
                 // 真实成交页上因「余额不足」已自动更换/切换支付方式完成支付的说明不拦截；兼容 OCR 两行折行。
                 if (paidFact && "余额不足".equals(h.keyword)
                         && (isBalanceSwitchCompletedContext(cleaned) || isBalanceSwitchCompletedContext(pairedWithNext))) {
@@ -759,6 +784,21 @@ public final class LocalAutoTrackRulePack {
                 // 真实成交页上的营销/物流/签约状态词不再误杀；验证码/失败/冻结等硬阻断仍然生效。
                 if (paidFact && !HARD_BLOCK_WORDS.contains(h.keyword)) continue;
                 return h;
+            }
+            // 防 OCR 断字空格绕过硬屏蔽词（如「验 证 码」「支 付 失 败」）。
+            if (!compact.equals(cleaned)) {
+                List<Hit> compactHits = findHits(1, new String[]{compact});
+                for (Hit h : compactHits) {
+                    if (h.keyword.length() < 2 || !HARD_BLOCK_WORDS.contains(h.keyword)) continue;
+                    if (refundFact && ("交易关闭".equals(h.keyword) || "订单关闭".equals(h.keyword) || "撤单".equals(h.keyword))) {
+                        continue;
+                    }
+                    if (paidFact && "余额不足".equals(h.keyword)
+                            && (isBalanceSwitchCompletedContext(cleaned) || isBalanceSwitchCompletedContext(pairedWithNext))) {
+                        continue;
+                    }
+                    return h;
+                }
             }
         }
         return null;
@@ -827,9 +867,9 @@ public final class LocalAutoTrackRulePack {
     public static Result matchFlow(String text) {
         if (text == null || text.trim().isEmpty()) return null;
         String normalized = normalize(text);
-        // 「已存入零钱/零钱通」是收款到账完成状态（外部资金入账），不是银行卡向钱包充值互转；
-        // 中性化处理可避免其中的「存入零钱」子串被误判为 L2-WALLET-IN 内部转账。
+        // 「已存入零钱/零钱通」与无内部划转前缀的「已转入零钱/零钱通」均视为收款到账，避免误判 L2-WALLET-IN。
         normalized = normalized.replace("已存入零钱通", "已到账").replace("已存入零钱", "已到账");
+        normalized = EXTERNAL_WALLET_RECEIVED.matcher(normalized).replaceAll("已到账");
         String[] variants = variantsFromNormalized(normalized);
         String joined = combinedText(variants);
 
@@ -1085,6 +1125,7 @@ public final class LocalAutoTrackRulePack {
         // 层 4
         for (Hit h : findHits(4, variants)) {
             String[] target = resolveTarget(h.group, h.keyword, joined);
+            if (target[0] == null || target[0].isEmpty()) continue;
             return toCategoryResult(4, target[0], target[1], h, amount);
         }
         // 层 5
@@ -1095,16 +1136,19 @@ public final class LocalAutoTrackRulePack {
                         g.id, g.label, "", false, false, false, false, "收入关键词：" + h.keyword);
             }
             String[] target = resolveTarget(h.group, h.keyword, joined);
+            if (target[0] == null || target[0].isEmpty()) continue;
             return toCategoryResult(5, target[0], target[1], h, amount);
         }
         // 层 6
         for (Hit h : findHits(6, variants)) {
             String[] target = resolveTarget(h.group, h.keyword, joined);
+            if (target[0] == null || target[0].isEmpty()) continue;
             return toCategoryResult(6, target[0], target[1], h, amount);
         }
         // 层 8.1 平台兜底
         for (Hit h : findHits(8, variants)) {
             String[] target = resolveTarget(h.group, h.keyword, joined);
+            if (target[0] == null || target[0].isEmpty()) continue;
             return new Result(Kind.PLATFORM_FALLBACK, 8, 0, target[0], target[1], h.keyword,
                     h.group.group.id, h.group.group.label, "", false, false, true, false,
                     "综合平台兜底，建议弹窗确认");

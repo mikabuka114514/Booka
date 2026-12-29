@@ -78,29 +78,26 @@ public class SmsRuleEngineTest {
 
     @Test
     public void match_buildBankSavingsExpense() {
-        // 模板原文（半角 []）：您#x;的储蓄卡#x;支出人民币#x;元#x;[建设银行]
-        // 注意：该真实规则的 codes=1;d;a;i 中，code[0]='1'(金额) 落在「尾号1234」槽位，
-        // 而金额校验（La4.e.t）要求严格数值正则，因此该槽位必然校验失败。
-        // 原实现的行为是：校验失败 → 该规则不产出有效金额 → 继续尝试下一条规则。
-        // 这里验证的正是这一行为：命中规则但金额无效（amount 保持 -1）。
+        // 真实规则：您#x;的储蓄卡#x;支出人民币#x;元#x;[建设银行]，codes=1;d;a;i（1=账户/卡尾号，a=金额）
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
         rules.add(rule("建设银行储蓄卡", 0, "1;d;a;i",
                 "您#x;的储蓄卡#x;支出人民币#x;元#x;[建设银行]"));
 
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
-                "您尾号1234的储蓄卡12月08日21:04支出人民币88.50元[建设银行]");
+                "您1234的储蓄卡12月08日21:04支出人民币88.50元[建设银行]");
         assertNotNull("模板应命中", m);
         assertFalse(m.isFilter);
         assertEquals(0, m.direction);
-        assertEquals("金额槽位是卡号，严格校验应失败", -1d, m.amount, 0.001d);
+        assertEquals("金额应取 a 槽位", 88.50d, m.amount, 0.001d);
+        assertEquals("账户应取 1 槽位", "1234", m.account);
+        assertTrue("时间应解析成功", m.time > 0);
     }
 
     @Test
     public void match_amountSlotAlignedExtractsCorrectly() {
-        // 用槽位对齐的模板验证金额提取正确性
-        // literals: [您尾号, 的储蓄卡, 支出人民币, 元, 【建行】] → 槽位：卡号 | 时间 | 金额 | ""
+        // literals: [您尾号, 的储蓄卡, 支出人民币, 元, 【建行】] → 槽位：卡号(1) | 时间(d) | 金额(a) | 附言(i)
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
-        rules.add(rule("建行", 0, "a;d;1;i",
+        rules.add(rule("建行", 0, "1;d;a;i",
                 "您尾号#x;的储蓄卡#x;支出人民币#x;元#x;【建行】"));
 
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
@@ -112,18 +109,30 @@ public class SmsRuleEngineTest {
     }
 
     @Test
-    public void match_amountFromSecondSlot() {
-        // 构造一条金额在第二个槽位的规则，验证槽位对齐
-        // literals: [您, 的储蓄卡, 支出人民币, 元, 【建行】] → 槽位：A | B | C | D
+    public void match_amountFromSecondSlotAndSecondaryAccount() {
+        // 规则表中 2 为次账户/对手卡尾号，不应作为金额解析
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
-        rules.add(rule("建行", 0, "a;1;d;i",
-                "您#x;的储蓄卡#x;支出人民币#x;元#x;【建行】"));
+        rules.add(rule("建设银行", 2, "1;d;2;i;a;i",
+                "您#x;卡#x;向#x;信用卡#x;还款支出人民币#x;元#x;[建设银行]"));
 
-        // 槽位：尾号1234 | 88.50 | 12月08日 | ""
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
-                "您尾号1234的储蓄卡88.50支出人民币12月08日元【建行】");
+                "您1234卡12月08日向5678信用卡还款支出人民币500.00元[建设银行]");
         assertNotNull(m);
-        assertEquals("金额应取第二个槽位", 88.50d, m.amount, 0.001d);
+        assertEquals("金额应取 a 槽位而非 2 槽位", 500.00d, m.amount, 0.001d);
+        assertEquals("主账户应取 1 槽位", "1234", m.account);
+    }
+
+    @Test
+    public void match_bankSuffixNormalizedSymmetrically() {
+        List<SmsRuleEngine.Rule> rules = new ArrayList<>();
+        rules.add(rule("交通银行信用卡", 0, "1;d;a;i",
+                "【交通银行信用卡】您尾号#x;信用卡#x;成功消费#x;人民币元#x;"));
+
+        SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
+                "【交通银行信用卡】您尾号1234信用卡12月29日成功消费88.50人民币元。");
+        assertNotNull("模板与正文均应做银行后缀归一后命中", m);
+        assertEquals(88.50d, m.amount, 0.001d);
+        assertEquals("1234", m.account);
     }
 
     @Test
@@ -174,7 +183,7 @@ public class SmsRuleEngineTest {
     public void amount_rejectsOverLimit() {
         // abs(amount) <= 9999999.0
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
-        rules.add(rule("测试银行", 0, "1;i", "消费#x;元【测试银行】"));
+        rules.add(rule("测试银行", 0, "a;i", "消费#x;元【测试银行】"));
 
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
                 "消费99999999元【测试银行】");
@@ -185,7 +194,7 @@ public class SmsRuleEngineTest {
     @Test
     public void amount_acceptsValidValue() {
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
-        rules.add(rule("测试银行", 0, "1;i", "消费#x;元【测试银行】"));
+        rules.add(rule("测试银行", 0, "a;i", "消费#x;元【测试银行】"));
 
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
                 "消费1234.56元【测试银行】");
@@ -196,13 +205,87 @@ public class SmsRuleEngineTest {
     @Test
     public void amount_stripsThousandSeparator() {
         List<SmsRuleEngine.Rule> rules = new ArrayList<>();
-        rules.add(rule("测试银行", 0, "1;i", "消费#x;元【测试银行】"));
+        rules.add(rule("测试银行", 0, "a;i", "消费#x;元【测试银行】"));
 
         // 预处理会把 1,234 转成 1，234，金额解析需去掉全角逗号
         SmsRuleEngine.Match m = SmsRuleEngine.matchWithRules(rules,
                 "消费1,234.56元【测试银行】");
         assertNotNull(m);
         assertEquals(1234.56d, m.amount, 0.001d);
+    }
+
+    @Test
+    public void assetRules_removeBroadCmbFiltersAndFixIncomeDirections() throws Exception {
+        java.io.File file = new java.io.File("src/main/assets/sms_rules.json");
+        if (!file.exists()) {
+            file = new java.io.File("app/src/main/assets/sms_rules.json");
+        }
+        String json = new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        org.json.JSONArray arr = new org.json.JSONObject(json).getJSONArray("d");
+        List<SmsRuleEngine.Rule> loaded = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject o = arr.getJSONObject(i);
+            SmsRuleEngine.Rule r = new SmsRuleEngine.Rule();
+            r.bank = o.optString("b", "");
+            r.direction = o.optInt("d", -1);
+            r.fieldCodes = o.optString("r", "");
+            r.template = o.optString("s", "");
+            if (!r.template.isEmpty()) loaded.add(r);
+        }
+
+        SmsRuleEngine.Match cmb1 = SmsRuleEngine.matchWithRules(loaded,
+                "【招商银行】尊敬的客户，您尾号1234账户12月29日消费88.50元。");
+        assertTrue("招行尊敬的短信不应被过滤", cmb1 == null || !cmb1.isFilter);
+
+        SmsRuleEngine.Match cmb2 = SmsRuleEngine.matchWithRules(loaded,
+                "【招商银行】您账户1234于12月29日消费88.50元，如有疑问请致电客服电话95555。");
+        assertTrue("招行含客服电话短信不应被过滤", cmb2 == null || !cmb2.isFilter);
+
+        SmsRuleEngine.Match ccbIncome = SmsRuleEngine.matchWithRules(loaded,
+                "您1234卡12月29日10:00收入人民币500.00元[建设银行]");
+        assertNotNull(ccbIncome);
+        assertEquals(1, ccbIncome.direction);
+        assertEquals(500.00d, ccbIncome.amount, 0.001d);
+        assertEquals("1234", ccbIncome.account);
+
+        SmsRuleEngine.Match changanIncome = SmsRuleEngine.matchWithRules(loaded,
+                "【长安银行】您尾号为1234卡于12月29日到账200.00元");
+        assertNotNull(changanIncome);
+        assertEquals(1, changanIncome.direction);
+        assertEquals(200.00d, changanIncome.amount, 0.001d);
+
+        SmsRuleEngine.Match salary = SmsRuleEngine.matchWithRules(loaded,
+                "【招商银行】您1234账户12月29日代发8888.00元");
+        assertNotNull(salary);
+        assertEquals(1, salary.direction);
+        assertEquals(8888.00d, salary.amount, 0.001d);
+
+        // Batch 4：退款不再归入收入 d=1，贷款还款/e招贷/随星借统一为 d=2
+        SmsRuleEngine.Match refund = SmsRuleEngine.matchWithRules(loaded,
+                "【招商银行】您1234的招行信用卡12月29日发生退款，金额88.50元。");
+        if (refund != null) {
+            assertEquals("银行退款短信不应硬编码为收入", 0, refund.direction);
+        }
+        SmsRuleEngine.Match loanRepay = SmsRuleEngine.matchWithRules(loaded,
+                "【小米随星借】您已成功还款1000.00元。");
+        assertNotNull(loanRepay);
+        assertEquals(2, loanRepay.direction);
+
+        SmsRuleEngine.Match eZhaoDai = SmsRuleEngine.matchWithRules(loaded,
+                "尊敬的客户【招商银行】您申请的e招贷5000.00元已转入尾号1234储蓄卡中。");
+        assertNotNull(eZhaoDai);
+        assertEquals(2, eZhaoDai.direction);
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject o = arr.getJSONObject(i);
+            String r = o.optString("r", "");
+            String s = o.optString("s", "");
+            int d = o.optInt("d", -1);
+            if (!r.isEmpty()) {
+                assertFalse("退款规则不应为 d=1: " + s, s.contains("退款") && d == 1);
+                assertFalse("还款规则不应为 d=0: " + s, (s.contains("还款") || s.contains("还贷") || s.contains("归还")) && d == 0);
+                assertFalse("不应残留 d=3: " + s, d == 3);
+            }
+        }
     }
 
     // ==================== 常量与规则属性 ====================

@@ -15,8 +15,8 @@ import java.util.regex.Pattern;
 public final class TransactionAmountResolver {
 
     private static final Pattern AMOUNT_TOKEN_PATTERN = Pattern.compile(
-            "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?"
-                    + "|[+＋\\-－−]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
+            "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*(?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?(?![\\d.]|[,，]\\d)"
+                    + "|[+＋\\-－−]?\\s*(?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
 
     private static final String[] DUE_WORDS = {
             "应付", "待支付金额", "待付款金额", "需支付", "尚需支付", "还需支付"
@@ -38,8 +38,11 @@ public final class TransactionAmountResolver {
     private static final String[] REFUND_WORDS = {
             "退款金额", "退款成功", "退款到账", "退回金额", "钱款已退回", "已退款"
     };
+    private static final String[] EXPENSE_COUPON_WORDS = {
+            "红包", "立减金", "随机减"
+    };
     private static final String[] FEE_WORDS = {
-            "服务费", "手续费", "运费", "附加费", "费用"
+            "服务费", "手续费", "运费", "附加费"
     };
     private static final String[] PAID_WORDS = {
             "实付款", "实付金额", "实际支付", "实际付款", "实付", "已支付", "已付款",
@@ -192,6 +195,13 @@ public final class TransactionAmountResolver {
         if (containsAny(context, ORIGINAL_WORDS)) return NormalizedTransaction.AmountRole.ORIGINAL;
         if (containsAny(context, COUPON_WORDS)) return NormalizedTransaction.AmountRole.COUPON;
         if (containsAny(context, SUBSIDY_WORDS)) return NormalizedTransaction.AmountRole.PLATFORM_SUBSIDY;
+        if (direction == NormalizedTransaction.Direction.EXPENSE
+                && containsAny(context, EXPENSE_COUPON_WORDS)) {
+            return NormalizedTransaction.AmountRole.COUPON;
+        }
+        if (context.contains("优惠后")) {
+            return NormalizedTransaction.AmountRole.ACTUAL_PAID;
+        }
         if (containsAny(context, DISCOUNT_WORDS)) return NormalizedTransaction.AmountRole.DISCOUNT;
         if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
         if (containsAny(context, REFUND_WORDS)) return NormalizedTransaction.AmountRole.REFUND;

@@ -128,6 +128,7 @@ public final class VectorLearningQueue {
     public void enqueueRelabel(int transactionId, String note, int type,
                                String category, String subCategory, boolean textChanged) {
         // 强纠正：先安置目标分类幸存样本，再清理冲突旧样本并加权，避免上游先删后改导致样本丢失
+        if (transactionId <= 0) return;
         if (!VectorConfig.isEnabled(ctx)) return;
         if (type != 0 && type != 1) return;
         worker.execute(() -> {
@@ -138,9 +139,13 @@ public final class VectorLearningQueue {
                 String core = TextNormalizer.clean(note);
                 String safeNote = note == null ? "" : note;
 
-                // 支付渠道词、固定场景（转账/借还等）或空分类不参与消费向量学习，只清理该账单旧样本
-                if (cat.isEmpty() || SampleFilter.isExcludedChannelCategory(cat)
-                        || SampleFilter.isFixedScene(cat) || !TextNormalizer.isUsable(core)) {
+                // 支付渠道词、固定场景（转账/借还等）、泛化占位分类或失效分类不参与消费向量学习，只清理该账单旧样本
+                if (cat.isEmpty() || "自定义".equals(cat)
+                        || com.example.budgetapp.recognition.DefaultCategoryRules.isGenericCategoryName(cat)
+                        || SampleFilter.isExcludedChannelCategory(cat)
+                        || SampleFilter.isFixedScene(cat)
+                        || !SampleFilter.isCategoryValid(ctx, cat, type)
+                        || !TextNormalizer.isUsable(core)) {
                     db.runInTransaction(() -> dao.deleteByTransactionId(transactionId));
                     CategoryVectorStore.get(ctx).invalidate(type);
                     return;
@@ -227,14 +232,16 @@ public final class VectorLearningQueue {
         String core = TextNormalizer.clean(s.note);
         if (!TextNormalizer.isUsable(core)) return;
         String hash = CategoryVectorStore.sha1(core);
+        String recentKey = s.type + "|" + (s.category == null ? "" : s.category)
+                + "|" + (s.subCategory == null ? "" : s.subCategory) + "|" + hash;
 
         synchronized (recent) {
-            Long last = recent.get(hash);
+            Long last = recent.get(recentKey);
             long now = System.currentTimeMillis();
             if (last != null && now - last < VectorConfig.LEARN_DEDUP_WINDOW_MS) {
                 return;
             }
-            recent.put(hash, now);
+            recent.put(recentKey, now);
             if (recent.size() > 500) {
                 long cutoff = now - VectorConfig.LEARN_DEDUP_WINDOW_MS;
                 recent.entrySet().removeIf(e -> e.getValue() < cutoff);
@@ -245,23 +252,27 @@ public final class VectorLearningQueue {
         worker.execute(this::drain);
     }
 
+    private final Object pendingLock = new Object();
+
     private void persist(Sample s) {
-        try {
-            SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-            JSONArray arr = new JSONArray(sp.getString(KEY_PENDING, "[]"));
-            if (arr.length() >= MAX_PENDING) {
-                // 队列满时淘汰最旧样本，保留新样本
-                JSONArray trimmed = new JSONArray();
-                int start = arr.length() - MAX_PENDING + 1;
-                for (int i = start; i < arr.length(); i++) {
-                    trimmed.put(arr.opt(i));
+        synchronized (pendingLock) {
+            try {
+                SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+                JSONArray arr = new JSONArray(sp.getString(KEY_PENDING, "[]"));
+                if (arr.length() >= MAX_PENDING) {
+                    // 队列满时淘汰最旧样本，保留新样本
+                    JSONArray trimmed = new JSONArray();
+                    int start = arr.length() - MAX_PENDING + 1;
+                    for (int i = start; i < arr.length(); i++) {
+                        trimmed.put(arr.opt(i));
+                    }
+                    arr = trimmed;
                 }
-                arr = trimmed;
+                arr.put(s.toJson());
+                sp.edit().putString(KEY_PENDING, arr.toString()).apply();
+            } catch (Throwable e) {
+                Log.w(TAG, "persist failed", e);
             }
-            arr.put(s.toJson());
-            sp.edit().putString(KEY_PENDING, arr.toString()).apply();
-        } catch (Throwable e) {
-            Log.w(TAG, "persist failed", e);
         }
     }
 
@@ -272,10 +283,13 @@ public final class VectorLearningQueue {
 
     private void drain() {
         try {
+            JSONArray snapshot;
             SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-            String raw = sp.getString(KEY_PENDING, "[]");
-            JSONArray arr = new JSONArray(raw);
-            if (arr.length() == 0) return;
+            synchronized (pendingLock) {
+                String raw = sp.getString(KEY_PENDING, "[]");
+                snapshot = new JSONArray(raw);
+                if (snapshot.length() == 0) return;
+            }
 
             BgeEmbedder embedder = BgeEmbedder.get(ctx);
             if (!embedder.isReady()) {
@@ -285,14 +299,25 @@ public final class VectorLearningQueue {
 
             JSONArray remain = new JSONArray();
             int ok = 0;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
+            int processedCount = snapshot.length();
+            for (int i = 0; i < processedCount; i++) {
+                JSONObject o = snapshot.optJSONObject(i);
                 if (o == null) continue;
                 Sample s = Sample.fromJson(o);
                 boolean done = process(embedder, s);
                 if (done) ok++; else remain.put(o);
             }
-            sp.edit().putString(KEY_PENDING, remain.toString()).apply();
+            synchronized (pendingLock) {
+                // 合并 drain 期间其他线程新入队的尾部样本，避免被覆盖丢失
+                JSONArray latest = new JSONArray(sp.getString(KEY_PENDING, "[]"));
+                if (latest.length() > processedCount) {
+                    for (int i = processedCount; i < latest.length(); i++) {
+                        JSONObject appended = latest.optJSONObject(i);
+                        if (appended != null) remain.put(appended);
+                    }
+                }
+                sp.edit().putString(KEY_PENDING, remain.toString()).apply();
+            }
             if (ok > 0) {
                 Log.i(TAG, "learned " + ok + " samples, " + remain.length() + " pending");
                 CategoryVectorStore.get(ctx).trimToLimit(VectorConfig.MAX_SAMPLES);

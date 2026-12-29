@@ -357,7 +357,7 @@ public final class RecognitionRulePack {
     private static final List<String> STRONG_INCOME_PHRASES = Collections.unmodifiableList(Arrays.asList(
             "收款成功", "已收款", "已收钱", "已到账", "到账金额", "入账成功", "已入账", "收入",
             "退款成功", "已退款", "退款到账", "退款金额", "奖励发放", "体验金奖励", "体验金",
-            "返现", "收益发放", "收益到账", "分红到账", "利息收入", "利息存入", "工资到账", "奖金到账",
+            "返现", "收益发放", "收益到账", "收益提现到账", "佣金提现到账", "创作激励提现", "分红到账", "利息收入", "利息存入", "工资到账", "奖金到账",
             "报销到账", "保险理赔", "理赔到账", "收款到账", "转账-来自"));
 
     private static final List<String> STRONG_EXPENSE_PHRASES = Collections.unmodifiableList(Arrays.asList(
@@ -391,8 +391,16 @@ public final class RecognitionRulePack {
             direction.append(line);
         }
         String directionText = direction.toString();
-        // 提现是钱包→银行卡资金流转（如「零钱提现已到账」），即使带「已到账」也不能判成收入。
-        if (directionText.contains("提现")) return false;
+        // 提现通常是钱包→银行卡资金流转（如「零钱提现已到账」），但明确的收益/激励/佣金/稿费/分成/打赏提现仍按收入处理。
+        if (directionText.contains("提现")
+                && !directionText.contains("收益")
+                && !directionText.contains("激励")
+                && !directionText.contains("佣金")
+                && !directionText.contains("稿费")
+                && !directionText.contains("分成")
+                && !directionText.contains("打赏")) {
+            return false;
+        }
         String sanitized = directionText
                 .replace("收款方", "")
                 .replace("收款人", "")

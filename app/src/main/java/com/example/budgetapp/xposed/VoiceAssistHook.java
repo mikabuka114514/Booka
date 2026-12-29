@@ -362,9 +362,9 @@ public final class VoiceAssistHook {
                             return res;
                         }
 
-                        // 若用户在设置页关闭了总开关，不修改 deepLink 也不转发
+                        // 若配置读取失败或用户在设置页关闭了总开关，fail-closed 不修改 deepLink 也不转发
                         Bundle cfg = queryLiveConfig(ctx);
-                        if (cfg != null && !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)) {
+                        if (cfg == null || !cfg.getBoolean(XiaoAiHookConfig.CONFIG_KEY_ENABLED, false)) {
                             return res;
                         }
 
@@ -389,7 +389,7 @@ public final class VoiceAssistHook {
                         if (TextUtils.isEmpty(billId) && TextUtils.isEmpty(title)) return res;
 
                         // 将原生卡片的点击跳转改成 BudgetApp（交互方式 A）
-                        String deepLink = "budgetapp://xiaoai/open?bill_id=" + billId;
+                        String deepLink = "budgetapp://xiaoai/open?bill_id=" + Uri.encode(billId);
                         billData.put("deepLink", deepLink);
                         Object modifiedResult = root.toString();
 
@@ -402,7 +402,7 @@ public final class VoiceAssistHook {
                         }
                         RECENT_BILLS.put(dedupKey, now);
 
-                        log("intercepted BILL billId=" + billId + " title=" + title);
+                        log("intercepted BILL idLen=" + billId.length() + " hasTitle=" + !TextUtils.isEmpty(title));
 
                         // 1. 立即发送基础账单给 BudgetApp（毫秒级兜底）
                         Intent basicIntent = new Intent(XiaoAiHookConfig.ACTION_XIAOAI_BILL_BASIC);
@@ -430,10 +430,11 @@ public final class VoiceAssistHook {
                             fetchIntent.setPackage(XiaoAiHookConfig.TARGET_WALLET_PKG);
                             fetchIntent.putExtra(XiaoAiHookConfig.EXTRA_BILL_ID, billId);
                             fetchIntent.putExtra(XiaoAiHookConfig.EXTRA_BILL_TIME, billTimeMs);
+                            XiaoAiHookConfig.attachBroadcastToken(fetchIntent, tokenCfg);
                             fetchIntent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                             ctx.sendBroadcast(fetchIntent);
 
-                            wakeWalletServiceDirectly(ctx, billId, billTimeMs);
+                            wakeWalletServiceDirectly(ctx, billId, billTimeMs, tokenCfg);
                         }
                         return modifiedResult;
                     } catch (Throwable t) {
@@ -479,7 +480,7 @@ public final class VoiceAssistHook {
     /**
      * 直接从超级小爱进程并行 bindService 拉起小米钱包，省掉等 BudgetApp 冷启动的 ~1s 串行延迟
      */
-    private static void wakeWalletServiceDirectly(Context ctx, String billId, long billTimeMs) {
+    private static void wakeWalletServiceDirectly(Context ctx, String billId, long billTimeMs, Bundle tokenCfg) {
         MAIN_HANDLER.post(() -> {
             try {
                 Intent bindIntent = new Intent();
@@ -489,6 +490,7 @@ public final class VoiceAssistHook {
                 ));
                 bindIntent.putExtra(XiaoAiHookConfig.EXTRA_BILL_ID, billId);
                 bindIntent.putExtra(XiaoAiHookConfig.EXTRA_BILL_TIME, billTimeMs);
+                XiaoAiHookConfig.attachBroadcastToken(bindIntent, tokenCfg);
 
                 final ServiceConnection conn = new ServiceConnection() {
                     @Override

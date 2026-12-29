@@ -145,8 +145,8 @@ public class SelectToSpeakService extends AccessibilityService {
     private final Pattern amountPattern = Pattern.compile("(\\d+(\\.\\d{1,2})?)");
     private final Pattern quantityPattern = Pattern.compile("\\[?\\d+\\s*[件个笔条单]\\s*\\]?");
 
-    // 更新金额匹配正则：捕获金额前的1-3位非数字符号
-    private final Pattern amountWithSymbolPattern = Pattern.compile("([^0-9\\s]{1,3})?\\s*([0-9,]+(\\.\\d{1,2})?)");
+    // 更新金额匹配正则：捕获金额前的1-3位非数字符号，强制合法千分位与小数尾边界
+    private final Pattern amountWithSymbolPattern = Pattern.compile("([^0-9\\s]{1,3})?\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\\.\\d{1,2})?)(?![\\d.]|,\\d)");
 
     // 分层扫描节流：已注册支付渠道保持 80ms/180ms 快响应，其他放行 App 放宽以降低日常耗电
     private static final long MIN_SCAN_INTERVAL_MS = 180L;
@@ -297,15 +297,64 @@ public class SelectToSpeakService extends AccessibilityService {
         com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
                 new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
         item.amount = parsed.amount;
-        item.type = 1; // 退款按收入入账并走确认窗核对
+        item.type = 0; // 退款冲正：不计收支但资产方向入账（+），避免重复计为收入
+        item.refundInflow = true;
+        item.excludeFromStats = true;
+        item.excludeFromBudget = true;
         item.category = "退款";
-        item.remark = parsed.merchant.isEmpty() ? "微信退款" : ("微信退款 · " + parsed.merchant);
+        item.merchant = parsed.merchant;
+        item.summary = parsed.merchant.isEmpty() ? "微信退款" : ("微信退款 · " + parsed.merchant);
+        item.remark = item.summary;
         item.appName = "微信";
         item.note = parsed.note;
         item.packageName = "com.tencent.mm";
+        item.transactionTime = System.currentTimeMillis();
         item.sourceText = String.join("\n", lines);
         item.confidence = parsed.confidence;
         openConfirmPopup(this, item);
+        return true;
+    }
+
+    private boolean isOcrResultPageStillSafeAndCurrent(String expectedPackage,
+                                                       String capturedClassName,
+                                                       String sceneLabel) {
+        String currentPackage = "";
+        AccessibilityNodeInfo currentRoot = null;
+        try {
+            currentRoot = getRootInActiveWindow();
+            if (currentRoot != null) {
+                com.example.budgetapp.util.autotrack.SensitivePageGuard.Analysis sa =
+                        com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                .analyzeSensitiveNode(currentRoot);
+                if (sa.verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) {
+                    if (sa.verdict == com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.SENSITIVE) {
+                        logOcrFallback(expectedPackage.isEmpty() ? "manual_notif" : expectedPackage,
+                                sceneLabel + "到达时当前页已变敏感页（" + sa.reason + "），丢弃结果");
+                    } else {
+                        Log.d(TAG, sceneLabel + "到达时当前页节点暂不可完整读取，安全丢弃（非敏感标记）");
+                    }
+                    return false;
+                }
+                if (currentRoot.getPackageName() != null) {
+                    currentPackage = currentRoot.getPackageName().toString();
+                }
+            }
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            recycleQuietly(currentRoot);
+        }
+        boolean confirmOverlayOnTop = isBookaConfirmOverlayOnTop(currentPackage);
+        if (!expectedPackage.isEmpty() && !expectedPackage.equals(currentPackage) && !confirmOverlayOnTop) {
+            logOcrFallback(expectedPackage, sceneLabel + "到达时页面已切换（当前=" + currentPackage + "），丢弃结果");
+            return false;
+        }
+        String currentClassName = lastScanClassName == null ? "" : lastScanClassName;
+        if (!expectedPackage.isEmpty() && !confirmOverlayOnTop
+                && !isCompatibleOcrResultClass(expectedPackage, capturedClassName, currentClassName)) {
+            logOcrFallback(expectedPackage, sceneLabel + "到达时 Activity 已切换（当前=" + currentClassName + "），丢弃结果");
+            return false;
+        }
         return true;
     }
 
@@ -343,6 +392,10 @@ public class SelectToSpeakService extends AccessibilityService {
                                          String engineLabel, long elapsedMs) {
                         handler.post(() -> {
                             if (bill == null) return;
+                            if (config == null || !config.isEnabled()) return;
+                            if (!isOcrResultPageStillSafeAndCurrent(
+                                    "com.eg.android.AlipayGphone", capturedClassName,
+                                    "支付宝隐藏根节点 OCR")) return;
                             try {
                                 // 隐藏根节点 OCR 补签：无障碍缺失方向词时按 OCR 强方向短语补齐收支方向
                                 com.example.budgetapp.util.autotrack.AlipayTransferOcrRules
@@ -382,9 +435,16 @@ public class SelectToSpeakService extends AccessibilityService {
         item.amount = parsed.amount;
         item.type = 0;
         item.category = "购物";
+        item.merchant = parsed.title;
+        item.summary = remark;
         item.remark = remark;
         item.appName = "淘宝";
-        item.note = parsed.account;
+        item.note = "";
+        item.payMethodRaw = parsed.account == null ? "" : parsed.account;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(this, pkg, item.payMethodRaw);
+        }
+        item.transactionTime = System.currentTimeMillis();
         item.packageName = pkg;
         item.sourceText = String.join("\n", lines);
         item.confidence = parsed.confidence;
@@ -1067,14 +1127,29 @@ public class SelectToSpeakService extends AccessibilityService {
                 AccessibilityNodeInfo root = null;
                 try {
                     root = getRootInActiveWindow();
-                    if (root != null && root.getPackageName() != null) {
-                        currentPackage = root.getPackageName().toString();
+                    if (root != null) {
+                        com.example.budgetapp.util.autotrack.SensitivePageGuard.Analysis sa =
+                                com.example.budgetapp.util.autotrack.SensitivePageGuard
+                                        .analyzeSensitiveNode(root);
+                        if (sa.verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) {
+                            if (sa.verdict == com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.SENSITIVE) {
+                                com.example.budgetapp.util.AutoTrackLogManager.addLog(
+                                        "manual_notif",
+                                        "手动截图记账拦截：当前为敏感页面（" + sa.reason + "）");
+                            }
+                            return;
+                        }
+                        if (root.getPackageName() != null) {
+                            currentPackage = root.getPackageName().toString();
+                        }
                     }
                 } catch (Throwable ignored) {
+                    return;
                 } finally {
                     recycleQuietly(root);
                 }
                 final String pkg = currentPackage;
+                final String capturedClassName = lastScanClassName == null ? "" : lastScanClassName;
                 final String pageKey = "manual_notif|" + System.currentTimeMillis();
                 com.example.budgetapp.util.AutoTrackLogManager.addLog(
                         pkg.isEmpty() ? "manual_notif" : pkg,
@@ -1092,6 +1167,8 @@ public class SelectToSpeakService extends AccessibilityService {
                                                  String engineLabel, long elapsedMs) {
                                 handler.post(() -> {
                                     if (bill == null) return;
+                                    if (!isOcrResultPageStillSafeAndCurrent(
+                                            pkg, capturedClassName, "手动截图记账 OCR")) return;
                                     try {
                                         deliverUnifiedBill(channel, pkg, bill, "manual_screenshot_ocr",
                                                 "手动截图记账 (" + engineLabel + ")", bill.rawText);
@@ -1283,6 +1360,7 @@ public class SelectToSpeakService extends AccessibilityService {
             in.timePrecision = item.fingerprintTimePrecision;
             in.orderId = item.fingerprintOrderId;
             in.transactionId = item.fingerprintTransactionId;
+            in.currencySymbol = item.currencySymbol;
             in.batchIndex = item.batchIndex;
             in.disableFingerprint = item.disableFingerprint;
             in.sourceText = item.sourceText;
@@ -2997,36 +3075,41 @@ public class SelectToSpeakService extends AccessibilityService {
         com.example.budgetapp.util.autotrack.ConfirmDedupPolicy.Decision dedup = buildConfirmDedupDecision(item);
         final String promptSig = dedup.bizKey;
         final long suppressTtlMs = dedup.suppressTtlMs;
-        if (isSamePagePromptSuppressed(appContext, promptSig, suppressTtlMs, nowElapsed)) {
-            Log.i(TAG, "openConfirmPopup: 该笔已在展示后防回弹窗口内（" + dedup.reasonCode + "），跳过");
-            logConfirmFlow(appContext, item, "openConfirmPopup 跳过：展示后防回弹窗口内（" + dedup.reasonCode + "）");
-            return;
-        }
 
         AutoTrackConfirmQueue.EnqueueResult enqueueResult = null;
         boolean slotBusy = false;
         int pendingCount = 0;
+        boolean suppressed = false;
         synchronized (PENDING_CONFIRM_LOCK) {
-            pendingConfirmContext = appContext;
-            com.example.budgetapp.ui.AutoTrackConfirmState state =
-                    com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-            slotBusy = state.active || isConfirmActivityVisible || isWindowShowing;
-            boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty();
-            if (currentDraftActive) {
-                if (promptSig.equals(activeConfirmPromptSignature)
-                        || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
-                    Log.i(TAG, "openConfirmPopup: 当前或待确认队列中已存在相同交易，跳过重复提示");
-                    logConfirmFlow(appContext, item, "openConfirmPopup 跳过：当前或待确认队列中已存在相同交易");
-                    return;
-                }
-                enqueueResult = PENDING_CONFIRM_QUEUE.enqueue(promptSig, item);
-                pendingCount = PENDING_CONFIRM_QUEUE.size();
+            if (isSamePagePromptSuppressed(appContext, promptSig, suppressTtlMs, nowElapsed)) {
+                suppressed = true;
             } else {
-                activeConfirmPromptSignature = promptSig;
-                // Reserve the current slot before leaving the lock. A concurrent callback will
-                // enqueue behind this item instead of opening a second Activity.
-                isWindowShowing = true;
+                pendingConfirmContext = appContext;
+                com.example.budgetapp.ui.AutoTrackConfirmState state =
+                        com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+                slotBusy = state.active || isConfirmActivityVisible || isWindowShowing;
+                boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty();
+                if (currentDraftActive) {
+                    if (promptSig.equals(activeConfirmPromptSignature)
+                            || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
+                        Log.i(TAG, "openConfirmPopup: 当前或待确认队列中已存在相同交易，跳过重复提示");
+                        logConfirmFlow(appContext, item, "openConfirmPopup 跳过：当前或待确认队列中已存在相同交易");
+                        return;
+                    }
+                    enqueueResult = PENDING_CONFIRM_QUEUE.enqueue(promptSig, item);
+                    pendingCount = PENDING_CONFIRM_QUEUE.size();
+                } else {
+                    activeConfirmPromptSignature = promptSig;
+                    // Reserve the current slot before leaving the lock. A concurrent callback will
+                    // enqueue behind this item instead of opening a second Activity.
+                    isWindowShowing = true;
+                }
             }
+        }
+        if (suppressed) {
+            Log.i(TAG, "openConfirmPopup: 该笔已在展示后防回弹窗口内（" + dedup.reasonCode + "），跳过");
+            logConfirmFlow(appContext, item, "openConfirmPopup 跳过：展示后防回弹窗口内（" + dedup.reasonCode + "）");
+            return;
         }
 
         if (enqueueResult != null) {
@@ -3192,7 +3275,8 @@ public class SelectToSpeakService extends AccessibilityService {
             confirmState.fingerprintOrderId = fp.orderId;
             confirmState.fingerprintCounterparty = fp.counterparty;
             confirmState.fingerprintTimePrecision = item.fingerprintTimePrecision;
-            confirmState.fingerprintReservedAt = System.currentTimeMillis();
+            // 未真正调用 reserve() 预留 SP，禁止伪造时间戳导致同毫秒其他通道被误排除
+            confirmState.fingerprintReservedAt = 0L;
         } catch (Throwable ignored) {
         }
 
@@ -3413,7 +3497,7 @@ public class SelectToSpeakService extends AccessibilityService {
             if (ledgerId > 0L) {
                 com.example.budgetapp.database.LedgerEntity targetLedger = db.ledgerDao().getLedgerByIdSync(ledgerId);
                 if (targetLedger != null && targetLedger.isAaMode()) {
-                    if (type == 0) {
+                    if (type == 0 && !refundInflow) {
                         com.example.budgetapp.aa.AaQuickRecordHelper.QuickAaInsertResult res =
                                 com.example.budgetapp.aa.AaQuickRecordHelper.insertQuickAaExpenseSync(
                                         appContext,
@@ -3464,11 +3548,12 @@ public class SelectToSpeakService extends AccessibilityService {
             }
 
             // 账单写入与资产余额更新必须在同一 Room 事务内完成，避免中途异常或并发写入留下“账单在、余额未改”的半成品
+            final int bootCount = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.readBootCount(appContext);
             final Transaction[] insertedHolder = new Transaction[1];
             db.runInTransaction(() -> {
                 if (fingerprint != null
                         && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                        .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())) {
+                        .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis(), bootCount)) {
                     throw new com.example.budgetapp.util.autotrack.DuplicateFingerprintException();
                 }
                 Transaction t = new Transaction();
@@ -3523,7 +3608,7 @@ public class SelectToSpeakService extends AccessibilityService {
                         newTarget.amount = amount;
                         db.assetAccountDao().insert(newTarget);
                     }
-                } else if (type == 0 && remark != null && !remark.isEmpty()) {
+                } else if (type == 0 && !refundInflow && remark != null && !remark.isEmpty()) {
                     // 支出还款：检查备注是否匹配负债账户名称
                     AssetAccount liabilityAccount = db.assetAccountDao().getAssetByNameAndType(remark, 1);
                     if (liabilityAccount != null) {
@@ -3561,7 +3646,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 }
                 if (fingerprint != null) {
                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                            .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id);
+                            .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id, bootCount);
                 }
             });
 
@@ -3694,11 +3779,12 @@ public class SelectToSpeakService extends AccessibilityService {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             try {
                 AppDatabase db = AppDatabase.getDatabase(appContext);
+                final int bootCount = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.readBootCount(appContext);
                 final Transaction[] savedHolder = new Transaction[1];
                 db.runInTransaction(() -> {
                     if (fingerprint != null
                             && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                            .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())) {
+                            .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis(), bootCount)) {
                         throw new com.example.budgetapp.util.autotrack.DuplicateFingerprintException();
                     }
                     AssetAccount from = db.assetAccountDao().getAssetByIdSync(fromAssetId);
@@ -3742,7 +3828,7 @@ public class SelectToSpeakService extends AccessibilityService {
                     savedHolder[0] = t;
                     if (fingerprint != null) {
                         com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                                .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id);
+                                .recordInDatabase(db, fingerprint, System.currentTimeMillis(), t.id, bootCount);
                     }
                 });
 
@@ -5153,6 +5239,11 @@ public class SelectToSpeakService extends AccessibilityService {
             pendingRedPacketAssetPrimary = "";
             pendingRedPacketAssetDetail = "";
 
+            // 仅在退出验证弹窗且页面存在明确成功证据时才允许继续；否则直接清空状态，避免污染 lastRecordTime 或误造红包弹窗。
+            if (!hasPaySuccessOrBillDetail) {
+                return false;
+            }
+
             if (now - lastWindowDismissTime < 2500) return true;
 
             String signature = "confirm-" + finalAmount + "-0-微信红包-" + primaryAsset;
@@ -5649,24 +5740,9 @@ public class SelectToSpeakService extends AccessibilityService {
                             public void onFailure(String reason) {
                                 handler.post(() -> {
                                     if (config == null || !config.isEnabled()) return;
-                                    String currentPackage = "";
-                                    AccessibilityNodeInfo currentRoot = null;
-                                    try {
-                                        currentRoot = getRootInActiveWindow();
-                                        if (currentRoot != null) {
-                                            if (com.example.budgetapp.util.autotrack.SensitivePageGuard
-                                                    .analyzeSensitiveNode(currentRoot)
-                                                    .verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) return;
-                                            if (currentRoot.getPackageName() != null) {
-                                                currentPackage = currentRoot.getPackageName().toString();
-                                            }
-                                        }
-                                    } catch (Throwable ignored) {
-                                    } finally {
-                                        recycleQuietly(currentRoot);
-                                    }
-                                    if (!"com.eg.android.AlipayGphone".equals(currentPackage)
-                                            && !isBookaConfirmOverlayOnTop(currentPackage)) return;
+                                    if (!isOcrResultPageStillSafeAndCurrent(
+                                            "com.eg.android.AlipayGphone", capturedClassName,
+                                            "支付宝支付成功页 OCR 失败回退")) return;
                                     logOcrFallback("com.eg.android.AlipayGphone",
                                             "支付宝支付成功页 OCR 失败（" + reason + "），回退无障碍解析");
                                     postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier,
@@ -6414,6 +6490,7 @@ public class SelectToSpeakService extends AccessibilityService {
         allNodes.addAll(flattenSnapshotNodes(root)); // 展平节点树
 
         boolean isPaymentPage = false;
+        boolean hasTerminalSuccess = false;
         String paymentMethod = "";
         double amount = -1;
 
@@ -6423,9 +6500,13 @@ public class SelectToSpeakService extends AccessibilityService {
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
             String content = !text.isEmpty() ? text : desc;
 
-            // 1. 识别核心特征：输入支付密码 或 免密支付协议
+            // 1. 仅允许支付终态进入确认窗，拦截“输入支付密码/免密支付协议”等未完成预支付页
             if ("输入支付密码".equals(content) || content.contains("免密支付协议")) {
                 isPaymentPage = true;
+            }
+            if (content.contains("支付成功") || content.contains("付款成功")
+                    || content.contains("支付完成") || content.contains("交易成功")) {
+                hasTerminalSuccess = true;
             }
 
             // 2. 提取金额：精准锁定带有两位小数的纯数字格式 (如 "16.90")
@@ -6450,8 +6531,8 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 4. 判定：确认是抖音支付页且成功抓取到金额
-        if (isPaymentPage && amount > 0) {
+        // 4. 判定：必须同时具备终态成功证据与有效金额，避免预支付页/密码页误弹
+        if (isPaymentPage && hasTerminalSuccess && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
@@ -6990,6 +7071,7 @@ public class SelectToSpeakService extends AccessibilityService {
         allNodes.addAll(flattenSnapshotNodes(root)); // 展平节点树
 
         boolean isQwenConfirm = false;
+        boolean hasTerminalSuccess = false;
         double amount = -1;
         String note = "千问代下单";
 
@@ -7000,9 +7082,13 @@ public class SelectToSpeakService extends AccessibilityService {
             // 优先检查 text，如果为空再检查 desc
             String content = !text.isEmpty() ? text : desc;
 
-            // 1. 识别核心特征：包含“确认付款”按钮
+            // 1. 识别核心特征：仅在存在支付终态证据时放行，避免“确认付款”预支付页取消后产生假账单
             if ("确认付款".equals(content)) {
                 isQwenConfirm = true;
+            }
+            if (content.contains("支付成功") || content.contains("付款成功")
+                    || content.contains("支付完成") || content.contains("下单成功")) {
+                hasTerminalSuccess = true;
             }
 
             // 2. 提取金额：精准锁定 Desc 中的“支付金额X.XX元”
@@ -7031,8 +7117,8 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 4. 判定：确认是付款确认页，且成功抓取到了实付金额
-        if (isQwenConfirm && amount > 0) {
+        // 4. 判定：必须同时具备终态成功证据与有效金额，避免预支付确认页误弹
+        if (isQwenConfirm && hasTerminalSuccess && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 

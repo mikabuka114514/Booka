@@ -180,18 +180,35 @@ public final class DecisionEngine {
         final String sourcePackage;
         final String vetoReason;
         final boolean vetoBlocks;
+        final boolean isBankSmsSource;
 
         DecisionInput(double amount, int type, String merchant, long time,
                       String rawText, String matchedState, String account,
                       ChannelRule channel, String sourcePackage) {
             this(amount, type, merchant, time, rawText, matchedState, account,
-                    channel, sourcePackage, "", false);
+                    channel, sourcePackage, "", false, false);
+        }
+
+        DecisionInput(double amount, int type, String merchant, long time,
+                      String rawText, String matchedState, String account,
+                      ChannelRule channel, String sourcePackage,
+                      boolean isBankSmsSource) {
+            this(amount, type, merchant, time, rawText, matchedState, account,
+                    channel, sourcePackage, "", false, isBankSmsSource);
         }
 
         DecisionInput(double amount, int type, String merchant, long time,
                       String rawText, String matchedState, String account,
                       ChannelRule channel, String sourcePackage,
                       String vetoReason, boolean vetoBlocks) {
+            this(amount, type, merchant, time, rawText, matchedState, account,
+                    channel, sourcePackage, vetoReason, vetoBlocks, false);
+        }
+
+        DecisionInput(double amount, int type, String merchant, long time,
+                      String rawText, String matchedState, String account,
+                      ChannelRule channel, String sourcePackage,
+                      String vetoReason, boolean vetoBlocks, boolean isBankSmsSource) {
             this.amount = Double.isFinite(amount) ? amount : 0d;
             this.type = (type >= 0 && type <= 2) ? type : -1;
             this.merchant = merchant == null ? "" : merchant;
@@ -203,6 +220,7 @@ public final class DecisionEngine {
             this.sourcePackage = sourcePackage == null ? "" : sourcePackage;
             this.vetoReason = vetoReason == null ? "" : vetoReason;
             this.vetoBlocks = vetoBlocks;
+            this.isBankSmsSource = isBankSmsSource;
         }
 
         static DecisionInput fromLegacy(ParsedBill bill) {
@@ -214,6 +232,8 @@ public final class DecisionEngine {
             String pkg = (sourcePackageOverride != null && !sourcePackageOverride.isEmpty())
                     ? sourcePackageOverride
                     : (bill.channel != null ? packageOf(bill.channel) : "");
+            boolean bankSms = (bill.sourceInstitutionName != null && !bill.sourceInstitutionName.isEmpty())
+                    || "sms".equalsIgnoreCase(pkg);
             return new DecisionInput(
                     bill.amount,
                     bill.type,
@@ -223,7 +243,8 @@ public final class DecisionEngine {
                     bill.matchedState,
                     bill.account,
                     bill.channel,
-                    pkg);
+                    pkg,
+                    bankSms);
         }
 
         static DecisionInput fromNormalized(NormalizedTransaction tx) {
@@ -270,8 +291,9 @@ public final class DecisionEngine {
             } else if (tx.amounts != null && tx.amounts.conflict) {
                 vetoReason = "金额存在冲突";
             }
+            boolean bankSms = tx.sourceKind == NormalizedTransaction.SourceKind.SMS || "sms".equalsIgnoreCase(pkg);
             return new DecisionInput(amount, type, merchant, time, tx.rawText, state, account,
-                    channel, pkg, vetoReason, vetoBlocks);
+                    channel, pkg, vetoReason, vetoBlocks, bankSms);
         }
 
         private static ChannelRule resolveChannel(String pkg, String channelId) {
@@ -420,6 +442,12 @@ public final class DecisionEngine {
         if (chosen == null && !handledByRule) {
             // 0.5 本地规则总库层 2：非消费资金流转（内部转账/投资申赎/还款/退款冲正/特殊往来）
             flow = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchFlow(flowGate);
+            if (flow == null && bill.isBankSmsSource
+                    && bill.rawText != null && bill.rawText.contains("退款")
+                    && !bill.rawText.contains("未退款") && !bill.rawText.contains("不予退款")) {
+                // 银行动账短信常用简写“在xx退款xx元”，在此收口为退款冲正（type=0 + refundInflow + excludeFromStats）
+                flow = com.example.budgetapp.recognition.LocalAutoTrackRulePack.matchFlow("退款成功");
+            }
             // 「+金额」的明确入账页（红包/收款入零钱等）不是本人钱包充值，不应用钱包转入规则把收入翻成转账。
             if (flow != null && flow.kind == com.example.budgetapp.recognition.LocalAutoTrackRulePack.Kind.TRANSFER
                     && "L2-WALLET-IN".equals(flow.groupId) && bill.type == 1

@@ -96,9 +96,10 @@ object AaQuickRecordHelper {
         if (!ledger.isAaMode) return null
         // Fast rejection before member bootstrapping; the same check is repeated under the
         // Room write transaction below to close the concurrent save race.
+        val bootCount = com.example.budgetapp.util.autotrack.TransactionFingerprintStore.readBootCount(appCtx)
         if (fingerprint != null
             && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())
+                .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis(), bootCount)
         ) {
             throw com.example.budgetapp.util.autotrack.DuplicateFingerprintException()
         }
@@ -159,14 +160,14 @@ object AaQuickRecordHelper {
         db.runInTransaction(java.lang.Runnable {
             if (fingerprint != null
                 && com.example.budgetapp.util.autotrack.TransactionFingerprintStore
-                    .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis())
+                    .isPersistedDuplicate(db, fingerprint, System.currentTimeMillis(), bootCount)
             ) {
                 throw com.example.budgetapp.util.autotrack.DuplicateFingerprintException()
             }
             db.aaLedgerDao().upsertExpense(entity)
             if (fingerprint != null) {
                 com.example.budgetapp.util.autotrack.TransactionFingerprintStore.recordInDatabase(
-                    db, fingerprint, System.currentTimeMillis(), 0
+                    db, fingerprint, System.currentTimeMillis(), 0, bootCount
                 )
             }
         })

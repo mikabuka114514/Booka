@@ -939,11 +939,12 @@ public class AiChatActivity extends AppCompatActivity {
         if (!com.example.budgetapp.vector.VectorConfig.isEnabled(this)) return;
 
         boolean subEnabled = CategoryManager.isSubCategoryEnabled(this);
-        List<String> expenseCats = CategoryManager.getExpenseCategories(this);
-        List<String> incomeCats = CategoryManager.getIncomeCategories(this);
+        List<String> expenseCats = CategoryManager.getExpenseCategoriesForCurrentLedger(this);
+        List<String> incomeCats = CategoryManager.getIncomeCategoriesForCurrentLedger(this);
 
         for (TransactionDraft draft : drafts) {
-            if (draft == null || draft.isTransfer || (draft.type != 0 && draft.type != 1)) {
+            if (draft == null || draft.isTransfer || draft.userRuleApplied
+                    || (draft.type != 0 && draft.type != 1)) {
                 continue;
             }
             String queryText = draft.note != null ? draft.note.trim() : "";
@@ -969,9 +970,10 @@ public class AiChatActivity extends AppCompatActivity {
                 String aiCat = draft.category;
                 String aiSub = draft.subCategory;
                 draft.category = pred.category;
+                draft.categoryFallback = false;
 
                 if (subEnabled) {
-                    List<String> validSubs = CategoryManager.getSubCategories(this, pred.category);
+                    List<String> validSubs = CategoryManager.getSubCategoriesForCurrentLedger(this, pred.category);
                     if (pred.subCategory != null && !pred.subCategory.isEmpty()
                             && validSubs != null && validSubs.contains(pred.subCategory)) {
                         // 向量模型对二级分类也有高置信度命中

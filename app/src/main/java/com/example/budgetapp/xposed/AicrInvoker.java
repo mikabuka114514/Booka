@@ -271,8 +271,8 @@ final class AicrInvoker {
         root.put("text", total.toString());
         root.put("lines", lines);
         diag.append("vision lines=").append(lines.length())
-                .append(" text=").append(truncate(total.toString(), 300)).append('\n');
-        AicrHook.logDiag("OCR result: " + truncate(total.toString().replace('\n', '|'), 300));
+                .append(" textLen=").append(total.length()).append('\n');
+        AicrHook.logDiag("OCR result: lines=" + lines.length() + " textLen=" + total.length());
         return root.toString();
     }
 

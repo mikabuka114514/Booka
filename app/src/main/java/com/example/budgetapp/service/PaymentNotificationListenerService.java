@@ -216,7 +216,7 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 || text.contains("钱款已退回") || text.contains("已退款")) {
             return 1;
         }
-        if (text.contains("杭州闲鱼信息技术有限公司") || text.contains("闲鱼")
+        if ((text.contains("杭州闲鱼信息技术有限公司") || text.contains("闲鱼"))
                 && (text.contains("到账") || text.contains("转账") || text.contains("收款"))) {
             return 1;
         }

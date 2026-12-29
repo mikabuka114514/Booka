@@ -120,6 +120,9 @@ public class RecognitionRulePackTest {
         assertFalse(RecognitionRulePack.looksLikeStrongIncome("实付 ¥35.50\n退款成功"));
         // 「我的消费图鉴」是整行 UI 噪声，含「消费」也不应阻止收入判定。
         assertTrue(RecognitionRulePack.looksLikeStrongIncome("体验金奖励发放\n我的消费图鉴"));
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome("创作激励提现已到账"));
+        assertTrue(RecognitionRulePack.looksLikeStrongIncome("收益提现到账"));
+        assertFalse(RecognitionRulePack.looksLikeStrongIncome("零钱提现已到账"));
         assertTrue(RecognitionRulePack.containsStrongDirectionKeyword("收入 35.00"));
         assertFalse(RecognitionRulePack.containsStrongDirectionKeyword("付款方式 红包"));
     }

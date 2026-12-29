@@ -94,8 +94,9 @@ public final class OnnxOcrEngine {
         }
         env = OrtEnvironment.getEnvironment();
         OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-        OrtSession det;
-        OrtSession rec;
+        OrtSession det = null;
+        OrtSession rec = null;
+        boolean ready = false;
         try {
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
             int cpu = Runtime.getRuntime().availableProcessors();
@@ -103,17 +104,28 @@ public final class OnnxOcrEngine {
             opts.setInterOpNumThreads(1);
             det = env.createSession(detFile.getAbsolutePath(), opts);
             rec = env.createSession(recFile.getAbsolutePath(), opts);
+            detSession = det;
+            recSession = rec;
+            detInputName = first(detSession.getInputNames(), "x");
+            recInputName = first(recSession.getInputNames(), "x");
+            vocab = loadVocab(recSession);
+            ready = true;
         } finally {
+            if (!ready) {
+                try {
+                    if (rec != null) rec.close();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    if (det != null) det.close();
+                } catch (Throwable ignored) {
+                }
+            }
             try {
                 opts.close();
             } catch (Throwable ignored) {
             }
         }
-        detSession = det;
-        recSession = rec;
-        detInputName = first(detSession.getInputNames(), "x");
-        recInputName = first(recSession.getInputNames(), "x");
-        vocab = loadVocab(recSession);
         Log.i(TAG, "PP-OCRv6 small ready, vocab=" + vocab.length + ", detIn=" + detInputName);
     }
 
@@ -206,18 +218,23 @@ public final class OnnxOcrEngine {
                     int roiH = roi[3] - roi[1];
                     if (roiW < 4 || roiH < 4) continue;
                     Bitmap crop = Bitmap.createBitmap(bitmap, roi[0], roi[1], roiW, roiH);
-                    int targetH = OcrTemplateRefiner.upscaledHeightFor(roiH);
-                    if (targetH > roiH) {
-                        float scale = targetH / (float) roiH;
-                        int targetW = Math.min(1600, Math.max(1, Math.round(roiW * scale)));
-                        Bitmap upscaled = Bitmap.createScaledBitmap(crop, targetW, targetH, true);
-                        if (upscaled != crop) {
-                            crop.recycle();
-                            crop = upscaled;
+                    try {
+                        int targetH = OcrTemplateRefiner.upscaledHeightFor(roiH);
+                        if (targetH > roiH) {
+                            float scale = targetH / (float) roiH;
+                            int targetW = Math.min(1600, Math.max(1, Math.round(roiW * scale)));
+                            Bitmap upscaled = Bitmap.createScaledBitmap(crop, targetW, targetH, true);
+                            if (upscaled != crop) {
+                                crop.recycle();
+                                crop = upscaled;
+                            }
                         }
+                        roiCrops.add(crop);
+                        crop = null;
+                        cropToBoxIndex.add(idx);
+                    } finally {
+                        if (crop != null && !crop.isRecycled()) crop.recycle();
                     }
-                    roiCrops.add(crop);
-                    cropToBoxIndex.add(idx);
                 }
                 if (roiCrops.isEmpty()) return;
 

@@ -118,7 +118,9 @@ public final class CategoryPresetDefinitions {
 
         putExpSyn("衣服", "服饰", "上衣外套");
         putExpSyn("服装", "服饰", "上衣外套");
-        putExpSyn("鞋", "服饰", "鞋靴");
+        putExpSyn("鞋子", "服饰", "鞋靴");
+        putExpSyn("鞋靴", "服饰", "鞋靴");
+        putExpSyn("运动鞋", "服饰", "鞋靴");
         putExpSyn("服饰", "服饰", "");
 
         putExpSyn("电费", "居家", "水电燃气");

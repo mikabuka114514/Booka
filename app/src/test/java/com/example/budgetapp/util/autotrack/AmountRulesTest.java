@@ -170,4 +170,23 @@ public class AmountRulesTest {
         assertTrue(AmountRules.LINE_AMOUNT.matcher("+¥1,234.00").find());
         assertFalse(AmountRules.LINE_AMOUNT.matcher("实付28.50").find());
     }
+
+    @Test
+    public void rejectsMalformedCommaAndMultiDotAndKeepsOriginalPriceSeparate() {
+        assertEquals(-1d, AmountRules.parseAmount("10,00"), 0.001d);
+        assertEquals(-1d, AmountRules.parseAmount("1.234.56"), 0.001d);
+        assertTrue(AmountRules.extractAmounts("¥10,00").isEmpty());
+        assertTrue(AmountRules.extractAmounts("¥1.234.56").isEmpty());
+        assertEquals(1234.56d, AmountRules.firstAmount("实付 ¥1,234.56"), 0.001d);
+
+        AmountRules.AmountCandidate sameLine = AmountRules.findPrimaryAmount(
+                java.util.Arrays.asList("实付¥9.9 原价¥50.00"));
+        assertNotNull(sameLine);
+        assertEquals(9.9d, sameLine.value, 0.001d);
+
+        AmountRules.AmountCandidate discountAfterPaid = AmountRules.findPrimaryAmount(
+                java.util.Arrays.asList("实付后优惠¥5.00", "¥38.00"));
+        assertNotNull(discountAfterPaid);
+        assertEquals(38.0d, discountAfterPaid.value, 0.001d);
+    }
 }

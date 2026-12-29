@@ -117,4 +117,31 @@ public class SensitivePageGuardTest {
         assertTrue(hugeOut.endsWith("...[超长截断]"));
         assertFalse(hugeOut.contains("111111111111"));
     }
+
+    @Test
+    public void detectsWechatVerifyPhrasesAndHardensLogRedactor() {
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("请验证指纹支付")));
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("请验证面容")));
+        assertNotNull(SensitivePageGuard.detectSensitiveText(Arrays.asList("密码框,已输入5位")));
+
+        String src = "付款人:张三 商户单号 T200P2026121801 卡号 3782 822463 10005 "
+                + "身份证 110101 19900101 123X 座机 010-12345678 有效期 12/28 "
+                + "可用余额 58320.45 住址:北京市朝阳区测试路1号 时间 20261218143059";
+        String redacted = LogRedactor.redact(src);
+        assertFalse(redacted.contains("张三"));
+        assertFalse(redacted.contains("T200P2026121801"));
+        assertFalse(redacted.contains("3782 822463 10005"));
+        assertFalse(redacted.contains("110101 19900101 123X"));
+        assertFalse(redacted.contains("010-12345678"));
+        assertFalse(redacted.contains("12/28"));
+        assertFalse(redacted.contains("58320.45"));
+        assertFalse(redacted.contains("北京市朝阳区测试路1号"));
+        assertTrue("14位时间戳应保留", redacted.contains("20261218143059"));
+
+        StringBuilder spacedCard = new StringBuilder();
+        while (spacedCard.length() < 8184) spacedCard.append('x');
+        spacedCard.append(" 6222 0200 1234 5678 tail");
+        String cutOut = LogRedactor.redact(spacedCard.toString());
+        assertFalse("截断处不得泄露空格分隔的卡号前缀", cutOut.contains("6222 0200"));
+    }
 }

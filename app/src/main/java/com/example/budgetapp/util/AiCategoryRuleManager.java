@@ -91,13 +91,12 @@ public class AiCategoryRuleManager {
      * @param context 上下文
      * @param rule 规则对象
      */
-    public static void addRule(Context context, CategoryRule rule) {
+    public static synchronized void addRule(Context context, CategoryRule rule) {
+        if (rule == null || rule.getKeyword() == null || rule.getKeyword().trim().isEmpty()) return;
         List<CategoryRule> rules = getRules(context);
         rules.add(rule);
         saveRules(context, rules);
-        if (rule != null && rule.getKeyword() != null) {
-            LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_MERCHANT, rule.getKeyword());
-        }
+        LedgerItemScope.bindToActiveLedger(context, LedgerItemScope.KIND_MERCHANT, rule.getKeyword());
     }
 
     /**
@@ -106,13 +105,14 @@ public class AiCategoryRuleManager {
      * @param index 规则索引
      * @param rule 新的规则对象
      */
-    public static void updateRule(Context context, int index, CategoryRule rule) {
+    public static synchronized void updateRule(Context context, int index, CategoryRule rule) {
+        if (rule == null || rule.getKeyword() == null || rule.getKeyword().trim().isEmpty()) return;
         List<CategoryRule> rules = getRules(context);
         if (index >= 0 && index < rules.size()) {
             CategoryRule old = rules.get(index);
             rules.set(index, rule);
             saveRules(context, rules);
-            if (old != null && rule != null && old.getKeyword() != null && rule.getKeyword() != null) {
+            if (old != null && old.getKeyword() != null) {
                 LedgerItemScope.renameInScope(context, LedgerItemScope.KIND_MERCHANT,
                         old.getKeyword(), rule.getKeyword());
             }
@@ -124,7 +124,7 @@ public class AiCategoryRuleManager {
      * @param context 上下文
      * @param index 规则索引
      */
-    public static void deleteRule(Context context, int index) {
+    public static synchronized void deleteRule(Context context, int index) {
         List<CategoryRule> rules = getRules(context);
         if (index >= 0 && index < rules.size()) {
             CategoryRule removed = rules.remove(index);
@@ -138,7 +138,7 @@ public class AiCategoryRuleManager {
     /**
      * 批量替换全部规则（供预设分类迁移/回滚事务使用）
      */
-    public static void replaceAllRules(Context context, List<CategoryRule> rules) {
+    public static synchronized void replaceAllRules(Context context, List<CategoryRule> rules) {
         saveRules(context, rules == null ? new ArrayList<>() : rules);
     }
 

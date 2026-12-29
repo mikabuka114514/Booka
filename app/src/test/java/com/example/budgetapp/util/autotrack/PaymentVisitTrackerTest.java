@@ -74,4 +74,11 @@ public class PaymentVisitTrackerTest {
         assertTrue(tag.startsWith(WECHAT + "@"));
         assertEquals(tag, PaymentVisitTracker.visitTag(WECHAT, 1_000_500L));
     }
+
+    @Test
+    public void backwardClockJumpStartsFreshVisitInsteadOfReusingFutureVisit() {
+        String future = PaymentVisitTracker.visitIdFor(WECHAT, 10_000_000L);
+        String afterRollback = PaymentVisitTracker.visitIdFor(WECHAT, 1_000_000L);
+        assertNotEquals(future, afterRollback);
+    }
 }

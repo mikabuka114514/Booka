@@ -72,8 +72,9 @@ public class P2QueryAndMigrationContractTest {
     @Test
     public void migration48To49OnlyDropsThreeVerifiedRedundantIndexesAndPreservesData() throws Exception {
         String appDb = readUtf8(locateRepoFile("app/src/main/java/com/example/budgetapp/database/AppDatabase.java"));
-        // v50 新增理财买卖台账 investment_trades；v51 为账单增加优惠前金额/已核对列（只加列保留数据）
-        assertTrue(appDb.contains("version = 51"));
+        // v50 新增理财买卖台账 investment_trades；v51 为账单增加优惠前金额/已核对列；v52 为指纹表增加 bootCount 列（均只加列保留数据）
+        assertTrue(appDb.contains("version = 52"));
+        assertTrue(appDb.contains("MIGRATION_51_52"));
         int mIdx = appDb.indexOf("MIGRATION_48_49 = new Migration(48, 49)");
         assertTrue(mIdx > 0);
         int endIdx = appDb.indexOf("};", mIdx);

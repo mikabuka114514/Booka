@@ -227,7 +227,7 @@ public final class ExplicitCategoryRules {
         }
         for (Mapping m : ordered) {
             if (m.type != -1 && m.type != normalizedType) continue;
-            if (!value.contains(m.keyword) && !(m.keyword.length() >= 2 && m.keyword.contains(value))) continue;
+            if (!value.contains(m.keyword) && !(value.length() >= 2 && m.keyword.length() >= 2 && m.keyword.contains(value))) continue;
             if (m.category.isEmpty()) return null;
             return buildMatch(tree, m.category, m.subCategory, value, m.keyword);
         }
@@ -239,14 +239,14 @@ public final class ExplicitCategoryRules {
             List<String> subs = tree.get(parent);
             if (subs != null) {
                 for (String sub : subs) {
-                    if (sub != null && sub.length() >= 2 && (value.contains(sub) || sub.contains(value))) {
+                    if (sub != null && sub.length() >= 2 && (value.contains(sub) || (value.length() >= 2 && sub.contains(value)))) {
                         return buildMatch(tree, parent, sub, value, sub);
                     }
                 }
             }
         }
         for (String parent : parents) {
-            if (parent != null && parent.length() >= 2 && (value.contains(parent) || parent.contains(value))) {
+            if (parent != null && parent.length() >= 2 && (value.contains(parent) || (value.length() >= 2 && parent.contains(value)))) {
                 return buildMatch(tree, parent, "", value, parent);
             }
         }

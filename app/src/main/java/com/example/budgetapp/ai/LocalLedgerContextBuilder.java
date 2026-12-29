@@ -455,23 +455,24 @@ public final class LocalLedgerContextBuilder {
         StringBuilder details = new StringBuilder();
         for (AssetAccount a : assets) {
             String sym = !TextUtils.isEmpty(a.currencySymbol) ? a.currencySymbol : "¥";
+            String safeName = AiPrivacySanitizer.sanitizeForCloudAi(a.name == null ? "" : a.name);
             if (a.type == 0) {
                 totalAsset += a.amount;
-                details.append(String.format(Locale.US, "- [资产] %s: %s%.2f\n", a.name, sym, a.amount));
+                details.append(String.format(Locale.US, "- [资产] %s: %s%.2f\n", safeName, sym, a.amount));
             } else if (a.type == 3) {
                 totalInvest += a.amount;
-                details.append(String.format(Locale.US, "- [理财] %s: %s%.2f (年化%.2f%%)\n", a.name, sym, a.amount, a.interestRate));
+                details.append(String.format(Locale.US, "- [理财] %s: %s%.2f (年化%.2f%%)\n", safeName, sym, a.amount, a.interestRate));
             } else if (a.type == 1) {
                 totalLiability += a.amount;
-                details.append(String.format(Locale.US, "- [负债] %s: 待还 %s%.2f\n", a.name, sym, a.amount));
+                details.append(String.format(Locale.US, "- [负债] %s: 待还 %s%.2f\n", safeName, sym, a.amount));
             } else if (a.type == 4) {
                 double rem = a.getRemainingAmount();
                 totalLiability += rem;
                 details.append(String.format(Locale.US, "- [分期] %s: 剩余待还 %s%.2f (%d/%d期, 每期%s%.2f)\n",
-                        a.name, sym, rem, a.getPaidInstallmentsList().size(), a.totalInstallments, sym, a.installmentAmount));
+                        safeName, sym, rem, a.getPaidInstallmentsList().size(), a.totalInstallments, sym, a.installmentAmount));
             } else if (a.type == 2) {
                 totalLent += a.amount;
-                details.append(String.format(Locale.US, "- [借出] %s: 待收回 %s%.2f\n", a.name, sym, a.amount));
+                details.append(String.format(Locale.US, "- [借出] %s: 待收回 %s%.2f\n", safeName, sym, a.amount));
             }
         }
         double netWorth = totalAsset + totalInvest + totalLent - totalLiability;
@@ -488,7 +489,8 @@ public final class LocalLedgerContextBuilder {
             for (Goal g : goals) {
                 double pct = g.targetAmount > 0 ? (g.savedAmount * 100.0 / g.targetAmount) : 0;
                 sb.append(String.format(Locale.US, "- %s: ¥%.2f / ¥%.2f (%.1f%%)%s\n",
-                        g.name, g.savedAmount, g.targetAmount, pct, g.isFinished ? " [已完成]" : (g.isPriority ? " [优先]" : "")));
+                        AiPrivacySanitizer.sanitizeForCloudAi(g.name == null ? "" : g.name),
+                        g.savedAmount, g.targetAmount, pct, g.isFinished ? " [已完成]" : (g.isPriority ? " [优先]" : "")));
             }
             sb.append("\n");
         }
@@ -496,7 +498,8 @@ public final class LocalLedgerContextBuilder {
         if (renewals != null && !renewals.isEmpty()) {
             sb.append("【自动续费项目】\n");
             for (RenewalItem r : renewals) {
-                sb.append(String.format(Locale.US, "- %s: ¥%.2f (%s)\n", r.object, r.amount, r.period));
+                sb.append(String.format(Locale.US, "- %s: ¥%.2f (%s)\n",
+                        AiPrivacySanitizer.sanitizeForCloudAi(r.object == null ? "" : r.object), r.amount, r.period));
             }
             sb.append("\n");
         }

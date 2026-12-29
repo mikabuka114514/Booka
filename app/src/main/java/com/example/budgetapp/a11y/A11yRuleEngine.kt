@@ -60,7 +60,7 @@ object A11yRuleEngine {
         }
     }
 
-    private val AMOUNT_CLEAN_REGEX = Pattern.compile("([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+    private val AMOUNT_CLEAN_REGEX = Pattern.compile("(?<![0-9.])((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)(?![0-9.]|,[0-9])")
 
     data class MatchResult(
         val rule: A11yRule,
@@ -281,7 +281,10 @@ object A11yRuleEngine {
         val txType = when (rule.txTypeMode) {
             A11yRule.TX_TYPE_INCOME -> 1
             A11yRule.TX_TYPE_AUTO -> {
-                val rawHasPlus = rawAmount.trim().startsWith("+")
+                val trimmedRaw = rawAmount.trim()
+                val rawHasPlus = trimmedRaw.startsWith("+") || trimmedRaw.startsWith("＋")
+                    || trimmedRaw.startsWith("¥+") || trimmedRaw.startsWith("￥+")
+                    || trimmedRaw.startsWith("¥＋") || trimmedRaw.startsWith("￥＋")
                 val fullHasIncomeKw = rule.incomeKeywords.any { kw ->
                     kw.isNotBlank() && fullText.contains(kw, ignoreCase = true)
                 }

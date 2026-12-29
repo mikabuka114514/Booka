@@ -157,6 +157,35 @@ public class ConfirmDedupPolicyTest {
     }
 
     @Test
+    public void minuteTimeIncludesMerchantAndCurrencyAndOrderIdsFoldCaseAndFilterDates() {
+        ConfirmDedupPolicy.Input a = baseInput();
+        a.orderId = "AB1234CD";
+        a.currencySymbol = "¥";
+        ConfirmDedupPolicy.Input b = baseInput();
+        b.orderId = "ab1234cd";
+        b.currencySymbol = "CNY";
+        assertEquals(ConfirmDedupPolicy.evaluate(a).bizKey, ConfirmDedupPolicy.evaluate(b).bizKey);
+
+        ConfirmDedupPolicy.Input usd = baseInput();
+        usd.orderId = "ab1234cd";
+        usd.currencySymbol = "$";
+        assertFalse(ConfirmDedupPolicy.evaluate(a).bizKey.equals(ConfirmDedupPolicy.evaluate(usd).bizKey));
+
+        ConfirmDedupPolicy.Input dateOrder = baseInput();
+        dateOrder.orderId = "20261230";
+        dateOrder.transactionTime = 1_800_000_000_000L;
+        dateOrder.timePrecision = ConfirmDedupPolicy.TIME_PRECISION_MINUTE;
+        assertEquals("minute_time", ConfirmDedupPolicy.evaluate(dateOrder).reasonCode);
+
+        ConfirmDedupPolicy.Input otherMerchant = baseInput();
+        otherMerchant.counterparty = "星巴克";
+        otherMerchant.transactionTime = 1_800_000_000_000L;
+        otherMerchant.timePrecision = ConfirmDedupPolicy.TIME_PRECISION_MINUTE;
+        assertFalse(ConfirmDedupPolicy.evaluate(dateOrder).bizKey
+                .equals(ConfirmDedupPolicy.evaluate(otherMerchant).bizKey));
+    }
+
+    @Test
     public void orderlessAndTimelessFallbackSeparatesVisitTagsAndExpiresQuickly() {
         ConfirmDedupPolicy.Input a = baseInput();
         a.orderId = "";

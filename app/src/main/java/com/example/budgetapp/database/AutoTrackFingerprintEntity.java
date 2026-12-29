@@ -25,6 +25,8 @@ public class AutoTrackFingerprintEntity {
     public long recordedAtMillis;
     /** elapsedRealtime at commit; -1 means unavailable and falls back to wall clock. */
     public long recordedElapsedMillis = -1L;
+    /** Settings.Global.BOOT_COUNT at commit; -1 means unknown (forces wall-clock fallback). */
+    public int bootCount = -1;
     /** SHA-256 digest of normalized order ID; raw order IDs are never stored in this table. */
     @NonNull
     public String orderId = "";

@@ -93,10 +93,11 @@ public final class TransactionStatusResolver {
         if (all.isEmpty()) return NormalizedTransaction.Status.UNKNOWN;
 
         if (containsAny(all, SECURITY_OR_AUTH_VETO)) return NormalizedTransaction.Status.PENDING;
+        if (containsAny(all, REFUND_PENDING)) return NormalizedTransaction.Status.REFUND_PENDING;
+        // 退款完成页常同时带有「交易关闭」（如淘宝/拼多多/支付宝），需优先判 REFUND_SUCCESS
+        if (containsAny(all, REFUND_SUCCESS)) return NormalizedTransaction.Status.REFUND_SUCCESS;
         if (containsAny(all, FAILED)) return NormalizedTransaction.Status.FAILED;
         if (containsAny(all, CANCELLED)) return NormalizedTransaction.Status.CANCELLED;
-        if (containsAny(all, REFUND_PENDING)) return NormalizedTransaction.Status.REFUND_PENDING;
-        if (containsAny(all, REFUND_SUCCESS)) return NormalizedTransaction.Status.REFUND_SUCCESS;
         if (hasStandalonePrePayment) return NormalizedTransaction.Status.PENDING;
         if (containsAny(all, SUCCESS)) return NormalizedTransaction.Status.SUCCESS;
         if (containsAny(all, PRE_PAYMENT_OR_PENDING)) return NormalizedTransaction.Status.PENDING;

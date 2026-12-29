@@ -30,7 +30,7 @@ public class ScreenshotOcrHelper {
     public static final String ENGINE_HYPERAI = "澎湃 AI · 系统";
     public static final String ENGINE_PPOCR = "PP-OCRv6 Small · 离线";
     public static final String ENGINE_MLKIT = "ML Kit · 离线";
-    private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?:[¥￥]\\s*)?(\\d{1,6}(?:\\.\\d{1,2})?)");
+    private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?<![\\d.])(?:[¥￥]\\s*)?((?:\\d{1,3}(?:,\\d{3})+|\\d{1,6})(?:\\.\\d{1,2})?)(?![\\d.]|,\\d)");
     private static final String[] TRADE_KEYWORDS = {
             "支付", "付款", "收款", "到账", "交易", "账单", "订单", "金额", "合计", "总计", "实付", "微信支付", "支付宝", "转账"
     };
@@ -106,11 +106,27 @@ public class ScreenshotOcrHelper {
 
                 // 低置信度、结果过短、或没有 v2 组件包时，走 ML Kit 兜底（旧 ocr-pack-v1 也仍可使用）。
                 if (!onnxSuccess || shouldFallbackToMlkit(boxes)) {
+                    Bitmap mlkitCopy = null;
+                    boolean mlkitManagedByListener = false;
                     try {
                         FeaturePackManager.requireLegacyMlkitRuntime(context);
                         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+                        mlkitCopy = ocrBitmap.copy(Bitmap.Config.ARGB_8888, false);
+                        final Bitmap bitmapForMlkit = mlkitCopy != null ? mlkitCopy : ocrBitmap;
+                        final com.google.android.gms.tasks.Task<Text> task =
+                                recognizer.process(InputImage.fromBitmap(bitmapForMlkit, 0));
+                        if (mlkitCopy != null) {
+                            final Bitmap toRecycle = mlkitCopy;
+                            mlkitManagedByListener = true;
+                            task.addOnCompleteListener(ignored -> {
+                                try {
+                                    if (!toRecycle.isRecycled()) toRecycle.recycle();
+                                } catch (Throwable ignored2) {
+                                }
+                            });
+                        }
                         Text text = Tasks.await(
-                                recognizer.process(InputImage.fromBitmap(ocrBitmap, 0)),
+                                task,
                                 10,
                                 java.util.concurrent.TimeUnit.SECONDS);
                         List<OcrLineBox> legacyBoxes = collectLineBoxes(text);
@@ -130,6 +146,13 @@ public class ScreenshotOcrHelper {
                             engineLabel = ENGINE_PPOCR;
                         } else {
                             throw legacyError;
+                        }
+                    } finally {
+                        if (mlkitCopy != null && !mlkitManagedByListener) {
+                            try {
+                                if (!mlkitCopy.isRecycled()) mlkitCopy.recycle();
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
                 }
@@ -318,7 +341,10 @@ public class ScreenshotOcrHelper {
             while (matcher.find()) {
                 double amount = parseAmount(matcher.group(1));
                 if (amount <= 0d) continue;
-                int score = scoreLine(line, amount);
+                String matched = matcher.group();
+                boolean hasCurrency = matched.contains("¥") || matched.contains("￥");
+                boolean isBareYear = !hasCurrency && amount >= 1900d && amount <= 2099d && amount == Math.rint(amount);
+                int score = scoreLine(line, amount, hasCurrency, isBareYear);
                 if (score > bestScore || (score == bestScore && amount > bestAmount)) {
                     bestScore = score;
                     bestAmount = amount;
@@ -328,8 +354,9 @@ public class ScreenshotOcrHelper {
         return bestAmount;
     }
 
-    private int scoreLine(String line, double amount) {
-        int score = (int) Math.round(amount);
+    private int scoreLine(String line, double amount, boolean hasCurrency, boolean isBareYear) {
+        int score = hasCurrency ? 60 : 0;
+        if (isBareYear) score -= 200;
         String normalized = line == null ? "" : line.toLowerCase(Locale.ROOT);
         if (normalized.contains("¥") || normalized.contains("￥")) score += 60;
         if (normalized.contains("支付") || normalized.contains("实付")) score += 120;
@@ -337,12 +364,13 @@ public class ScreenshotOcrHelper {
         if (normalized.contains("金额") || normalized.contains("合计") || normalized.contains("总计")) score += 100;
         if (normalized.contains("优惠")) score -= 50;
         if (normalized.contains("手续费")) score -= 30;
+        if (amount != Math.rint(amount)) score += 15;
         return score;
     }
 
     private double parseAmount(String rawAmount) {
         try {
-            return Double.parseDouble(rawAmount);
+            return Double.parseDouble(rawAmount.replace(",", ""));
         } catch (Exception ignored) {
             return 0d;
         }

@@ -102,11 +102,18 @@ class ScreenCaptureService : Service() {
             toast(failureMessage)
             return
         }
+        var tempFile: File? = null
         try {
             val dir = File(cacheDir, CapturesDir).apply { mkdirs() }
             val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(file).use { out ->
+            tempFile = file
+            val compressed = FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            if (!compressed || !file.exists() || file.length() <= 0L || file.length() > 10L * 1024L * 1024L) {
+                file.delete()
+                toast("截图编码失败，请重试")
+                return
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val req = com.example.budgetapp.automation.AutoAccountingEngine.Request()
@@ -116,16 +123,20 @@ class ScreenCaptureService : Service() {
             req.appName = "截屏"
             req.imageBytes = file.readBytes()
             req.imageMime = "image/jpeg"
-            req.photoPath = if (com.example.budgetapp.util.AssistantConfig(applicationContext).isAutoScreenshotBillEnabled) {
-                uri.toString()
-            } else {
-                null
-            }
+            val keepPhoto = com.example.budgetapp.util.AssistantConfig(applicationContext).isAutoScreenshotBillEnabled
+            req.photoPath = if (keepPhoto) uri.toString() else null
             req.realtime = true
             req.receivedAt = System.currentTimeMillis()
+            tempFile = null // 交由引擎或持久化引用消费
             com.example.budgetapp.automation.AutoAccountingEngine.processAsync(
                 applicationContext, req,
                 com.example.budgetapp.automation.AutoAccountingEngine.Callback { results ->
+                    if (!keepPhoto) {
+                        try {
+                            file.delete()
+                        } catch (_: Throwable) {
+                        }
+                    }
                     val confirmItem = results?.firstOrNull { it != null && it.confirmItem != null }?.confirmItem
                     if (confirmItem != null) {
                         Handler(Looper.getMainLooper()).post {
@@ -136,6 +147,7 @@ class ScreenCaptureService : Service() {
                 }
             )
         } catch (t: Throwable) {
+            tempFile?.delete()
             Log.e(TAG, "Auto recognize capture failed", t)
             toast("截图已生成但自动识别失败：${t.message ?: "未知错误"}")
         } finally {

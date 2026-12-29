@@ -151,7 +151,7 @@ public final class AiAutoTrackParser {
                 for (AssetAccount asset : assets) {
                     if (asset != null && !TextUtils.isEmpty(asset.name)) {
                         if (assetNames.length() > 0) assetNames.append("、");
-                        assetNames.append(asset.name);
+                        assetNames.append(AiPrivacySanitizer.sanitizeForCloudAi(asset.name));
                     }
                 }
             }

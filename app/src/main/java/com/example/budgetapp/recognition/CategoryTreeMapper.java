@@ -60,6 +60,9 @@ public final class CategoryTreeMapper {
         put(EXPENSE_MAP, "私家车/洗车美容", "交通/车辆保养");
         put(EXPENSE_MAP, "私家车/保养维修", "交通/车辆保养");
         put(EXPENSE_MAP, "私家车/车险违章租车", "交通/违章罚款");
+        put(EXPENSE_MAP, "私家车/违章罚款", "交通/违章罚款");
+        put(EXPENSE_MAP, "私家车/租车代驾", "交通/租车代驾");
+        put(EXPENSE_MAP, "私家车/车险", "金融/商业保险");
         // 差旅出行
         put(EXPENSE_MAP, "差旅出行/高铁火车", "交通/火车高铁");
         put(EXPENSE_MAP, "差旅出行/机票贵宾厅", "交通/机票船票");

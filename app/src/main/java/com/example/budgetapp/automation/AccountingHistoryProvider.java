@@ -94,8 +94,11 @@ public final class AccountingHistoryProvider {
             for (Stat s : ranked) {
                 if (s == null) continue;
                 sb.append("\n- ").append("1|".equals(s.typeKey.substring(0, 2)) ? "收入" : "支出")
-                        .append(" · ").append(s.merchant).append(" -> ").append(s.category);
-                if (!s.subCategory.isEmpty()) sb.append("/").append(s.subCategory);
+                        .append(" · ").append(com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(s.merchant))
+                        .append(" -> ").append(com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(s.category));
+                if (!s.subCategory.isEmpty()) {
+                    sb.append("/").append(com.example.budgetapp.ai.AiPrivacySanitizer.sanitizeForCloudAi(s.subCategory));
+                }
                 sb.append("（历史 ").append(s.count).append(" 笔）");
             }
             return sb.toString();

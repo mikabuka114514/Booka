@@ -323,10 +323,28 @@ public final class FeaturePackManager {
         return isInstalled(app, Pack.OCR) || hasLegacyMlkitRuntime(app);
     }
 
+    private static final String LEGACY_MLKIT_LIB = "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so";
+
+    private static PackFile findPackFile(Pack pack, String relativePath) {
+        for (PackFile spec : pack.files) {
+            if (relativePath.equals(spec.path)) return spec;
+        }
+        return null;
+    }
+
+    private static boolean verifyLegacyMlkitFile(File lib) {
+        PackFile spec = findPackFile(Pack.OCR, LEGACY_MLKIT_LIB);
+        if (spec == null || !lib.isFile() || lib.length() != spec.size) return false;
+        try {
+            return spec.sha256.equalsIgnoreCase(sha256(lib));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     private static boolean hasLegacyMlkitRuntime(Context app) {
-        File lib = new File(getPackDir(app, Pack.OCR),
-                "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
-        return lib.isFile() && lib.length() > 0;
+        File lib = new File(getPackDir(app, Pack.OCR), LEGACY_MLKIT_LIB);
+        return verifyLegacyMlkitFile(lib);
     }
 
     /** 向量推理前调用：校验私有目录产物并预加载真实 ONNX Runtime JNI 库。 */
@@ -364,9 +382,8 @@ public final class FeaturePackManager {
     /** 旧版 ML Kit 兜底链路：从 OCR 组件目录加载 ML Kit 原生库（v2 包内仍保留该文件）。 */
     public static synchronized void requireLegacyMlkitRuntime(Context context) throws PackNotReadyException {
         Context app = context.getApplicationContext();
-        File lib = new File(getPackDir(app, Pack.OCR),
-                "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so");
-        if (!lib.isFile()) {
+        File lib = new File(getPackDir(app, Pack.OCR), LEGACY_MLKIT_LIB);
+        if (!verifyLegacyMlkitFile(lib)) {
             throw new PackNotReadyException("OCR 识别组件未下载或完整性校验失败，请前往下载或导入离线功能包");
         }
         if (mlkitNativeLoaded) return;

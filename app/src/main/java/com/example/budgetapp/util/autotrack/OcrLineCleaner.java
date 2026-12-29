@@ -28,11 +28,11 @@ public final class OcrLineCleaner {
     /** 数字间句点归一。出处：附件4 R3.1。 */
     private static final Pattern DIGIT_DOT = Pattern.compile("(?<=\\d)[．。](?=\\d)");
 
-    /** OCR 误识别的 ¥：单独成行。出处：附件4 R3.1。 */
-    private static final Pattern YEN_ALONE = Pattern.compile("^[Y羊半丫*＊]$");
+    /** OCR 误识别的 ¥：单独成行（不再把掩码符号 * 改写为 ¥）。出处：附件4 R3.1。 */
+    private static final Pattern YEN_ALONE = Pattern.compile("^[Y羊半丫]$");
 
-    /** OCR 误识别的 ¥：位于数字前。出处：附件4 R3.1。 */
-    private static final Pattern YEN_BEFORE_NUM = Pattern.compile("^[Y羊半丫*＊](?=\\s*-?\\d)");
+    /** OCR 误识别的 ¥：位于数字前（不再把 *123.00 改写为 ¥123.00）。出处：附件4 R3.1。 */
+    private static final Pattern YEN_BEFORE_NUM = Pattern.compile("^[Y羊半丫](?=\\s*[-−+]?\\d)");
 
     /** 长单号 / 流水号噪点（16 位以上 hex，或 20 位以上纯字母数字）。 */
     private static final Pattern NOISE_HEX_ID =
@@ -64,12 +64,11 @@ public final class OcrLineCleaner {
         if (line == null || line.isEmpty()) return "";
         String s = LEADING_NOISE.matcher(line).replaceAll("");
         s = TRAILING_NOISE.matcher(s).replaceAll("");
-        if (s.indexOf(',') >= 0) s = CJK_COMMA.matcher(s).replaceAll(",");
         if (s.indexOf(':') >= 0 || s.indexOf('：') >= 0) s = DIGIT_COLON.matcher(s).replaceAll(":");
         if (s.indexOf('．') >= 0 || s.indexOf('。') >= 0) s = DIGIT_DOT.matcher(s).replaceAll(".");
         if (!s.isEmpty()) {
             char first = s.charAt(0);
-            if (first == 'Y' || first == '羊' || first == '半' || first == '丫' || first == '*' || first == '＊') {
+            if (first == 'Y' || first == '羊' || first == '半' || first == '丫') {
                 s = YEN_ALONE.matcher(s).replaceAll("¥");
                 s = YEN_BEFORE_NUM.matcher(s).replaceAll("¥");
             }
@@ -87,9 +86,18 @@ public final class OcrLineCleaner {
         if (s.isEmpty()) return "";
         String body = s;
         String prefix = "";
-        if (s.startsWith("¥") || s.startsWith("￥") || s.startsWith("-") || s.startsWith("+")) {
-            prefix = s.substring(0, 1);
-            body = s.substring(1).trim();
+        int prefixEnd = 0;
+        while (prefixEnd < s.length()) {
+            char c = s.charAt(prefixEnd);
+            if (c == '¥' || c == '￥' || c == '-' || c == '−' || c == '+' || c == '＋' || Character.isWhitespace(c)) {
+                prefixEnd++;
+            } else {
+                break;
+            }
+        }
+        if (prefixEnd > 0) {
+            prefix = s.substring(0, prefixEnd).replace('−', '-').replace('＋', '+');
+            body = s.substring(prefixEnd).trim();
         }
         // 只在整段字符都属于「数字/小数点/逗号/常见形近字」时才替换，确保不破坏普通文字
         if (!AMOUNT_CONFUSABLE_BODY.matcher(body).matches()) {

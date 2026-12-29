@@ -404,4 +404,54 @@ class LocalReceiptParserTest {
         assertEquals("理财收益", yieldDraft.subCategory)
         assertEquals(false, yieldDraft.excludeFromStats)
     }
+
+    @Test
+    fun mapsStandardTreeCategoriesAndFixesDiscountPrecedenceAndMalformedNumbers() {
+        val bike = LocalReceiptParser.parseWithTree(
+            "支付成功\n美团单车\n¥1.50\n2026-12-29 08:30:00",
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals(1, bike.size)
+        assertEquals("交通", bike[0].category)
+        assertEquals("共享单车", bike[0].subCategory)
+
+        val supermarket = LocalReceiptParser.parseWithTree(
+            "支付成功\n盒马鲜生\n¥68.00\n2026-12-29 19:00:00",
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals(1, supermarket.size)
+        assertEquals("购物", supermarket[0].category)
+        assertEquals("日用百货", supermarket[0].subCategory)
+
+        val discountPick = LocalReceiptParser.parseWithTree(
+            "实付金额 优惠抵扣¥20.00\n¥38.00\n星巴克",
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        )
+        assertEquals(1, discountPick.size)
+        assertEquals(38.0, discountPick[0].amount, 0.001)
+
+        assertTrue(LocalReceiptParser.parseWithTree(
+            "支付成功\n¥10,00",
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        ).isEmpty())
+        assertTrue(LocalReceiptParser.parseWithTree(
+            "支付成功\n¥1.234.56",
+            CategoryPresetDefinitions.getPresetExpenseCategories(),
+            CategoryPresetDefinitions.getPresetIncomeCategories(),
+            CategoryPresetDefinitions.getPresetExpenseTree(),
+            CategoryPresetDefinitions.getPresetIncomeTree(),
+        ).isEmpty())
+    }
 }

@@ -87,7 +87,8 @@ object OfflineScreenshotRecognizer {
             outcome.rawText = textOutcome.rawText
             outcome.engineLabel = textOutcome.engineLabel
             if (com.example.budgetapp.BuildConfig.DEBUG) {
-                Log.d(TAG, "OCR[${outcome.engineLabel}]: " + outcome.rawText.replace('\n', '|'))
+                Log.d(TAG, "OCR[${outcome.engineLabel}]: "
+                        + com.example.budgetapp.util.autotrack.LogRedactor.redact(outcome.rawText.replace('\n', '|')))
             }
             if (outcome.rawText.isBlank()) {
                 outcome.error = if (textOutcome.error != null && textOutcome.error!!.startsWith("离线识别失败")) {

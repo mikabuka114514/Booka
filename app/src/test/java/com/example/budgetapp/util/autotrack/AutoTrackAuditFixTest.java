@@ -346,7 +346,7 @@ public class AutoTrackAuditFixTest {
         SmsRuleEngine.Rule rule = new SmsRuleEngine.Rule();
         assertEquals("未标注方向的规则不得默认为支出", -1, rule.direction);
         rule.bank = "测试银行";
-        rule.fieldCodes = "b;1";
+        rule.fieldCodes = "b;a";
         rule.template = "您尾号1234的账户#x;支出人民币#x;元";
 
         List<String> segs1 = rule.segments();

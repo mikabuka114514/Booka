@@ -82,7 +82,7 @@ data class A11yRule(
     /** 0 = 支出, 1 = 收入, 2 = 自动判断 */
     val txTypeMode: Int = 0,
     val incomeKeywords: List<String> = listOf("收款", "退款", "已存入", "转入", "收到"),
-    val amountSelector: FieldSelector = FieldSelector(FieldSelector.MODE_REGEX, "[¥￥]\\s*([0-9]+(?:\\.[0-9]{1,2})?)"),
+    val amountSelector: FieldSelector = FieldSelector(FieldSelector.MODE_REGEX, "[¥￥]\\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?)(?![0-9.]|,[0-9])"),
     val remarkSelector: FieldSelector = FieldSelector(),
     val assetSelector: FieldSelector = FieldSelector(),
     val timeSelector: FieldSelector = FieldSelector(),

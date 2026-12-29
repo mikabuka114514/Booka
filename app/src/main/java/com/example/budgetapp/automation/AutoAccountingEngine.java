@@ -619,17 +619,23 @@ public final class AutoAccountingEngine {
             // would assign the same order key to every sibling transaction.
             fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
         } else if (hasPerItemIdentity) {
+            String fpAccount = p.assetId > 0 ? "" : (p.paymentInstrument == null ? "" : p.paymentInstrument);
             fp = TransactionFingerprintStore.buildWithIdentifiers(
-                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
-                    p.time, precision, normalizedOrderId, normalizedTransactionId, req.currencySymbol);
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, fpAccount, p.assetId,
+                    p.time, precision, normalizedOrderId, normalizedTransactionId,
+                    req.currencySymbol, req.packageName == null ? "" : req.packageName);
             if (req.skipShortFingerprint) {
                 fp = new TransactionFingerprintStore.Fingerprint(
                         fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
             }
         } else {
-            fp = TransactionFingerprintStore.build(
-                    fingerprintAmount, p.draft.type, p.merchant, p.summary, "", p.assetId,
-                    p.time, precision, raw, req.currencySymbol);
+            String fpAccount = p.assetId > 0 ? "" : (p.paymentInstrument == null ? "" : p.paymentInstrument);
+            fp = TransactionFingerprintStore.buildWithIdentifiers(
+                    fingerprintAmount, p.draft.type, p.merchant, p.summary, fpAccount, p.assetId,
+                    p.time, precision,
+                    TransactionFingerprintStore.extractOrderId(raw),
+                    TransactionFingerprintStore.extractTransactionId(raw),
+                    req.currencySymbol, req.packageName == null ? "" : req.packageName);
             if (req.skipShortFingerprint) {
                 fp = new TransactionFingerprintStore.Fingerprint(
                         fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
@@ -661,7 +667,7 @@ public final class AutoAccountingEngine {
             // 消除每次弹窗两次 SP 写锁与 JSON 序列化空转。已入账账单的拦截由上方只读
             // isPersistedDuplicate(Room 指纹) 负责；在途并发由 INFLIGHT_REQUESTS 与确认窗 bizKey 队列去重负责。
             boolean invalidA11yAmount = SOURCE_ACCESSIBILITY.equals(req.sourceKind)
-                    && (p.draft.amount < 0d || Double.isNaN(p.draft.amount) || Double.isInfinite(p.draft.amount));
+                    && (p.draft.amount <= 0d || Double.isNaN(p.draft.amount) || Double.isInfinite(p.draft.amount));
             if (realtimeConfirm && !invalidA11yAmount) {
                 AutoTrackConfirmItem item = buildConfirmItem(app, req, p, raw);
                 result.amount = item.amount;
@@ -1161,21 +1167,31 @@ public final class AutoAccountingEngine {
                     && TextUtils.isEmpty(transactionId)) {
                 fp = new TransactionFingerprintStore.Fingerprint("", "", "", "");
             } else if (!TextUtils.isEmpty(orderId) || !TextUtils.isEmpty(transactionId)) {
+                String fpAccount = item.assetId > 0 ? "" : item.payMethodRaw;
                 fp = TransactionFingerprintStore.buildWithIdentifiers(
-                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                        item.amount, item.type, item.merchant, item.summary, fpAccount, item.assetId,
                         item.transactionTime,
                         item.fingerprintTimePrecision,
-                        orderId, transactionId, item.currencySymbol);
+                        orderId, transactionId, item.currencySymbol,
+                        req.packageName == null ? "" : req.packageName);
                 if (req.skipShortFingerprint) {
                     fp = new TransactionFingerprintStore.Fingerprint(
                             fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
                 }
             } else {
-                fp = TransactionFingerprintStore.build(
-                        item.amount, item.type, item.merchant, item.summary, "", item.assetId,
+                String fpAccount = item.assetId > 0 ? "" : item.payMethodRaw;
+                fp = TransactionFingerprintStore.buildWithIdentifiers(
+                        item.amount, item.type, item.merchant, item.summary, fpAccount, item.assetId,
                         item.transactionTime,
                         precision,
-                        raw == null ? "" : raw, item.currencySymbol);
+                        TransactionFingerprintStore.extractOrderId(raw == null ? "" : raw),
+                        TransactionFingerprintStore.extractTransactionId(raw == null ? "" : raw),
+                        item.currencySymbol,
+                        req.packageName == null ? "" : req.packageName);
+                if (req.skipShortFingerprint) {
+                    fp = new TransactionFingerprintStore.Fingerprint(
+                            fp.exactKeySpec(), "", fp.orderId, fp.counterparty);
+                }
             }
             item.disableFingerprint = req.disableSourceFingerprint && !fp.isUsable();
             item.fingerprintExact = fp.exactKeySpec();
@@ -1348,7 +1364,7 @@ public final class AutoAccountingEngine {
      * 且传入金额恰好来自被标为原价/优惠的金额行，则用实扣金额纠正。
      */
     private static boolean reconcileDiscountedPageAmount(ParsedBill bill, String fallbackRaw) {
-        if (bill == null || !(bill.amount > 0d)) return false;
+        if (bill == null || bill.type != 0 || !(bill.amount > 0d)) return false;
         String pageText = !TextUtils.isEmpty(bill.rawText) ? bill.rawText : fallbackRaw;
         if (TextUtils.isEmpty(pageText)) return false;
 
@@ -1377,7 +1393,7 @@ public final class AutoAccountingEngine {
                 Log.i(TAG, String.format(Locale.US,
                         "金额校正：原价/优惠候选金额 %.2f → 页面实付 0.00 元（全额抵扣免单）",
                         previousAmount));
-                return false;
+                return true;
             }
             return true;
         }
@@ -1388,7 +1404,7 @@ public final class AutoAccountingEngine {
         Log.i(TAG, String.format(Locale.US,
                 "金额校正：解析器候选金额 %.2f → 页面带负号实扣金额 %.2f",
                 previousAmount, bill.amount));
-        return false;
+        return true;
     }
 
     private static LocalRef buildLocalRef(Context app, NormalizedTransaction normalized, ParsedBill bill, String raw, long now) {
@@ -1574,12 +1590,14 @@ public final class AutoAccountingEngine {
         // 避免 AI 草稿给出的猜测账户覆盖用户已确认过的支付方式→账户映射。
         try {
             String payMethod = paymentInstrument == null ? "" : paymentInstrument.trim();
-            if (!payMethod.isEmpty() && com.example.budgetapp.util.AutoAssetManager.isEnabled(app)) {
-                String pkg = req != null && req.packageName != null ? req.packageName : "";
+            String pkg = req != null && req.packageName != null ? req.packageName : "";
+            if (com.example.budgetapp.util.AutoAssetManager.isEnabled(app)) {
                 if (!pkg.isEmpty()) {
-                    int byAccountRule = com.example.budgetapp.util.AutoAssetManager
-                            .matchUserRulesOnly(app, pkg, payMethod);
-                    if (byAccountRule > 0) return byAccountRule;
+                    if (!payMethod.isEmpty()) {
+                        int byAccountRule = com.example.budgetapp.util.AutoAssetManager
+                                .matchUserRulesOnly(app, pkg, payMethod);
+                        if (byAccountRule > 0) return byAccountRule;
+                    }
                     String rawText = req.rawText != null && !req.rawText.isEmpty()
                             ? req.rawText
                             : (req.parsedBill != null && req.parsedBill.rawText != null
@@ -1590,9 +1608,11 @@ public final class AutoAccountingEngine {
                         if (byPageRule > 0) return byPageRule;
                     }
                 }
-                com.example.budgetapp.util.autotrack.PayMethodAccountMemory.Entry memory =
-                        com.example.budgetapp.util.autotrack.PayMethodAccountMemory.lookup(app, payMethod, pkg);
-                if (memory != null && memory.assetId > 0) return memory.assetId;
+                if (!payMethod.isEmpty()) {
+                    com.example.budgetapp.util.autotrack.PayMethodAccountMemory.Entry memory =
+                            com.example.budgetapp.util.autotrack.PayMethodAccountMemory.lookup(app, payMethod, pkg);
+                    if (memory != null && memory.assetId > 0) return memory.assetId;
+                }
             }
         } catch (Throwable ignored) {
         }

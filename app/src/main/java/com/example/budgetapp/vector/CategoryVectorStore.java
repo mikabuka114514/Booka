@@ -33,8 +33,9 @@ public final class CategoryVectorStore {
     private final CategoryVectorDao dao;
     private final CategoryAnchorDaoAccessor anchorDao;
 
-    /** 两种 type 各一份索引 */
-    private final Index[] indexes = new Index[2];
+    /** 两种 type 各一份索引，使用原子数组保证跨线程可见性。 */
+    private final java.util.concurrent.atomic.AtomicReferenceArray<Index> indexes =
+            new java.util.concurrent.atomic.AtomicReferenceArray<>(2);
     private final Map<String, float[]> anchorCache = new HashMap<>();
 
     private CategoryVectorStore(Context ctx) {
@@ -77,13 +78,13 @@ public final class CategoryVectorStore {
 
     public Index index(Context ctx, int type) {
         if (type != 0 && type != 1) return new Index();
-        Index idx = indexes[type];
+        Index idx = indexes.get(type);
         if (idx != null) return idx;
         synchronized (this) {
-            idx = indexes[type];
+            idx = indexes.get(type);
             if (idx != null) return idx;
             idx = loadIndex(type);
-            indexes[type] = idx;
+            indexes.set(type, idx);
             return idx;
         }
     }
@@ -91,7 +92,7 @@ public final class CategoryVectorStore {
     /** 已缓存的索引条数；-1 表示尚未加载（不查库，可安全在主线程调用） */
     public int cachedSize(int type) {
         if (type != 0 && type != 1) return -1;
-        Index idx = indexes[type];
+        Index idx = indexes.get(type);
         return idx == null ? -1 : idx.size;
     }
 
@@ -124,16 +125,16 @@ public final class CategoryVectorStore {
 
     public void invalidate(int type) {
         if (type == 0 || type == 1) {
-            indexes[type] = null;
+            indexes.set(type, null);
         } else {
-            indexes[0] = null;
-            indexes[1] = null;
+            indexes.set(0, null);
+            indexes.set(1, null);
         }
     }
 
     public void invalidateAll() {
-        indexes[0] = null;
-        indexes[1] = null;
+        indexes.set(0, null);
+        indexes.set(1, null);
         synchronized (anchorCache) {
             anchorCache.clear();
         }

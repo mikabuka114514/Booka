@@ -100,14 +100,21 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 return;
             }
             if (!file.exists()) return;
+            cleanupStaleFallbackFiles(allowedDir);
             try {
                 req.imageBytes = readFileBytes(file);
                 req.imageMime = "image/jpeg";
                 req.photoPath = path;
                 req.sourceName = "小爱截图兜底";
                 req.appName = "小爱";
-                if (req.imageBytes == null || req.imageBytes.length == 0) return;
+                if (req.imageBytes == null || req.imageBytes.length == 0) {
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+                    return;
+                }
             } catch (Throwable t) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
                 Log.w(TAG, "read XiaoAi fallback screenshot failed", t);
                 return;
             }
@@ -181,8 +188,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 long amountCents = item.optLong("amount", 0L);
                 if (amountCents <= 0L) return;
                 int txType = item.optInt("type", 2) == 1 ? 1 : 0;
-                long timestamp = item.optLong("time", System.currentTimeMillis());
-                if (timestamp <= 0L) timestamp = System.currentTimeMillis();
+                long rawTime = item.optLong("time", 0L);
+                boolean hasExplicitTime = rawTime > 0L;
+                long timestamp = hasExplicitTime ? rawTime : System.currentTimeMillis();
                 String rawNote = item.optString("note", "").trim();
                 String categoryName = item.optString("categoryName", "").trim();
                 int fromApp = item.optInt("fromApp", 0);
@@ -197,12 +205,14 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                                 rawNote,
                                 "",
                                 timestamp,
-                                com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE,
+                                hasExplicitTime
+                                        ? com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE
+                                        : com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE,
                                 raw,
                                 req.sourceKind,
                                 pkg,
                                 "小爱账单详情",
-                                timestamp,
+                                hasExplicitTime ? timestamp : System.currentTimeMillis(),
                                 billId,
                                 "",
                                 accountHint,
@@ -394,12 +404,32 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         }
     }
 
+    private static final int MAX_FALLBACK_IMAGE_BYTES = 10 * 1024 * 1024;
+    private static final long FALLBACK_STALE_MS = 15L * 60L * 1000L;
+
+    private void cleanupStaleFallbackFiles(java.io.File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - FALLBACK_STALE_MS;
+        for (java.io.File f : files) {
+            if (f != null && f.isFile() && f.lastModified() < cutoff) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
     private byte[] readFileBytes(java.io.File file) {
+        if (file == null || file.length() > MAX_FALLBACK_IMAGE_BYTES) return null;
         try (java.io.FileInputStream fis = new java.io.FileInputStream(file);
              java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
+            int total = 0;
             int len;
             while ((len = fis.read(buf)) > 0) {
+                total += len;
+                if (total > MAX_FALLBACK_IMAGE_BYTES) return null;
                 baos.write(buf, 0, len);
             }
             return baos.toByteArray();

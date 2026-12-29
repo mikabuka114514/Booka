@@ -100,15 +100,25 @@ public class ScreenshotAutoSaveManager {
             }
             
             // 保存Bitmap到文件 (JPEG, 85% quality)
+            boolean compressed = false;
             try (OutputStream outputStream = context.getContentResolver().openOutputStream(imageFile.getUri())) {
                 if (outputStream == null) {
                     Log.e(TAG, "Failed to open output stream");
+                    imageFile.delete();
                     return null;
                 }
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream);
+                compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream);
                 outputStream.flush();
+            } catch (Exception writeErr) {
+                imageFile.delete();
+                throw writeErr;
             }
-            
+            if (!compressed) {
+                Log.e(TAG, "Failed to compress screenshot");
+                imageFile.delete();
+                return null;
+            }
+
             return imageFile.getUri().toString();
             
         } catch (Exception e) {

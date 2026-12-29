@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
         ReimbursementClaim.class, ReimbursementClaimItem.class, ReimbursementClaimPayout.class,
         ReimbursementClaimAllocation.class, ImportBatch.class, ImportBatchItem.class,
         AutoTrackFingerprintEntity.class, InvestmentTrade.class},
-        version = 51, exportSchema = true)
+        version = 52, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract TransactionDao transactionDao();
@@ -719,6 +719,15 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // 51 -> 52：auto_track_fingerprints 增加开机周期 bootCount，防止设备重启 elapsedRealtime 归零后
+    // 误将跨重启的过期指纹判定为有效重复记录。历史行默认 -1（比较时回退墙钟）。
+    static final Migration MIGRATION_51_52 = new Migration(51, 52) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE `auto_track_fingerprints` ADD COLUMN `bootCount` INTEGER NOT NULL DEFAULT -1");
+        }
+    };
+
     private static void ensureDefaultLedgerRow(@NonNull SupportSQLiteDatabase db) {
         try (android.database.Cursor c = db.query("SELECT COUNT(*) FROM `ledgers`")) {
             if (c.moveToFirst() && c.getInt(0) == 0) {
@@ -773,10 +782,10 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                                     MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                                     MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
-                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51
+                                    MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52
                             )
                             // 仅允许从 v1（早期无迁移脚本的版本）与降级时执行破坏性重建；
-                            // 2→49 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
+                            // 2→52 之间任何迁移缺失/校验失败都直接抛错，而不是静默清空用户的全部财务数据。
                             .fallbackToDestructiveMigrationOnDowngrade()
                             .fallbackToDestructiveMigrationFrom(1)
                             .build();

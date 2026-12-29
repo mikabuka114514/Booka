@@ -464,7 +464,7 @@ private fun MiuixAutoTrackConfirmScreen(
     var learnChoiceTarget by remember { mutableStateOf("") }
     var learnChoiceFinalCat by remember { mutableStateOf("") }
     var learnChoiceFinalSub by remember { mutableStateOf("") }
-    var learnChoiceSave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var learnChoiceSave by remember { mutableStateOf<((Int) -> Unit)?>(null) }
     val isCurrencyEnabled = remember {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             .getBoolean("enable_currency", false)
@@ -1295,7 +1295,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 onSave = {
                                     if (saveInProgress) return@AutoTrackMainPage
                                     val finalAmount = amountText.trim().toDoubleOrNull()
-                                    if (finalAmount == null || finalAmount <= 0.0) {
+                                    if (finalAmount == null || !finalAmount.isFinite() || finalAmount <= 0.0) {
                                         HapticUtils.reject(hostView)
                                         MiuixToastHelper.showShort(context, "金额错误")
                                         return@AutoTrackMainPage
@@ -1327,7 +1327,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                         val finalTags = TagManager.encodeTags(
                                             TagManager.mergeTagsWithRemark(tagList, finalRemark)
                                         )
-                                        val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
+                                        val finalSymbol = if (isCurrencyEnabled) currencySymbol else state.currencySymbol.ifBlank { "¥" }
                                         saveInProgress = true
                                         saveDraftToState()
                                         SelectToSpeakService.persistActiveConfirmationRecovery()
@@ -1350,7 +1350,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                                         state.fingerprintTimePrecision,
                                                         state.fingerprintOrderId,
                                                         state.fingerprintTransactionId,
-                                                        finalSymbol
+                                                        finalSymbol,
+                                                        state.sourcePackage.orEmpty()
                                                     )
                                                 if (state.batchIndex >= 0) {
                                                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
@@ -1445,9 +1446,9 @@ private fun MiuixAutoTrackConfirmScreen(
                                     )
                                     val pendingReimburse = currentType == 0 && isReimbursable
                                     val assetIdInt = if (config.isAssetsEnabled) selectedAssetId else 0
-                                    val finalSymbol = if (isCurrencyEnabled) currencySymbol else "¥"
+                                    val finalSymbol = if (isCurrencyEnabled) currencySymbol else state.currencySymbol.ifBlank { "¥" }
 
-                                    val commitSave: () -> Unit = commitSave@{
+                                    val commitSave: (Int) -> Unit = commitSave@{ learnSource ->
                                         if (saveInProgress) return@commitSave
                                         saveInProgress = true
                                         // 支付方式原文 → 账户强记忆：仅当用户改选了账户且确实识别到支付方式原文时学习。
@@ -1478,15 +1479,16 @@ private fun MiuixAutoTrackConfirmScreen(
                                                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore.buildWithIdentifiers(
                                                         finalAmount,
                                                         currentType,
-                                                        noteText,
-                                                        finalRemark,
-                                                        "",
+                                                        state.note.ifBlank { noteText },
+                                                        state.remark.ifBlank { finalRemark },
+                                                        state.payMethodRaw.orEmpty(),
                                                         assetIdInt,
                                                         transactionTime,
                                                         state.fingerprintTimePrecision,
                                                         state.fingerprintOrderId,
                                                         state.fingerprintTransactionId,
-                                                        finalSymbol
+                                                        finalSymbol,
+                                                        state.sourcePackage.orEmpty()
                                                     )
                                                 if (state.batchIndex >= 0) {
                                                     com.example.budgetapp.util.autotrack.TransactionFingerprintStore.Fingerprint(
@@ -1567,13 +1569,13 @@ private fun MiuixAutoTrackConfirmScreen(
                                             liabilityLoanType,
                                             excludeFromBudget,
                                             state.ledgerId,
-                                            0,
-                                            null,
-                                            null,
+                                            learnSource,
+                                            state.suggestedCategory,
+                                            state.suggestedSubCategory,
                                             excludeFromStats,
                                             finalTags,
                                             pendingReimburse,
-                                            state.refundInflow,
+                                            state.refundInflow && currentType == 0,
                                             onSaved,
                                             onSaveFailed,
                                             onSaveDuplicate,
@@ -1604,7 +1606,8 @@ private fun MiuixAutoTrackConfirmScreen(
                                         learnChoiceSave = commitSave
                                         learnChoicePending = true
                                     } else {
-                                        commitSave()
+                                        // 未修改分类建议或无需弹窗询问：按弱确认样本入队，不冒充强纠正
+                                        commitSave(if (corrected) -1 else com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_WEAK)
                                     }
                                 }
                             )
@@ -1951,7 +1954,7 @@ private fun MiuixAutoTrackConfirmScreen(
                         learnChoicePending = false
                         val run = learnChoiceSave
                         learnChoiceSave = null
-                        run?.invoke()
+                        run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1973,7 +1976,7 @@ private fun MiuixAutoTrackConfirmScreen(
                             learnChoicePending = false
                             val run = learnChoiceSave
                             learnChoiceSave = null
-                            run?.invoke()
+                            run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1988,7 +1991,7 @@ private fun MiuixAutoTrackConfirmScreen(
                         learnChoicePending = false
                         val run = learnChoiceSave
                         learnChoiceSave = null
-                        run?.invoke()
+                        run?.invoke(-1)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )

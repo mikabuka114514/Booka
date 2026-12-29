@@ -268,10 +268,17 @@ public final class VectorLearningPipeline {
         try {
             List<Transaction> all = AppDatabase.getDatabase(ctx).transactionDao().getAllTransactionsSync();
             if (all == null) return out;
+            all.sort((a, b) -> {
+                if (a == null && b == null) return 0;
+                if (a == null) return -1;
+                if (b == null) return 1;
+                int c = Long.compare(a.date, b.date);
+                return c != 0 ? c : Integer.compare(a.id, b.id);
+            });
             for (Transaction t : all) {
                 if (t == null) continue;
                 if (t.type != 0 && t.type != 1) continue;
-                if (!t.isSettled) continue;
+                if (!t.isSettled || t.excludeFromStats) continue;
                 if (t.note == null || t.note.trim().isEmpty()) continue;
                 Item it = new Item();
                 it.note = t.note;

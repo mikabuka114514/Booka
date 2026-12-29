@@ -124,22 +124,29 @@ public final class AmountRules {
 
     /** 带货币符号的金额：¥28.50 / -¥28.50 / ￥-28.50 / +¥100.00。 */
     private static final Pattern MONETARY_SYMBOL =
-            Pattern.compile("[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)");
+            Pattern.compile("[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*((?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?)(?![\\d.]|[,，]\\d)");
 
     /** 数字 + 元/块：28.50元 / -28.50元（保留正负号）。 */
     private static final Pattern MONETARY_YUAN =
-            Pattern.compile("(?<![\\d.])([+＋\\-－−]?)\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:元|块钱|块)(?![\\d])");
+            Pattern.compile("(?<![\\d.])([+＋\\-－−]?)\\s*((?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?)\\s*(?:元|块钱|块)(?![\\d.])");
 
     /** 行首金额标签 + 数字：实付款 ¥28.50 / 金额 66.00 / 合计：35.50。 */
     private static final Pattern MONETARY_LABELED = Pattern.compile(
             "^\\s*[·•\\-—]?\\s*(?:实付款|实际支付|实付金额|实付|付款金额|支付金额|消费金额|订单金额"
                     + "|到账金额|收款金额|收入金额|支出金额|实收金额|退款金额|转账金额|充值金额"
                     + "|本次还款金额|金额|合计|总计|应付)[^\\d\\n+＋\\-－−]{0,10}"
-                    + "([+＋\\-－−]?)\\s*[¥￥$]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)");
+                    + "([+＋\\-－−]?)\\s*[¥￥$]?\\s*((?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?)(?![\\d.]|[,，]\\d)");
 
     /** 整行独立金额：-88.00 / +0.01 / +¥1,234.00 / 46.0。 */
     private static final Pattern MONETARY_STANDALONE = Pattern.compile(
-            "^\\s*([+＋\\-－−])?\\s*[¥￥$]?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(元)?\\s*$");
+            "^\\s*([+＋\\-－−])?\\s*[¥￥$]?\\s*((?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?)\\s*(元)?\\s*$");
+
+    private static final Pattern INLINE_AMOUNT_BOUNDARY = Pattern.compile(
+            "[+＋\\-－−]?\\s*[¥￥$]\\s*[+＋\\-－−]?\\s*(?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?"
+                    + "|[+＋\\-－−]?\\s*(?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d{1,2})?\\s*(?:元|块钱|块)");
+
+    private static final Pattern STRICT_GROUPED_DECIMAL = Pattern.compile(
+            "^-?(?:\\d{1,3}(?:[,，]\\d{3})+|\\d+)(?:\\.\\d+)?$");
 
     /**
      * 明确代表「最终实付/实收」的金额标签。
@@ -188,6 +195,8 @@ public final class AmountRules {
             if (prev == null) continue;
             String bare = TRAILING_COLONS.matcher(prev.trim()).replaceFirst("").trim();
             if (bare.isEmpty()) continue;
+            // 若上一行自身已包含完整金额 token（如「实付后优惠¥5.00」），不再把该行优惠标签泄漏给下一行的独立金额
+            if (INLINE_AMOUNT_BOUNDARY.matcher(bare).find()) break;
             for (String label : DISCOUNT_AMOUNT_WORDS) {
                 // 上一行不必整行等于标签：OCR 常把「到店支付立减券」等带前缀的优惠行
                 // 与右侧负号金额拆成上下两行，也要按优惠上下文降权。
@@ -198,16 +207,39 @@ public final class AmountRules {
         return false;
     }
 
+    private static int lastMatchEnd(String text, String[] words) {
+        int best = -1;
+        for (String w : words) {
+            int idx = text.lastIndexOf(w);
+            if (idx >= 0) {
+                int end = idx + w.length();
+                if (end > best) best = end;
+            }
+        }
+        return best;
+    }
+
     /** 计算某金额候选的语义优先级：数值越小越优先。按候选附近上下文判定，而非整行。 */
     private static int candidatePriority(List<String> lines, int index, String line, int normalPriority,
                                          int matchStart, int matchEnd) {
         if (line == null) return normalPriority;
-        int from = Math.max(0, matchStart - 10);
-        int to = Math.min(line.length(), matchEnd + 4);
-        String ctx = line.substring(from, to);
-        if (hasFinalAmountWord(ctx)) return 0;
-        for (String w : DISCOUNT_AMOUNT_WORDS) {
-            if (ctx.contains(w)) return 6;
+        int prevTokenEnd = -1;
+        Matcher tm = INLINE_AMOUNT_BOUNDARY.matcher(line);
+        while (tm.find()) {
+            if (tm.end() <= matchStart) prevTokenEnd = tm.end();
+            else break;
+        }
+        int from = prevTokenEnd >= 0 ? Math.max(prevTokenEnd, matchStart - 16) : Math.max(0, matchStart - 10);
+        // 不向后越过当前金额 token，避免下一个金额的前置标签（如「实付¥9.9 原价¥50.00」里的「原价」）反向污染当前金额
+        int to = Math.min(line.length(), matchEnd);
+        String ctx = from < to ? line.substring(from, to) : "";
+        int finalEnd = lastMatchEnd(ctx, FINAL_AMOUNT_WORDS);
+        int discountEnd = lastMatchEnd(ctx, DISCOUNT_AMOUNT_WORDS);
+        if (finalEnd >= 0 && (discountEnd < 0 || finalEnd >= discountEnd || ctx.contains("优惠后"))) {
+            return 0;
+        }
+        if (discountEnd >= 0) {
+            return 6;
         }
         if (isDiscountContext(lines, index, line)) return 6;
         return normalPriority;
@@ -289,8 +321,11 @@ public final class AmountRules {
      * <p>拒绝科学计数法、混杂文字（如「2026年12月」）、尾小数点与非有限值。</p>
      */
     public static double parseAmount(String raw) {
-        String s = clean(raw);
-        if (s.isEmpty() || s.length() > 32) return -1d;
+        if (raw == null) return -1d;
+        String withCommas = raw.replace("￥", "").replace("¥", "").replace("元", "").trim();
+        if (withCommas.isEmpty() || withCommas.length() > 32) return -1d;
+        if (!STRICT_GROUPED_DECIMAL.matcher(withCommas).matches()) return -1d;
+        String s = withCommas.replace(",", "").replace("，", "");
         if (!STRICT_DECIMAL.matcher(s).matches()) return -1d;
         try {
             double v = Double.parseDouble(s);

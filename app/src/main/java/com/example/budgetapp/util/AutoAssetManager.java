@@ -62,7 +62,7 @@ public class AutoAssetManager {
     }
 
     /** 账户合并/撤销时把用户规则中指向旧账户的 assetId 重映射到新账户（单次 apply 持久化）。 */
-    public static void remapAssetId(Context context, int fromAssetId, int toAssetId) {
+    public static synchronized void remapAssetId(Context context, int fromAssetId, int toAssetId) {
         if (context == null || fromAssetId <= 0 || toAssetId <= 0 || fromAssetId == toAssetId) return;
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
@@ -137,7 +137,7 @@ public class AutoAssetManager {
         Set<String> merged = existing == null ? new HashSet<String>() : new HashSet<>(existing);
         boolean changed = false;
         for (AssetRule rule : rules) {
-            if (rule == null) continue;
+            if (rule == null || rule.keyword == null || rule.keyword.trim().isEmpty()) continue;
             String encoded = rule.toString();
             if (encoded != null && !encoded.isEmpty()) {
                 if (merged.add(encoded)) changed = true;
@@ -148,7 +148,8 @@ public class AutoAssetManager {
         }
     }
 
-    public static void removeRule(Context context, AssetRule rule) {
+    public static synchronized void removeRule(Context context, AssetRule rule) {
+        if (context == null || rule == null) return;
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         Set<String> set = new HashSet<>(prefs.getStringSet(KEY_RULES, new HashSet<String>()));
         set.remove(rule.toString());
@@ -177,7 +178,8 @@ public class AutoAssetManager {
         List<AssetRule> rules = getRulesCached(context);
         for (AssetRule rule : rules) {
             if (rule != null && rule.packageName != null && rule.packageName.equals(packageName)
-                    && rule.keyword != null && text.contains(rule.keyword)) {
+                    && rule.keyword != null && !rule.keyword.trim().isEmpty()
+                    && text.contains(rule.keyword)) {
                 return rule.assetId;
             }
         }

@@ -231,7 +231,7 @@ public final class TransactionFingerprintStore {
         // Bank/payment流水号 are often 6-9 numeric digits; the explicit field label supplies
         // context, so do not apply the stricter order-number minimum used to reject date strings.
         String cleanTransactionId = safeTransactionIdentifier(transactionId);
-        String currency = normalizeText(currencySymbol);
+        String currency = normalizeCurrencyForFingerprint(currencySymbol);
         String currencyPart = currency.isEmpty() ? "" : "|" + currency;
         String scope = normalizeText(sourceScope);
 
@@ -250,6 +250,14 @@ public final class TransactionFingerprintStore {
         String shortKey = sha256("short|" + minorUnits + "|" + type + "|" + assetKey + currencyPart);
         String conflictId = !cleanOrderId.isEmpty() ? cleanOrderId : cleanTransactionId;
         return new Fingerprint(exactKeys, shortKey, conflictId, cleanTransactionId, counterparty);
+    }
+
+    private static String normalizeCurrencyForFingerprint(String currencySymbol) {
+        String c = normalizeText(currencySymbol);
+        if (c.isEmpty() || "¥".equals(c) || "￥".equals(c) || "元".equals(c) || "cny".equals(c) || "rmb".equals(c)) {
+            return "cny";
+        }
+        return c;
     }
 
     private static long toMinorUnits(double amount, String currencySymbol) {
@@ -567,7 +575,7 @@ public final class TransactionFingerprintStore {
     public static boolean isPersistedDuplicate(Context ctx, Fingerprint fp, long now) {
         if (ctx == null || fp == null || !fp.isUsable()) return false;
         try {
-            return isPersistedDuplicate(AppDatabase.getDatabase(ctx), fp, now);
+            return isPersistedDuplicate(AppDatabase.getDatabase(ctx), fp, now, currentBootCount(ctx));
         } catch (Throwable t) {
             Log.w("TransactionFpStore", "Room 指纹查重失败，回退偏好闸门", t);
             return false;
@@ -576,6 +584,11 @@ public final class TransactionFingerprintStore {
 
     @WorkerThread
     public static boolean isPersistedDuplicate(AppDatabase db, Fingerprint fp, long now) {
+        return isPersistedDuplicate(db, fp, now, -1);
+    }
+
+    @WorkerThread
+    public static boolean isPersistedDuplicate(AppDatabase db, Fingerprint fp, long now, int currentBoot) {
         if (db == null || fp == null || !fp.isUsable()) return false;
         List<String> keys = new ArrayList<>();
         for (String exact : fp.exactKeys) {
@@ -597,12 +610,13 @@ public final class TransactionFingerprintStore {
         for (AutoTrackFingerprintEntity row : stored) {
             if (row == null) continue;
             if (row.kind == AutoTrackFingerprintEntity.KIND_EXACT) {
-                if (isExactAlive(row.recordedAtMillis, row.recordedElapsedMillis, now, elapsed)) {
+                if (isExactAlive(row.recordedAtMillis, row.recordedElapsedMillis, row.bootCount,
+                        now, elapsed, currentBoot)) {
                     return true;
                 }
             } else if (row.kind == AutoTrackFingerprintEntity.KIND_SHORT
-                    && isShortWindowHit(row.recordedAtMillis, row.recordedElapsedMillis,
-                            now, elapsed)
+                    && isShortWindowHit(row.recordedAtMillis, row.recordedElapsedMillis, row.bootCount,
+                            now, elapsed, currentBoot)
                     && !shortEntryConflictsDigests(row.orderId, row.counterparty, fp)) {
                 return true;
             }
@@ -617,6 +631,12 @@ public final class TransactionFingerprintStore {
     @WorkerThread
     public static void recordInDatabase(AppDatabase db, Fingerprint fp,
                                         long now, int transactionId) {
+        recordInDatabase(db, fp, now, transactionId, -1);
+    }
+
+    @WorkerThread
+    public static void recordInDatabase(AppDatabase db, Fingerprint fp,
+                                        long now, int transactionId, int bootCount) {
         if (db == null || fp == null || !fp.isUsable()) return;
         List<AutoTrackFingerprintEntity> rows = new ArrayList<>();
         long elapsed = currentElapsed();
@@ -627,6 +647,7 @@ public final class TransactionFingerprintStore {
             row.kind = AutoTrackFingerprintEntity.KIND_EXACT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
+            row.bootCount = bootCount;
             row.orderId = digestOrderId(fp.orderId);
             row.counterparty = digestCounterparty(fp.counterparty);
             row.transactionId = Math.max(0, transactionId);
@@ -638,6 +659,7 @@ public final class TransactionFingerprintStore {
             row.kind = AutoTrackFingerprintEntity.KIND_SHORT;
             row.recordedAtMillis = now;
             row.recordedElapsedMillis = elapsed;
+            row.bootCount = bootCount;
             row.orderId = digestOrderId(fp.orderId);
             row.counterparty = digestCounterparty(fp.counterparty);
             row.transactionId = Math.max(0, transactionId);
@@ -730,22 +752,24 @@ public final class TransactionFingerprintStore {
     private static volatile long sBootCountReadElapsed = -1L;
     private static final long BOOT_COUNT_CACHE_MS = 60_000L;
 
+    /** 读取当前系统开机周期（BOOT_COUNT），供 Room 事务前后传入指纹 API，避免跨重启误判。 */
+    public static int readBootCount(Context ctx) {
+        return currentBootCount(ctx);
+    }
+
     private static int currentBootCount(Context ctx) {
         if (ctx == null) return -1;
         long nowElapsed = currentElapsed();
         long lastElapsed = sBootCountReadElapsed;
-        // 60 秒内复用内存值避免每次 LOCK 内做 Settings.Global Binder IPC；
-        // elapsedRealtime 若因手机重启回拨变小（nowElapsed < lastElapsed），立即失效重读 BOOT_COUNT。
-        if (lastElapsed >= 0L && nowElapsed >= lastElapsed && nowElapsed - lastElapsed < BOOT_COUNT_CACHE_MS) {
-            return sCachedBootCount;
-        }
+        // 若 BOOT_COUNT 发生变化或系统重启，缓存必须立即失效：直接读取 Settings.Global.BOOT_COUNT，
+        // 避免重启后 uptime >= lastElapsed 时返回上一个开机周期的旧值（单次 IPC 仅数十微秒）。
         try {
             int value = Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
             sCachedBootCount = value;
             sBootCountReadElapsed = nowElapsed;
             return value;
         } catch (Throwable ignored) {
-            return -1;
+            return (lastElapsed >= 0L && nowElapsed >= lastElapsed) ? sCachedBootCount : -1;
         }
     }
 

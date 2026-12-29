@@ -133,4 +133,10 @@ public class ExplicitCategoryRulesTest {
         assertEquals("理财收益", m.subCategory);
         assertTrue(ExplicitCategoryRules.extractDeclared(raw).contains("投资理财"));
     }
+
+    @Test public void singleCharTruncatedValueNeverReverseMatches() {
+        assertNull(ExplicitCategoryRules.resolve("车", 0, expenseTree()));
+        assertNull(ExplicitCategoryRules.resolve("电", 0, expenseTree()));
+        assertNull(ExplicitCategoryRules.resolve("水", 0, expenseTree()));
+    }
 }

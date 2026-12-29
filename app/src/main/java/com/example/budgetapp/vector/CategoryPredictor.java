@@ -121,11 +121,13 @@ public final class CategoryPredictor {
             String cat = idx.cats[i];
             String sub = idx.subs[i];
             float sim = CategoryVectorStore.dot(idx.vectors[i], q);
-            if (sim < 0) sim = 0;
+            if (!Float.isFinite(sim) || sim < 0f) sim = 0f;
+            if (sim > 1f) sim = 1f;
             Float oldRaw = parentRawSim.get(cat);
             if (oldRaw == null || sim > oldRaw) parentRawSim.put(cat, sim);
+            double weight = Float.isFinite(idx.weights[i]) ? Math.max(0.0, idx.weights[i]) : 0.0;
             double pop = 1.0 + 0.1 * Math.log(1.0 + Math.max(0, idx.hits[i]));
-            float s = (float) (sim * sim * idx.weights[i] * pop);
+            float s = (float) Math.min(1.0, Math.max(0.0, sim * sim * weight * pop));
             String key = cat + "|" + sub;
             Float old = pairScore.get(key);
             if (old == null || s > old) pairScore.put(key, s);
@@ -162,15 +164,16 @@ public final class CategoryPredictor {
             float score;
             if (anchor != null) {
                 float anchorScore = dotNormalized(anchor, q);
-                if (anchorScore < 0) anchorScore = 0;
+                if (!Float.isFinite(anchorScore) || anchorScore < 0f) anchorScore = 0f;
+                if (anchorScore > 1f) anchorScore = 1f;
                 if (samplePart <= 0f) {
                     // 本机无历史样本时禁止纯锚点零样本硬猜，避免未平方的锚点分反超真实样本抢答
                     score = 0f;
                 } else {
-                    score = gamma * anchorScore + (1 - gamma) * samplePart;
+                    score = Math.min(1f, Math.max(0f, gamma * anchorScore + (1 - gamma) * samplePart));
                 }
             } else {
-                score = samplePart;
+                score = Float.isFinite(samplePart) ? Math.min(1f, Math.max(0f, samplePart)) : 0f;
             }
 
             if (score > bestCatScore) {
@@ -256,9 +259,9 @@ public final class CategoryPredictor {
                 score = samplePart;
             }
 
-            // 小样本补偿：样本 < 5 时降权，避免 1 条样本的细分类被过度放大
+            // 小样本降权：样本 < 5 时随样本数单调递增（1 条低于 4 条），避免单条噪声被放大
             if (cnt > 0 && cnt < 5) {
-                score *= (float) (1.0 / Math.sqrt(cnt));
+                score *= (float) Math.sqrt(cnt / 5.0);
             }
 
             if (score > bestSubScore) {

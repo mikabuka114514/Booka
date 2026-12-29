@@ -18,15 +18,15 @@ import java.util.regex.Pattern;
  * 银行短信规则引擎。
  *
  * <p><b>数据来源</b>：附件2 base(2).apk 的 {@code assets/s} 经动态脱壳与 AES 解密后得到的规则表，
- * 已随应用打包为 {@code assets/sms_rules.json}。共 <b>921</b> 条规则
- * （877 条解析规则 + 44 条营销过滤规则），覆盖 204 家银行/机构。</p>
+ * 已随应用打包为 {@code assets/sms_rules.json}。共 <b>918</b> 条规则
+ * （877 条解析规则 + 41 条营销过滤规则），覆盖 204 家银行/机构。</p>
  *
  * <p><b>规则格式</b>（逐字沿用原数据结构）：</p>
  * <ul>
  *   <li>{@code s}：匹配模板，用 {@code #x;} 作为占位分隔符，
  *       例如 {@code 您#x;的储蓄卡#x;支出人民币#x;元#x;[建设银行]}</li>
  *   <li>{@code r}：字段码序列，与模板分段一一对应，取值：
- *       {@code 1}=金额、{@code 2}=次金额、{@code d}=时间、{@code a}=账户、
+ *       {@code a}=金额、{@code 1}=账户/卡尾号、{@code 2}=次账户/对手卡尾号、{@code d}=时间、
  *       {@code b}=商户、{@code i}=附言（仅定位不入库）；空串表示过滤规则</li>
  *   <li>{@code d}：方向，{@code 0}=支出、{@code 1}=收入、{@code 2}=转账/还款、{@code 3}=其他</li>
  *   <li>{@code b}：默认账户名</li>
@@ -183,14 +183,19 @@ public final class SmsRuleEngine {
         s = sb.toString();
         // 2. [] → 【】
         s = s.replace('[', '【').replace(']', '】');
-        // 3. 机构名归一
-        s = s.replace("信合】", "银行】")
+        // 3. 机构名归一（与 splitTemplate 对称，避免规则模板里的后缀失配）
+        return normalizeBankSuffix(s);
+    }
+
+    /** 银行/机构名后缀归一，供短信正文与模板分段对称调用。 */
+    private static String normalizeBankSuffix(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return s.replace("信合】", "银行】")
                 .replace("农信】", "银行】")
                 .replace("信用卡】", "银行】")
                 .replace("农商行】", "银行】")
                 .replace("农金】", "银行】")
                 .replace("农商】", "银行】");
-        return s;
     }
 
     /**
@@ -260,9 +265,11 @@ public final class SmsRuleEngine {
         for (String seg : template.split(java.util.regex.Pattern.quote(SEG))) {
             String t = seg.trim();
             if (t.isEmpty()) continue;
-            // 跳过仅由结尾标记组成的段
-            if (t.equals("【") || t.equals("[")) continue;
-            out.add(normalizeBrackets(t));
+            out.add(normalizeBankSuffix(normalizeBrackets(t)));
+        }
+        // 仅跳过末尾孤立的【（保留开头【，否则 149 条【#x;...规则的字段码会全部左移错位）
+        while (!out.isEmpty() && out.get(out.size() - 1).equals("【")) {
+            out.remove(out.size() - 1);
         }
         return out;
     }
@@ -317,18 +324,16 @@ public final class SmsRuleEngine {
             String value = sms.substring(start, Math.min(end, sms.length())).trim();
 
             switch (code) {
-                case "1":
+                case "a":
                     if (m.amount < 0) {
                         double v = parseAmountSafe(value);
                         if (v >= 0) m.amount = v;
                     }
                     break;
+                case "1":
                 case "2":
-                    // 次金额：主金额未取到时作为兜底
-                    if (m.amount < 0) {
-                        double v = parseAmountSafe(value);
-                        if (v >= 0) m.amount = v;
-                    }
+                    // 规则表中 1 为主账户/卡尾号，2 为次账户/对手卡尾号（主账户为空时兜底）
+                    if (m.account.isEmpty()) m.account = value;
                     break;
                 case "d":
                     if (m.time < 0) {
@@ -338,9 +343,6 @@ public final class SmsRuleEngine {
                             m.timePrecision = (int) tp[1];
                         }
                     }
-                    break;
-                case "a":
-                    if (m.account.isEmpty()) m.account = value;
                     break;
                 case "b":
                     if (m.merchant.isEmpty()) m.merchant = value;

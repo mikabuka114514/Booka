@@ -31,6 +31,8 @@ public final class ConfirmDedupPolicy {
 
     /** 过短的订单号/交易号片段不作为可靠唯一身份（避免占位符或残片误合并）。 */
     private static final int MIN_RELIABLE_ORDER_ID_LEN = 4;
+    private static final java.util.regex.Pattern DATE_LIKE_TOKEN = java.util.regex.Pattern.compile(
+            "^(?:\\d{8}|\\d{14}|\\d{4}[-/.]\\d{2}[-/.]\\d{2})$");
 
     private ConfirmDedupPolicy() {
     }
@@ -46,6 +48,7 @@ public final class ConfirmDedupPolicy {
         public String orderId = "";
         public String transactionId = "";
         public String visitTag = "";
+        public String currencySymbol = "";
         public int batchIndex = -1;
         public boolean disableFingerprint = false;
         public String sourceText = "";
@@ -77,6 +80,7 @@ public final class ConfirmDedupPolicy {
         int type = in.type >= 0 ? in.type : 0;
         String pkg = clean(in.packageName);
         String visitTag = clean(in.visitTag);
+        String currency = normalizeCurrency(in.currencySymbol);
         long amountCents = Math.round(in.amount * 100d);
         boolean invalidAmount = !(in.amount > 0d) || Double.isNaN(in.amount) || Double.isInfinite(in.amount);
 
@@ -89,15 +93,15 @@ public final class ConfirmDedupPolicy {
             return new Decision(key, STRONG_SUPPRESS_TTL_MS, "batch_or_nonmerge");
         }
 
-        // 1) 最可靠：商户订单号 / 支付交易号（不含包名，跨渠道上报同一笔同额同向合并）。
+        // 1) 最可靠：商户订单号 / 支付交易号（不含包名，跨渠道上报同一笔同额同向同币种合并）。
         String order = cleanOrderToken(in.orderId);
         if (!order.isEmpty()) {
-            return new Decision("o|oid:" + order + "|" + type + "|" + amountCents,
+            return new Decision("o|oid:" + order + "|" + type + "|" + amountCents + "|" + currency,
                     STRONG_SUPPRESS_TTL_MS, "order_id");
         }
         String txId = cleanOrderToken(in.transactionId);
         if (!txId.isEmpty()) {
-            return new Decision("o|tid:" + txId + "|" + type + "|" + amountCents,
+            return new Decision("o|tid:" + txId + "|" + type + "|" + amountCents + "|" + currency,
                     STRONG_SUPPRESS_TTL_MS, "transaction_id");
         }
 
@@ -107,21 +111,22 @@ public final class ConfirmDedupPolicy {
         if (in.transactionTime > 0L && in.timePrecision >= TIME_PRECISION_SECOND) {
             long sec = in.transactionTime / 1000L;
             String key = cp.isEmpty()
-                    ? ("s|" + pkg + "|" + type + "|" + amountCents + "|" + sec)
-                    : ("s|" + type + "|" + amountCents + "|" + cp + "|" + sec);
+                    ? ("s|" + pkg + "|" + type + "|" + amountCents + "|" + currency + "|" + sec)
+                    : ("s|" + type + "|" + amountCents + "|" + currency + "|" + cp + "|" + sec);
             return new Decision(key, STRONG_SUPPRESS_TTL_MS, "second_time");
         }
 
-        // 3) 仅分钟级时间：当前展示/队列合并按分钟桶限制在同包内；展示后只保留 10 秒短抑制，
-        //    防止 10 分钟同分钟桶误杀同店随后发生的第二笔真实交易。
+        // 3) 仅分钟级时间：带上币种与交易对方，避免同分钟同金额不同商户互相压制；展示后只保留 10 秒短抑制。
         if (in.transactionTime > 0L && in.timePrecision == TIME_PRECISION_MINUTE) {
             long minute = in.transactionTime / 60_000L;
-            return new Decision("m|" + pkg + "|" + type + "|" + amountCents + "|" + minute,
+            return new Decision("m|" + pkg + "|" + type + "|" + amountCents + "|" + currency
+                    + "|" + cp + "|" + minute,
                     WEAK_SUPPRESS_TTL_MS, "minute_time");
         }
 
         // 4) 无订单号且无可靠交易时间：仅在同一支付访问短窗口内去重，10 秒后一律放行新交易。
-        return new Decision("f|" + pkg + "|" + visitTag + "|" + type + "|" + amountCents + "|" + cp,
+        return new Decision("f|" + pkg + "|" + visitTag + "|" + type + "|" + amountCents
+                + "|" + currency + "|" + cp,
                 WEAK_SUPPRESS_TTL_MS, "fallback_visit");
     }
 
@@ -131,7 +136,18 @@ public final class ConfirmDedupPolicy {
 
     private static String cleanOrderToken(String s) {
         String t = clean(s);
-        return t.length() >= MIN_RELIABLE_ORDER_ID_LEN ? t : "";
+        if (t.length() < MIN_RELIABLE_ORDER_ID_LEN) return "";
+        if (DATE_LIKE_TOKEN.matcher(t).matches()) return "";
+        return t.toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizeCurrency(String currencySymbol) {
+        String c = clean(currencySymbol).toLowerCase(Locale.ROOT);
+        if (c.isEmpty() || "¥".equals(c) || "￥".equals(c) || "元".equals(c)
+                || "cny".equals(c) || "rmb".equals(c)) {
+            return "cny";
+        }
+        return c;
     }
 
     /** 归一化交易对方空白与大小写，便于跨渠道相同文本合并（不做模糊语义改写）。 */

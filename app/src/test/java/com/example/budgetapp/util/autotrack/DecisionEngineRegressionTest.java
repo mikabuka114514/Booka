@@ -180,4 +180,19 @@ public class DecisionEngineRegressionTest {
         assertNotNull(helloBike);
         assertEquals("城市交通/共享单车", helloBike.target());
     }
+
+    @Test
+    public void smsBareRefundUsesRefundInflowFlowInsteadOfExpense() {
+        ParsedBill b = new ParsedBill();
+        b.rawText = "您尾号1234的卡于12月29日在星巴克退款35.00元【交通银行】";
+        b.sourceInstitutionName = "交通银行储蓄卡";
+        b.amount = 35.0d;
+        b.type = 0;
+        b.amountExplicit = true;
+        DecisionEngine.Decision d = DecisionEngine.decide(null, b, 1_800_000_000_000L);
+        assertFalse(d.blocked);
+        assertEquals(0, d.type);
+        assertTrue(d.refundInflow);
+        assertTrue(d.excludeFromStats);
+    }
 }

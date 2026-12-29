@@ -110,12 +110,13 @@ public class AiAccountingClient {
      */
     public String completeTextFast(String systemPrompt, String userContent, int maxTokens) throws Exception {
         ensureTextReady();
+        String safeSystemPrompt = AiPrivacySanitizer.sanitizeForCloudAi(systemPrompt);
         String safeUserContent = AiPrivacySanitizer.sanitizeForCloudAi(userContent);
         return chatWithEndpoint(
                 config.textModel,
                 config.getEffectiveTextBaseUrl(),
                 config.getEffectiveTextApiKey(),
-                systemPrompt,
+                safeSystemPrompt,
                 new JSONObject().put("role", "user").put("content", safeUserContent),
                 maxTokens
         );

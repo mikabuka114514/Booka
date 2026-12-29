@@ -74,14 +74,24 @@ public final class MerchantRules {
 
     private static final java.util.regex.Pattern DIGIT_ANY = java.util.regex.Pattern.compile("\\d");
 
-    /** 明显不是商户名的字段/按钮词（标题兜底时跳过或重罚）。 */
-    private static final String[] TITLE_LABEL_BLOCKLIST = {
+    /** 明显不是商户名的字段/按钮词（完整匹配，避免误伤「山姆会员商店」「成功超市」「顺丰速运服务站」）。 */
+    private static final String[] TITLE_LABEL_EXACT_BLOCKLIST = {
             "金额", "说明", "方式", "时间", "状态", "详情", "账单", "付款", "收款",
             "支付", "退款", "余额", "优惠", "分类", "标签", "编号", "卡号", "尾号",
             "原价", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减", "服务费", "手续费",
             "订单", "备注", "全部", "返回", "管理", "首页", "消息", "我的", "服务", "会员", "交易服务",
             "成功", "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
             "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播", "推荐",
+            "森林能量", "蚂蚁森林"
+    };
+    /** 含这些强非商户特征词时仍按子串拦截（排除「服务/会员/成功/管理/推荐」以免误伤「山姆会员商店」「顺丰速运服务站」「成功超市」）。 */
+    private static final String[] TITLE_LABEL_SUBSTR_BLOCKLIST = {
+            "金额", "说明", "方式", "时间", "状态", "详情", "账单", "付款", "收款",
+            "支付", "退款", "余额", "优惠", "分类", "标签", "编号", "卡号", "尾号",
+            "原价", "优惠金额", "已优惠", "立减", "减免", "折扣", "满减", "服务费", "手续费",
+            "订单", "备注", "全部", "返回", "首页", "消息", "我的", "交易服务",
+            "失败", "完成", "处理中", "待支付", "已关闭", "已取消",
+            "收入", "支出", "转账", "到账", "刷新", "加载", "测评", "直播",
             "森林能量", "蚂蚁森林"
     };
 
@@ -193,7 +203,8 @@ public final class MerchantRules {
         if (DATE_TIME.matcher(cleaned).find()) return "";
         if (AMOUNT_LINE.matcher(cleaned).matches() || AMOUNT_SYMBOL.matcher(cleaned).find()) return "";
         if (cleaned.contains("¥") || cleaned.contains("￥")) return "";
-        if (containsAny(cleaned, TITLE_LABEL_BLOCKLIST)) return "";
+        if (containsExact(cleaned, TITLE_LABEL_EXACT_BLOCKLIST)
+                || containsAny(cleaned, TITLE_LABEL_SUBSTR_BLOCKLIST)) return "";
         boolean hasDigit = DIGIT_ANY.matcher(cleaned).find();
         if (hasDigit && (cleaned.contains("元") || cleaned.contains(".")
                 || !containsAny(cleaned, MERCHANT_SUFFIX_HINTS))) {
@@ -217,6 +228,14 @@ public final class MerchantRules {
         }
         if (cjkCount == 0 && !(letterCount >= 2 && lettersOnly)) return "";
         return cleaned;
+    }
+
+    private static boolean containsExact(String text, String[] words) {
+        if (text == null || text.isEmpty()) return false;
+        for (String w : words) {
+            if (text.equals(w)) return true;
+        }
+        return false;
     }
 
     /** 当前行是否紧跟在备注/时间/账户/单号等非商户字段标签之后（属于字段的值而非商户名）。 */

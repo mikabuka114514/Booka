@@ -85,4 +85,24 @@ public class TimeRulesTest {
         assertTrue(TimeRules.hasTime("2024-12-08 21:04"));
         assertFalse(TimeRules.hasTime("纯文字无时间"));
     }
+
+    @Test
+    public void timeExp_longOrderIdDoesNotExhaustBudgetOrDropLaterDate() throws Exception {
+        java.io.File file = new java.io.File("src/main/assets/time_exp_pattern.txt");
+        if (!file.exists()) {
+            file = new java.io.File("app/src/main/assets/time_exp_pattern.txt");
+        }
+        String regex = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8).trim();
+        assertFalse("不得保留嵌套量词 \\d+)+", regex.contains("|上|\\d+)+"));
+        assertFalse("不得保留双重转义 (?<!\\\\d)", regex.contains("(?<!\\\\d)"));
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(regex);
+        String payload = "单号420000249520261229123456789012X 2026年12月29日10:00";
+        long start = System.currentTimeMillis();
+        java.util.regex.Matcher m = p.matcher(payload);
+        boolean found = m.find();
+        long elapsed = System.currentTimeMillis() - start;
+        assertTrue("长订单号后应能正常提取日期", found);
+        assertTrue("匹配耗时过长: " + elapsed + "ms", elapsed < 200L);
+    }
 }

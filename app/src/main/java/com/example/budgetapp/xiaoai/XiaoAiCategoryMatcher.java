@@ -177,7 +177,8 @@ public final class XiaoAiCategoryMatcher {
             XiaoAiBillStore.putCachedCategoryAlignment(context, treeHash, cacheKey, cat, sub);
 
             Log.i(TAG, "Async AI aligned in " + (System.currentTimeMillis() - t0) + "ms: "
-                    + cat + "/" + sub + " remark=" + remark);
+                    + cat + "/" + sub + " remark="
+                    + com.example.budgetapp.util.autotrack.LogRedactor.redact(remark));
             return new MatchResult(cat, sub, remark, "ai", true);
         } catch (Throwable t) {
             Log.w(TAG, "alignWithUserAi failed in " + (System.currentTimeMillis() - t0) + "ms: " + t.getMessage());

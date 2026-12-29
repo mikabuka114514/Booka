@@ -460,7 +460,20 @@ object ScreenshotBubbleWatcher {
     private fun recognizeScreenshot(app: Context, uri: Uri) {
         scope.launch {
             try {
-                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+                    val maxBytes = 10 * 1024 * 1024
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) return@launch
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
                 if (bytes == null || bytes.isEmpty()) return@launch
                 val mime = app.contentResolver.getType(uri) ?: "image/jpeg"
                 val req = AutoAccountingEngine.Request()
@@ -477,10 +490,9 @@ object ScreenshotBubbleWatcher {
                     val confirmItem = results?.firstOrNull { it != null && it.confirmItem != null }?.confirmItem
                     if (confirmItem != null) {
                         mainHandler.post {
-                            if (!com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
-                                com.google.android.accessibility.selecttospeak.SelectToSpeakService
-                                    .openConfirmPopup(app, confirmItem)
-                            }
+                            // openConfirmPopup 内部加锁判重并在弹窗活动时安全入队，不再静默丢弃。
+                            com.google.android.accessibility.selecttospeak.SelectToSpeakService
+                                .openConfirmPopup(app, confirmItem)
                         }
                     }
                 })

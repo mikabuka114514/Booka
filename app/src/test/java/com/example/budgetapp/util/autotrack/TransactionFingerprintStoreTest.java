@@ -395,6 +395,17 @@ public class TransactionFingerprintStoreTest {
                 10.0, 0, "店", "", "", 0, 0L, TimeRules.PRECISION_NONE, "", "123456", "¥", "com.bank.b");
         assertNotEquals(bankA.exactKey, bankB.exactKey);
 
+        TransactionFingerprintStore.Fingerprint cnyYuan = TransactionFingerprintStore.buildWithIdentifiers(
+                18.0, 0, "瑞幸咖啡", "", "", 3, 0L, TimeRules.PRECISION_NONE, "ORDER_CNY_1", "", "¥");
+        TransactionFingerprintStore.Fingerprint cnyIso = TransactionFingerprintStore.buildWithIdentifiers(
+                18.0, 0, "瑞幸咖啡", "", "", 3, 0L, TimeRules.PRECISION_NONE, "ORDER_CNY_1", "", "CNY");
+        TransactionFingerprintStore.Fingerprint cnyEmpty = TransactionFingerprintStore.buildWithIdentifiers(
+                18.0, 0, "瑞幸咖啡", "", "", 3, 0L, TimeRules.PRECISION_NONE, "ORDER_CNY_1", "", "");
+        assertEquals(cnyYuan.exactKey, cnyIso.exactKey);
+        assertEquals(cnyYuan.exactKey, cnyEmpty.exactKey);
+        assertEquals(cnyYuan.shortKey, cnyIso.shortKey);
+        assertEquals(cnyYuan.shortKey, cnyEmpty.shortKey);
+
         // 过渡期双查：旧版无盐 SHA-256 摘要仍可被短窗口冲突检查正确识别
         String legacyOrder = TransactionFingerprintStore.sha256("order-id|order_a");
         String legacyCp = TransactionFingerprintStore.sha256("counterparty|瑞幸咖啡");

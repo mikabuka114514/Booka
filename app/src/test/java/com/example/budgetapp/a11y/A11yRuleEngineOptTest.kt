@@ -231,4 +231,30 @@ class A11yRuleEngineOptTest {
         assertTrue(direct.reason.contains("包名不匹配"))
         assertNull(A11yRuleEngine.matchAndExtract(snapshot, listOf(rule)))
     }
+
+    @Test
+    fun signedAutoTypeRulePreservesPlusSignAsIncome() {
+        val snapshot = A11yNodeSnapshot(
+            packageName = "com.tencent.mm",
+            nodes = listOf(
+                CapturedNode(0, 0, "", "账单详情", "", "TextView"),
+                CapturedNode(1, 0, "", "+100.00", "", "TextView")
+            )
+        )
+        val rule = A11yRule(
+            id = "auto_signed",
+            packageName = "com.tencent.mm",
+            mustContainTexts = listOf("账单详情"),
+            txTypeMode = A11yRule.TX_TYPE_AUTO,
+            incomeKeywords = emptyList(),
+            amountSelector = FieldSelector(
+                FieldSelector.MODE_REGEX,
+                "(?<![0-9.,])([-−+＋]?\\s*[¥￥]?\\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\\.[0-9]{2})(?![0-9.]|,[0-9])"
+            )
+        )
+        val result = A11yRuleEngine.matchAndExtract(snapshot, listOf(rule))
+        assertNotNull(result)
+        assertEquals(1, result!!.txType)
+        assertEquals(100.0, result.amount, 0.0001)
+    }
 }
