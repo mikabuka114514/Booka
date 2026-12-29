@@ -39,6 +39,7 @@ class MiuixAssetsReimburseWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = MiuixWidgetEngine.loadAssetsReimburseSnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val breakdown = "资产 ${MiuixWidgetEngine.formatCompact(snap.symbol, snap.totalAssets)} · 负债 ${MiuixWidgetEngine.formatCompact(snap.symbol, snap.totalLiabilities)}"
                 val dailyText = "${MiuixWidgetEngine.formatMoney(snap.symbol, snap.activeBigItemDailyCost)}/天"
 
@@ -50,6 +51,7 @@ class MiuixAssetsReimburseWidget : AppWidgetProvider() {
                     views.setTextViewText(R.id.tv_widget_reimburse_amount, MiuixWidgetEngine.formatMoney(snap.symbol, snap.pendingReimburseAmount))
                     views.setTextViewText(R.id.tv_widget_reimburse_count, "${snap.pendingReimburseCount} 笔待核销")
                     views.setTextViewText(R.id.tv_widget_big_item_daily, dailyText)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_widget_big_item_label, palette.primary)
                     views.setTextViewText(R.id.tv_widget_big_item_count, "${snap.activeBigItemCount} 件服役中")
 
                     views.setOnClickPendingIntent(

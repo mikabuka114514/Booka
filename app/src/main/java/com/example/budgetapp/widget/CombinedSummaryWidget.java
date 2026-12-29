@@ -57,8 +57,11 @@ public class CombinedSummaryWidget extends AppWidgetProvider {
                 Double mExp = db.transactionDao().getTotalAmountByTypeSync(startMonth, endMonth, 0);
 
                 // 4. 更新所有小组件
+                int accent = MiuixWidgetEngine.resolveThemePalette(context).getPrimary();
                 for (int appWidgetId : appWidgetIds) {
                     RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_combined_summary);
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_widget_today_balance, accent);
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_widget_month_balance, accent);
                     
                     // 设置文字
                     views.setTextViewText(R.id.tv_widget_today_income, format(tInc));

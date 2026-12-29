@@ -5,7 +5,9 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -26,6 +28,8 @@ import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.BigItem
 import com.example.budgetapp.database.RenewalItem
 import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.design.AppPalette
+import com.example.budgetapp.design.resolveAppPalette
 import com.example.budgetapp.miuix.MiuixFinancialReportActivity
 import com.example.budgetapp.miuix.MiuixRecordEditorActivity
 import com.example.budgetapp.miuix.MiuixReimburseActivity
@@ -471,6 +475,53 @@ object MiuixWidgetEngine {
     fun applyFrostedBackdrop(context: Context, views: RemoteViews, shape: BackdropShape) {
         views.setViewVisibility(R.id.iv_widget_blur_bg, View.GONE)
         views.setInt(R.id.layout_widget_content, "setBackgroundResource", R.drawable.bg_miuix_widget_card)
+    }
+
+    /** 每次渲染直接读取持久化主题配置，确保进程重启及实时切换后小组件配色一致。 */
+    @JvmStatic
+    fun resolveThemePalette(context: Context): AppPalette = resolveAppPalette(context)
+
+    @JvmStatic
+    fun applyAccentText(views: RemoteViews, viewId: Int, accentColor: Int) {
+        views.setTextColor(viewId, accentColor)
+    }
+
+    @JvmStatic
+    fun applyAccentImageTint(views: RemoteViews, viewId: Int, accentColor: Int) {
+        views.setInt(viewId, "setColorFilter", accentColor)
+    }
+
+    /**
+     * 对 `bg_miuix_widget_badge` 胶囊应用动态强调色：
+     * shape 自带 0x22/0x33 透明度，因此 API 31+ 传入不透明 accentColor（SRC_IN）避免双重透明度衰减。
+     */
+    @JvmStatic
+    fun applyAccentBadge(views: RemoteViews, viewId: Int, accentColor: Int) {
+        views.setTextColor(viewId, accentColor)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(accentColor))
+        }
+    }
+
+    @JvmStatic
+    fun clearBackgroundTint(views: RemoteViews, viewId: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setBackgroundTintList", null)
+        }
+    }
+
+    @JvmStatic
+    fun applyAccentButtonBg(views: RemoteViews, viewId: Int, accentColor: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(accentColor))
+        }
+    }
+
+    @JvmStatic
+    fun applyProgressTint(views: RemoteViews, viewId: Int, color: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setProgressTintList", ColorStateList.valueOf(color))
+        }
     }
 
     // ================= Canvas 高清矢量绘图 =================

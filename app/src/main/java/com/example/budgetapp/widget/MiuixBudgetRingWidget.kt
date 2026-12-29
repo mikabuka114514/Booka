@@ -68,6 +68,7 @@ class MiuixBudgetRingWidget : AppWidgetProvider() {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_budget_ring)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.SQUARE_2X2)
                     views.setTextViewText(R.id.tv_ring_month_badge, monthBadge)
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_ring_month_badge, palette.primary)
                     views.setImageViewBitmap(R.id.iv_budget_ring, ringBitmap)
                     views.setTextViewText(R.id.tv_ring_remain, remainText)
                     views.setTextColor(R.id.tv_ring_remain, if (snap.monthExceeded) dangerColor else primaryColor)

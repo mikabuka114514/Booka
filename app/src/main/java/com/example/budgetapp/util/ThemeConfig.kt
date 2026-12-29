@@ -201,10 +201,17 @@ object ThemeConfig {
         return getSafeInt(prefs, KEY_MIUIX_COLOR_MODE, MIUIX_COLOR_SYSTEM)
     }
 
+    private fun notifyWidgetsThemeChanged(context: Context) {
+        // 通过既有 300ms 防抖协调器刷新；桌面无组件实例时零 IO 直接返回，避免后台耗电。
+        com.example.budgetapp.widget.WidgetUpdateCoordinator.requestUpdate(context)
+    }
+
     @JvmStatic
     fun setMiuixColorMode(context: Context, colorMode: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = getSafeInt(prefs, KEY_MIUIX_COLOR_MODE, MIUIX_COLOR_SYSTEM)
         prefs.edit().putInt(KEY_MIUIX_COLOR_MODE, colorMode).apply()
+        if (old != colorMode) notifyWidgetsThemeChanged(context)
     }
 
     const val MIUIX_DARK_SYSTEM = 0
@@ -417,10 +424,10 @@ object ThemeConfig {
 
     @JvmStatic
     fun setMiuixSeedColor(context: Context, argb: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_MIUIX_SEED_COLOR, argb)
-            .apply()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = getSafeInt(prefs, KEY_MIUIX_SEED_COLOR, DEFAULT_MIUIX_SEED_COLOR)
+        prefs.edit().putInt(KEY_MIUIX_SEED_COLOR, argb).apply()
+        if (old != argb) notifyWidgetsThemeChanged(context)
     }
 
     @JvmStatic
@@ -433,10 +440,11 @@ object ThemeConfig {
 
     @JvmStatic
     fun setMiuixPaletteStyleIndex(context: Context, index: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_MIUIX_PALETTE_STYLE, index.coerceIn(0, MIUIX_PALETTE_STYLE_LABELS.lastIndex))
-            .apply()
+        val clamped = index.coerceIn(0, MIUIX_PALETTE_STYLE_LABELS.lastIndex)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = resolvePaletteStyleIndex(prefs)
+        prefs.edit().putInt(KEY_MIUIX_PALETTE_STYLE, clamped).apply()
+        if (old != clamped) notifyWidgetsThemeChanged(context)
     }
 
     @JvmStatic
@@ -448,10 +456,10 @@ object ThemeConfig {
 
     @JvmStatic
     fun setMiuixMonetUsePaletteStyle(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_MIUIX_MONET_USE_PALETTE_STYLE, enabled)
-            .apply()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = resolveMonetUsePaletteStyle(prefs)
+        prefs.edit().putBoolean(KEY_MIUIX_MONET_USE_PALETTE_STYLE, enabled).apply()
+        if (old != enabled) notifyWidgetsThemeChanged(context)
     }
 
     @JvmStatic
@@ -563,8 +571,11 @@ object ThemeConfig {
     @JvmStatic
     fun setUiEngine(context: Context, engine: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = resolveUiEngine(prefs, android.os.Build.VERSION.SDK_INT)
         val requested = if (engine == UI_ENGINE_COUI) AppDesignSystem.COUI else AppDesignSystem.MIUIX
         writeDesignSystem(prefs, requested, android.os.Build.VERSION.SDK_INT)
+        val resolved = resolveUiEngine(prefs, android.os.Build.VERSION.SDK_INT)
+        if (old != resolved) notifyWidgetsThemeChanged(context)
     }
 
     @JvmStatic
@@ -591,10 +602,10 @@ object ThemeConfig {
     @JvmStatic
     fun setCouiAccentPreset(context: Context, presetIndex: Int) {
         val clamped = presetIndex.coerceIn(0, COUI_ACCENT_PRESET_COLORS.lastIndex)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_COUI_ACCENT_PRESET, clamped)
-            .apply()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val old = resolveCouiAccentPreset(prefs)
+        prefs.edit().putInt(KEY_COUI_ACCENT_PRESET, clamped).apply()
+        if (old != clamped) notifyWidgetsThemeChanged(context)
     }
 
     @JvmStatic

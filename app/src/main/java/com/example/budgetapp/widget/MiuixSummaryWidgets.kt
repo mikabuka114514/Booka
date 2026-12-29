@@ -43,6 +43,7 @@ class MiuixTodayCompactWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
                 val incText = if (snap.todayIncome > 0.005) {
                     "收 ${MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.todayIncome)}"
@@ -53,6 +54,7 @@ class MiuixTodayCompactWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_today_compact)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.COMPACT_2X1)
+                    MiuixWidgetEngine.applyAccentButtonBg(views, R.id.btn_today_compact_add, palette.primary)
                     views.setTextViewText(R.id.tv_today_compact_exp, expText)
                     views.setTextViewText(R.id.tv_today_compact_inc, incText)
                     views.setOnClickPendingIntent(
@@ -104,6 +106,7 @@ class MiuixTodaySquareWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val today = LocalDate.now()
                 val dateText = "${today.monthValue}/${today.dayOfMonth}"
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
@@ -113,6 +116,8 @@ class MiuixTodaySquareWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_today_square)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.SQUARE_2X2)
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_today_sq_date, palette.primary)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_today_sq_bal, palette.primary)
                     views.setTextViewText(R.id.tv_today_sq_date, dateText)
                     views.setTextViewText(R.id.tv_today_sq_exp, expText)
                     views.setTextViewText(R.id.tv_today_sq_inc, incText)
@@ -162,6 +167,7 @@ class MiuixTodayBarWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
                 val incText = MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.todayIncome)
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.todayBalance)
@@ -169,6 +175,8 @@ class MiuixTodayBarWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_today_bar)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.BAR_4X1)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_today_bar_bal, palette.primary)
+                    MiuixWidgetEngine.applyAccentButtonBg(views, R.id.btn_today_bar_add, palette.primary)
                     views.setTextViewText(R.id.tv_today_bar_exp, expText)
                     views.setTextViewText(R.id.tv_today_bar_inc, incText)
                     views.setTextViewText(R.id.tv_today_bar_bal, balText)
@@ -221,6 +229,7 @@ class MiuixTodayWideWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val today = LocalDate.now()
                 val badge = "${today.monthValue}月${today.dayOfMonth}日 · ${snap.todayCount}笔"
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
@@ -231,6 +240,10 @@ class MiuixTodayWideWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_today_wide)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.WIDE_4X2)
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_today_wide_badge, palette.primary)
+                    MiuixWidgetEngine.applyAccentButtonBg(views, R.id.btn_today_wide_add, palette.primary)
+                    MiuixWidgetEngine.applyAccentImageTint(views, R.id.iv_today_wide_ai_icon, palette.primary)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_today_wide_bal, palette.primary)
                     views.setTextViewText(R.id.tv_today_wide_badge, badge)
                     views.setTextViewText(R.id.tv_today_wide_exp, expText)
                     views.setTextViewText(R.id.tv_today_wide_inc, incText)
@@ -289,6 +302,7 @@ class MiuixMonthSquareWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val today = LocalDate.now()
                 val badge = "${today.monthValue}月"
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.monthBalance)
@@ -298,6 +312,8 @@ class MiuixMonthSquareWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_month_square)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.SQUARE_2X2)
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_month_sq_badge, palette.primary)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_month_sq_bal, palette.primary)
                     views.setTextViewText(R.id.tv_month_sq_badge, badge)
                     views.setTextViewText(R.id.tv_month_sq_bal, balText)
                     views.setTextViewText(R.id.tv_month_sq_exp, expText)
@@ -347,6 +363,7 @@ class MiuixMonthBarWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadTodaySummarySnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val expText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.monthExpense)
                 val incText = MiuixWidgetEngine.formatIncomeSigned(snap.symbol, snap.monthIncome)
                 val balText = MiuixWidgetEngine.formatBalanceSigned(snap.symbol, snap.monthBalance)
@@ -354,6 +371,8 @@ class MiuixMonthBarWidget : AppWidgetProvider() {
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_month_bar)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.BAR_4X1)
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_month_bar_bal, palette.primary)
+                    MiuixWidgetEngine.applyAccentButtonBg(views, R.id.btn_month_bar_add, palette.primary)
                     views.setTextViewText(R.id.tv_month_bar_exp, expText)
                     views.setTextViewText(R.id.tv_month_bar_inc, incText)
                     views.setTextViewText(R.id.tv_month_bar_bal, balText)

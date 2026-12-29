@@ -84,4 +84,36 @@ public class WidgetCatalogContractTest {
         assertTrue("WidgetUtils.updateAllWidgets must no longer send ACTION_APPWIDGET_UPDATE broadcasts",
                 !src.contains("sendBroadcast("));
     }
+
+    @Test
+    public void all18WidgetsAndThemeConfigFollowDynamicAppPalette() throws Exception {
+        File widgetDir = locateRepoDir("app/src/main/java/com/example/budgetapp/widget");
+        String[] files = {
+                "MiuixBudgetRingWidget.kt", "MiuixQuickSpendWidget.kt", "MiuixPanoramaWidget.kt",
+                "MiuixAssetsReimburseWidget.kt", "MiuixQuickBarWidget.kt", "MiuixRepaymentRenewalWidget.kt",
+                "MiuixSummaryWidgets.kt", "CombinedSummaryWidget.java", "EntryTemplateWidget.java",
+                "MonthSummaryWidget.java", "OvertimeSummaryWidget.java", "TodaySummaryWidget.java",
+                "TodayBudgetWidget.java"
+        };
+        for (String name : files) {
+            String src = new String(Files.readAllBytes(new File(widgetDir, name).toPath()), StandardCharsets.UTF_8);
+            assertTrue(name + " must resolve live AppPalette",
+                    src.contains("resolveThemePalette(") || src.contains("resolvePalette("));
+            assertTrue(name + " must not read static R.color.widget_accent directly",
+                    !src.contains("R.color.widget_accent"));
+        }
+
+        String engine = new String(Files.readAllBytes(new File(widgetDir, "MiuixWidgetEngine.kt").toPath()), StandardCharsets.UTF_8);
+        assertTrue("MiuixWidgetEngine must not define implicit blue accentColor defaults",
+                !engine.contains("accentColor: Int ="));
+        assertTrue("MiuixWidgetEngine must guard setColorStateList behind API 31 (S)",
+                engine.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.S"));
+        assertTrue("MiuixWidgetEngine must delegate resolveThemePalette to resolveAppPalette",
+                engine.contains("resolveAppPalette(context)"));
+
+        File themeConfig = locateRepoDir("app/src/main/java/com/example/budgetapp/util/ThemeConfig.kt");
+        String themeSrc = new String(Files.readAllBytes(themeConfig.toPath()), StandardCharsets.UTF_8);
+        assertTrue("ThemeConfig must request debounced widget refresh on theme changes",
+                themeSrc.contains("WidgetUpdateCoordinator.requestUpdate(context)"));
+    }
 }

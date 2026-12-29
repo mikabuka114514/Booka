@@ -39,12 +39,15 @@ class MiuixQuickBarWidget : AppWidgetProvider() {
         if (appWidgetIds.isEmpty()) return
         try {
                 val snap = sharedSnap ?: MiuixWidgetEngine.loadBudgetSnapshot(context)
+                val palette = MiuixWidgetEngine.resolveThemePalette(context)
                 val todayText = MiuixWidgetEngine.formatExpenseSigned(snap.symbol, snap.todayExpense)
 
                 for (id in appWidgetIds) {
                     val views = RemoteViews(context.packageName, R.layout.widget_miuix_quick_bar)
                     MiuixWidgetEngine.applyFrostedBackdrop(context, views, MiuixWidgetEngine.BackdropShape.BAR_4X1)
                     views.setTextViewText(R.id.tv_bar_today_exp, todayText)
+                    MiuixWidgetEngine.applyAccentButtonBg(views, R.id.btn_bar_add, palette.primary)
+                    MiuixWidgetEngine.applyAccentImageTint(views, R.id.iv_bar_ai_icon, palette.primary)
 
                     views.setOnClickPendingIntent(
                         R.id.widget_root,

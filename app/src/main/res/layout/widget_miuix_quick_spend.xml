@@ -153,6 +153,7 @@
             android:paddingEnd="10dp">
 
             <ImageView
+                android:id="@+id/iv_quick_spend_ai_icon"
                 android:layout_width="15dp"
                 android:layout_height="15dp"
                 android:src="@drawable/ic_widget_ai" />

@@ -62,8 +62,11 @@ public class TodaySummaryWidget extends AppWidgetProvider {
                 String expenseStr = "¥" + String.format("%.2f", expenseVal);
                 String balanceStr = "¥" + String.format("%.2f", balanceVal);
 
+                int accent = MiuixWidgetEngine.resolveThemePalette(context).getPrimary();
                 for (int appWidgetId : appWidgetIds) {
                     RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_summary);
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_today_summary_badge, accent);
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_widget_balance, accent);
                     views.setTextViewText(R.id.tv_widget_income, incomeStr);
                     views.setTextViewText(R.id.tv_widget_expense, expenseStr);
                     views.setTextViewText(R.id.tv_widget_balance, balanceStr);

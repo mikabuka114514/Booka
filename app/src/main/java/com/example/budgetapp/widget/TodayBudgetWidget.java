@@ -68,8 +68,11 @@ public class TodayBudgetWidget extends AppWidgetProvider {
                 int colorTertiary = ContextCompat.getColor(context, R.color.widget_text_tertiary);
                 int themeColor = isExceeded ? colorRed : colorGreen;
 
+                int accent = MiuixWidgetEngine.resolveThemePalette(context).getPrimary();
                 for (int id : appWidgetIds) { // <--- 修正这一行
                     RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_today_budget);
+                    MiuixWidgetEngine.applyProgressTint(views, R.id.pb_widget_budget_safe, accent);
+                    MiuixWidgetEngine.applyProgressTint(views, R.id.pb_widget_budget_exceed, colorRed);
 
                     if (hasBudget) {
                         // 中间大字：显示今日固定额度 (例如 40.00)

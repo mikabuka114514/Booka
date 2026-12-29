@@ -89,6 +89,11 @@ class MiuixRepaymentRenewalWidget : AppWidgetProvider() {
                                     "setBackgroundResource",
                                     if (ob.daysUntil <= 5) R.drawable.bg_miuix_widget_badge_warn else R.drawable.bg_miuix_widget_badge
                                 )
+                                if (ob.daysUntil <= 5) {
+                                    MiuixWidgetEngine.clearBackgroundTint(views, daysIds[i])
+                                } else {
+                                    MiuixWidgetEngine.applyAccentBadge(views, daysIds[i], accentColor)
+                                }
                             } else {
                                 views.setViewVisibility(rowIds[i], View.GONE)
                             }

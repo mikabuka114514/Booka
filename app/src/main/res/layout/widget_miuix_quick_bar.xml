@@ -99,6 +99,7 @@
         android:paddingEnd="11dp">
 
         <ImageView
+            android:id="@+id/iv_bar_ai_icon"
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:src="@drawable/ic_widget_ai" />

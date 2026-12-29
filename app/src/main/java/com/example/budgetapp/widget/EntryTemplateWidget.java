@@ -70,6 +70,9 @@ public class EntryTemplateWidget extends AppWidgetProvider {
     private static void render(Context context, AppWidgetManager manager, int widgetId,
                                List<EntryTemplate> templates) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_entry_templates);
+        int accent = MiuixWidgetEngine.resolveThemePalette(context).getPrimary();
+        MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_widget_template_badge, accent);
+        MiuixWidgetEngine.applyAccentText(views, R.id.widget_template_manage, accent);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         int[] rowIds = {R.id.widget_template_row_1, R.id.widget_template_row_2, R.id.widget_template_row_3};
 

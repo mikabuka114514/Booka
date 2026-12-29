@@ -83,8 +83,11 @@ public class OvertimeSummaryWidget extends AppWidgetProvider {
                 String hoursStr = String.format("%.1f", totalHours).replace(".0", "") + " 小时";
 
                 // 4. 更新UI
+                int accent = MiuixWidgetEngine.resolveThemePalette(context).getPrimary();
                 for (int appWidgetId : appWidgetIds) {
                     RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_overtime_summary);
+                    MiuixWidgetEngine.applyAccentBadge(views, R.id.tv_overtime_summary_badge, accent);
+                    MiuixWidgetEngine.applyAccentText(views, R.id.tv_widget_overtime_salary, accent);
                     views.setTextViewText(R.id.tv_widget_overtime_salary, salaryStr);
                     views.setTextViewText(R.id.tv_widget_overtime_hours, hoursStr);
 

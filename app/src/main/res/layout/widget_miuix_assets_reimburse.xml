@@ -143,6 +143,7 @@
             android:paddingEnd="12dp">
 
             <TextView
+                android:id="@+id/tv_widget_big_item_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
