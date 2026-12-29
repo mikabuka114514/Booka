@@ -331,12 +331,13 @@ fun Symbol(
     symbol: VariableSymbol,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = Color.Unspecified
+    tint: Color = Color.Unspecified,
+    filled: Boolean = false
 ) {
     if (!BookaTheme.isCoui) {
         MiuixSymbol(symbol = symbol, contentDescription = contentDescription, modifier = modifier, tint = tint)
     } else {
-        val couiVector = couiSymbolVector(symbol.name)
+        val couiVector = couiSymbolVector(symbol.name, filled = filled)
         if (couiVector != null) {
             if (tint == Color.Unspecified) {
                 CouiIcon(

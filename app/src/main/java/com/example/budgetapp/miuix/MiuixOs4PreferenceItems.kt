@@ -38,7 +38,8 @@ fun SettingsIconBadge(
             symbol = symbol,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
+            filled = true
         )
     }
 }

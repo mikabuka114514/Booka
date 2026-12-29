@@ -51,4 +51,22 @@ class BookaIconMappingTest {
         }
         assertTrue(BookaIconMapping.mappedSymbolNames().size >= 50)
     }
+
+    @Test
+    fun selectsOutlinedForPlainChromeAndFilledForBadges() {
+        // 工具栏/列表默认优先 Outlined
+        assertTrue(!BookaIconMapping.shouldUseFilledVariant("delete", preferFilled = false))
+        assertTrue(!BookaIconMapping.shouldUseFilledVariant("setting", preferFilled = false))
+        assertTrue(!BookaIconMapping.shouldUseFilledVariant("back", preferFilled = false))
+        // 徽章场景优先 Filled
+        assertTrue(BookaIconMapping.shouldUseFilledVariant("delete", preferFilled = true))
+        assertTrue(BookaIconMapping.shouldUseFilledVariant("setting", preferFilled = true))
+        assertTrue(BookaIconMapping.shouldUseFilledVariant("camera", preferFilled = true))
+        // 仅存在于 Filled 库的图标自动回退 Filled
+        assertTrue(BookaIconMapping.shouldUseFilledVariant("wallet", preferFilled = false))
+        assertTrue(BookaIconMapping.shouldUseFilledVariant("bell", preferFilled = false))
+        // 仅存在于 Outlined 库的图标在徽章下保持 Outlined
+        assertTrue(!BookaIconMapping.shouldUseFilledVariant("search", preferFilled = true))
+        assertTrue(!BookaIconMapping.shouldUseFilledVariant("gift", preferFilled = true))
+    }
 }
