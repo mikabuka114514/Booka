@@ -96,6 +96,64 @@ class ThemeConfigTest {
         )
     }
 
+    @Test
+    fun couiApiTierMatrixMatchesOfficialGates() {
+        assertEquals(ThemeConfig.CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX, ThemeConfig.resolveCouiApiTier(26))
+        assertEquals(ThemeConfig.CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX, ThemeConfig.resolveCouiApiTier(30))
+        assertEquals(ThemeConfig.CouiApiTier.BASE_31_32, ThemeConfig.resolveCouiApiTier(31))
+        assertEquals(ThemeConfig.CouiApiTier.BASE_31_32, ThemeConfig.resolveCouiApiTier(32))
+        assertEquals(ThemeConfig.CouiApiTier.SHADER_33, ThemeConfig.resolveCouiApiTier(33))
+        assertEquals(ThemeConfig.CouiApiTier.FULL_34_PLUS, ThemeConfig.resolveCouiApiTier(34))
+        assertEquals(ThemeConfig.CouiApiTier.FULL_34_PLUS, ThemeConfig.resolveCouiApiTier(36))
+    }
+
+    @Test
+    fun apiBelow31ForcesMiuixFallbackWhileApi31PlusPersistsCoui() {
+        val prefs = preferences(mapOf(ThemeConfig.KEY_MIUIX_COLOR_MODE to ThemeConfig.MIUIX_COLOR_DARK))
+        // API 30: requesting COUI falls back to MIUIX without mutating appearance mode
+        ThemeConfig.writeDesignSystem(prefs, ThemeConfig.AppDesignSystem.COUI, sdkInt = 30)
+        assertEquals(ThemeConfig.UI_ENGINE_MIUIX, ThemeConfig.resolveUiEngine(prefs, sdkInt = 30))
+        assertEquals(ThemeConfig.AppDesignSystem.MIUIX, ThemeConfig.resolveDesignSystemForSdk(ThemeConfig.AppDesignSystem.COUI, sdkInt = 30))
+        assertEquals(ThemeConfig.MIUIX_COLOR_DARK, prefs.getInt(ThemeConfig.KEY_MIUIX_COLOR_MODE, -1))
+
+        // API 31+: COUI persists and leaves appearance mode intact
+        ThemeConfig.writeDesignSystem(prefs, ThemeConfig.AppDesignSystem.COUI, sdkInt = 31)
+        assertEquals(ThemeConfig.UI_ENGINE_COUI, ThemeConfig.resolveUiEngine(prefs, sdkInt = 31))
+        assertEquals(ThemeConfig.UI_ENGINE_COUI, ThemeConfig.resolveUiEngine(prefs, sdkInt = 34))
+        assertEquals(ThemeConfig.MIUIX_COLOR_DARK, prefs.getInt(ThemeConfig.KEY_MIUIX_COLOR_MODE, -1))
+
+        // Stored COUI on an older SDK still resolves back to MIUIX safely
+        assertEquals(ThemeConfig.UI_ENGINE_MIUIX, ThemeConfig.resolveUiEngine(prefs, sdkInt = 29))
+    }
+
+    @Test
+    fun sixDesignSystemAndAppearanceMatrixResolvesIndependently() {
+        val modes = listOf(
+            ThemeConfig.AppAppearanceMode.SYSTEM to Pair(false, true),
+            ThemeConfig.AppAppearanceMode.LIGHT to Pair(false, false),
+            ThemeConfig.AppAppearanceMode.DARK to Pair(true, true)
+        )
+        for (system in listOf(ThemeConfig.AppDesignSystem.MIUIX, ThemeConfig.AppDesignSystem.COUI)) {
+            for ((appearance, expectedDarkPair) in modes) {
+                val prefs = preferences(
+                    mapOf(
+                        ThemeConfig.KEY_MIUIX_COLOR_MODE to appearance.modeId,
+                        ThemeConfig.KEY_MIUIX_SEED_COLOR to 0xFF7C4DFF.toInt(),
+                        ThemeConfig.KEY_COUI_ACCENT_PRESET to 2
+                    )
+                )
+                ThemeConfig.writeDesignSystem(prefs, system, sdkInt = 34)
+                assertEquals(system.engineId, ThemeConfig.resolveUiEngine(prefs, sdkInt = 34))
+                assertEquals(appearance, ThemeConfig.resolveAppearanceMode(prefs))
+                assertEquals(expectedDarkPair.first, ThemeConfig.resolveEffectiveDark(appearance.modeId, systemDark = false))
+                assertEquals(expectedDarkPair.second, ThemeConfig.resolveEffectiveDark(appearance.modeId, systemDark = true))
+                // 切换设计系统不会相互改写对方配色键
+                assertEquals(0xFF7C4DFF.toInt(), ThemeConfig.resolveSeedColor(prefs))
+                assertEquals(2, ThemeConfig.resolveCouiAccentPreset(prefs))
+            }
+        }
+    }
+
     private fun preferences(values: Map<String, Any> = emptyMap()): SharedPreferences {
         val type = SharedPreferences::class.java
         val editorType = SharedPreferences.Editor::class.java

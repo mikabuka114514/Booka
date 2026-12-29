@@ -545,28 +545,60 @@ object ThemeConfig {
         return "$source|$seed|$style|$monetPalette|$tiltLight"
     }
 
-    @JvmStatic
-    fun isCouiSupported(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    enum class CouiApiTier {
+        /** API < 31：COUI-Kit 不支持，强制回退到 MIUIX。 */
+        UNSUPPORTED_FALLBACK_MIUIX,
+        /** API 31-32：基础 COUI 组件可用，无 RuntimeShader / 轮廓光 / API 34 玻璃浮层。 */
+        BASE_31_32,
+        /** API 33：支持轮廓光、ProgressBar、RuntimeShader 模糊及弹窗/面板材质。 */
+        SHADER_33,
+        /** API 34+：完整支持 NavigationBar、Fab、FloatingToolbar、TopAppBarButton、玻璃面板。 */
+        FULL_34_PLUS
+    }
 
     @JvmStatic
-    fun getUiEngine(context: Context): Int {
-        if (!isCouiSupported()) return UI_ENGINE_MIUIX
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun isCouiSupported(): Boolean =
+        resolveCouiApiTier(android.os.Build.VERSION.SDK_INT) != CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX
+
+    @JvmStatic
+    fun getCouiApiTier(): CouiApiTier = resolveCouiApiTier(android.os.Build.VERSION.SDK_INT)
+
+    internal fun resolveCouiApiTier(sdkInt: Int): CouiApiTier = when {
+        sdkInt >= 34 -> CouiApiTier.FULL_34_PLUS
+        sdkInt >= 33 -> CouiApiTier.SHADER_33
+        sdkInt >= 31 -> CouiApiTier.BASE_31_32
+        else -> CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX
+    }
+
+    internal fun resolveDesignSystemForSdk(requested: AppDesignSystem, sdkInt: Int): AppDesignSystem =
+        if (requested == AppDesignSystem.COUI && resolveCouiApiTier(sdkInt) != CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX) {
+            AppDesignSystem.COUI
+        } else {
+            AppDesignSystem.MIUIX
+        }
+
+    internal fun resolveUiEngine(prefs: SharedPreferences, sdkInt: Int): Int {
+        if (resolveCouiApiTier(sdkInt) == CouiApiTier.UNSUPPORTED_FALLBACK_MIUIX) return UI_ENGINE_MIUIX
         return getSafeInt(prefs, KEY_UI_ENGINE, UI_ENGINE_MIUIX)
             .coerceIn(UI_ENGINE_MIUIX, UI_ENGINE_COUI)
     }
 
+    internal fun writeDesignSystem(prefs: SharedPreferences, designSystem: AppDesignSystem, sdkInt: Int) {
+        val resolved = resolveDesignSystemForSdk(designSystem, sdkInt).engineId
+        prefs.edit().putInt(KEY_UI_ENGINE, resolved).apply()
+    }
+
+    @JvmStatic
+    fun getUiEngine(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return resolveUiEngine(prefs, android.os.Build.VERSION.SDK_INT)
+    }
+
     @JvmStatic
     fun setUiEngine(context: Context, engine: Int) {
-        val resolved = if (isCouiSupported()) {
-            engine.coerceIn(UI_ENGINE_MIUIX, UI_ENGINE_COUI)
-        } else {
-            UI_ENGINE_MIUIX
-        }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_UI_ENGINE, resolved)
-            .apply()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val requested = if (engine == UI_ENGINE_COUI) AppDesignSystem.COUI else AppDesignSystem.MIUIX
+        writeDesignSystem(prefs, requested, android.os.Build.VERSION.SDK_INT)
     }
 
     @JvmStatic
