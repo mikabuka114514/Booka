@@ -182,6 +182,10 @@ public final class ImportBatchManager {
                     WidgetUtils.updateAllWidgets(appContext);
                 } catch (Throwable ignored) {
                 }
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.IMPORT_BATCH);
                 try {
                     VectorLearningQueue queue = VectorLearningQueue.get(appContext);
                     for (Integer id : deletedIds) {

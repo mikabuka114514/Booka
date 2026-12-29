@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.batch.BulkDeleteResult
+import com.example.budgetapp.batch.TransactionMergeManager
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.util.HapticUtils
@@ -107,6 +108,7 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
     var scanToken by remember { mutableIntStateOf(0) }
     var showCleanAllConfirm by remember { mutableStateOf(false) }
     var pendingCleanGroup by remember { mutableStateOf<TransactionDedupEngine.DuplicateGroup?>(null) }
+    var pendingMergeGroup by remember { mutableStateOf<TransactionDedupEngine.DuplicateGroup?>(null) }
     var showCustomWindowDialog by remember { mutableStateOf(false) }
     var customInputText by remember { mutableStateOf("10") }
     var customUnit by remember { mutableStateOf(CustomWindowUnit.MINUTES) }
@@ -196,8 +198,25 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
         }
     }
 
+    val mergeGroup: (TransactionDedupEngine.DuplicateGroup) -> Unit = { group ->
+        if (!cleaning && group.transactions.size >= 2) {
+            cleaning = true
+            TransactionMergeManager.merge(
+                context,
+                group.transactions.map { it.id },
+                TransactionMergeManager.Callback { result ->
+                    cleaning = false
+                    if (result.success) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                    MiuixToastHelper.showLong(context, result.message)
+                    scanToken++
+                }
+            )
+        }
+    }
+
     MiuixAdaptiveScaffold(title = "疑似重复账单处理", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -362,7 +381,8 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
                             group = group,
                             fmt = fmt,
                             busy = cleaning,
-                            onCleanGroup = { pendingCleanGroup = group }
+                            onCleanGroup = { pendingCleanGroup = group },
+                            onMergeGroup = { pendingMergeGroup = group }
                         )
                     }
                 }
@@ -426,6 +446,40 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
                         }
                     },
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        val groupToMerge = pendingMergeGroup
+        WindowDialog(
+            show = groupToMerge != null,
+            title = "合并本组疑似重复账单",
+            summary = groupToMerge?.let { group ->
+                "将把本组 ${group.transactions.size} 笔疑似重复账单合并为一笔，金额求和；" +
+                    "仅同账本、同收支类型、同账户、同币种的简单账单可合并，不满足时会整组跳过。合并后 5 分钟内可在批量编辑页撤销。"
+            },
+            onDismissRequest = { if (!cleaning) pendingMergeGroup = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { pendingMergeGroup = null },
+                    modifier = Modifier.weight(1f),
+                    enabled = !cleaning
+                )
+                TextButton(
+                    text = "合并本组",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val target = pendingMergeGroup
+                        pendingMergeGroup = null
+                        if (target != null) mergeGroup(target)
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !cleaning
                 )
             }
         }
@@ -504,7 +558,8 @@ private fun DuplicateGroupCard(
     group: TransactionDedupEngine.DuplicateGroup,
     fmt: SimpleDateFormat,
     busy: Boolean,
-    onCleanGroup: () -> Unit
+    onCleanGroup: () -> Unit,
+    onMergeGroup: () -> Unit
 ) {
     val typeLabel = if (group.type == 1) "收入" else "支出"
     val cleanCount = group.transactions.count { it.id != group.recommendedKeepId }
@@ -535,8 +590,13 @@ private fun DuplicateGroupCard(
                     )
                 }
                 TextButton(
-                    text = "清理本组",
+                    text = "合并本组",
                     colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = !busy && group.transactions.size >= 2,
+                    onClick = onMergeGroup
+                )
+                TextButton(
+                    text = "清理本组",
                     enabled = !busy,
                     onClick = onCleanGroup
                 )

@@ -27,6 +27,12 @@ object SemanticDuplicateMatcher {
         val reason: String
     )
 
+    /** 同金额匹配：实付金额或优惠前原价任一与目标金额一致即视为同额。 */
+    fun amountMatches(target: Double, paid: Double, originalAmount: Double): Boolean {
+        if (abs(paid - target) <= 0.01) return true
+        return originalAmount > 0.0 && abs(originalAmount - target) <= 0.01
+    }
+
     fun findPotentialDuplicates(
         incoming: List<Transaction>,
         existing: List<Transaction>,
@@ -40,7 +46,7 @@ object SemanticDuplicateMatcher {
             var bestMatch: Match? = null
             for (ex in existing) {
                 if (inc.type != ex.type) continue
-                if (abs(inc.amount - ex.amount) > 0.01) continue
+                if (!amountMatches(inc.amount, ex.amount, ex.originalAmount)) continue
                 if (abs(inc.date - ex.date) > timeWindowMs) continue
                 val exText = cleanText(ex.remark, ex.note)
                 val sim = bigramSimilarity(incText, exText)
@@ -78,7 +84,7 @@ object SemanticDuplicateMatcher {
         for (ex in existing) {
             if (!ex.isSettled) continue
             if (ex.type != type) continue
-            if (abs(ex.amount - amount) > 0.01) continue
+            if (!amountMatches(amount, ex.amount, ex.originalAmount)) continue
             val diffMs = abs(targetTime - ex.date)
             if (diffMs > timeWindowMs) continue
 

@@ -36,12 +36,23 @@ public final class BulkEditSpec {
     /** 新的 excludeFromBudget 值。 */
     public boolean excludeFromBudget;
 
+    /** 是否替换“不计入收支统计”标记（独立于预算标记，不影响资产余额）。 */
+    public boolean hasExcludeFromStats;
+    /** 新的 excludeFromStats 值。 */
+    public boolean excludeFromStats;
+
+    /** 是否替换“已核对”标记（独立字段，不影响余额/统计/预算）。 */
+    public boolean hasReconciled;
+    /** 新的 reconciled 值。 */
+    public boolean reconciled;
+
     public BulkEditSpec() {
     }
 
     /** 是否至少启用了一个可修改字段。 */
     public boolean hasAnyEdit() {
-        return hasCategory || hasSubCategory || hasTags || hasRemark || hasExcludeFromBudget;
+        return hasCategory || hasSubCategory || hasTags || hasRemark || hasExcludeFromBudget
+                || hasExcludeFromStats || hasReconciled;
     }
 
     /**
@@ -72,6 +83,10 @@ public final class BulkEditSpec {
         copy.remark = remark;
         copy.hasExcludeFromBudget = hasExcludeFromBudget;
         copy.excludeFromBudget = excludeFromBudget;
+        copy.hasExcludeFromStats = hasExcludeFromStats;
+        copy.excludeFromStats = excludeFromStats;
+        copy.hasReconciled = hasReconciled;
+        copy.reconciled = reconciled;
         return copy;
     }
 
@@ -98,6 +113,12 @@ public final class BulkEditSpec {
         }
         if (hasExcludeFromBudget) {
             tx.excludeFromBudget = excludeFromBudget;
+        }
+        if (hasExcludeFromStats) {
+            tx.excludeFromStats = excludeFromStats;
+        }
+        if (hasReconciled) {
+            tx.reconciled = reconciled;
         }
     }
 }

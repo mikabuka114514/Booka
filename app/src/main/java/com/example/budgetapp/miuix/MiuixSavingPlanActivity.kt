@@ -55,6 +55,7 @@ import com.example.budgetapp.database.SavingPlanDao
 import com.example.budgetapp.database.SavingPlanEntry
 import com.example.budgetapp.savingplan.SavingPlanCalculator
 import com.example.budgetapp.savingplan.SavingPlanManager
+import com.example.budgetapp.savingplan.SavingPlanTransferCoordinator
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
@@ -176,6 +177,7 @@ internal fun MiuixSavingPlanScreen(
         }
 
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -281,9 +283,15 @@ internal fun MiuixSavingPlanScreen(
             onDismiss = { showCreateForm = false }
         )
 
-        if (entryPlan != null) {
+        var lastEntryPlan by remember { mutableStateOf(entryPlan) }
+        LaunchedEffect(entryPlan) {
+            if (entryPlan != null) lastEntryPlan = entryPlan
+        }
+        val activeEntryPlan = entryPlan ?: lastEntryPlan
+        if (activeEntryPlan != null) {
             SavingPlanEntryDialog(
-                plan = entryPlan,
+                show = entryPlan != null,
+                plan = activeEntryPlan,
                 direction = entryDirection,
                 initialCents = entryInitialCents,
                 assets = allAssets,
@@ -293,33 +301,36 @@ internal fun MiuixSavingPlanScreen(
             )
         }
 
-        if (archivePlan != null) {
-            WindowDialog(
-                show = true,
-                title = "归档存钱计划",
-                summary = "归档后「${archivePlan.name}」将从列表隐藏，已确认的存取记录和真实转账都会保留。",
-                onDismissRequest = { archivePlanId = null }
+        var lastArchivePlan by remember { mutableStateOf(archivePlan) }
+        LaunchedEffect(archivePlan) {
+            if (archivePlan != null) lastArchivePlan = archivePlan
+        }
+        val activeArchivePlan = archivePlan ?: lastArchivePlan
+        WindowDialog(
+            show = archivePlan != null,
+            title = "归档存钱计划",
+            summary = activeArchivePlan?.let { "归档后「${it.name}」将从列表隐藏，已确认的存取记录和真实转账都会保留。" },
+            onDismissRequest = { archivePlanId = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { archivePlanId = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "确认归档",
-                        onClick = {
-                            val id = archivePlan.id
-                            archivePlanId = null
-                            manager.archivePlan(id, simpleResultCallback(context, hostView))
-                        },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                TextButton(
+                    text = "取消",
+                    onClick = { archivePlanId = null },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "确认归档",
+                    onClick = {
+                        val id = activeArchivePlan?.id ?: return@TextButton
+                        archivePlanId = null
+                        manager.archivePlan(id, simpleResultCallback(context, hostView))
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -681,7 +692,7 @@ private fun CreatePlanSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(scrollState),
+                    .bookaVerticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 分组 1：模板选择（遵循 Miuix 规范，Preference 直接放入 Card，无额外内边距）
@@ -987,6 +998,7 @@ private fun CreatePlanSheet(
 
 @Composable
 private fun SavingPlanEntryDialog(
+    show: Boolean,
     plan: SavingPlan,
     direction: Int,
     initialCents: Long,
@@ -1023,7 +1035,7 @@ private fun SavingPlanEntryDialog(
 
     val planSource = assets.firstOrNull { it.id == plan.sourceAssetId }
     val planTarget = assets.firstOrNull { it.id == plan.targetAssetId }
-    val transferIssue = transferAccountIssue(planSource, planTarget)
+    val transferIssue = SavingPlanTransferCoordinator.transferAccountIssue(planSource, planTarget)
     val transferReady = transferIssue == null
 
     var amountText by remember(plan.id, direction, initialCents) {
@@ -1041,7 +1053,7 @@ private fun SavingPlanEntryDialog(
     val canAttempt = !submitting && !(direction == 1 && !isFlexible && next == null)
 
     WindowDialog(
-        show = true,
+        show = show,
         title = actionTitle,
         summary = "${plan.name} · ${SavingPlanCalculator.describeRule(plan.ruleType, plan.frequency, plan.periodCount)}",
         onDismissRequest = { if (!submitting) onDismiss() }
@@ -1166,42 +1178,36 @@ private fun SavingPlanEntryDialog(
                     text = if (submitting) "处理中…" else if (direction == 1) "确认存入" else "确认取出",
                     onClick = {
                         if (submitting) return@TextButton
-                        val amountCents = yuanToCents(amountText)
-                        if (amountCents == null || amountCents <= 0L) {
-                            MiuixToastHelper.showShort(context.applicationContext, "请输入大于 0 且最多两位小数的金额")
-                            return@TextButton
-                        }
-                        if (direction == 1 && !isFlexible && next == null) {
-                            MiuixToastHelper.showShort(context.applicationContext, "当前计划没有待存入的固定期数")
-                            return@TextButton
-                        }
-                        if (direction == -1 && amountCents > savedCents) {
-                            MiuixToastHelper.showShort(context.applicationContext, "取出金额不能超过计划已存金额")
-                            return@TextButton
-                        }
-                        if (useTransfer && !transferReady) {
-                            HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context.applicationContext, transferIssue ?: "账户不满足真实转账条件")
-                            return@TextButton
-                        }
-
-                        val periodIndex = if (direction == 1 && !isFlexible) next?.periodIndex ?: 0 else 0
+                        val amountCents = yuanToCents(amountText) ?: 0L
                         val ledgerId = try {
                             val activeLedger = LedgerManager.getActiveLedgerId(context)
                             if (activeLedger > 0L) activeLedger else LedgerManager.DEFAULT_LEDGER_ID
                         } catch (e: Throwable) {
                             LedgerManager.DEFAULT_LEDGER_ID
                         }
-                        submitting = true
-                        manager.confirmEntry(
+                        val prepared = SavingPlanTransferCoordinator.prepareConfirm(
                             plan.id,
-                            periodIndex,
-                            amountCents,
                             direction,
-                            System.currentTimeMillis(),
+                            amountCents,
+                            isFlexible,
+                            next?.periodIndex ?: 0,
+                            next != null,
+                            savedCents,
                             useTransfer,
+                            System.currentTimeMillis(),
                             ledgerId,
                             noteText.trim(),
+                            transferIssue
+                        )
+                        if (prepared.error != null) {
+                            if (useTransfer && !transferReady) HapticUtils.reject(hostView)
+                            MiuixToastHelper.showShort(context.applicationContext, prepared.error)
+                            return@TextButton
+                        }
+                        submitting = true
+                        SavingPlanTransferCoordinator.confirm(
+                            context,
+                            prepared.request!!,
                             object : SavingPlanManager.Callback {
                                 override fun onResult(result: SavingPlanManager.Result) {
                                     submitting = false
@@ -1267,24 +1273,6 @@ private fun computePreview(
         MoneyPreview(null, e.message ?: "计划参数无效")
     }
 }
-
-private fun transferAccountIssue(source: AssetAccount?, target: AssetAccount?): String? {
-    if (source == null || target == null) {
-        return "该计划未设置有效的转账账户"
-    }
-    if (!isEligibleTransferType(source.type) || !isEligibleTransferType(target.type)) {
-        return "真实转账仅支持资产或理财账户"
-    }
-    if (source.id == target.id) {
-        return "转出账户和转入账户必须不同"
-    }
-    if (normalizeCurrencySymbol(source.currencySymbol) != normalizeCurrencySymbol(target.currencySymbol)) {
-        return "两个账户的币种不同"
-    }
-    return null
-}
-
-private fun isEligibleTransferType(type: Int): Boolean = type == 0 || type == 3
 
 private fun normalizeCurrencySymbol(symbol: String?): String {
     return symbol?.trim()?.takeIf { it.isNotEmpty() } ?: SavingPlanCalculator.DEFAULT_CURRENCY

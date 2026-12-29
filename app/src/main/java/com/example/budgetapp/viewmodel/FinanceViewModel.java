@@ -13,6 +13,8 @@ import androidx.lifecycle.Transformations;
 
 import com.example.budgetapp.assets.FixedDepositSettlement;
 import com.example.budgetapp.database.AaLedgerDao;
+import com.example.budgetapp.events.LedgerChangeBus;
+import com.example.budgetapp.events.LedgerChangeEvent;
 import com.example.budgetapp.database.AppDatabase;
 import com.example.budgetapp.database.AssetAccount;
 import com.example.budgetapp.database.AssetAccountDao;
@@ -147,6 +149,7 @@ public class FinanceViewModel extends AndroidViewModel {
                             transaction.remark,
                             transaction.date
                     );
+                    notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                     notifyWidgetUpdate();
                     com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
                     postBooleanResult(onResult, true);
@@ -252,6 +255,7 @@ public class FinanceViewModel extends AndroidViewModel {
             }
             if (ok[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate(); // 事务完成后通知桌面小部件刷新
                 com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
             } else {
@@ -328,6 +332,7 @@ public class FinanceViewModel extends AndroidViewModel {
             } catch (Throwable ignored) {
             }
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.TRANSACTION);
             notifyWidgetUpdate(); // 【新增】
             com.example.budgetapp.util.SuperIslandNotifier.notifyRecordSaved(getApplication(), transaction);
         });
@@ -431,6 +436,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (deleted[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate(); // 【新增】
                 // 【向量分类】账单删除后同步删除对应样本（FR-6.5）
                 try {
@@ -457,6 +463,7 @@ public class FinanceViewModel extends AndroidViewModel {
             }
             transactionDao.update(transaction);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.TRANSACTION);
             notifyWidgetUpdate(); // 【新增】
             syncVectorSample(old, transaction);
         });
@@ -556,6 +563,7 @@ public class FinanceViewModel extends AndroidViewModel {
             }
             if (ok[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate(); // 【新增】事务完成后通知刷新
                 Transaction oldForVector = oldPersistedHolder[0] != null ? oldPersistedHolder[0] : oldTx;
                 syncVectorSample(oldForVector, newTx);
@@ -803,6 +811,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (changed[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate();
             }
             if (callback != null) {
@@ -825,6 +834,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 assetDao.insert(asset);
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.ASSET);
         });
     }
 
@@ -843,6 +853,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 }
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.ASSET);
         });
     }
 
@@ -850,6 +861,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             assetDao.update(asset);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.ASSET);
         });
     }
 
@@ -864,6 +876,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 assetDao.delete(asset);
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.ASSET, LedgerChangeEvent.INVESTMENT);
         });
     }
 
@@ -877,6 +890,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             goalDao.insert(goal);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.GOAL);
         });
     }
 
@@ -884,6 +898,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             goalDao.delete(goal);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.GOAL);
         });
     }
 
@@ -900,6 +915,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 goalDao.update(goal); // 更新当前目标的优先状态
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.GOAL);
         });
     }
 
@@ -1014,6 +1030,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (revoked[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate(); // 【新增】撤回完成后通知刷新
             } else if (failMsg[0] != null) {
                 showMainToastMessage(failMsg[0]);
@@ -1032,6 +1049,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             bigItemDao.insert(item);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.BIG_ITEM);
         });
     }
 
@@ -1039,6 +1057,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             bigItemDao.update(item);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.BIG_ITEM);
         });
     }
 
@@ -1046,6 +1065,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             bigItemDao.delete(item);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.BIG_ITEM);
         });
     }
 
@@ -1074,6 +1094,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 bigItemDao.insert(optionalBigItem);
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET, LedgerChangeEvent.BIG_ITEM);
             notifyWidgetUpdate();
         });
     }
@@ -1140,6 +1161,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (ok[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET, LedgerChangeEvent.REIMBURSEMENT);
                 notifyWidgetUpdate();
             }
             if (callback != null) {
@@ -1181,6 +1203,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (ok[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET, LedgerChangeEvent.REIMBURSEMENT);
                 notifyWidgetUpdate();
             }
             if (callback != null) {
@@ -1234,6 +1257,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (ok[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.REIMBURSEMENT);
                 notifyWidgetUpdate();
             }
             postBooleanResult(callback, ok[0]);
@@ -1250,6 +1274,7 @@ public class FinanceViewModel extends AndroidViewModel {
                     com.example.budgetapp.investment.InvestmentTradeManager.recordTradeSync(database, trade);
             if (outcome.ok) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.INVESTMENT, LedgerChangeEvent.ASSET, LedgerChangeEvent.TRANSACTION);
                 notifyWidgetUpdate();
             }
             postOutcome(callback, outcome);
@@ -1266,6 +1291,7 @@ public class FinanceViewModel extends AndroidViewModel {
                     com.example.budgetapp.investment.InvestmentTradeManager.deleteTradeSync(database, tradeId);
             if (outcome.ok) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.INVESTMENT, LedgerChangeEvent.ASSET, LedgerChangeEvent.TRANSACTION);
                 notifyWidgetUpdate();
             }
             postOutcome(callback, outcome);
@@ -1282,6 +1308,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             goalDao.update(goal);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.GOAL);
         });
     }
     /**
@@ -1324,6 +1351,7 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (processed[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate(); // 【新增】
             }
         });
@@ -1452,6 +1480,135 @@ public class FinanceViewModel extends AndroidViewModel {
             });
             if (transferred[0]) {
                 com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
+                notifyWidgetUpdate();
+            }
+        });
+    }
+
+    /**
+     * 带手续费的资产转移：双边余额更新、转账流水（及可选手续费支出）同事务完成。
+     * feeSeparateExpense=false（默认）：手续费从转账金额中扣除，转入实到 amount - fee；
+     * feeSeparateExpense=true：手续费另记一笔转出账户支出，转入全额到账。
+     */
+    public void transferAssetWithFee(AssetAccount fromAccount, AssetAccount toAccount,
+                                     double amount, double fee, boolean feeSeparateExpense, String note) {
+        if (fromAccount == null || toAccount == null) return;
+        if (fromAccount.id == toAccount.id && fromAccount.id > 0) return;
+        com.example.budgetapp.util.TransferFeeCalculator.Result calc =
+                com.example.budgetapp.util.TransferFeeCalculator.compute(amount, fee, !feeSeparateExpense);
+        if (calc.error != null) return;
+        if (fee <= 0.0 && !feeSeparateExpense) {
+            transferAsset(fromAccount, toAccount, amount, 0.0, note);
+            return;
+        }
+        final int fromId = fromAccount.id;
+        final int toId = toAccount.id;
+        final String safeNote = note == null ? "" : note;
+        final double finalAmount = com.example.budgetapp.util.TransferFeeCalculator.round2(amount);
+        final double finalFee = calc.fee;
+        final boolean separate = feeSeparateExpense;
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            final boolean[] transferred = new boolean[]{false};
+            database.runInTransaction(() -> {
+                AssetAccount dbFrom = assetDao.getAssetByIdSync(fromId);
+                AssetAccount dbTo = assetDao.getAssetByIdSync(toId);
+                if (dbFrom == null || dbTo == null || dbFrom.id == dbTo.id) return;
+
+                // 转出账户总流出：扣除模式下即转账金额；另记模式下为转账金额 + 手续费
+                double sourceOutflow = separate ? calc.totalOutflow : finalAmount;
+                // 转入账户基准入账金额：扣除模式下为 amount - fee；另记模式下为全额
+                double creditBase = separate ? finalAmount : calc.actualReceived;
+                if (!TransferBalanceRules.isValidTransferLink(dbFrom.id, dbTo.id, sourceOutflow)) return;
+                if (creditBase <= 0.0) return;
+
+                String fromCurrencySymbol = (dbFrom.currencySymbol != null && !dbFrom.currencySymbol.isEmpty())
+                        ? dbFrom.currencySymbol : "¥";
+                String toCurrencySymbol = (dbTo.currencySymbol != null && !dbTo.currencySymbol.isEmpty())
+                        ? dbTo.currencySymbol : "¥";
+                long defaultLedgerId = com.example.budgetapp.util.LedgerManager.getDefaultLedgerIdSync(getApplication());
+
+                SharedPreferences prefs = getApplication().getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE);
+                boolean isCurrencyEnabled = prefs.getBoolean("enable_currency", false);
+                boolean singleCurrencyMode = prefs.getBoolean("single_currency_mode", false);
+                double convertedCredit = creditBase;
+                boolean crossCurrency = false;
+                if (isCurrencyEnabled && singleCurrencyMode) {
+                    String fromCode = getCurrencyCode(fromCurrencySymbol);
+                    String toCode = getCurrencyCode(toCurrencySymbol);
+                    if (!fromCode.equals(toCode)) {
+                        com.example.budgetapp.util.ExchangeRateManager rateManager =
+                                new com.example.budgetapp.util.ExchangeRateManager(getApplication());
+                        double converted = convertAmountSync(rateManager, creditBase, fromCode, toCode);
+                        if (!Double.isFinite(converted) || converted <= 0) return;
+                        convertedCredit = converted;
+                        crossCurrency = true;
+                    }
+                }
+
+                if (dbFrom.type == 1) {
+                    dbFrom.amount += sourceOutflow;
+                } else {
+                    dbFrom.amount -= sourceOutflow;
+                }
+                if (dbTo.type == 1) {
+                    dbTo.amount -= convertedCredit;
+                } else {
+                    dbTo.amount += convertedCredit;
+                }
+                assetDao.update(dbFrom);
+                assetDao.update(dbTo);
+
+                Transaction transaction = new Transaction();
+                transaction.amount = sourceOutflow;
+                transaction.type = 2;
+                transaction.category = "资产互转";
+                transaction.currencySymbol = fromCurrencySymbol;
+                transaction.ledgerId = defaultLedgerId;
+                StringBuilder noteContent = new StringBuilder();
+                noteContent.append("转出 ").append(String.format(java.util.Locale.CHINA, "%.2f", sourceOutflow))
+                        .append("，实到 ").append(String.format(java.util.Locale.CHINA, "%.2f", convertedCredit))
+                        .append("，手续费 ").append(String.format(java.util.Locale.CHINA, "%.2f", finalFee));
+                if (finalFee > 0) {
+                    noteContent.append(String.format(java.util.Locale.CHINA, " (%.2f‱)",
+                            com.example.budgetapp.util.TransferFeeCalculator.effectiveRateBps(finalAmount, finalFee)));
+                }
+                if (crossCurrency) {
+                    noteContent.append(" [").append(fromCurrencySymbol).append("→").append(toCurrencySymbol).append("]");
+                }
+                transaction.note = noteContent
+                        + (safeNote.isEmpty() ? "" : " | 备注: " + safeNote);
+                transaction.date = System.currentTimeMillis();
+                transaction.assetId = dbFrom.id;
+                transaction.targetAssetId = dbTo.id;
+                transaction.targetAmount = convertedCredit;
+                transaction.transferBalanceApplied = true;
+                com.example.budgetapp.util.TagManager.autoPopulateTagsIfNeeded(getApplication(), transaction);
+                transactionDao.insert(transaction);
+
+                if (separate && finalFee > 0.004) {
+                    Transaction feeTx = new Transaction();
+                    feeTx.date = transaction.date;
+                    feeTx.type = 0;
+                    feeTx.category = "转账手续费";
+                    feeTx.subCategory = "";
+                    feeTx.amount = finalFee;
+                    feeTx.currencySymbol = fromCurrencySymbol;
+                    feeTx.assetId = dbFrom.id;
+                    feeTx.ledgerId = defaultLedgerId;
+                    feeTx.note = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                            .format(new java.util.Date(transaction.date));
+                    feeTx.remark = "转账手续费 · " + dbFrom.name + " → " + dbTo.name
+                            + (safeNote.isEmpty() ? "" : "（" + safeNote + "）");
+                    feeTx.excludeFromBudget = true;
+                    feeTx.excludeFromStats = false;
+                    transactionDao.insert(feeTx);
+                }
+                transferred[0] = true;
+            });
+            if (transferred[0]) {
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+                notifyLedgerChanged(LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET);
                 notifyWidgetUpdate();
             }
         });
@@ -1609,6 +1766,7 @@ public class FinanceViewModel extends AndroidViewModel {
 
     public void selectLedger(long ledgerId) {
         LedgerManager.setActiveLedgerId(getApplication(), ledgerId);
+        notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
     }
 
     public void createLedger(String name, String description, String type, boolean includeInTotal, Consumer<Long> onCreated) {
@@ -1621,6 +1779,7 @@ public class FinanceViewModel extends AndroidViewModel {
             entity.sortOrder = ledgerDao.countAllLedgersSync();
             long newId = ledgerDao.insert(entity);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
             if (onCreated != null) {
                 onCreated.accept(newId);
             }
@@ -1636,6 +1795,7 @@ public class FinanceViewModel extends AndroidViewModel {
             }
             ledgerDao.update(ledger);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
         });
     }
 
@@ -1648,6 +1808,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 ledgerDao.setDefaultById(ledgerId);
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
         });
     }
 
@@ -1743,6 +1904,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 LedgerManager.setActiveLedgerId(getApplication(), fallbackDefaultId[0]);
             }
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE, LedgerChangeEvent.TRANSACTION);
             notifyWidgetUpdate();
         }
         if (onResult != null) {
@@ -1775,6 +1937,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 ledgerDao.updateMyMemberId(newId, owner.memberId);
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE, LedgerChangeEvent.AA);
             if (onCreated != null) {
                 onCreated.accept(createdId[0]);
             }
@@ -1785,6 +1948,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             ledgerDao.updateArchived(ledgerId, archived);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
         });
     }
 
@@ -1792,6 +1956,7 @@ public class FinanceViewModel extends AndroidViewModel {
         AppDatabase.databaseWriteExecutor.execute(() -> {
             ledgerDao.updateMyMemberId(ledgerId, memberId);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.LEDGER_SCOPE);
         });
     }
 
@@ -1814,6 +1979,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 aaLedgerDao.upsertMember(owner);
                 ledgerDao.updateMyMemberId(ledgerId, owner.memberId);
             });
+            notifyLedgerChanged(LedgerChangeEvent.AA);
         });
     }
 
@@ -1829,6 +1995,7 @@ public class FinanceViewModel extends AndroidViewModel {
             }
             com.example.budgetapp.aa.AaSyncEngine.enqueueMemberChangeAndPush(getApplication(), ledgerId, member);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA);
             if (onCreated != null) {
                 onCreated.accept(member.memberId);
             }
@@ -1845,6 +2012,7 @@ public class FinanceViewModel extends AndroidViewModel {
             aaLedgerDao.updateMember(m);
             com.example.budgetapp.aa.AaSyncEngine.enqueueMemberChangeAndPush(getApplication(), m.ledgerId, m);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA);
         });
     }
 
@@ -1858,6 +2026,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 com.example.budgetapp.aa.AaSyncEngine.enqueueMemberChangeAndPush(getApplication(), m.ledgerId, m);
             }
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA);
         });
     }
 
@@ -1868,6 +2037,7 @@ public class FinanceViewModel extends AndroidViewModel {
             aaLedgerDao.upsertExpense(expense);
             com.example.budgetapp.aa.AaSyncEngine.enqueueExpenseChangeAndPush(getApplication(), expense.ledgerId, expense);
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA);
         });
     }
 
@@ -1881,6 +2051,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 com.example.budgetapp.aa.AaSyncEngine.enqueueExpenseChangeAndPush(getApplication(), exp.ledgerId, exp);
             }
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA);
         });
     }
 
@@ -1946,6 +2117,7 @@ public class FinanceViewModel extends AndroidViewModel {
                 }
             });
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(getApplication());
+            notifyLedgerChanged(LedgerChangeEvent.AA, LedgerChangeEvent.TRANSACTION, LedgerChangeEvent.ASSET, LedgerChangeEvent.LEDGER_SCOPE);
             notifyWidgetUpdate();
             if (onDone != null) {
                 onDone.run();
@@ -1956,6 +2128,15 @@ public class FinanceViewModel extends AndroidViewModel {
     // ================= 通知桌面小组件刷新 =================
     private void notifyWidgetUpdate() {
         com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(getApplication());
+    }
+
+    private void notifyLedgerChanged(LedgerChangeEvent... events) {
+        if (events == null) {
+            return;
+        }
+        for (LedgerChangeEvent event : events) {
+            LedgerChangeBus.publish(event);
+        }
     }
 
 }

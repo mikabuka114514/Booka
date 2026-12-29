@@ -4,14 +4,43 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 更新日志分段（如「新增」「优化与修复」）。 */
+data class HighlightSection(
+    val title: String,
+    val items: List<String>
+)
+
 /** 本地静态或 GitHub Release 缓存生成的版本亮点。 */
 data class ReleaseHighlight(
     val version: String,
     val platform: String,
     val title: String,
     val summary: String,
-    val items: List<String>
-)
+    val items: List<String>,
+    val sections: List<HighlightSection> = emptyList()
+) {
+    /** 按分段汇总的展示数据；未显式提供 sections 时按条目语义自动归类为「新增 / 优化与修复」。 */
+    fun resolvedSections(): List<HighlightSection> {
+        if (sections.isNotEmpty()) return sections
+        if (items.isEmpty()) return emptyList()
+        val added = ArrayList<String>()
+        val improved = ArrayList<String>()
+        items.forEach { item ->
+            if (isAddedItem(item)) added += item else improved += item
+        }
+        return buildList {
+            if (added.isNotEmpty()) add(HighlightSection("新增", added))
+            if (improved.isNotEmpty()) add(HighlightSection("优化与修复", improved))
+        }
+    }
+
+    private fun isAddedItem(item: String): Boolean {
+        val t = item.trim()
+        val lower = t.lowercase()
+        return t.startsWith("新增") || t.startsWith("添加") || lower.startsWith("feat")
+                || t.contains("新增") || t.contains("支持")
+    }
+}
 
 /** 升级后首次启动的版本亮点解析结果。 */
 sealed interface UpgradeHighlightResult {
@@ -55,12 +84,33 @@ object ReleaseHighlightRules {
                         if (isAppOwnItem(item)) items += item
                     }
                 }
+                val sections = ArrayList<HighlightSection>()
+                val rawSections = obj.optJSONArray("sections")
+                if (rawSections != null) {
+                    for (s in 0 until rawSections.length()) {
+                        val sec = rawSections.optJSONObject(s) ?: continue
+                        val secTitle = sec.optString("title", "").trim().ifEmpty { "更新" }
+                        val secItems = ArrayList<String>()
+                        val arr = sec.optJSONArray("items")
+                        if (arr != null) {
+                            for (k in 0 until arr.length()) {
+                                val it = arr.optString(k, "").trim()
+                                if (isAppOwnItem(it)) secItems += it
+                            }
+                        }
+                        if (secItems.isNotEmpty()) sections += HighlightSection(secTitle, secItems)
+                    }
+                }
+                if (sections.isNotEmpty() && items.isEmpty()) {
+                    sections.forEach { items.addAll(it.items) }
+                }
                 result += ReleaseHighlight(
                     version = version,
                     platform = obj.optString("platform", "all").trim().lowercase(),
                     title = obj.optString("title", "").trim(),
                     summary = obj.optString("summary", "").trim(),
-                    items = items
+                    items = items,
+                    sections = sections
                 )
             }
             result

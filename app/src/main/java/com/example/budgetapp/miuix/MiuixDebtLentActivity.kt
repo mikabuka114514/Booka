@@ -58,15 +58,16 @@ import com.example.budgetapp.util.CreditCardBillingHelper
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import com.example.budgetapp.validation.OpenItemValidationPolicy
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDropdownPreference
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImageIcon
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -309,6 +310,7 @@ private fun DebtLentOverviewScreen(
     ) { paddingValues, listState ->
         val settledColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -678,6 +680,7 @@ private fun DebtLentDetailScreen(
         ) { paddingValues, listState ->
         val settledColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -981,23 +984,22 @@ private fun DebtLentDetailScreen(
                             onClick = {
                                 val chosenNormal = normalAssets.getOrNull(selectedNormalIdx)
                                 val amount = settleAmountText.trim().toDoubleOrNull()
-                                if (chosenNormal == null) {
+                                val settleError = OpenItemValidationPolicy.validateSettlement(
+                                    chosenNormal != null,
+                                    amount
+                                )
+                                if (settleError != null) {
                                     HapticUtils.reject(hostView)
-                                    MiuixToastHelper.showShort(context, "请先添加普通资产账户")
-                                    return@TextButton
-                                }
-                                if (amount == null || amount <= 0.0) {
-                                    HapticUtils.reject(hostView)
-                                    MiuixToastHelper.showShort(context, "请输入有效金额")
+                                    MiuixToastHelper.showShort(context, settleError)
                                     return@TextButton
                                 }
                                 val finalNote = settleNoteText.trim().ifEmpty {
                                     if (isLiability) "偿还${account.name}" else "收回${account.name}"
                                 }
                                 if (isLiability) {
-                                    viewModel.transferAsset(chosenNormal, account, amount, 0.0, finalNote)
+                                    viewModel.transferAsset(chosenNormal!!, account, amount!!, 0.0, finalNote)
                                 } else {
-                                    viewModel.transferAsset(account, chosenNormal, amount, 0.0, finalNote)
+                                    viewModel.transferAsset(account, chosenNormal!!, amount!!, 0.0, finalNote)
                                 }
                                 HapticUtils.confirm(hostView)
                                 MiuixToastHelper.showShort(context, if (isLiability) "还款记录已保存" else "收款记录已保存")

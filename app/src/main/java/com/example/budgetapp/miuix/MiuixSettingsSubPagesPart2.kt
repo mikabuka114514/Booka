@@ -66,6 +66,7 @@ import kotlinx.coroutines.withContext
 import com.example.budgetapp.ui.AssetCategorySettingsActivity
 import com.example.budgetapp.util.AutoAssetManager
 import com.example.budgetapp.util.AutoTrackLogManager
+import com.example.budgetapp.util.CategoryDeleteManager
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.KeywordManager
@@ -143,6 +144,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -364,7 +366,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .bookaVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val noneSelected = defaultAssetId <= 0 || allAssets.none { it.id == defaultAssetId }
@@ -493,6 +495,7 @@ internal fun MiuixQuickAssetMemoryScreen(onBack: () -> Unit) {
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -685,6 +688,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -918,6 +922,11 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<String?>(null) }
+    var migrateSource by remember { mutableStateOf<String?>(null) }
+    var migrateType by remember { mutableIntStateOf(0) }
+    var migrateUsage by remember { mutableIntStateOf(0) }
+    var migrateTarget by remember { mutableStateOf("") }
+    var migrationBusy by remember { mutableStateOf(false) }
 
     val currentList = if (selectedTab == 0) expenseCats else incomeCats
 
@@ -934,6 +943,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1104,7 +1114,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .bookaVerticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         TextField(
@@ -1171,16 +1181,30 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             IconButton(onClick = {
-                                val next = currentList.filter { it != targetCat }
-                                if (selectedTab == 0) {
-                                    CategoryManager.saveExpenseCategories(context, next)
-                                    expenseCats = CategoryManager.getExpenseCategories(context)
-                                } else {
-                                    CategoryManager.saveIncomeCategories(context, next)
-                                    incomeCats = CategoryManager.getIncomeCategories(context)
+                                val deletingCat = targetCat
+                                val tab = selectedTab
+                                val type = if (tab == 0) 0 else 1
+                                CategoryDeleteManager.queryUsage(context, type, deletingCat) { count ->
+                                    if (count <= 0) {
+                                        CategoryDeleteManager.deleteEmptyCategory(context, type, deletingCat)
+                                        if (tab == 0) {
+                                            expenseCats = CategoryManager.getExpenseCategories(context)
+                                        } else {
+                                            incomeCats = CategoryManager.getIncomeCategories(context)
+                                        }
+                                        editingCategory = null
+                                        MiuixToastHelper.showShort(context, "已删除分类 $deletingCat")
+                                    } else {
+                                        migrateSource = deletingCat
+                                        migrateType = type
+                                        migrateUsage = count
+                                        val candidates = (if (tab == 0) expenseCats else incomeCats)
+                                            .filter { it != deletingCat }
+                                        migrateTarget = candidates.firstOrNull { it != "自定义" }
+                                            ?: candidates.firstOrNull().orEmpty()
+                                        editingCategory = null
+                                    }
                                 }
-                                editingCategory = null
-                                MiuixToastHelper.showShort(context, "已删除分类 $targetCat")
                             }) {
                                 Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "删除", tint = MiuixTheme.colorScheme.error)
                             }
@@ -1207,6 +1231,115 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+
+            val migrateSourceName = migrateSource
+            val migrateCandidates = remember(migrateSourceName, migrateType, expenseCats, incomeCats) {
+                val src = migrateSourceName ?: ""
+                (if (migrateType == 0) expenseCats else incomeCats).filter { it != src }
+            }
+            WindowDialog(
+                show = migrateSourceName != null,
+                title = "删除分类「${migrateSourceName ?: ""}」",
+                summary = "该分类下还有 $migrateUsage 笔历史账单，禁止直接删除。请选择要迁移到的目标分类，账单将全部迁移，不会删除任何账单。",
+                onDismissRequest = {
+                    if (!migrationBusy) migrateSource = null
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bookaVerticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "目标分类",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    if (migrateCandidates.isEmpty()) {
+                        Text(
+                            text = "当前没有其它分类可作为迁移目标，请先新建一个分类后再删除。",
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.error
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            migrateCandidates.forEach { candidate ->
+                                val selected = candidate == migrateTarget
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) MiuixTheme.colorScheme.primary
+                                            else MiuixTheme.colorScheme.secondaryContainer
+                                        )
+                                        .clickable(enabled = !migrationBusy) {
+                                            migrateTarget = candidate
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = candidate,
+                                        fontSize = 13.5.sp,
+                                        color = if (selected) MiuixTheme.colorScheme.onPrimary
+                                        else MiuixTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "迁移后原分类的二级分类会合并到目标分类（同名去重）；若目标分类已有同名二级分类则直接合并。",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { if (!migrationBusy) migrateSource = null },
+                            modifier = Modifier.weight(1f),
+                            enabled = !migrationBusy
+                        )
+                        TextButton(
+                            text = "迁移并删除",
+                            onClick = {
+                                val src = migrateSourceName
+                                val dst = migrateTarget
+                                if (src == null || dst.isBlank()) return@TextButton
+                                migrationBusy = true
+                                CategoryDeleteManager.deleteCategoryWithMigration(
+                                    context,
+                                    migrateType,
+                                    src,
+                                    dst
+                                ) { result ->
+                                    migrationBusy = false
+                                    if (result.success) {
+                                        expenseCats = CategoryManager.getExpenseCategories(context)
+                                        incomeCats = CategoryManager.getIncomeCategories(context)
+                                        migrateSource = null
+                                        MiuixToastHelper.showLong(context, result.message)
+                                    } else {
+                                        MiuixToastHelper.showLong(context, result.message)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !migrationBusy && migrateCandidates.isNotEmpty() && migrateTarget.isNotBlank(),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                }
+            }
 
             MiuixPresetCategoryDialogs(
                 context = context,
@@ -1375,6 +1508,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

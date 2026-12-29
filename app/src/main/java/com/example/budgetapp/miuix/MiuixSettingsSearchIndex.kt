@@ -102,6 +102,24 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.FinancialReport)
         ),
         SettingsSearchItem(
+            title = "关联与对账",
+            path = "记账与资产",
+            keywords = "报销 退款 待报销 已抵扣 冲抵 净额 对账 报销与退款",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.ReimburseRefund)
+        ),
+        SettingsSearchItem(
+            title = "付款人角色管理",
+            path = "记账与资产",
+            keywords = "付款人 角色 本人 配偶 父母 子女 朋友 同事 改名 排序 删除保护",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.PayerRoles)
+        ),
+        SettingsSearchItem(
+            title = "常用转账组合",
+            path = "记账与资产",
+            keywords = "转账 互转 手续费 费率 组合 常用 卡片 用途 预设",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.TransferPresets)
+        ),
+        SettingsSearchItem(
             title = "净资产趋势",
             path = "外观与交互 › 效率工具箱",
             keywords = "资产走势 资产趋势 快照 净资产 负债 趋势图 trend",
@@ -419,6 +437,12 @@ object MiuixSettingsSearchIndex {
             title = "密码与生物识别",
             path = "数据与安全",
             keywords = "指纹 面容 锁屏 安全 隐私 密码",
+            action = SettingsSearchAction.Route(MiuixSettingsRoute.SecuritySettings)
+        ),
+        SettingsSearchItem(
+            title = "后台隐私遮罩",
+            path = "数据与安全",
+            keywords = "应用锁 后台 隐私 遮罩 模糊 毛玻璃 最近任务 截屏",
             action = SettingsSearchAction.Route(MiuixSettingsRoute.SecuritySettings)
         ),
 

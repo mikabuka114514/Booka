@@ -356,6 +356,17 @@ object ThemeConfig {
 
     private val LEADING_NOTE_TIME_REGEX = Regex("^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}\\s*")
 
+    /** 备注末尾的技术噪音，例如导入/附件流程追加的「来源图片」「来源附件」。 */
+    private val TRAILING_SOURCE_NOISE_REGEX =
+        Regex("[\\s·•,，;；/|\\-—]*(?:[（(]?来源(?:图片|附件)[）)]?[\\s·•,，;；/|\\-—]*)+$")
+
+    /** 去掉备注末尾的「来源图片 / 来源附件」技术噪音。 */
+    @JvmStatic
+    fun stripTrailingSourceNoise(text: String): String {
+        if (text.isEmpty()) return ""
+        return text.replace(TRAILING_SOURCE_NOISE_REGEX, "").trim()
+    }
+
     /**
      * 从账单的 note / remark 中提取可编辑或展示的纯备注文字（剥离前导 MM-dd HH:mm 时间前缀）。
      */
@@ -371,9 +382,11 @@ object ThemeConfig {
         val r = remark?.trim().orEmpty()
         if (r.isNotEmpty() && r != "PREVIEW_BILL") {
             // 历史导入数据把「交易单号」拼在备注尾部，展示/编辑时一律剥掉。
-            return com.example.budgetapp.util.RemarkText.stripOrderNo(r).orEmpty().trim()
+            return stripTrailingSourceNoise(
+                com.example.budgetapp.util.RemarkText.stripOrderNo(r).orEmpty().trim()
+            )
         }
-        return stripLeadingNoteTime(note)
+        return stripTrailingSourceNoise(stripLeadingNoteTime(note))
     }
 
     /**

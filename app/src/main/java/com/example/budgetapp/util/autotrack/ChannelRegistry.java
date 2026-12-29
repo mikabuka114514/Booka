@@ -309,13 +309,16 @@ public final class ChannelRegistry {
     private static ChannelRule buildDouyinRule(String id, String displayName, boolean lite) {
         ChannelRule.Builder builder = new ChannelRule.Builder(id, displayName)
                 .category("购物")
-                .income("退款成功", "已全额退款", "入账成功", "到账成功")
-                .expense("支付成功", "自动付款成功", "充值成功")
+                .income("退款成功", "已全额退款", "入账成功", "到账成功", "退款到账")
+                .expense("支付成功", "自动付款成功", "充值成功", "订单支付成功", "下单成功")
                 .flow("自动还款成功", "还款成功")
                 .labels(
                         "支付方式", "付款方式", "充值方式", "到账方式", "退款方式", "交易方式",
                         "入账账户", "退款时间", "充值时间", "到账时间", "入账时间",
-                        "过期时间", "支付时间", "商品订单", "在此商户的交易", "查看月付账单")
+                        "过期时间", "支付时间", "商品订单", "在此商户的交易", "查看月付账单",
+                        // 抖音商城订单/支付结果页常见字段
+                        "实付", "实付款", "订单金额", "合计", "商品总价", "订单编号",
+                        "下单时间", "支付编号", "收货地址", "运费", "共优惠", "平台优惠", "店铺优惠")
                 .accounts("抖音月付", "抖音支付")
                 .activities(
                         "com.ss.android.ugc.aweme.main.MainActivity",

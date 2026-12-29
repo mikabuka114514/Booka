@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.net.Uri
@@ -28,6 +29,7 @@ import com.example.budgetapp.automation.AutoAccountingEngine
 import com.example.budgetapp.miuix.MiuixOs4GlassDrawable
 import com.example.budgetapp.miuix.MiuixViewStyler
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.ThemeConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -311,15 +313,21 @@ object ScreenshotBubbleWatcher {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(15), dp(10), dp(18), dp(10))
                     // OS4 柔光玻璃质感：半透明主题玻璃底 + 渐变高光描边 + 柔光高光，不加窗口级模糊。
+                    val isCoui = ThemeConfig.isCouiMode(themeCtx)
                     background = MiuixOs4GlassDrawable.create(
                         themeCtx,
                         palette,
                         dp(24).toFloat(),
                         palette.cardSurface,
-                        if (palette.isDark) 206 else 222,
+                        if (palette.isDark) 206 else if (isCoui) 232 else 222,
                         primary,
                     )
-                    elevation = dp(10).toFloat()
+                    elevation = dp(if (isCoui) 6 else 10).toFloat()
+                    if (isCoui && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        val shadowColor = Color.argb(if (palette.isDark) 120 else 36, 0, 0, 0)
+                        outlineAmbientShadowColor = shadowColor
+                        outlineSpotShadowColor = shadowColor
+                    }
                     isClickable = true
                     isFocusable = false
                     contentDescription = "AI 记账截图识别"

@@ -227,6 +227,22 @@ public class MyApplication extends Application {
             }
         });
 
+        // 保活自愈：进程重启后若无障碍服务缺失且已有 Shizuku/Root 授权，后台静默补拉，不弹任何授权框
+        com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                if (!ShizukuManager.isAccessibilityRunning(this)
+                        && com.example.budgetapp.keepalive.KeepAliveSettings
+                        .isAutoHealAccessibilityEnabled(this)) {
+                    PrivilegedKeepAliveHelper.selfHealAccessibilityIfNeeded(
+                            this,
+                            com.example.budgetapp.keepalive.KeepAliveSettings
+                                    .isRootKeepAliveEnabled(this)
+                    );
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+
         // 预热自动记账的资产账户匹配快照，避免冷启动首笔账单匹配不到账户
         com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute(() -> {
             try {

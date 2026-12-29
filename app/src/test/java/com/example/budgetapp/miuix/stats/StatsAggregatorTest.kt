@@ -173,4 +173,65 @@ class StatsAggregatorTest {
         // (300 - 200) / 200 * 100 = +50.0%
         assertEquals(50.0, snap.overview!!.expenseMomPct ?: 0.0, 0.001)
     }
+
+    @Test
+    fun `bill summary exposes counts and dimension rankings`() {
+        val period = LocalDate.of(2026, 4, 15)
+        val txs = listOf(
+            tx(1, LocalDate.of(2026, 4, 1), 9, 0, "餐饮", 100.0).apply {
+                tags = "聚餐,朋友"
+            },
+            tx(2, LocalDate.of(2026, 4, 2), 13, 0, "餐饮", 60.0).apply { tags = "聚餐" },
+            tx(3, LocalDate.of(2026, 4, 3), 18, 0, "交通", 40.0),
+            tx(4, LocalDate.of(2026, 4, 4), 20, 1, "工资", 800.0)
+        )
+        val snap = StatsAggregator.aggregate(
+            mode = 1,
+            periodDate = period,
+            transactions = txs,
+            prevTransactions = emptyList(),
+            hideOvertime = false,
+            monthlyBaseSalary = 0f,
+            today = LocalDate.of(2026, 4, 20),
+            zone = zone
+        )
+        val summary = snap.billSummary
+        assertNotNull(summary)
+        assertEquals(4, summary!!.totalCount)
+        assertEquals(3, summary.expenseCount)
+        assertEquals(1, summary.incomeCount)
+        assertEquals(200.0, summary.totalExpense, 0.001)
+        assertEquals(800.0, summary.totalIncome, 0.001)
+        assertEquals(600.0, summary.balance, 0.001)
+        assertEquals(100.0, summary.largestExpense, 0.001)
+        val titles = snap.dimensionGroups.map { it.title }
+        assertTrue(titles.contains("支出分类"))
+        assertTrue(titles.contains("场景标签"))
+        assertTrue(titles.contains("消费星期"))
+        val category = snap.dimensionGroups.first { it.title == "支出分类" }
+        assertEquals("餐饮", category.items.first().label)
+        assertEquals(160.0, category.items.first().amount, 0.001)
+        assertEquals(80.0, category.items.first().percent, 0.1)
+    }
+
+    @Test
+    fun `annual bills group by year and exclude stats-excluded and transfers`() {
+        val txs = listOf(
+            tx(1, LocalDate.of(2025, 3, 1), 10, 0, "餐饮", 100.0),
+            tx(2, LocalDate.of(2025, 6, 1), 10, 1, "工资", 500.0),
+            tx(3, LocalDate.of(2026, 1, 1), 10, 0, "餐饮", 80.0),
+            tx(4, LocalDate.of(2026, 2, 1), 10, 0, "数码", 999.0).apply { excludeFromStats = true },
+            tx(5, LocalDate.of(2026, 2, 2), 10, 2, "资产互转", 700.0)
+        )
+        val years = StatsAggregator.aggregateAnnualBills(txs, zone)
+        assertEquals(2, years.size)
+        assertEquals(2026, years[0].year)
+        assertEquals(80.0, years[0].expense, 0.001)
+        assertEquals(1, years[0].count)
+        assertEquals(2025, years[1].year)
+        assertEquals(100.0, years[1].expense, 0.001)
+        assertEquals(500.0, years[1].income, 0.001)
+        assertEquals(400.0, years[1].balance, 0.001)
+        assertEquals(2, years[1].count)
+    }
 }

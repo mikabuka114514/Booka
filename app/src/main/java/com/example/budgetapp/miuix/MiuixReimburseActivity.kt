@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import com.example.budgetapp.batch.ReconcileMarkerManager
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.database.Transaction
 import com.example.budgetapp.util.HapticUtils
@@ -52,6 +53,7 @@ import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
@@ -98,7 +100,7 @@ class MiuixReimburseActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MiuixReimburseScreen(
+internal fun MiuixReimburseScreen(
     viewModel: FinanceViewModel,
     onBack: () -> Unit
 ) {
@@ -279,6 +281,26 @@ private fun MiuixReimburseScreen(
             showCurrency = showCurrency,
             defaultSymbol = defaultSymbol,
             onDismiss = { targetTxForReimburse = null },
+            onMarkPending = {
+                val tx = targetTxForReimburse
+                if (tx != null) {
+                    ReconcileMarkerManager.markPendingReimburse(context, listOf(tx.id)) { result ->
+                        MiuixToastHelper.showShort(context, result.message)
+                    }
+                }
+                targetTxForReimburse = null
+            },
+            onSaveAndAgain = { txId, deltaAmount, targetAssetId, reimburseTime ->
+                viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
+                    if (ok) {
+                        MiuixToastHelper.showShort(context, "已抵扣 ${String.format(Locale.CHINA, "%.2f", deltaAmount)}")
+                        MiuixRecordEditorActivity.startForNew(context, LocalDate.now())
+                    } else {
+                        MiuixToastHelper.showShort(context, "抵扣失败，请检查金额")
+                    }
+                }
+                targetTxForReimburse = null
+            },
             onConfirm = { txId, deltaAmount, targetAssetId, reimburseTime ->
                 viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
                     if (ok) {
@@ -489,7 +511,9 @@ fun MiuixReimburseActionDialog(
     showCurrency: Boolean,
     defaultSymbol: String,
     onDismiss: () -> Unit,
-    onConfirm: (txId: Int, deltaAmount: Double, targetAssetId: Int, reimburseTime: Long) -> Unit
+    onConfirm: (txId: Int, deltaAmount: Double, targetAssetId: Int, reimburseTime: Long) -> Unit,
+    onMarkPending: (() -> Unit)? = null,
+    onSaveAndAgain: ((txId: Int, deltaAmount: Double, targetAssetId: Int, reimburseTime: Long) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -523,6 +547,31 @@ fun MiuixReimburseActionDialog(
     }
     var selectedTime by remember(tx?.id) { mutableLongStateOf(System.currentTimeMillis()) }
     val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
+
+    fun submitReimburse(saveAndAgain: Boolean) {
+        val target = currentTx ?: return
+        val parsed = amountInput.trim().toDoubleOrNull()
+        if (parsed == null || parsed <= 0.004) {
+            MiuixToastHelper.showShort(context, "请输入大于 0 的抵扣金额")
+            return
+        }
+        if (parsed > remaining + 0.005) {
+            MiuixToastHelper.showShort(
+                context,
+                "抵扣金额不能超过剩余可抵金额 ${String.format(Locale.US, "%.2f", remaining)}"
+            )
+            return
+        }
+        val assetId = if (selectedAssetIdx > 0 && selectedAssetIdx - 1 < targetAssets.size) {
+            targetAssets[selectedAssetIdx - 1].id
+        } else 0
+        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+        if (saveAndAgain && onSaveAndAgain != null) {
+            onSaveAndAgain(target.id, parsed, assetId, selectedTime)
+        } else {
+            onConfirm(target.id, parsed, assetId, selectedTime)
+        }
+    }
 
     WindowDialog(
         show = tx != null,
@@ -595,35 +644,33 @@ fun MiuixReimburseActionDialog(
                 }
             )
 
+            if (onMarkPending != null) {
+                TextButton(
+                    text = "仅标记待处理（不改资产）",
+                    onClick = onMarkPending,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TextButton(
                     text = "取消",
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 )
+                if (onSaveAndAgain != null) {
+                    TextButton(
+                        text = "保存并再记",
+                        onClick = { submitReimburse(true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 TextButton(
-                    text = "确认抵扣",
-                    onClick = {
-                        val target = currentTx ?: return@TextButton
-                        val parsed = amountInput.trim().toDoubleOrNull()
-                        if (parsed == null || parsed <= 0.004) {
-                            MiuixToastHelper.showShort(context, "请输入大于 0 的抵扣金额")
-                            return@TextButton
-                        }
-                        if (parsed > remaining + 0.005) {
-                            MiuixToastHelper.showShort(context, "抵扣金额不能超过剩余可抵金额 ${String.format(Locale.US, "%.2f", remaining)}")
-                            return@TextButton
-                        }
-                        val assetId = if (selectedAssetIdx > 0 && selectedAssetIdx - 1 < targetAssets.size) {
-                            targetAssets[selectedAssetIdx - 1].id
-                        } else 0
-                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                        onConfirm(target.id, parsed, assetId, selectedTime)
-                    },
+                    text = "确认到账",
+                    onClick = { submitReimburse(false) },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f)
                 )

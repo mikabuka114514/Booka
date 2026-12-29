@@ -84,7 +84,8 @@ public final class RecognitionRulePack {
         addPair(PKG_WECHAT,
                 set("支付成功", "付款成功", "支付完成", "退款到账", "退款成功"),
                 set("收款成功", "已收款", "已收钱", "收款到账", "转账-来自", "经营收款-来自",
-                        "微信红包-来自", "二维码收款-", "已存入零钱", "已转入零钱", "已转入零钱通"));
+                        "微信红包-来自", "二维码收款-", "已存入零钱", "已转入零钱", "已转入零钱通",
+                        "领取成功已存入余额"));
 
         addPair(PKG_ALIPAY,
                 set("支付成功", "付款成功", "交易成功", "支付完成", "付款完成",
@@ -98,7 +99,9 @@ public final class RecognitionRulePack {
 
         Set<String> shopExpense = set("支付成功", "付款成功", "支付完成", "订单支付成功",
                 "等待确认收货", "等待卖家发货", "卖家已发货", "已发货",
-                "退款成功", "退款到账", "已退款");
+                "退款成功", "退款到账", "已退款",
+                // 拼单/下单结果页强短语（拼多多、抖音商城、淘宝等共用购物订单页）
+                "拼单成功", "下单成功", "订单提交成功", "商品已下单");
         Set<String> shopIncome = set();
         addPair(PKG_JD, shopExpense, shopIncome);
         addPair(PKG_PINDUODUO, shopExpense, shopIncome);
@@ -173,6 +176,10 @@ public final class RecognitionRulePack {
             // 微信「账单管理」区块等页面开关/入口文案，容易被 OCR 当成独立行。整行过滤，不影响真实商户。
             "计入收支", "不计入收支", "我的消费图鉴", "使用记账本", "使用记账本，查看自定义分类、标签统计",
             "查看自定义分类", "查看自定义分类、标签统计", "标签统计", "标签", "标签 请选择", "已选择",
+            // 购物订单 / 拼单 / 抖音页面常见按钮与券信息（整行过滤，避免当商户名）
+            "查看券码", "红包编号", "商品总价", "合计拼单价", "共优惠", "总优惠", "店铺优惠", "平台优惠",
+            "已优惠", "领券购买", "去购买", "立即购买", "加入购物车", "加入粉丝团", "关注主播",
+            "说点什么", "说点什么...", "直播间", "礼物", "点赞", "分享给朋友", "复制链接",
             // 银行 App 底部操作栏（OCR 按视觉行重建后可能被合并成一行，另见 BANK_NAV_WORDS 判定）
             "账户查询", "明细查询", "信用卡申请", "稳健投资"
     )));
@@ -204,7 +211,17 @@ public final class RecognitionRulePack {
             Pattern.compile("^.*产品有风险.*$"),
             Pattern.compile("^.*投资须谨慎.*$"),
             Pattern.compile("^.*赚到钱再放心花.*$"),
-            Pattern.compile("^.*活钱管理就用.*$")
+            Pattern.compile("^.*活钱管理就用.*$"),
+            // 购物订单/拼单优惠与商品总价行：带金额也不能当商户或实付金额
+            Pattern.compile("^商品总价.*$"),
+            Pattern.compile("^合计拼单价.*$"),
+            Pattern.compile("^共优惠.*$"),
+            Pattern.compile("^总优惠.*$"),
+            Pattern.compile("^店铺优惠.*$"),
+            Pattern.compile("^平台优惠.*$"),
+            Pattern.compile("^已优惠.*$"),
+            Pattern.compile("^查看券码.*$"),
+            Pattern.compile("^红包编号.*$")
     ));
 
     private static final Pattern INVISIBLE_CHARS = Pattern.compile("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]");

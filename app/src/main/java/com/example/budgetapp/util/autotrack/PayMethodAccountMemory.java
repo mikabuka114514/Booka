@@ -150,6 +150,24 @@ public final class PayMethodAccountMemory {
         }
     }
 
+    /** 账户合并/撤销时把指向旧账户的支付方式记忆重映射到新账户。 */
+    public static void remapAssetId(Context context, int fromAssetId, int toAssetId) {
+        if (context == null || fromAssetId <= 0 || toAssetId <= 0 || fromAssetId == toAssetId) return;
+        Context app = context.getApplicationContext();
+        synchronized (LOCK) {
+            Map<String, Entry> map = loadLocked(app);
+            boolean changed = false;
+            for (Map.Entry<String, Entry> entry : map.entrySet()) {
+                Entry e = entry.getValue();
+                if (e != null && e.assetId == fromAssetId) {
+                    entry.setValue(new Entry(e.key, e.payText, toAssetId, e.updatedAt, e.hitCount));
+                    changed = true;
+                }
+            }
+            if (changed) persistLocked(app, map);
+        }
+    }
+
     /** 清空全部记忆（测试或数据清理用）。 */
     public static void clear(Context context) {
         if (context == null) return;

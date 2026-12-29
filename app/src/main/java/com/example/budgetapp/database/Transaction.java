@@ -57,6 +57,14 @@ public class Transaction {
     @androidx.room.ColumnInfo(defaultValue = "0")
     public boolean excludeFromStats = false;
 
+    // 【优惠三字段】优惠前金额（原价）；0 表示无优惠，实付金额仍存 amount
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public double originalAmount = 0.0;
+
+    // 【对账标记】已核对徽章，独立字段，不影响余额/统计/预算
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public boolean reconciled = false;
+
     // 【周期记账】是否已生效: true = 正式账单, false = 灰色预生成账单
     @androidx.room.ColumnInfo(defaultValue = "1")
     public boolean isSettled = true;

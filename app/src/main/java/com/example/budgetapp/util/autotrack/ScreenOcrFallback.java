@@ -17,6 +17,7 @@ import com.example.budgetapp.pack.FeaturePackManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -718,11 +719,20 @@ public final class ScreenOcrFallback {
         }
         List<String> cleanedLines = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
+        boolean douyinChannel = channel != null && channel.id != null
+                && channel.id.toLowerCase(Locale.ROOT).startsWith("douyin");
+        boolean douyinLivePage = douyinChannel && looksLikeDouyinLivePage(rawLines)
+                && !looksLikeDouyinOrderPage(rawLines);
+        if (douyinLivePage) {
+            // 抖音直播间截屏：只过滤掉直播间画面，不把评论里的数字/价格当账单
+            return new ParsedBill();
+        }
         for (String line : rawLines) {
             if (line == null) continue;
             if (cleanedLines.size() >= MAX_OCR_LINES || sb.length() >= MAX_OCR_CHARS) break;
             String cleaned = OcrLineCleaner.cleanLine(line);
             if (cleaned.isEmpty()) continue;
+            if (douyinChannel && isDouyinLiveUiLine(cleaned)) continue;
             // 订单号/流水号等长串噪点不进入账单解析，避免被当成金额或商户
             if (OcrLineCleaner.isNoiseId(cleaned)) continue;
             // 支付结果页营销活动/红包券广告行不进入账单解析，避免广告金额干扰主金额
@@ -741,5 +751,60 @@ public final class ScreenOcrFallback {
             return ParsedBill.Parser.parse(ctx, channel, sb.toString(), cleanedLines);
         }
         return ParsedBill.Parser.parse(channel, sb.toString(), cleanedLines);
+    }
+
+    // ================= 抖音截屏 OCR 专用规则 =================
+
+    private static final String[] DOUYIN_ORDER_HINTS = {
+            "订单支付成功", "支付成功", "付款成功", "交易成功", "实付款", "实付", "订单金额",
+            "商品总价", "订单编号", "订单详情", "抖音商城", "确认收货", "待发货", "退款成功"
+    };
+
+    private static final String[] DOUYIN_LIVE_HINTS = {
+            "说点什么", "在线观众", "连麦", "清屏", "加入粉丝团", "直播间", "点赞", "送礼",
+            "小心心", "购物袋", "小黄车", "已售", "人正在看", "粉丝团", "关注主播"
+    };
+
+    private static final String[] DOUYIN_LIVE_UI_EXACT = {
+            "发送", "礼物", "点赞", "分享", "收藏", "关注", "已关注", "购物车", "去购买",
+            "立即购买", "查看商品", "商品详情", "抢购", "秒杀", "更多直播", "主播推荐"
+    };
+
+    private static boolean looksLikeDouyinOrderPage(List<String> rawLines) {
+        if (rawLines == null) return false;
+        for (String line : rawLines) {
+            if (line == null) continue;
+            for (String hint : DOUYIN_ORDER_HINTS) {
+                if (line.contains(hint)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean looksLikeDouyinLivePage(List<String> rawLines) {
+        if (rawLines == null) return false;
+        for (String line : rawLines) {
+            if (line == null) continue;
+            String clean = line.trim();
+            if (clean.isEmpty()) continue;
+            for (String hint : DOUYIN_LIVE_HINTS) {
+                if (clean.contains(hint)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDouyinLiveUiLine(String cleaned) {
+        if (cleaned == null) return false;
+        String line = cleaned.trim();
+        if (line.isEmpty()) return false;
+        for (String exact : DOUYIN_LIVE_UI_EXACT) {
+            if (line.equals(exact)) return true;
+        }
+        return line.startsWith("说点什么") || line.startsWith("在线观众")
+                || line.contains("加入粉丝团") || line.contains("人正在看")
+                || line.startsWith("点赞 ") || line.startsWith("礼物 ")
+                || line.matches("^\\d+(\\.\\d+)?[万wW]?\\s*点赞$")
+                || line.matches("^\\d+(\\.\\d+)?[万wW]?\\s*人正在看$");
     }
 }

@@ -319,6 +319,10 @@ final class McpTransactionWriter {
         } catch (Throwable t) {
             Log.w(TAG, "updateAllWidgets failed: " + t.getMessage());
         }
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.ASSET);
     }
 
     private static Transaction copyOf(Transaction src) {
@@ -342,6 +346,8 @@ final class McpTransactionWriter {
         copy.payerLabel = src.payerLabel;
         copy.excludeFromBudget = src.excludeFromBudget;
         copy.excludeFromStats = src.excludeFromStats;
+        copy.originalAmount = src.originalAmount;
+        copy.reconciled = src.reconciled;
         copy.isSettled = src.isSettled;
         copy.recurringRuleId = src.recurringRuleId;
         copy.scheduledExecuteTime = src.scheduledExecuteTime;

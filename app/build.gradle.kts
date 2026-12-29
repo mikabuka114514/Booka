@@ -36,7 +36,9 @@ android {
     // 代码命名空间保持历史值，避免改动源码目录、生成类与 Room 架构导出路径；
     // 对外应用包名（applicationId）统一由 appId 控制。
     namespace = "com.example.budgetapp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = appId

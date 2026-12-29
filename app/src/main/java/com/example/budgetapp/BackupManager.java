@@ -2640,6 +2640,15 @@ public class BackupManager {
         if (restored > 0) {
             editor.apply();
             com.example.budgetapp.util.LedgerManager.reloadFromPreferences(context);
+            // 恢复配置后清理自动记账内存规则缓存，避免旧进程缓存继续命中已恢复/删除的规则。
+            try {
+                com.example.budgetapp.util.autotrack.PayMethodAccountMemory.clear(context);
+            } catch (Throwable ignored) {
+            }
+            try {
+                com.example.budgetapp.util.autotrack.MerchantCategoryMemory.clear(context);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -3580,6 +3589,26 @@ public class BackupManager {
                 .putBoolean(KEY_WEBDAV_SYNC_DIRTY, false)
                 .apply();
         com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
+        publishRestoredEvents();
+    }
+
+    private static void publishRestoredEvents() {
+        com.example.budgetapp.events.LedgerChangeEvent[] events = new com.example.budgetapp.events.LedgerChangeEvent[]{
+                com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION,
+                com.example.budgetapp.events.LedgerChangeEvent.ASSET,
+                com.example.budgetapp.events.LedgerChangeEvent.GOAL,
+                com.example.budgetapp.events.LedgerChangeEvent.BIG_ITEM,
+                com.example.budgetapp.events.LedgerChangeEvent.RECURRING,
+                com.example.budgetapp.events.LedgerChangeEvent.SAVINGS_PLAN,
+                com.example.budgetapp.events.LedgerChangeEvent.REIMBURSEMENT,
+                com.example.budgetapp.events.LedgerChangeEvent.INVESTMENT,
+                com.example.budgetapp.events.LedgerChangeEvent.IMPORT_BATCH,
+                com.example.budgetapp.events.LedgerChangeEvent.LEDGER_SCOPE,
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG
+        };
+        for (com.example.budgetapp.events.LedgerChangeEvent event : events) {
+            com.example.budgetapp.events.LedgerChangeBus.publish(event);
+        }
     }
 
     /**
@@ -4156,6 +4185,7 @@ public class BackupManager {
 
         com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
         triggerAutoUploadIfEnabled(appContext);
+        publishRestoredEvents();
         return new ImportResult(counts[0], counts[1], batchIdHolder[0]);
     }
 

@@ -1,10 +1,17 @@
 package com.example.budgetapp.ui;
 
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.view.View;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
@@ -24,10 +31,32 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
     private final MiuixAutoTrackController controller = new MiuixAutoTrackController();
     private boolean minimizedBySelf = false;
     private boolean dismissedBySelf = false;
+    private boolean lockReceiverRegistered = false;
+    private final BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || !Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) return;
+            dismissForScreenOffOrLock();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Android 11+：确认窗使用底部透明浮层，不占用全屏标志位；清理可能残留的全屏 flag，
+        // 避免系统按全屏窗口接管状态栏/导航栏与触摸区域。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && getWindow() != null) {
+            try {
+                getWindow().clearFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                );
+                getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+                getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            } catch (Throwable ignored) {
+            }
+        }
 
         AutoTrackConfirmState state = AutoTrackConfirmState.getInstance();
         if (!state.active) {
@@ -82,6 +111,19 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isDeviceLockedOrScreenOff()) {
+            dismissForScreenOffOrLock();
+            return;
+        }
+        if (!lockReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(this, screenOffReceiver,
+                        new IntentFilter(Intent.ACTION_SCREEN_OFF),
+                        ContextCompat.RECEIVER_NOT_EXPORTED);
+                lockReceiverRegistered = true;
+            } catch (Throwable ignored) {
+            }
+        }
         if (AutoTrackConfirmState.getInstance().active) {
             SelectToSpeakService.setConfirmActivityVisible(true);
         }
@@ -89,6 +131,13 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (lockReceiverRegistered) {
+            try {
+                unregisterReceiver(screenOffReceiver);
+            } catch (Throwable ignored) {
+            }
+            lockReceiverRegistered = false;
+        }
         // A live draft leaving the foreground (e.g. Home/app switch) is still active and
         // should become resumable/minimizable. A dismissed/saved draft stays marked visible
         // until onDestroy so the next queued Activity cannot overlap this one.
@@ -96,6 +145,31 @@ public class AutoTrackConfirmActivity extends AppCompatActivity {
             SelectToSpeakService.setConfirmActivityVisible(false);
         }
         super.onPause();
+    }
+
+    /** 息屏或锁屏时立即收起确认弹窗，保留草稿到最小化入口，避免在锁屏界面残留。 */
+    private void dismissForScreenOffOrLock() {
+        if (isFinishing() || isDestroyed()) return;
+        if (AutoTrackConfirmState.getInstance().active) {
+            minimizedBySelf = true;
+            try {
+                SelectToSpeakService.showMinimizedHandle(this);
+            } catch (Throwable ignored) {
+            }
+        }
+        finish();
+        overridePendingTransition(0, 0);
+    }
+
+    private boolean isDeviceLockedOrScreenOff() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) return true;
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     @Override

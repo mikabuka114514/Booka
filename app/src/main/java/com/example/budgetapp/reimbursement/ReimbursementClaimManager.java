@@ -728,6 +728,12 @@ public final class ReimbursementClaimManager {
             }
             if (result.ok && uploadOnSuccess) {
                 triggerAutoUploadQuietly();
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.REIMBURSEMENT);
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.ASSET);
             }
             postResult(callback, result);
         });

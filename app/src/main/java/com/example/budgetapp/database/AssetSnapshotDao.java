@@ -41,6 +41,15 @@ public interface AssetSnapshotDao {
     @Query("SELECT COUNT(*) FROM asset_snapshots")
     int countSync();
 
+    @Query("SELECT * FROM asset_snapshots WHERE accountId = :accountId ORDER BY snapshotDay ASC")
+    List<AssetSnapshot> getByAccountIdSync(int accountId);
+
+    @Query("DELETE FROM asset_snapshots WHERE accountId = :accountId")
+    void deleteByAccountId(int accountId);
+
+    @Query("DELETE FROM asset_snapshots WHERE id = :id")
+    void deleteSnapshotById(long id);
+
     @Query("DELETE FROM asset_snapshots")
     void deleteAll();
 }

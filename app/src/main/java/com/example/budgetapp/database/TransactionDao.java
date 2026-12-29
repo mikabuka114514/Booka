@@ -80,6 +80,22 @@ public interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE type IN (0, 1) AND category != '资产互转'")
     int getIncomeExpenseCountSync();
 
+    /** 分类删除保护：统计指定收支类型下某分类的账单数量。 */
+    @Query("SELECT COUNT(*) FROM transactions WHERE type = :type AND category = :category")
+    int countCategoryUsageSync(int type, String category);
+
+    /** 分类删除保护：在单个事务内把某分类下账单迁移到目标分类（仅限指定收支类型）。 */
+    @Query("UPDATE transactions SET category = :newCategory WHERE type = :type AND category = :oldCategory")
+    int migrateCategoryByTypeSync(String oldCategory, String newCategory, int type);
+
+    /** 付款人/角色管理：统计某账本下使用该角色的账单数量。 */
+    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND payerLabel = :payerLabel")
+    int countPayerLabelUsageSync(long ledgerId, String payerLabel);
+
+    /** 付款人/角色改名：把某账本下旧角色账单批量迁移到新角色。 */
+    @Query("UPDATE transactions SET payerLabel = :newLabel WHERE ledgerId = :ledgerId AND payerLabel = :oldLabel")
+    int migratePayerLabelSync(long ledgerId, String oldLabel, String newLabel);
+
     @Query("SELECT * FROM transactions WHERE type IN (0, 1) AND category != '资产互转'")
     List<Transaction> getIncomeExpenseTransactionsSync();
 
@@ -244,6 +260,14 @@ public interface TransactionDao {
             "ORDER BY date DESC")
     LiveData<List<Transaction>> getSettledTransactionsByRangeAndLedgerLive(long start, long end, long ledgerId);
 
+    @Query("SELECT * FROM transactions " +
+            "WHERE isSettled = 1 AND type IN (0, 1) AND excludeFromStats = 0 " +
+            "AND date >= :start AND date <= :end " +
+            "AND ((:ledgerId <= 0 AND ledgerId IN (SELECT id FROM ledgers WHERE includeInTotal = 1)) " +
+            "OR (:ledgerId > 0 AND ledgerId = :ledgerId)) " +
+            "ORDER BY date DESC")
+    List<Transaction> getSettledStatsTransactionsByRangeAndLedgerSync(long start, long end, long ledgerId);
+
     @Query("SELECT t.* FROM transactions t " +
             "LEFT JOIN asset_accounts a ON t.assetId = a.id " +
             "WHERE t.date BETWEEN :startDate AND :endDate " +
@@ -357,9 +381,10 @@ public interface TransactionDao {
     // ============ 防重复记账查询 ============
 
     @Query("SELECT * FROM transactions " +
-            "WHERE type = :type AND ABS(amount - :amount) < 0.01 " +
+            "WHERE type = :type AND isSettled = 1 " +
+            "AND (ABS(amount - :amount) < 0.01 OR (originalAmount > 0 AND ABS(originalAmount - :amount) < 0.01)) " +
             "AND date >= :startMs AND date <= :endMs " +
-            "ORDER BY date DESC")
+            "ORDER BY ABS(date - ((:startMs + :endMs) / 2)) ASC LIMIT 12")
     List<Transaction> findPotentialDuplicatesSync(int type, double amount, long startMs, long endMs);
 
 }

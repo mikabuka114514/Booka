@@ -94,6 +94,11 @@ app/app/src/main/java/com/example/budgetapp/
 - `excludeFromStats`（不计收支统计）与 `excludeFromBudget`（不计预算）必须独立：统计查询/循环与报表排除前者，`BudgetMath`、`MonthlyBudget` 与 `TodayBudgetWidget` 的预算查询只看后者；两者都不影响资产余额。复制交易、分期生成、撤销恢复和导入指纹都要保留这两个字段。
 - 预算对比/年度视图的预算读取统一走 `MonthlyBudget.resolve`，实际支出口径走 `BudgetMath.spentInMonth`；沿用上月预算只写所选月份独立预算（仅总额模式），设为默认月预算只写 `monthly_budget`，详细分类预算不做按月沿用。
 - 信用卡免息期计算统一走 `CreditCardInterestFreeCalculator`，账单日当天按本期账单保守处理；不包含银行宽限期，避免把估算值说成银行承诺。
+- 数据库 v51 的 `transactions.originalAmount`（优惠前金额，0=无优惠，实付仍存 `amount`）与 `transactions.reconciled`（已核对徽章，独立字段不影响余额/统计/预算）由 `MIGRATION_50_51` 只加列；优惠三字段联动一律走 `util/DiscountCalculator`（按分四舍五入，优惠前≥优惠后、优惠后>0），优惠与手续费暂不支持同时使用；复制交易/分期合成/导入导出/批量合并必须保留这两个字段。
+- 转账手续费计算统一走 `util/TransferFeeCalculator`：支持固定金额与万分比费率、等效费率反算；默认手续费从转账金额扣除（转入实到 amount-fee），关闭后另记一笔转出账户 `转账手续费` 支出（`excludeFromBudget=true`）且转入全额到账；带手续费转账走 `FinanceViewModel.transferAssetWithFee` 单事务，常用转账组合统一由 `util/TransferPresetStore` 读写 `app_prefs` 的 `transfer_quick_presets_v1_json`（转账页与设置页「常用转账组合」共用）；设置页开关 `key_transfer_fee_separate_default` 控制手续费默认模式，`key_show_reconciled_badge` 控制已核对徽章显示，手动记查重复用 `TransactionDedupEngine` 的 `dedup_protection_enabled`。
+- 统计页「总账单」与历年对比/多维排行只在 `StatsAggregator` 聚合（排除 `excludeFromStats` 与资产互转）；历年对比弹窗数据按需后台查询，不常驻订阅全量账单。
+- 批量操作：`reconciled` 批量标记走 `ReconcileMarkerManager.setReconciled`；批量迁移账本走 `BulkTransactionManager.migrateLedger`（仅改 `ledgerId`、不改资产、跳过未结算）；多选导出走 `BatchTransactionExporter`（合并 Excel/逐笔 Excel/长图小票）。疑似重复提示 SQL 与 `SemanticDuplicateMatcher` 需同时匹配 `amount` 与 `originalAmount`，提示窗口为交易时间前后 2 分钟，仅提示不改自动保存事务。
+- AI 配置 Base URL 统一经 `AiAccountingClient.resolveUrlWithBase`：仅填域名时按服务商官方路径补齐（智谱 `/api/paas/v4`、百炼 `/compatible-mode/v1`、千帆 `/v2`、方舟 `/api/v3`、Gemini `/v1beta/openai`、OpenRouter `/api/v1`），剥离误填的 `/responses`；400/422 参数降级由能力缓存（`temperature`/`max_completion_tokens`/思考字段/`response_format`）自动重试；视觉模型不支持图片时按域名推荐视觉模型。
 
 ### 识别与分类规则约定
 - 默认识别规则集中在 `recognition/RecognitionRulePack.java`，只放支付/收款的强结果短语；不要加入“付款方式”“确认付款”等确认页字段。
@@ -118,6 +123,7 @@ app/app/src/main/java/com/example/budgetapp/
 - 付款人/角色记忆（`util/PayerLabelMemory.java`）：开关键 `bookkeeping_remember_last_payer`（`app_prefs`，默认开启），按 `ledgerId` 分别记住最近一次新建保存的 `payerLabel`；`MiuixRecordEditorActivity` 仅在新建账单且账本初始化完成后预填，不覆盖已有输入或编辑既有账单，保存时记录/清空对应账本记忆；开关入口在设置页「记账与资产」卡片。
 - 通话中跳过识屏（`util/autotrack/CallStateGuard.java`）：`SelectToSpeakService.onAccessibilityEvent` 与 `scanRunnable` 在 `AudioManager.MODE_IN_COMMUNICATION / MODE_IN_CALL` 或当前 Activity 命中已知语音/视频通话、会议类名时直接 return，不抓节点、不投递确认；不做权限/网络查询。
 - 微信 8.0.81+ 对页面节点有保护，读取不到文本时不猜测入账；引导文案在 `MiuixAboutSubPages.kt`「无障碍原理」卡片维护（系统分享识账 → AI 记账助手、确认窗手动补齐、敏感页保护）。
+- 支付宝转账方向 OCR 补签统一走 `AlipayTransferOcrRules.applyDirectionSign`：仅对 `type == -1` 的 OCR 结果按强方向短语（支出：扣款/支付成功/付款成功/转出/消费/支出；收入：提现/返现/返利/收款成功/转入/收入）补全方向，同时命中或均未命中时保持未知；不得覆盖解析器已确定的收支类型。
 - 语音记账（`miuix/MiuixVoiceBookkeepingActivity.kt`）：`SpeechRecognizer.isRecognitionAvailable()` 为 true 不代表已选中默认服务——HyperOS 上 `Settings.Secure.VOICE_RECOGNITION_SERVICE` 可能为空，直接 `createSpeechRecognizer(context)` 会报 `no selected voice recognition service` 并回调 `ERROR_CLIENT`；必须从 `PackageManager.queryIntentServices(RecognitionService.SERVICE_INTERFACE)` 选出可用组件（默认服务有效则用默认，否则优先系统预装/小爱等常见语音服务）并 `createSpeechRecognizer(context, component)` 显式创建；组件解析与错误文案统一走 `util/SystemSpeechRecognitionHelper`，语音记账弹窗与 AI 记账助手对话内联语音（`ui/AiChatActivity.java`）共用，不得再退回 `candidates.get(0)` 或把系统识别失败一律提示成「未配置音频模型」。销毁时只调 `destroy()`（内部会 cancel），未连接时不要先调 `cancel()` 额外触发一次连接。
 - 运行日志噪声（`util/AutoTrackLogManager.java`）：除已有 contentcatcher / QoS 外，还需过滤 HyperOS 进程级噪声（`hiddenapi ... Ldev/dragshare/catcher`、`backgroundBlur prePrepareTree`、`RenderInspector: QueueBuffer time out`、`SKIA: CreateGraphicsPipeline shader cache missed`）与 Compose 已知无害告警（`AccessibilityDelegate: Drawing order is not available...`）。
 

@@ -59,6 +59,7 @@ internal fun FeatureCenterScreen(onBack: () -> Unit) {
     val hasNavigator = navigator != null
     MiuixAdaptiveScaffold(title = "效率工具箱", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -125,6 +126,15 @@ internal fun FeatureCenterScreen(onBack: () -> Unit) {
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.ReimbursementClaims)
                                     ?: MiuixReimbursementClaimsActivity.start(context)
+                            }
+                        )
+                        MiuixArrowPreference(
+                            modifier = Modifier.navTransitionSourceIf(hasNavigator, MiuixSettingsRoute.ReimburseRefund),
+                            title = "关联与对账",
+                            summary = "集中查看待报销、已抵扣与退款冲抵净额",
+                            onClick = {
+                                navigator?.invoke(MiuixSettingsRoute.ReimburseRefund)
+                                    ?: MiuixReimburseActivity.start(context)
                             }
                         )
                         MiuixArrowPreference(

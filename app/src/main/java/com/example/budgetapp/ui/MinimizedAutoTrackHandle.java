@@ -79,11 +79,17 @@ public final class MinimizedAutoTrackHandle {
                 // 与 OS4 全局柔光玻璃统一：顶部圆角玻璃底板 + 渐变高光描边 + 柔光高光。
                 com.example.budgetapp.miuix.MiuixViewStyler.Palette palette =
                         com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(themeContext);
+                boolean isCoui = com.example.budgetapp.util.ThemeConfig.isCouiMode(themeContext);
                 root.setBackground(com.example.budgetapp.miuix.MiuixOs4GlassDrawable.create(
                         themeContext, palette, dp(themeContext, 28),
-                        palette.getCardSurface(), palette.isDark() ? 206 : 222,
+                        palette.getCardSurface(), palette.isDark() ? 206 : (isCoui ? 232 : 222),
                         palette.getPrimary(), true));
-                root.setElevation(dp(themeContext, 10));
+                root.setElevation(dp(themeContext, isCoui ? 6 : 10));
+                if (isCoui && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    int shadowColor = android.graphics.Color.argb(palette.isDark() ? 120 : 36, 0, 0, 0);
+                    root.setOutlineAmbientShadowColor(shadowColor);
+                    root.setOutlineSpotShadowColor(shadowColor);
+                }
                 root.setClickable(true);
                 root.setFocusable(false);
 

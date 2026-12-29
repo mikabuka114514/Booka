@@ -991,6 +991,24 @@ private fun DetailsTransactionRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val showReconciledBadge = androidx.compose.ui.platform.LocalContext.current
+                    .getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("key_show_reconciled_badge", true)
+                if (transaction.reconciled && showReconciledBadge) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "已核对",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.primary
+                        )
+                    }
+                }
                 if (!transaction.photoPath.isNullOrEmpty()) {
                     Box(
                         modifier = Modifier
@@ -1036,6 +1054,14 @@ private fun DetailsTransactionRow(
                 fontWeight = FontWeight.SemiBold,
                 color = amountColor
             )
+            if (transaction.originalAmount > transaction.amount + 0.004) {
+                Text(
+                    text = String.format("原价 %.2f", transaction.originalAmount),
+                    fontSize = 10.5.sp,
+                    color = secondaryColor,
+                    maxLines = 1
+                )
+            }
             if (asset != null) {
                 val assetColor = if (!settled) {
                     MiuixTheme.colorScheme.disabledOnSurface

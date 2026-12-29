@@ -344,6 +344,9 @@ public class SelectToSpeakService extends AccessibilityService {
                         handler.post(() -> {
                             if (bill == null) return;
                             try {
+                                // 隐藏根节点 OCR 补签：无障碍缺失方向词时按 OCR 强方向短语补齐收支方向
+                                com.example.budgetapp.util.autotrack.AlipayTransferOcrRules
+                                        .applyDirectionSign(bill, bill.rawText);
                                 deliverUnifiedBill(channel, "com.eg.android.AlipayGphone",
                                         bill, "alipay_hidden_root_ocr",
                                         "支付宝隐藏根节点 OCR (" + engineLabel + ")", bill.rawText);
@@ -1652,6 +1655,10 @@ public class SelectToSpeakService extends AccessibilityService {
                                         + currentClassName + "），丢弃结果");
                                 return;
                             }
+                            if ("com.eg.android.AlipayGphone".equals(packageName)) {
+                                com.example.budgetapp.util.autotrack.AlipayTransferOcrRules
+                                        .applyDirectionSign(bill, bill.rawText);
+                            }
                             logOcrFallback(packageName, "OCR 兜底记账（" + engineLabel + "，"
                                     + elapsedMs + "ms）：" + bill.amount + " 元 / "
                                     + (bill.type == 1 ? "收入" : "支出") + " / " + bill.merchant);
@@ -1764,6 +1771,10 @@ public class SelectToSpeakService extends AccessibilityService {
                                         + currentClassName + "），丢弃结果");
                                 return;
                             }
+                            if ("com.eg.android.AlipayGphone".equals(packageName)) {
+                                com.example.budgetapp.util.autotrack.AlipayTransferOcrRules
+                                        .applyDirectionSign(bill, bill.rawText);
+                            }
                             logOcrFallback(packageName, "OCR 兜底记账（" + engineLabel + "，"
                                     + elapsedMs + "ms）：" + bill.amount + " 元 / "
                                     + (bill.type == 1 ? "收入" : "支出") + " / " + bill.merchant);
@@ -1808,6 +1819,71 @@ public class SelectToSpeakService extends AccessibilityService {
             String trigger) {
         if (channel == null || packageName == null || packageName.isEmpty()) return false;
         if (!com.example.budgetapp.util.autotrack.SeamlessAiFallback.isEnabled(this)) return false;
+
+        final String cls = capturedClassName == null ? "" : capturedClassName;
+        final String pageKey = packageName + "|" + cls;
+        AccessibilityNodeInfo currentRoot = null;
+        java.util.List<String> sceneLines = new java.util.ArrayList<>();
+        try {
+            currentRoot = getRootInActiveWindow();
+            if (currentRoot == null) return false;
+            com.example.budgetapp.util.autotrack.SensitivePageGuard.Analysis sa =
+                    com.example.budgetapp.util.autotrack.SensitivePageGuard.analyzeSensitiveNode(currentRoot);
+            if (sa.verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) {
+                return false;
+            }
+            CharSequence pkgSeq = currentRoot.getPackageName();
+            String currentPkg = pkgSeq == null ? "" : pkgSeq.toString();
+            if (!packageName.equals(currentPkg) && !isBookaConfirmOverlayOnTop(currentPkg)) return false;
+            sceneLines = com.example.budgetapp.util.autotrack.NodeTextCollector
+                    .collectBoth(snapshotFor(currentRoot)).allLines;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            recycleQuietly(currentRoot);
+        }
+
+        boolean inCall = com.example.budgetapp.util.autotrack.CallStateGuard
+                .isInVoiceOrVideoCall(this, cls);
+        com.example.budgetapp.util.autotrack.SeamlessScenePolicy.Evaluation evaluation =
+                com.example.budgetapp.util.autotrack.SeamlessScenePolicy.evaluate(
+                        packageName, cls, sceneLines, isImeWindowVisible(), inCall);
+        switch (evaluation.mode) {
+            case DENY:
+                if (com.example.budgetapp.util.AutoTrackLogManager.isLogEnabled(this)) {
+                    com.example.budgetapp.util.AutoTrackLogManager.addLog(packageName,
+                            "无感AI兜底跳过：" + evaluation.reason);
+                }
+                return false;
+            case TRANSITIONAL_RETRY:
+                // 支付/加载过渡页：等待页面稳定后再由下一次扫描评估，不立即截屏。
+                handler.postDelayed(scanRunnable,
+                        com.example.budgetapp.util.autotrack.SeamlessScenePolicy.SETTLE_DELAY_MS);
+                return false;
+            case SILENT_PROBE:
+                if (!com.example.budgetapp.util.autotrack.SeamlessScenePolicy.allowEmptyProbe(
+                        pageKey, SystemClock.elapsedRealtime())) {
+                    return false;
+                }
+                return triggerSeamlessNow(packageName, cls, trigger);
+            case CONFIRMED_SCENE:
+            default:
+                com.example.budgetapp.util.autotrack.SeamlessScenePolicy.resetProbe(pageKey);
+                // 强场景等待短暂稳定（动画/金额回填）后再截图，期间切页由 triggerSeamlessNow 再校验。
+                handler.postDelayed(() -> {
+                    if (config == null || !config.isEnabled()) return;
+                    triggerSeamlessNow(packageName, cls, trigger);
+                }, com.example.budgetapp.util.autotrack.SeamlessScenePolicy.SETTLE_DELAY_MS);
+                return true;
+        }
+    }
+
+    /** 实际发起无感 AI 兜底前再次校验当前页仍为原包且非敏感页（fail-closed）。 */
+    private boolean triggerSeamlessNow(String packageName, String cls, String trigger) {
+        if (!com.example.budgetapp.util.autotrack.SeamlessAiFallback.isEnabled(this)) return false;
+        if (com.example.budgetapp.util.autotrack.CallStateGuard.isInVoiceOrVideoCall(this, cls)) {
+            return false;
+        }
         AccessibilityNodeInfo currentRoot = null;
         try {
             currentRoot = getRootInActiveWindow();
@@ -1825,14 +1901,31 @@ public class SelectToSpeakService extends AccessibilityService {
         } finally {
             recycleQuietly(currentRoot);
         }
-        String cls = capturedClassName == null ? "" : capturedClassName;
-        String pageKey = packageName + "|" + cls;
+        String pageKey = packageName + "|" + (cls == null ? "" : cls);
         boolean accepted = com.example.budgetapp.util.autotrack.SeamlessAiFallback.trigger(
                 this, packageName, getAppNameReadable(packageName), pageKey, trigger);
         if (accepted) {
             logHitSource(packageName, "无感AI兜底");
         }
         return accepted;
+    }
+
+    /** 输入法窗口是否处于激活状态（避免在输入过程中截屏）。 */
+    private boolean isImeWindowVisible() {
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
+            if (windows != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    if (window != null
+                            && window.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                            && window.isActive()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /**
@@ -3343,6 +3436,10 @@ public class SelectToSpeakService extends AccessibilityService {
                         aaTx.currencySymbol = currencySymbol;
                         aaTx.ledgerId = ledgerId;
                         if (res != null) {
+                            com.example.budgetapp.events.LedgerChangeBus.publish(
+                                    com.example.budgetapp.events.LedgerChangeEvent.AA);
+                            com.example.budgetapp.events.LedgerChangeBus.publish(
+                                    com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
                             boolean notified = false;
                             try {
                                 notified = com.example.budgetapp.util.SuperIslandNotifier
@@ -3470,6 +3567,10 @@ public class SelectToSpeakService extends AccessibilityService {
 
             Transaction t = insertedHolder[0];
             if (t == null) return null;
+            com.example.budgetapp.events.LedgerChangeBus.publish(
+                    com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+            com.example.budgetapp.events.LedgerChangeBus.publish(
+                    com.example.budgetapp.events.LedgerChangeEvent.ASSET);
 
             // 商户/摘要历史记忆：只记住用户最终确认的分类（learnSource < 0 表示未经确认的静默入账，不学习）
             try {
@@ -3662,6 +3763,10 @@ public class SelectToSpeakService extends AccessibilityService {
                     }
                 } catch (Throwable ignored) {
                 }
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                com.example.budgetapp.events.LedgerChangeBus.publish(
+                        com.example.budgetapp.events.LedgerChangeEvent.ASSET);
                 try {
                     com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
                 } catch (Throwable sideEffectError) {

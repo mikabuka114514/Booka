@@ -97,6 +97,7 @@ import com.example.budgetapp.miuix.rememberOs4EdgeStroke
 import com.example.budgetapp.miuix.rememberSymbolImageVector
 import com.example.budgetapp.design.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import com.example.budgetapp.miuix.trackPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.HapticUtils
@@ -214,11 +215,42 @@ fun MiuixStatsPage(
     val showRoles = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_roles", true) }
     val showHabits = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_habits", true) }
     val showSummary = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_summary", true) }
+    val showTotalBills = remember(refreshTick, sectionRevision) { statsPrefs.getBoolean("show_total_bills", true) }
 
     val hideOvertime = remember(refreshTick) { ThemeConfig.isHideOvertimeEnabled(context) }
     val monthlyBaseSalary = remember(refreshTick) { AssistantConfig(context).monthlyBaseSalary }
     val effectiveLedgerId by viewModel.effectiveLedgerId.observeAsState(LedgerManager.getEffectiveLedgerId(context))
     val resolvedLedgerId = effectiveLedgerId ?: LedgerManager.TOTAL_LEDGER_ID
+
+    // 历年总账单对比弹窗：打开时后台加载当前账本口径下的全部有效收支账单并按年聚合
+    var showAnnualBillsDialog by remember { mutableStateOf(false) }
+    var annualBills by remember { mutableStateOf<List<StatsAnnualBill>>(emptyList()) }
+    var annualBillsLoading by remember { mutableStateOf(false) }
+    var annualCacheKey by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    val openAnnualCompare: () -> Unit = {
+        showAnnualBillsDialog = true
+        val cacheKey = resolvedLedgerId to refreshTick
+        if (annualCacheKey != cacheKey) {
+            annualBillsLoading = true
+            val ledgerId = resolvedLedgerId
+            val appContext = context.applicationContext
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    try {
+                        val raw = AppDatabase.getDatabase(appContext).transactionDao()
+                            .getSettledStatsTransactionsByRangeAndLedgerSync(0L, 4102444800000L, ledgerId)
+                            .orEmpty()
+                        StatsAggregator.aggregateAnnualBills(raw)
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
+                annualBills = loaded
+                annualBillsLoading = false
+                annualCacheKey = cacheKey
+            }
+        }
+    }
 
     // 摊销视角开关与按 ledgerId 复用的查询缓存：同一账本在切换/刷新周期内只查询一次
     val statsModePrefs = remember(context) { context.getSharedPreferences("stats_prefs", Context.MODE_PRIVATE) }
@@ -346,7 +378,7 @@ fun MiuixStatsPage(
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showSectionMenu = true
                                 },
-                                modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(
+                                modifier = Modifier.trackPopupAnchor(
                                     sectionAnchor,
                                     cornerRadius = 21.dp,
                                     floating = true
@@ -532,6 +564,8 @@ fun MiuixStatsPage(
                                     showRoles = showRoles,
                                     showHabits = showHabits,
                                     showSummary = showSummary,
+                                    showTotalBills = showTotalBills,
+                                    onOpenAnnualCompare = openAnnualCompare,
                                     bottomClearance = bottomClearance,
                                     amortizeEnabled = isAmortizeViewEnabled,
                                     onToggleAmortize = onToggleAmortize,
@@ -610,6 +644,12 @@ fun MiuixStatsPage(
             }
         )
         }
+        AnnualBillsCompareDialog(
+            show = showAnnualBillsDialog,
+            years = annualBills,
+            loading = annualBillsLoading,
+            onDismiss = { showAnnualBillsDialog = false }
+        )
     }
 }
 
@@ -710,6 +750,8 @@ private fun StatsPageSections(
     showRoles: Boolean = true,
     showHabits: Boolean,
     showSummary: Boolean,
+    showTotalBills: Boolean = true,
+    onOpenAnnualCompare: () -> Unit = {},
     bottomClearance: Dp,
     amortizeEnabled: Boolean = false,
     onToggleAmortize: () -> Unit = {},
@@ -731,6 +773,7 @@ private fun StatsPageSections(
     val hasSummary = showSummary && (
         snapshot.totalExpense > 0.001 || snapshot.totalIncome > 0.001 || snapshot.overtime != null
         )
+    val hasTotalBills = showTotalBills && snapshot.billSummary != null
     val insightContext = LocalContext.current
     val aiInsightReady = remember(snapshot.scopeStr, snapshot.periodDate) {
         AiConfig.load(insightContext).isEnabledAndReady &&
@@ -747,10 +790,13 @@ private fun StatsPageSections(
         )
     }
     val hasRecurring = recurringEnabled && recurringCandidates.isNotEmpty()
-    val anyVisible = hasOverview || hasAiInsight || hasRecurring || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasRoles || hasHabits || hasSummary
+    val anyVisible = hasOverview || hasAiInsight || hasRecurring || hasTrend || hasExpensePie || hasIncomePie || hasTop || hasPlaces || hasRoles || hasHabits || hasSummary || hasTotalBills
 
+    val statsOverscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        overscrollEffect = statsOverscroll,
+        flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(statsOverscroll),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -785,6 +831,14 @@ private fun StatsPageSections(
         if (hasAiInsight) {
             item(key = "sec_ai_insight") {
                 StatsAiInsightCard(snapshot = snapshot)
+            }
+        }
+        if (hasTotalBills) {
+            item(key = "sec_total_bills") {
+                StatsTotalBillsCard(
+                    snapshot = snapshot,
+                    onOpenAnnualCompare = onOpenAnnualCompare
+                )
             }
         }
         if (hasTrend) {

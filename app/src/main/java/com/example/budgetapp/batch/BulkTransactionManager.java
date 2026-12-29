@@ -156,12 +156,108 @@ public final class BulkTransactionManager {
                     } catch (Throwable ignored) {
                     }
                     triggerAutoUploadQuietly(appContext);
+                    com.example.budgetapp.events.LedgerChangeBus.publish(
+                            com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                    com.example.budgetapp.events.LedgerChangeBus.publish(
+                            com.example.budgetapp.events.LedgerChangeEvent.ASSET);
                 }
                 deliver(callback, result);
             });
         } catch (Throwable t) {
             Log.w(TAG, "submit bulk edit failed", t);
             deliver(callback, BulkEditResult.failure(uniqueIds.size(), "批量修改任务提交失败，未改动任何账单"));
+        }
+    }
+
+    // ================= 批量迁移账本 =================
+
+    /**
+     * 批量迁移到目标账本：只改 ledgerId，不动金额、资产余额与报销/退款字段。
+     * 未结算的预生成账单跳过；整批在同一事务内完成。
+     */
+    public static void migrateLedger(Context context, List<Integer> ids, long targetLedgerId,
+                                     Callback<BulkEditResult> callback) {
+        final Context appContext = context == null ? null : context.getApplicationContext();
+        final List<Integer> uniqueIds = normalizeIds(ids);
+        try {
+            AppDatabase.databaseWriteExecutor.execute(() -> {
+                if (appContext == null) {
+                    deliver(callback, BulkEditResult.failure(uniqueIds.size(), "应用上下文不可用，未迁移任何账单"));
+                    return;
+                }
+                if (uniqueIds.isEmpty()) {
+                    deliver(callback, BulkEditResult.empty("未选择任何交易"));
+                    return;
+                }
+                if (targetLedgerId <= 0) {
+                    deliver(callback, BulkEditResult.failure(uniqueIds.size(), "请选择目标账本"));
+                    return;
+                }
+                final BulkEditResult[] holder = new BulkEditResult[1];
+                try {
+                    AppDatabase db = AppDatabase.getDatabase(appContext);
+                    LedgerEntity targetLedger = db.ledgerDao().getLedgerByIdSync(targetLedgerId);
+                    if (targetLedger == null) {
+                        deliver(callback, BulkEditResult.failure(uniqueIds.size(), "目标账本不存在"));
+                        return;
+                    }
+                    if (LedgerEntity.TYPE_AA.equals(targetLedger.type)) {
+                        deliver(callback, BulkEditResult.failure(uniqueIds.size(), "暂不支持迁移到 AA 账本"));
+                        return;
+                    }
+                    db.runInTransaction(() -> {
+                        TransactionDao txDao = db.transactionDao();
+                        int success = 0;
+                        int skipped = 0;
+                        Map<String, Integer> reasons = new LinkedHashMap<>();
+                        for (Integer id : uniqueIds) {
+                            Transaction tx = txDao.getByIdSync(id);
+                            if (tx == null) {
+                                skipped++;
+                                addReason(reasons, "交易不存在");
+                                continue;
+                            }
+                            if (!tx.isSettled) {
+                                skipped++;
+                                addReason(reasons, "未结算的预生成账单");
+                                continue;
+                            }
+                            if (tx.ledgerId == targetLedgerId) {
+                                skipped++;
+                                addReason(reasons, "已在目标账本");
+                                continue;
+                            }
+                            tx.ledgerId = targetLedgerId;
+                            txDao.update(tx);
+                            success++;
+                        }
+                        String name = targetLedger.name == null ? "" : targetLedger.name;
+                        String msg = success > 0
+                                ? "已迁移 " + success + " 笔到「" + name + "」"
+                                + (skipped > 0 ? "，跳过 " + skipped + " 笔（" + summarizeReasons(reasons, 3) + "）" : "")
+                                : "未迁移任何账单（" + summarizeReasons(reasons, 3) + "）";
+                        holder[0] = new BulkEditResult(success, skipped, 0, msg, reasons);
+                    });
+                } catch (Throwable t) {
+                    Log.w(TAG, "bulk migrate ledger rolled back", t);
+                    deliver(callback, BulkEditResult.failure(uniqueIds.size(), "批量迁移失败，已回滚，未改动任何账单"));
+                    return;
+                }
+                BulkEditResult result = holder[0];
+                if (result == null) {
+                    deliver(callback, BulkEditResult.failure(uniqueIds.size(), "批量迁移失败，未改动任何账单"));
+                    return;
+                }
+                if (result.successCount > 0) {
+                    triggerAutoUploadQuietly(appContext);
+                    com.example.budgetapp.events.LedgerChangeBus.publish(
+                            com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                }
+                deliver(callback, result);
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "submit bulk migrate failed", t);
+            deliver(callback, BulkEditResult.failure(uniqueIds.size(), "批量迁移任务提交失败，未改动任何账单"));
         }
     }
 
@@ -238,6 +334,10 @@ public final class BulkTransactionManager {
                         lastDeletedBatch = new DeletedBatch(expiresAt, new ArrayList<>(deletedEntries));
                         result = result.withUndo(true, expiresAt);
                         triggerAutoUploadQuietly(appContext);
+                        com.example.budgetapp.events.LedgerChangeBus.publish(
+                                com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                        com.example.budgetapp.events.LedgerChangeBus.publish(
+                                com.example.budgetapp.events.LedgerChangeEvent.ASSET);
                         try {
                             VectorLearningQueue queue = VectorLearningQueue.get(appContext);
                             for (DeletedEntry entry : deletedEntries) {
@@ -358,6 +458,10 @@ public final class BulkTransactionManager {
                         lastDeletedBatch = null;
                     }
                     triggerAutoUploadQuietly(appContext);
+                    com.example.budgetapp.events.LedgerChangeBus.publish(
+                            com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+                    com.example.budgetapp.events.LedgerChangeBus.publish(
+                            com.example.budgetapp.events.LedgerChangeEvent.ASSET);
                     // 删除时已入队 enqueueDelete；恢复后在同一向量队列追加 relabel，失败不影响主流程。
                     try {
                         VectorLearningQueue queue = VectorLearningQueue.get(appContext);
@@ -617,6 +721,8 @@ public final class BulkTransactionManager {
         copy.payerLabel = src.payerLabel;
         copy.excludeFromBudget = src.excludeFromBudget;
         copy.excludeFromStats = src.excludeFromStats;
+        copy.originalAmount = src.originalAmount;
+        copy.reconciled = src.reconciled;
         copy.isSettled = src.isSettled;
         copy.recurringRuleId = src.recurringRuleId;
         copy.scheduledExecuteTime = src.scheduledExecuteTime;

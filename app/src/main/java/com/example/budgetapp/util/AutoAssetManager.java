@@ -61,6 +61,32 @@ public class AutoAssetManager {
         new AssistantConfig(context).setAutoLinkAccountEnabled(enabled);
     }
 
+    /** 账户合并/撤销时把用户规则中指向旧账户的 assetId 重映射到新账户（单次 apply 持久化）。 */
+    public static void remapAssetId(Context context, int fromAssetId, int toAssetId) {
+        if (context == null || fromAssetId <= 0 || toAssetId <= 0 || fromAssetId == toAssetId) return;
+        Context app = context.getApplicationContext();
+        SharedPreferences prefs = app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        Set<String> raw = prefs.getStringSet(KEY_RULES, new HashSet<String>());
+        if (raw == null || raw.isEmpty()) return;
+        boolean changed = false;
+        Set<String> next = new HashSet<>();
+        for (String s : raw) {
+            AssetRule rule = AssetRule.fromString(s);
+            if (rule == null) {
+                next.add(s);
+                continue;
+            }
+            if (rule.assetId == fromAssetId) {
+                rule.assetId = toAssetId;
+                changed = true;
+            }
+            next.add(rule.toString());
+        }
+        if (changed) {
+            prefs.edit().putStringSet(KEY_RULES, next).apply();
+        }
+    }
+
     // 用户规则缓存：按原始 StringSet 内容同步判等失效。内部匹配只读遍历不可变缓存列表；
     // 公开 getRules 返回新列表副本，防止设置页/备份恢复等外部调用方增删返回值时污染内部缓存。
     private static volatile Set<String> cachedRulesRawSet = null;

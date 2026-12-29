@@ -55,6 +55,38 @@ data class StatsRoleSummary(
     val count: Int
 )
 
+data class StatsBillSummary(
+    val totalCount: Int,
+    val expenseCount: Int,
+    val incomeCount: Int,
+    val totalExpense: Double,
+    val totalIncome: Double,
+    val balance: Double,
+    val avgPerDay: Double,
+    val largestExpense: Double,
+    val largestExpenseLabel: String
+)
+
+data class StatsDimensionItem(
+    val label: String,
+    val amount: Double,
+    val count: Int,
+    val percent: Double
+)
+
+data class StatsDimensionGroup(
+    val title: String,
+    val items: List<StatsDimensionItem>
+)
+
+data class StatsAnnualBill(
+    val year: Int,
+    val expense: Double,
+    val income: Double,
+    val balance: Double,
+    val count: Int
+)
+
 data class StatsSnapshot(
     val mode: Int,
     val periodDate: LocalDate,
@@ -80,10 +112,18 @@ data class StatsSnapshot(
     val topIncomeCategories: List<Pair<String, Double>>,
     val totalIncome: Double,
     val roleSummaries: List<StatsRoleSummary> = emptyList(),
-    val overtime: StatsOvertimeSummary?
+    val overtime: StatsOvertimeSummary?,
+    val billSummary: StatsBillSummary? = null,
+    val dimensionGroups: List<StatsDimensionGroup> = emptyList()
 )
 
 object StatsAggregator {
+
+    private class YearAcc(
+        var expense: Double = 0.0,
+        var income: Double = 0.0,
+        var count: Int = 0
+    )
 
     private val LEADING_TIME_PREFIX = Pattern.compile("^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}\\s*")
     private val OVERTIME_HOURS_PATTERN = Pattern.compile("时长:\\s*([0-9.]+)\\s*小时")
@@ -152,9 +192,18 @@ object StatsAggregator {
         val incomePieMap = HashMap<String, Double>()
         val roleAmounts = HashMap<String, Double>()
         val roleCounts = HashMap<String, Int>()
+        val categoryCounts = HashMap<String, Int>()
+        val tagAmounts = HashMap<String, Double>()
+        val tagCounts = HashMap<String, Int>()
+        val weekdayAmounts = HashMap<Int, Double>()
+        val weekdayCounts = HashMap<Int, Int>()
 
         var totalExpense = 0.0
         var totalIncome = 0.0
+        var expenseCount = 0
+        var incomeCount = 0
+        var largestExpenseAmount = 0.0
+        var largestExpenseLabel = ""
 
         val expensesForTop = ArrayList<Transaction>()
         val placeCounts = HashMap<String, Int>()
@@ -183,6 +232,7 @@ object StatsAggregator {
             }
 
             if (t.type == 1) {
+                incomeCount++
                 if (t.category == "加班") {
                     hasOvertime = true
                     totalOvertimeIncome += t.amount
@@ -208,10 +258,30 @@ object StatsAggregator {
             } else if (t.type == 0) {
                 if (t.category == "资产互转") continue
                 val effAmount = t.getEffectiveAmount()
+                expenseCount++
                 totalExpense += effAmount
                 expenseSeries[index] = (expenseSeries[index] ?: 0.0) + effAmount
                 val cat = t.category ?: "其他"
                 expensePieMap[cat] = (expensePieMap[cat] ?: 0.0) + effAmount
+                categoryCounts[cat] = (categoryCounts[cat] ?: 0) + 1
+                if (effAmount > largestExpenseAmount) {
+                    largestExpenseAmount = effAmount
+                    largestExpenseLabel = cat
+                }
+                // 场景标签：按空白、逗号、# 拆分并去重
+                val tagRaw = t.tags ?: ""
+                if (tagRaw.isNotBlank()) {
+                    tagRaw.split(Regex("[,，\\s#]+")).forEach { rawTag ->
+                        val tag = rawTag.trim()
+                        if (tag.isNotEmpty()) {
+                            tagAmounts[tag] = (tagAmounts[tag] ?: 0.0) + effAmount
+                            tagCounts[tag] = (tagCounts[tag] ?: 0) + 1
+                        }
+                    }
+                }
+                val dow = d.dayOfWeek.value
+                weekdayAmounts[dow] = (weekdayAmounts[dow] ?: 0.0) + effAmount
+                weekdayCounts[dow] = (weekdayCounts[dow] ?: 0) + 1
                 // 按角色维度：口径与 totalExpense 完全一致（已排除不计统计/资产互转/未生效），
                 // 空白付款人归入「未指定」，保证各角色金额之和等于期间支出。
                 val roleKey = t.payerLabel?.trim().orEmpty()
@@ -357,6 +427,39 @@ object StatsAggregator {
             null
         }
 
+        val totalIncomeAll = totalIncome + totalOvertimeIncome
+        val billSummary = if (expenseCount + incomeCount > 0) {
+            StatsBillSummary(
+                totalCount = expenseCount + incomeCount,
+                expenseCount = expenseCount,
+                incomeCount = incomeCount,
+                totalExpense = totalExpense,
+                totalIncome = totalIncomeAll,
+                balance = totalIncomeAll - totalExpense,
+                avgPerDay = (expenseCount + incomeCount) / days.toDouble().coerceAtLeast(1.0),
+                largestExpense = largestExpenseAmount,
+                largestExpenseLabel = largestExpenseLabel
+            )
+        } else null
+
+        val dimensionGroups = ArrayList<StatsDimensionGroup>()
+        buildDimensionGroup("支出分类", expensePieMap, categoryCounts)?.let { dimensionGroups.add(it) }
+        buildDimensionGroup(
+            "付款角色",
+            roleAmounts.mapKeys { (k, _) -> if (k.isEmpty()) "未指定" else k },
+            roleCounts.mapKeys { (k, _) -> if (k.isEmpty()) "未指定" else k }
+        )?.let { dimensionGroups.add(it) }
+        buildDimensionGroup("场景标签", tagAmounts, tagCounts)?.let { dimensionGroups.add(it) }
+        val weekdayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+        val weekdayLabeled = HashMap<String, Double>()
+        val weekdayCountLabeled = HashMap<String, Int>()
+        weekdayAmounts.forEach { (dow, amt) ->
+            val label = weekdayNames.getOrElse(dow - 1) { "未知" }
+            weekdayLabeled[label] = amt
+            weekdayCountLabeled[label] = weekdayCounts[dow] ?: 0
+        }
+        buildDimensionGroup("消费星期", weekdayLabeled, weekdayCountLabeled)?.let { dimensionGroups.add(it) }
+
         return StatsSnapshot(
             mode = mode,
             periodDate = periodDate,
@@ -382,8 +485,66 @@ object StatsAggregator {
             topIncomeCategories = topIncomeCategories,
             totalIncome = totalIncome,
             roleSummaries = roleSummaries,
-            overtime = overtime
+            overtime = overtime,
+            billSummary = billSummary,
+            dimensionGroups = dimensionGroups
         )
+    }
+
+    private fun buildDimensionGroup(
+        title: String,
+        amounts: Map<String, Double>,
+        counts: Map<String, Int>
+    ): StatsDimensionGroup? {
+        val total = amounts.values.sum()
+        if (total <= 0.001) return null
+        val items = amounts.keys
+            .sortedWith(compareByDescending<String> { amounts[it] ?: 0.0 }.thenBy { it })
+            .take(5)
+            .map { label ->
+                val amount = amounts[label] ?: 0.0
+                StatsDimensionItem(
+                    label = label,
+                    amount = amount,
+                    count = counts[label] ?: 0,
+                    percent = if (total > 0.0) amount / total * 100.0 else 0.0
+                )
+            }
+        return if (items.isEmpty()) null else StatsDimensionGroup(title, items)
+    }
+
+    /**
+     * 历年总账单聚合：仅已生效、未排除统计的收支账单（排除资产互转）。
+     */
+    fun aggregateAnnualBills(
+        transactions: List<Transaction>,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<StatsAnnualBill> {
+        val map = HashMap<Int, YearAcc>()
+        for (t in transactions) {
+            if (!t.isSettled || t.excludeFromStats) continue
+            if (t.type != 0 && t.type != 1) continue
+            if (t.type == 0 && t.category == "资产互转") continue
+            val year = Instant.ofEpochMilli(t.date).atZone(zone).year
+            val acc = map.getOrPut(year) { YearAcc() }
+            if (t.type == 1) {
+                acc.income += t.amount
+            } else {
+                acc.expense += t.getEffectiveAmount()
+            }
+            acc.count++
+        }
+        return map.entries
+            .sortedByDescending { it.key }
+            .map { (year, acc) ->
+                StatsAnnualBill(
+                    year = year,
+                    expense = acc.expense,
+                    income = acc.income,
+                    balance = acc.income - acc.expense,
+                    count = acc.count
+                )
+            }
     }
 
     private fun buildPieSlices(pieMap: Map<String, Double>): List<StatsPieSlice> {

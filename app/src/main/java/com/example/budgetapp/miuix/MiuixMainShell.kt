@@ -111,6 +111,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import com.example.budgetapp.design.LocalContentColor
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.example.budgetapp.events.LedgerChangeBus
 
 class MiuixMainShellController private constructor(
     initialTabId: Int,
@@ -147,6 +148,10 @@ class MiuixMainShellController private constructor(
         ) {
             currentTabId = R.id.nav_record
         }
+        refreshTick++
+    }
+
+    internal fun onLedgerChange() {
         refreshTick++
     }
 
@@ -216,6 +221,11 @@ private fun MiuixMainShell(
     val density = LocalDensity.current
     val hostView = LocalView.current
     val privacyMasked = AppLockPrivacyState.masked
+    DisposableEffect(controller) {
+        val listener = LedgerChangeBus.Listener { controller.onLedgerChange() }
+        LedgerChangeBus.addListener(listener)
+        onDispose { LedgerChangeBus.removeListener(listener) }
+    }
     val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
     // 页内记一笔从 + 按钮位置原样展开成整屏，这里记录按钮在窗口中的位置用于展开动画
     var quickAddBounds by remember { mutableStateOf<Rect?>(null) }

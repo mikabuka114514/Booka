@@ -229,6 +229,12 @@ public class RecurringTransactionManager {
         if (activatedCount[0] > 0) {
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(appContext);
             com.example.budgetapp.widget.WidgetUtils.updateAllWidgets(appContext);
+            com.example.budgetapp.events.LedgerChangeBus.publish(
+                    com.example.budgetapp.events.LedgerChangeEvent.RECURRING);
+            com.example.budgetapp.events.LedgerChangeBus.publish(
+                    com.example.budgetapp.events.LedgerChangeEvent.TRANSACTION);
+            com.example.budgetapp.events.LedgerChangeBus.publish(
+                    com.example.budgetapp.events.LedgerChangeEvent.ASSET);
         }
         return activatedCount[0];
     }

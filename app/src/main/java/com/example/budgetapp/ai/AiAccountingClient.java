@@ -33,6 +33,16 @@ public class AiAccountingClient {
     private static final int LOOPBACK_CONNECT_TIMEOUT_MS = 3000;
     private static final int LOOPBACK_READ_TIMEOUT_MS = 120000;
 
+    // 请求参数兼容性降级缓存：记录某个 host|model 组合被服务端拒绝过的参数。
+    // bit1 drop temperature, bit2 改用 max_completion_tokens, bit4 去掉思考控制字段, bit8 去掉 response_format
+    static final int CAP_DROP_TEMPERATURE = 1;
+    static final int CAP_USE_MAX_COMPLETION_TOKENS = 2;
+    static final int CAP_DROP_THINKING = 4;
+    static final int CAP_DROP_RESPONSE_FORMAT = 8;
+    private static final int MAX_DEGRADE_RETRIES = 4;
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> PARAM_CAPABILITY_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private AiConfig config;
 
     public static class TestResult {
@@ -205,14 +215,65 @@ public class AiAccountingClient {
             content.put(new JSONObject().put("type", "image_url").put("image_url", imageUrl));
         }
 
-        String reply = chatWithEndpoint(
-                config.visionModel,
-                config.getEffectiveVisionBaseUrl(),
-                config.getEffectiveVisionApiKey(),
-                buildSystemPrompt(context, true),
-                new JSONObject().put("role", "user").put("content", content)
-        );
-        return parseDrafts(context, reply);
+        try {
+            String reply = chatWithEndpoint(
+                    config.visionModel,
+                    config.getEffectiveVisionBaseUrl(),
+                    config.getEffectiveVisionApiKey(),
+                    buildSystemPrompt(context, true),
+                    new JSONObject().put("role", "user").put("content", content)
+            );
+            return parseDrafts(context, reply);
+        } catch (IOException e) {
+            String msg = e.getMessage() == null ? "" : e.getMessage();
+            if (looksLikeVisionUnsupported(msg)) {
+                throw new IOException(buildVisionUnsupportedMessage(
+                        config.visionModel, config.getEffectiveVisionBaseUrl(), msg));
+            }
+            throw e;
+        }
+    }
+
+    /** 服务端报错是否指向「当前模型不支持图片输入 / 不是视觉模型」。 */
+    static boolean looksLikeVisionUnsupported(String message) {
+        if (message == null) return false;
+        String m = message.toLowerCase(Locale.ROOT);
+        boolean mentionsImage = m.contains("image") || m.contains("vision") || m.contains("multimodal")
+                || m.contains("image_url") || m.contains("图片") || m.contains("视觉")
+                || m.contains("content") || m.contains("unsupported modality");
+        boolean badParam = m.contains("400") || m.contains("422") || m.contains("invalid")
+                || m.contains("unsupported") || m.contains("not support") || m.contains("不支持");
+        return mentionsImage && badParam;
+    }
+
+    /** 视觉模型不支持图片时的明确提示，并按服务商域名推荐常见视觉模型。 */
+    static String buildVisionUnsupportedMessage(String model, String baseUrl, String detail) {
+        String recommended = recommendVisionModel(baseUrl);
+        StringBuilder b = new StringBuilder();
+        b.append("当前视觉模型「").append(model == null ? "" : model)
+                .append("」不支持图片输入，请更换视觉模型");
+        if (!recommended.isEmpty()) {
+            b.append("，推荐：").append(recommended);
+        }
+        if (detail != null && !detail.isEmpty()) {
+            b.append("（").append(detail.length() > 120 ? detail.substring(0, 120) : detail).append("）");
+        }
+        return b.toString();
+    }
+
+    /** 按 Base URL 域名给出常见视觉模型建议（无法识别时返回空串）。 */
+    static String recommendVisionModel(String baseUrl) {
+        String u = baseUrl == null ? "" : baseUrl.toLowerCase(Locale.ROOT);
+        if (u.contains("dashscope") || u.contains("aliyuncs")) return "qwen-vl-max / qwen3-vl-plus";
+        if (u.contains("bigmodel") || u.contains("zhipu") || u.contains("z.ai")) return "glm-4.5v / glm-4v";
+        if (u.contains("volces") || u.contains("volcengine")) return "doubao-seed-2-0-vision 等豆包视觉模型";
+        if (u.contains("openrouter")) return "google/gemini-2.5-flash 等带图片能力的模型";
+        if (u.contains("generativelanguage") || u.contains("googleapis")) return "gemini-3.8-flash / gemini-2.5-flash";
+        if (u.contains("qianfan") || u.contains("baidubce")) return "qianfan-vl / ernie 视觉模型";
+        if (u.contains("siliconflow")) return "Qwen/Qwen-VL 系列";
+        if (u.contains("openai.com")) return "gpt-5.4-mini 等支持图片的模型";
+        if (u.contains("127.0.0.1") || u.contains("localhost")) return "请在 MobiInfer 中加载视觉（VL）模型";
+        return "";
     }
 
     public String transcribeAudio(byte[] audioBytes, String fileName, String mimeType) throws Exception {
@@ -305,6 +366,11 @@ public class AiAccountingClient {
                     result.visionMessage = "API Key 无效，请检查配置";
                 } else if (msg.contains("接口地址或模型不存在") || msg.contains("404")) {
                     result.visionMessage = "模型不存在，请检查模型名称";
+                } else if (looksLikeVisionUnsupported(msg)) {
+                    // 纯文本模型不支持图片输入：明确提示并推荐视觉模型，不再误判为可用
+                    result.visionOk = false;
+                    result.visionMessage = buildVisionUnsupportedMessage(
+                            config.visionModel, config.getEffectiveVisionBaseUrl(), msg);
                 } else {
                     // 其他错误（如图片太小、格式问题等）不代表模型不支持视觉
                     result.visionOk = true;
@@ -353,52 +419,49 @@ public class AiAccountingClient {
     }
 
     private String chatWithEndpoint(String model, String baseUrl, String apiKey, String systemPrompt, JSONObject userMessage, int maxTokens, int connectTimeoutMs, int readTimeoutMs) throws Exception {
-        HttpURLConnection connection = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-        applyTimeouts(connection, baseUrl, connectTimeoutMs, readTimeoutMs);
-        connection.setDoOutput(true);
-
-        JSONObject payload = new JSONObject();
-        payload.put("model", model);
-        payload.put("temperature", 0.1);
-        if (maxTokens > 0) {
-            payload.put("max_tokens", maxTokens);
-        }
         // 按「服务商 + 模型」自动决定是否关闭深度思考，返回需要下发的字段补丁（null 表示不干预）
         JSONObject thinkingControl = buildThinkingControl(model, baseUrl, maxTokens);
-        if (thinkingControl != null) {
-            java.util.Iterator<String> keys = thinkingControl.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                payload.put(key, thinkingControl.opt(key));
-            }
-        }
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content", systemPrompt));
         messages.put(userMessage);
-        payload.put("messages", messages);
-
-        byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-        connection.getOutputStream().write(bytes);
-        connection.getOutputStream().flush();
-        connection.getOutputStream().close();
-
-        int responseCode = connection.getResponseCode();
-        String response = readResponse(connection, responseCode);
-        if (responseCode == 400 && thinkingControl != null) {
-            // 部分服务商不认思考开关字段（报 unknown/extra/unrecognized），去掉后原样重试一次
-            payload.remove("enable_thinking");
-            payload.remove("chat_template_kwargs");
-            payload.remove("thinking");
-            payload.remove("reasoning");
-            HttpURLConnection retryConn = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-            applyTimeouts(retryConn, baseUrl, connectTimeoutMs, readTimeoutMs);
-            retryConn.setDoOutput(true);
-            byte[] retryBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-            retryConn.getOutputStream().write(retryBytes);
-            retryConn.getOutputStream().flush();
-            retryConn.getOutputStream().close();
-            responseCode = retryConn.getResponseCode();
-            response = readResponse(retryConn, responseCode);
+        String url = resolveUrlWithBase(baseUrl, "/chat/completions");
+        int caps = getCachedCapabilities(baseUrl, model);
+        int responseCode = 0;
+        String response = "";
+        for (int attempt = 0; attempt <= MAX_DEGRADE_RETRIES; attempt++) {
+            JSONObject body = new JSONObject();
+            body.put("model", model);
+            if ((caps & CAP_DROP_TEMPERATURE) == 0) {
+                body.put("temperature", 0.1);
+            }
+            applyCapabilities(body, caps, model, baseUrl, maxTokens, thinkingControl);
+            body.put("messages", messages);
+            HttpURLConnection connection = openConnectionWithEndpoint(url, apiKey, true);
+            applyTimeouts(connection, baseUrl, connectTimeoutMs, readTimeoutMs);
+            connection.setDoOutput(true);
+            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.getOutputStream().write(bytes);
+            connection.getOutputStream().flush();
+            connection.getOutputStream().close();
+            responseCode = connection.getResponseCode();
+            response = readResponse(connection, responseCode);
+            if (responseCode >= 200 && responseCode < 300) {
+                break;
+            }
+            int degradeFlag = inferDegradeFlag(responseCode, response);
+            if (degradeFlag == 0) {
+                if (thinkingControl != null && (caps & CAP_DROP_THINKING) == 0
+                        && (responseCode == 400 || responseCode == 422)) {
+                    degradeFlag = CAP_DROP_THINKING;
+                } else {
+                    break;
+                }
+            }
+            if ((caps & degradeFlag) == degradeFlag) {
+                break;
+            }
+            caps |= degradeFlag;
+            rememberCapability(baseUrl, model, degradeFlag);
         }
         if (responseCode < 200 || responseCode >= 300) {
             throw new IOException(buildHttpError(responseCode, response));
@@ -487,22 +550,41 @@ public class AiAccountingClient {
     }
 
     private String chatMessagesWithEndpoint(String model, String baseUrl, String apiKey, JSONArray messages) throws Exception {
-        HttpURLConnection connection = openConnectionWithEndpoint(resolveUrlWithBase(baseUrl, "/chat/completions"), apiKey, true);
-        applyTimeouts(connection, baseUrl, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
-        connection.setDoOutput(true);
+        String url = resolveUrlWithBase(baseUrl, "/chat/completions");
+        int caps = getCachedCapabilities(baseUrl, model);
+        int responseCode = 0;
+        String response = "";
+        for (int attempt = 0; attempt <= MAX_DEGRADE_RETRIES; attempt++) {
+            JSONObject payload = new JSONObject();
+            payload.put("model", model);
+            if ((caps & CAP_DROP_TEMPERATURE) == 0) {
+                payload.put("temperature", 0.2);
+            }
+            payload.put("messages", messages);
+            if ((caps & CAP_DROP_RESPONSE_FORMAT) != 0) {
+                payload.remove("response_format");
+            }
 
-        JSONObject payload = new JSONObject();
-        payload.put("model", model);
-        payload.put("temperature", 0.2);
-        payload.put("messages", messages);
+            HttpURLConnection connection = openConnectionWithEndpoint(url, apiKey, true);
+            applyTimeouts(connection, baseUrl, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+            connection.setDoOutput(true);
+            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            connection.getOutputStream().write(bytes);
+            connection.getOutputStream().flush();
+            connection.getOutputStream().close();
 
-        byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-        connection.getOutputStream().write(bytes);
-        connection.getOutputStream().flush();
-        connection.getOutputStream().close();
-
-        int responseCode = connection.getResponseCode();
-        String response = readResponse(connection, responseCode);
+            responseCode = connection.getResponseCode();
+            response = readResponse(connection, responseCode);
+            if (responseCode >= 200 && responseCode < 300) {
+                break;
+            }
+            int degradeFlag = inferDegradeFlag(responseCode, response);
+            if (degradeFlag == 0 || (caps & degradeFlag) == degradeFlag) {
+                break;
+            }
+            caps |= degradeFlag;
+            rememberCapability(baseUrl, model, degradeFlag);
+        }
         if (responseCode < 200 || responseCode >= 300) {
             throw new IOException(buildHttpError(responseCode, response));
         }
@@ -678,11 +760,17 @@ public class AiAccountingClient {
             path = path.substring(0, path.length() - "/audio/transcriptions".length());
         } else if (path.endsWith("/models")) {
             path = path.substring(0, path.length() - "/models".length());
+        } else if (path.endsWith("/responses")) {
+            // 误填 Responses API 路径时剥离，统一走 Chat Completions
+            path = path.substring(0, path.length() - "/responses".length());
+        }
+        while (path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
         }
         String normalizedPath;
         if (path.isEmpty()) {
-            // 只填域名时沿用 OpenAI 默认的 /v1 约定
-            normalizedPath = "/v1" + endpoint;
+            // 只填域名时按服务商官方路径补齐，未知服务商沿用 OpenAI 默认 /v1
+            normalizedPath = defaultBasePathForHost(uri.getHost()) + endpoint;
         } else {
             // 服务商前缀可能已经是 /api/v3、/v2、/compatible-mode/v1、/v1beta/openai 等，
             // 直接拼接接口路径，不能额外插入 /v1（否则火山方舟、智谱、千帆、Gemini、OpenRouter 等会 404）
@@ -698,6 +786,124 @@ public class AiAccountingClient {
                 uri.getFragment()
         );
         return normalizedUri.toString();
+    }
+
+    /**
+     * 仅填域名（未带路径）时按服务商官方 OpenAI 兼容路径补齐，避免只填域名就 404。
+     */
+    static String defaultBasePathForHost(String host) {
+        String h = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        if (h.equals("open.bigmodel.cn") || h.endsWith(".bigmodel.cn")
+                || h.equals("api.z.ai") || h.endsWith(".z.ai")) {
+            return "/api/paas/v4";
+        }
+        if (h.equals("dashscope.aliyuncs.com") || h.equals("dashscope-intl.aliyuncs.com")) {
+            return "/compatible-mode/v1";
+        }
+        if (h.equals("qianfan.baidubce.com")) {
+            return "/v2";
+        }
+        if (h.startsWith("ark.") && (h.endsWith(".volces.com") || h.endsWith(".volcengine.com"))) {
+            return "/api/v3";
+        }
+        if (h.equals("generativelanguage.googleapis.com")) {
+            return "/v1beta/openai";
+        }
+        if (h.equals("openrouter.ai") || h.endsWith(".openrouter.ai")) {
+            return "/api/v1";
+        }
+        return "/v1";
+    }
+
+    /** 生成参数降级缓存的 key。 */
+    static String capabilityKey(String baseUrl, String model) {
+        String h = "";
+        try {
+            if (baseUrl != null && !baseUrl.trim().isEmpty()) {
+                String raw = baseUrl.trim();
+                if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+                    raw = "https://" + raw;
+                }
+                String host = new URI(raw).getHost();
+                h = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            }
+        } catch (Exception ignored) {
+        }
+        return h + "|" + (model == null ? "" : model.toLowerCase(Locale.ROOT));
+    }
+
+    static int getCachedCapabilities(String baseUrl, String model) {
+        Integer v = PARAM_CAPABILITY_CACHE.get(capabilityKey(baseUrl, model));
+        return v == null ? 0 : v;
+    }
+
+    static void rememberCapability(String baseUrl, String model, int flag) {
+        PARAM_CAPABILITY_CACHE.merge(capabilityKey(baseUrl, model), flag, (a, b) -> a | b);
+    }
+
+    static void clearCapabilityCacheForTest() {
+        PARAM_CAPABILITY_CACHE.clear();
+    }
+
+    /**
+     * 根据 400/422 错误文本判断应降级哪个参数；无法判断返回 0。
+     */
+    static int inferDegradeFlag(int responseCode, String responseBody) {
+        if (responseCode != 400 && responseCode != 422) return 0;
+        String m = responseBody == null ? "" : responseBody.toLowerCase(Locale.ROOT);
+        if (m.contains("temperature") || m.contains("top_p")) {
+            return CAP_DROP_TEMPERATURE;
+        }
+        if (m.contains("max_tokens") || m.contains("max_completion_tokens")) {
+            return CAP_USE_MAX_COMPLETION_TOKENS;
+        }
+        if (m.contains("enable_thinking") || m.contains("chat_template_kwargs")
+                || m.contains("thinking") || m.contains("reasoning")) {
+            return CAP_DROP_THINKING;
+        }
+        if (m.contains("response_format") || m.contains("json_object")) {
+            return CAP_DROP_RESPONSE_FORMAT;
+        }
+        if (m.contains("unsupported parameter") || m.contains("unknown parameter")
+                || m.contains("extra fields") || m.contains("unrecognized")) {
+            // 错误里没有指明字段名时先尝试去掉思考控制字段
+            return CAP_DROP_THINKING;
+        }
+        return 0;
+    }
+
+    private static void applyCapabilities(JSONObject payload, int caps,
+                                          String model, String baseUrl, int maxTokens,
+                                          JSONObject thinkingControl) throws Exception {
+        if ((caps & CAP_DROP_TEMPERATURE) != 0) {
+            payload.remove("temperature");
+            payload.remove("top_p");
+        }
+        if (maxTokens > 0) {
+            if ((caps & CAP_USE_MAX_COMPLETION_TOKENS) != 0) {
+                payload.remove("max_tokens");
+                payload.put("max_completion_tokens", maxTokens);
+            } else {
+                payload.put("max_tokens", maxTokens);
+            }
+        }
+        if ((caps & CAP_DROP_RESPONSE_FORMAT) != 0) {
+            payload.remove("response_format");
+        }
+        if (thinkingControl != null && (caps & CAP_DROP_THINKING) == 0) {
+            java.util.Iterator<String> keys = thinkingControl.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                payload.put(key, thinkingControl.opt(key));
+            }
+        }
+    }
+
+    private static void stripThinkingFields(JSONObject payload) {
+        payload.remove("enable_thinking");
+        payload.remove("chat_template_kwargs");
+        payload.remove("thinking");
+        payload.remove("reasoning");
     }
 
     public String buildSystemPrompt(Context context) {

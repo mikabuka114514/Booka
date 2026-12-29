@@ -18,6 +18,8 @@ import com.example.budgetapp.database.SavingPlanDao;
 import com.example.budgetapp.database.SavingPlanEntry;
 import com.example.budgetapp.database.Transaction;
 import com.example.budgetapp.database.TransactionDao;
+import com.example.budgetapp.events.LedgerChangeBus;
+import com.example.budgetapp.events.LedgerChangeEvent;
 
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
@@ -185,7 +187,13 @@ public final class SavingPlanManager {
                 Log.e(TAG, "confirmEntry failed for plan " + planId, t);
                 result = Result.failure(friendlyMessage(t, "存取确认失败，请稍后重试"), planId);
             }
-            if (result.ok) triggerAutoUploadQuietly();
+            if (result.ok) {
+                triggerAutoUploadQuietly();
+                if (useTransfer) {
+                    LedgerChangeBus.publish(LedgerChangeEvent.TRANSACTION);
+                    LedgerChangeBus.publish(LedgerChangeEvent.ASSET);
+                }
+            }
             postResult(callback, result);
         });
     }
@@ -521,19 +529,8 @@ public final class SavingPlanManager {
         transaction.ledgerId = ledgerId > 0L ? ledgerId : DEFAULT_LEDGER_ID;
         transaction.excludeFromBudget = true;
 
-        StringBuilder text = new StringBuilder("存钱计划「")
-                .append(safeTrim(plan.name))
-                .append("」：")
-                .append(safeTrim(from.name))
-                .append(" → ")
-                .append(safeTrim(to.name));
-        if (direction == -1) {
-            text.append("（取出）");
-        }
-        if (note != null && !note.trim().isEmpty()) {
-            text.append("；").append(note.trim());
-        }
-        transaction.note = text.toString();
+        transaction.note = SavingPlanTransferCoordinator.composeTransferNote(
+                plan.name, from.name, to.name, direction, note);
         transaction.remark = "";
         transaction.subCategory = "";
         transaction.targetObject = "";
@@ -675,6 +672,7 @@ public final class SavingPlanManager {
         } catch (Throwable t) {
             Log.w(TAG, "Auto upload trigger failed", t);
         }
+        LedgerChangeBus.publish(LedgerChangeEvent.SAVINGS_PLAN);
     }
 
     private static SavingPlan copyDraft(SavingPlan source) {

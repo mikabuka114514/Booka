@@ -2,6 +2,7 @@ package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -43,13 +45,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import com.itos.coui.floatingtoolbar.CouiFloatingToolbarItem
+import com.itos.coui.floatingtoolbar.FloatingToolbar as CouiFloatingToolbar
+import com.itos.coui.icons.CouiIcons
 import com.example.budgetapp.batch.BulkDeleteResult
 import com.example.budgetapp.batch.BulkEditResult
 import com.example.budgetapp.batch.BulkEditSpec
 import com.example.budgetapp.batch.BulkTransactionManager
 import com.example.budgetapp.batch.BulkUndoResult
+import com.example.budgetapp.batch.ReconcileMarkerManager
+import com.example.budgetapp.batch.TransactionMergeManager
+import com.example.budgetapp.database.AppDatabase
+import com.example.budgetapp.database.LedgerEntity
 import com.example.budgetapp.database.Transaction
+import com.example.budgetapp.util.BatchTransactionExporter
 import com.example.budgetapp.util.HapticUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
@@ -154,12 +166,29 @@ internal fun MiuixBatchEditScreen(
     // 任何时刻只允许操作当前可见（筛选结果内）的交易，避免隐藏筛选结果被误改/误删。
     val effectiveSelectedIds = remember(selectedIds, visibleIds) { selectedIds.intersect(visibleIds) }
     val selectedCount = effectiveSelectedIds.size
+    val selectedTransactions = remember(effectiveSelectedIds, settledList) {
+        settledList.filter { it.id in effectiveSelectedIds }
+    }
+    // 关联抵扣仅接受恰好 1 笔可抵扣支出 + 1 笔已入账收入（自动按退款流水金额与原单剩余可抵额取小）
+    val refundAssociatePair = remember(selectedTransactions) {
+        if (selectedTransactions.size == 2) {
+            val expense = selectedTransactions.firstOrNull {
+                it.type == 0 && it.isSettled && it.remainingReimbursableAmount > 0.004
+            }
+            val income = selectedTransactions.firstOrNull { it.type == 1 && it.isSettled }
+            if (expense != null && income != null) expense to income else null
+        } else null
+    }
 
     var showEditPanel by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var undoAvailable by remember { mutableStateOf(false) }
     var lastDeletedCount by remember { mutableStateOf(0) }
+    var mergePreview by remember { mutableStateOf<TransactionMergeManager.MergePreview?>(null) }
+    var showMergeConfirm by remember { mutableStateOf(false) }
+    var mergeUndoAvailable by remember { mutableStateOf(false) }
+    var lastMergedCount by remember { mutableStateOf(0) }
 
     var editCategoryEnabled by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf("") }
@@ -171,6 +200,32 @@ internal fun MiuixBatchEditScreen(
     var editRemark by remember { mutableStateOf("") }
     var editExcludeEnabled by remember { mutableStateOf(false) }
     var editExcludeValue by remember { mutableStateOf(false) }
+    var editExcludeStatsEnabled by remember { mutableStateOf(false) }
+    var editExcludeStatsValue by remember { mutableStateOf(false) }
+    var editReconciledEnabled by remember { mutableStateOf(false) }
+    var editReconciledValue by remember { mutableStateOf(false) }
+    var showMigrateDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var availableLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    val allSelectedReconciled = remember(selectedTransactions) {
+        selectedTransactions.isNotEmpty() && selectedTransactions.all { it.reconciled }
+    }
+    val allSelectedExcludedStats = remember(selectedTransactions) {
+        selectedTransactions.isNotEmpty() && selectedTransactions.all { it.excludeFromStats }
+    }
+    val allSelectedExcludedBudget = remember(selectedTransactions) {
+        selectedTransactions.isNotEmpty() && selectedTransactions.all { it.excludeFromBudget }
+    }
+    LaunchedEffect(Unit) {
+        availableLedgers = withContext(Dispatchers.IO) {
+            try {
+                AppDatabase.getDatabase(appContext).ledgerDao().getAllLedgersSync()
+                    .filter { it.id > 0 && it.type != LedgerEntity.TYPE_AA }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+    }
 
     // 筛选词或底层数据变化后，自动剔除已不可见的选中项。
     LaunchedEffect(visibleIds) {
@@ -201,6 +256,10 @@ internal fun MiuixBatchEditScreen(
         editRemark = ""
         editExcludeEnabled = false
         editExcludeValue = false
+        editExcludeStatsEnabled = false
+        editExcludeStatsValue = false
+        editReconciledEnabled = false
+        editReconciledValue = false
     }
 
     fun buildEditSpec(): BulkEditSpec? {
@@ -224,6 +283,14 @@ internal fun MiuixBatchEditScreen(
         if (editExcludeEnabled) {
             spec.hasExcludeFromBudget = true
             spec.excludeFromBudget = editExcludeValue
+        }
+        if (editExcludeStatsEnabled) {
+            spec.hasExcludeFromStats = true
+            spec.excludeFromStats = editExcludeStatsValue
+        }
+        if (editReconciledEnabled) {
+            spec.hasReconciled = true
+            spec.reconciled = editReconciledValue
         }
         val error = spec.validate()
         if (error != null) {
@@ -308,9 +375,316 @@ internal fun MiuixBatchEditScreen(
         )
     }
 
-    MiuixAdaptiveScaffold(title = "批量编辑", onBack = onBack) { paddingValues, listState ->
+    fun requestMergePreview() {
+        if (busy) return
+        if (effectiveSelectedIds.size < 2) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请至少选择两笔账单再合并")
+            return
+        }
+        val ids = effectiveSelectedIds.toList()
+        busy = true
+        TransactionMergeManager.preview(
+            appContext,
+            ids,
+            TransactionMergeManager.Callback { preview ->
+                busy = false
+                if (preview.ok) {
+                    mergePreview = preview
+                    showMergeConfirm = true
+                } else {
+                    HapticUtils.reject(hostView)
+                    MiuixToastHelper.showLong(appContext, preview.message)
+                }
+            }
+        )
+    }
+
+    fun confirmMerge() {
+        if (busy) return
+        showMergeConfirm = false
+        val ids = effectiveSelectedIds.toList()
+        busy = true
+        TransactionMergeManager.merge(
+            appContext,
+            ids,
+            TransactionMergeManager.Callback { result ->
+                busy = false
+                mergeUndoAvailable = result.undoAvailable && result.success
+                lastMergedCount = result.mergedCount
+                MiuixToastHelper.showLong(appContext, result.message)
+                if (result.success) {
+                    HapticUtils.confirm(hostView)
+                    selectedIds = emptySet()
+                    showEditPanel = false
+                    mergePreview = null
+                } else {
+                    HapticUtils.reject(hostView)
+                }
+            }
+        )
+    }
+
+    fun markSelectedPendingReimburse() {
+        if (busy) return
+        if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请先选择要标记的支出账单")
+            return
+        }
+        val ids = effectiveSelectedIds.toList()
+        busy = true
+        ReconcileMarkerManager.markPendingReimburse(
+            appContext,
+            ids,
+            ReconcileMarkerManager.Callback { result ->
+                busy = false
+                MiuixToastHelper.showLong(appContext, result.message)
+                if (result.success) {
+                    HapticUtils.confirm(hostView)
+                    selectedIds = emptySet()
+                    showEditPanel = false
+                } else {
+                    HapticUtils.reject(hostView)
+                }
+            }
+        )
+    }
+
+    fun toggleReconciled() {
+        if (busy) return
+        if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请先选择要标记的账单")
+            return
+        }
+        val ids = effectiveSelectedIds.toList()
+        val nextValue = !allSelectedReconciled
+        busy = true
+        ReconcileMarkerManager.setReconciled(
+            appContext, ids, nextValue,
+            ReconcileMarkerManager.Callback { result ->
+                busy = false
+                MiuixToastHelper.showLong(appContext, result.message)
+                if (result.success) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+            }
+        )
+    }
+
+    fun quickToggleExclude(stats: Boolean) {
+        if (busy) return
+        if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请先选择要修改的账单")
+            return
+        }
+        val spec = BulkEditSpec()
+        if (stats) {
+            spec.hasExcludeFromStats = true
+            spec.excludeFromStats = !allSelectedExcludedStats
+        } else {
+            spec.hasExcludeFromBudget = true
+            spec.excludeFromBudget = !allSelectedExcludedBudget
+        }
+        val ids = effectiveSelectedIds.toList()
+        busy = true
+        BulkTransactionManager.applyEdits(
+            appContext, ids, spec,
+            BulkTransactionManager.Callback<BulkEditResult> { result ->
+                busy = false
+                MiuixToastHelper.showLong(appContext, result.message)
+                if (result.failedCount == 0 && result.successCount > 0) HapticUtils.confirm(hostView)
+                else HapticUtils.reject(hostView)
+            }
+        )
+    }
+
+    fun migrateSelectedTo(targetLedgerId: Long) {
+        if (busy) return
+        if (effectiveSelectedIds.isEmpty()) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请先选择要迁移的账单")
+            return
+        }
+        showMigrateDialog = false
+        val ids = effectiveSelectedIds.toList()
+        busy = true
+        BulkTransactionManager.migrateLedger(
+            appContext, ids, targetLedgerId,
+            BulkTransactionManager.Callback<BulkEditResult> { result ->
+                busy = false
+                MiuixToastHelper.showLong(appContext, result.message)
+                if (result.failedCount == 0 && result.successCount > 0) {
+                    HapticUtils.confirm(hostView)
+                    selectedIds = emptySet()
+                    showEditPanel = false
+                } else {
+                    HapticUtils.reject(hostView)
+                }
+            }
+        )
+    }
+
+    fun exportSelected(mode: Int) {
+        if (busy) return
+        if (selectedTransactions.isEmpty()) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请先选择要导出的账单")
+            return
+        }
+        showExportDialog = false
+        busy = true
+        BatchTransactionExporter.export(
+            appContext, selectedTransactions, mode,
+            object : BatchTransactionExporter.Callback {
+                override fun onComplete(success: Boolean, outputPath: String?, message: String?) {
+                    busy = false
+                    if (success) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                    MiuixToastHelper.showLong(appContext, message ?: if (success) "导出成功" else "导出失败")
+                }
+            }
+        )
+    }
+
+    fun associateSelectedRefund() {
+        if (busy) return
+        val pair = refundAssociatePair
+        if (pair == null) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "请选择 1 笔有剩余可抵金额的支出 + 1 笔收入账单")
+            return
+        }
+        val (expense, income) = pair
+        val amount = minOf(income.amount, expense.remainingReimbursableAmount)
+        if (amount <= 0.004) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(appContext, "该支出已无可抵扣金额")
+            return
+        }
+        busy = true
+        // 统一走 FinanceViewModel.offsetRefundToOriginal：只写原单抵扣，绝不再动资产余额，并把退款收入置为不计统计
+        viewModel.offsetRefundToOriginal(expense.id, income.id, amount) { ok ->
+            busy = false
+            if (ok) {
+                HapticUtils.confirm(hostView)
+                MiuixToastHelper.showLong(
+                    appContext,
+                    "已关联抵扣 ${String.format(Locale.CHINA, "%.2f", amount)}，退款收入已设为不计统计"
+                )
+                selectedIds = emptySet()
+                showEditPanel = false
+            } else {
+                HapticUtils.reject(hostView)
+                MiuixToastHelper.showLong(appContext, "关联抵扣失败，请检查原单剩余可抵金额")
+            }
+        }
+    }
+
+    fun performMergeUndo() {
+        if (busy) return
+        busy = true
+        TransactionMergeManager.undoLastMerge(
+            appContext,
+            TransactionMergeManager.Callback { result ->
+                busy = false
+                if (result.success) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                mergeUndoAvailable = false
+                lastMergedCount = 0
+                MiuixToastHelper.showLong(appContext, result.message)
+            }
+        )
+    }
+
+    val useCouiFloatingToolbar = MiuixTheme.isCoui && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val toolbarItems = if (useCouiFloatingToolbar) {
+        listOf(
+            CouiFloatingToolbarItem(
+                value = "edit",
+                label = if (showEditPanel) "收起" else "修改",
+                icon = CouiIcons.Outlined.Pen,
+                enabled = !busy && selectedCount > 0
+            ),
+            CouiFloatingToolbarItem(
+                value = "reimburse",
+                label = "待报销",
+                icon = CouiIcons.Outlined.Info,
+                enabled = !busy && selectedCount > 0
+            ),
+            CouiFloatingToolbarItem(
+                value = "merge",
+                label = "合并",
+                icon = CouiIcons.Outlined.LayoutSpliced,
+                enabled = !busy && selectedCount >= 2
+            ),
+            CouiFloatingToolbarItem(
+                value = "delete",
+                label = "删除",
+                icon = CouiIcons.Outlined.Delete,
+                enabled = !busy && selectedCount > 0
+            ),
+            CouiFloatingToolbarItem(
+                value = "refund",
+                label = "抵扣",
+                icon = CouiIcons.Outlined.CloudLink,
+                enabled = !busy && refundAssociatePair != null
+            ),
+            CouiFloatingToolbarItem(
+                value = "reconcile",
+                label = if (allSelectedReconciled) "取消核对" else "已核对",
+                icon = CouiIcons.Outlined.Info,
+                enabled = !busy && selectedCount > 0
+            ),
+            CouiFloatingToolbarItem(
+                value = "migrate",
+                label = "迁移",
+                icon = CouiIcons.Outlined.Pen,
+                enabled = !busy && selectedCount > 0
+            ),
+            CouiFloatingToolbarItem(
+                value = "export",
+                label = "导出",
+                icon = CouiIcons.Outlined.Info,
+                enabled = !busy && selectedCount > 0
+            )
+        )
+    } else emptyList()
+
+    val batchListState = rememberLazyListState()
+    MiuixAdaptiveScaffold(
+        title = "批量编辑",
+        onBack = onBack,
+        listState = batchListState,
+        bottomBar = {
+            if (useCouiFloatingToolbar) {
+                CouiFloatingToolbar(
+                    items = toolbarItems,
+                    onItemClick = { action ->
+                        when (action) {
+                            "edit" -> if (!busy && effectiveSelectedIds.isNotEmpty()) {
+                                showEditPanel = !showEditPanel
+                                if (showEditPanel) {
+                                    scope.launch { batchListState.animateScrollToItem(0) }
+                                }
+                            }
+                            "reimburse" -> markSelectedPendingReimburse()
+                            "merge" -> requestMergePreview()
+                            "delete" -> if (!busy && effectiveSelectedIds.isNotEmpty()) {
+                                showDeleteConfirm = true
+                            }
+                            "refund" -> associateSelectedRefund()
+                            "reconcile" -> toggleReconciled()
+                            "migrate" -> if (!busy && effectiveSelectedIds.isNotEmpty()) showMigrateDialog = true
+                            "export" -> if (!busy && effectiveSelectedIds.isNotEmpty()) showExportDialog = true
+                        }
+                    },
+                    visible = selectedCount > 0
+                )
+            }
+        }
+    ) { paddingValues, listState ->
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -508,6 +882,65 @@ internal fun MiuixBatchEditScreen(
                                     }
                                 }
 
+                                EditSwitchRow(
+                                    title = "不计收支统计",
+                                    subtitle = "独立于预算标记，不影响资产余额",
+                                    checked = editExcludeStatsEnabled,
+                                    onCheckedChange = { editExcludeStatsEnabled = it }
+                                )
+                                if (editExcludeStatsEnabled) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "新值：${if (editExcludeStatsValue) "不计入收支统计" else "计入收支统计"}",
+                                                fontSize = 13.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Switch(
+                                            checked = editExcludeStatsValue,
+                                            onCheckedChange = {
+                                                HapticUtils.toggle(hostView, it)
+                                                editExcludeStatsValue = it
+                                            }
+                                        )
+                                    }
+                                }
+                                EditSwitchRow(
+                                    title = "已核对",
+                                    subtitle = "已核对徽章，不影响余额、统计与预算",
+                                    checked = editReconciledEnabled,
+                                    onCheckedChange = { editReconciledEnabled = it }
+                                )
+                                if (editReconciledEnabled) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "新值：${if (editReconciledValue) "已核对" else "未核对"}",
+                                                fontSize = 13.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Switch(
+                                            checked = editReconciledValue,
+                                            onCheckedChange = {
+                                                HapticUtils.toggle(hostView, it)
+                                                editReconciledValue = it
+                                            }
+                                        )
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -577,7 +1010,9 @@ internal fun MiuixBatchEditScreen(
                             add(dateText)
                             add(typeLabel(tx.type))
                             if (!assetName.isNullOrBlank()) add("账户：$assetName")
+                            if (tx.originalAmount > tx.amount + 0.004) add("原价 ${"%.2f".format(tx.originalAmount)}")
                             if (remark.isNotEmpty()) add("备注：$remark")
+                            if (tx.reconciled) add("已核对")
                         }
 
                         MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -662,7 +1097,8 @@ internal fun MiuixBatchEditScreen(
                 }
             }
 
-            // 底部操作栏（悬浮在列表上方，列表底部预留了足够 contentPadding）
+            // 底部操作栏（COUI API 34+ 主操作由官方 FloatingToolbar 承担，此处仅在撤销/忙碌态展示状态条）
+            if (!useCouiFloatingToolbar || undoAvailable || mergeUndoAvailable || busy) {
             MiuixSubPageCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -695,17 +1131,112 @@ internal fun MiuixBatchEditScreen(
                             )
                         }
                     }
+                    if (mergeUndoAvailable) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "最近合并 $lastMergedCount 笔，5 分钟内可撤销",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                text = "撤销合并",
+                                onClick = { performMergeUndo() },
+                                enabled = !busy,
+                                colors = ButtonDefaults.textButtonColorsPrimary()
+                            )
+                        }
+                    }
                     if (busy) {
                         Text(
-                            text = if (undoAvailable) "正在撤销，请稍候…" else "正在处理，请稍候…",
+                            text = if (undoAvailable || mergeUndoAvailable) "正在撤销，请稍候…" else "正在处理，请稍候…",
                             fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+                    if (!useCouiFloatingToolbar) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(
+                            text = if (allSelectedReconciled) "取消核对" else "已核对",
+                            onClick = { toggleReconciled() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = "迁移账本",
+                            onClick = { if (!busy && selectedCount > 0) showMigrateDialog = true },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = "导出所选",
+                            onClick = { if (!busy && selectedCount > 0) showExportDialog = true },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(
+                            text = if (allSelectedExcludedStats) "计收支" else "不计收支",
+                            onClick = { quickToggleExclude(true) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = if (allSelectedExcludedBudget) "计预算" else "不计预算",
+                            onClick = { quickToggleExclude(false) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = "反选",
+                            onClick = {
+                                if (!busy) {
+                                    selectedIds = filteredList.map { it.id }.toSet() - effectiveSelectedIds
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && filteredList.isNotEmpty(),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(
+                            text = "标记待报销",
+                            onClick = { markSelectedPendingReimburse() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = "关联抵扣",
+                            onClick = { associateSelectedRefund() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && refundAssociatePair != null,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TextButton(
                             text = if (showEditPanel) "收起修改" else "批量修改",
@@ -726,6 +1257,13 @@ internal fun MiuixBatchEditScreen(
                             colors = ButtonDefaults.textButtonColorsPrimary()
                         )
                         TextButton(
+                            text = "合并所选",
+                            onClick = { requestMergePreview() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy && selectedCount >= 2,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
                             text = "删除所选",
                             onClick = {
                                 if (!busy) {
@@ -738,6 +1276,160 @@ internal fun MiuixBatchEditScreen(
                             },
                             modifier = Modifier.weight(1f),
                             enabled = !busy && selectedCount > 0
+                        )
+                    }
+                    }
+                }
+            }
+            }
+        }
+
+        // 迁移账本弹窗
+        WindowDialog(
+            show = showMigrateDialog,
+            title = "迁移到其他账本",
+            summary = "仅修改账单所属账本，不改变金额、资产余额与报销/退款字段",
+            onDismissRequest = { if (!busy) showMigrateDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (availableLedgers.isEmpty()) {
+                    Text(
+                        text = "暂无可迁移的普通账本",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                } else {
+                    availableLedgers.forEach { ledger ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable(enabled = !busy) { migrateSelectedTo(ledger.id) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = ledger.name + if (ledger.description.isNotBlank()) " · ${ledger.description}" else "",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    text = "取消",
+                    onClick = { if (!busy) showMigrateDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                )
+            }
+        }
+
+        // 导出所选弹窗：合并 Excel / 每笔独立 Excel / 长图小票
+        WindowDialog(
+            show = showExportDialog,
+            title = "导出所选账单（${selectedTransactions.size} 笔）",
+            summary = "选择导出格式，文件保存在应用专属文档目录 exports 下",
+            onDismissRequest = { if (!busy) showExportDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    BatchTransactionExporter.MODE_MERGED_EXCEL to "合并为一个 Excel 文件",
+                    BatchTransactionExporter.MODE_EACH_EXCEL to "每笔账单生成独立 Excel",
+                    BatchTransactionExporter.MODE_RECEIPT_IMAGE to "生成长图小票（PNG）"
+                ).forEach { (mode, label) ->
+                    TextButton(
+                        text = label,
+                        onClick = { exportSelected(mode) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
+                TextButton(
+                    text = "取消",
+                    onClick = { if (!busy) showExportDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                )
+            }
+        }
+
+        // 合并确认预览弹窗：展示合并后的金额、分类、时间与字段合并规则
+        val preview = mergePreview
+        WindowDialog(
+            show = showMergeConfirm && preview != null,
+            title = "确认合并所选账单？",
+            summary = preview?.message ?: "",
+            onDismissRequest = {
+                if (!busy) {
+                    showMergeConfirm = false
+                }
+            }
+        ) {
+            if (preview != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "合并后：${if (preview.type == 1) "收入" else "支出"} " +
+                            String.format(Locale.CHINA, "%s%.2f", sym, preview.mergedAmount) +
+                            " · 分类「${preview.category.ifBlank { "未分类" }}」" +
+                            (if (preview.subCategory.isNotBlank()) " / ${preview.subCategory}" else ""),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "时间取最新一笔（${dateFmt.format(Date(preview.date))}），标签取并集（最多 5 个），备注去重拼接；" +
+                            "其它账单会被删除并新增一笔合并账单，同一账户的资产余额净变化为 0。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    if (preview.tags.isNotBlank()) {
+                        Text(
+                            text = "合并后标签：${preview.tags}",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    if (preview.remark.isNotBlank()) {
+                        Text(
+                            text = "合并后备注：${preview.remark}",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    Text(
+                        text = "仅同账本、同收支类型、同账户、同币种且未关联报销/退款/报销单/大件/存钱计划的简单账单可合并；" +
+                            "合并后 5 分钟内可撤销。",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showMergeConfirm = false },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy
+                        )
+                        TextButton(
+                            text = "确认合并",
+                            onClick = { confirmMerge() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !busy,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
                         )
                     }
                 }

@@ -161,23 +161,42 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
                             }
-                            currentHighlight.items.forEach { item ->
+                            currentHighlight.resolvedSections().forEach { section ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "•",
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp,
+                                        text = section.title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MiuixTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = item,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 21.sp,
-                                        color = MiuixTheme.colorScheme.onSurface
+                                        text = "${section.items.size} 条",
+                                        fontSize = 11.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
+                                }
+                                section.items.forEach { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "•",
+                                            fontSize = 14.sp,
+                                            lineHeight = 21.sp,
+                                            color = MiuixTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = item,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 21.sp,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -227,23 +246,42 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
-                                    historyItem.items.forEach { line ->
+                                    historyItem.resolvedSections().forEach { section ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "•",
-                                                fontSize = 13.5.sp,
-                                                lineHeight = 20.sp,
+                                                text = section.title,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MiuixTheme.colorScheme.primary
                                             )
                                             Text(
-                                                text = line,
-                                                fontSize = 13.5.sp,
-                                                lineHeight = 20.sp,
-                                                color = MiuixTheme.colorScheme.onSurface
+                                                text = "${section.items.size} 条",
+                                                fontSize = 10.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
+                                        }
+                                        section.items.forEach { line ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "•",
+                                                    fontSize = 13.5.sp,
+                                                    lineHeight = 20.sp,
+                                                    color = MiuixTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = line,
+                                                    fontSize = 13.5.sp,
+                                                    lineHeight = 20.sp,
+                                                    color = MiuixTheme.colorScheme.onSurface
+                                                )
+                                            }
                                         }
                                     }
                                 }

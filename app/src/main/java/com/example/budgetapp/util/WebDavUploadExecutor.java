@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -30,6 +32,7 @@ import okhttp3.Response;
  */
 public final class WebDavUploadExecutor {
 
+    private static final Logger LOGGER = Logger.getLogger("WebDavUploadExecutor");
     private static final MediaType ZIP_MEDIA_TYPE = MediaType.parse("application/zip");
     private static final MediaType TEXT_MEDIA_TYPE = MediaType.parse("text/plain; charset=utf-8");
 
@@ -160,6 +163,8 @@ public final class WebDavUploadExecutor {
             return response.code();
         } catch (Exception e) {
             // 与原行为一致：MKCOL 失败不立即中断，后续 PUT 的真实错误码会给出准确提示
+            LOGGER.log(Level.FINE, "WebDAV MKCOL failed: " + e.getClass().getSimpleName()
+                    + " - " + e.getMessage());
             return -1;
         }
     }
@@ -216,6 +221,8 @@ public final class WebDavUploadExecutor {
             }
         } catch (Exception e) {
             // 与原 sendWebDavMove 行为一致：网络异常视为 MOVE 不可用，回退覆盖 PUT
+            LOGGER.log(Level.FINE, "WebDAV MOVE failed, fallback to PUT: "
+                    + e.getClass().getSimpleName() + " - " + e.getMessage());
             return 405;
         }
     }
@@ -230,7 +237,9 @@ public final class WebDavUploadExecutor {
             try (Response ignored = client.newCall(request).execute()) {
                 // 仅清理远端 .tmp，尽力而为
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            LOGGER.log(Level.FINE, "WebDAV DELETE tmp failed: "
+                    + e.getClass().getSimpleName() + " - " + e.getMessage());
         }
     }
 }

@@ -46,6 +46,7 @@ import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.WindowBottomSheet
 import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.miuix.bookaVerticalScroll
 import com.example.budgetapp.refund.RefundMatchEngine
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TagManager
@@ -63,8 +64,6 @@ import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDialogButton
 import com.example.budgetapp.design.GlassDialogButtonRole
 import com.example.budgetapp.design.GlassIconButton
-import com.example.budgetapp.design.LocalContentColor
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -75,6 +74,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import com.example.budgetapp.design.LocalContentColor
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 「账单详情」底部弹窗（记账页点击账单后展示，替代直接进入编辑页）。
@@ -218,52 +219,65 @@ internal fun MiuixBillDetailSheet(
         }
     }
 
-    if (showDeleteConfirm && tx != null) {
-        WindowDialog(
-            show = true,
-            title = "删除账单",
-            summary = "确定要删除这条记录吗？删除后将无法恢复。",
-            onDismissRequest = { showDeleteConfirm = false }
+    var lastDeleteTx by remember { mutableStateOf(tx) }
+    LaunchedEffect(showDeleteConfirm, tx) {
+        if (showDeleteConfirm && tx != null) lastDeleteTx = tx
+    }
+    val deleteTx = if (showDeleteConfirm && tx != null) tx else lastDeleteTx
+    WindowDialog(
+        show = showDeleteConfirm && tx != null,
+        title = "删除账单",
+        summary = "确定要删除这条记录吗？删除后将无法恢复。",
+        onDismissRequest = { showDeleteConfirm = false }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            GlassDialogButton(
+                onClick = { showDeleteConfirm = false },
+                modifier = Modifier.weight(1f)
             ) {
-                GlassDialogButton(
-                    onClick = { showDeleteConfirm = false },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("取消", style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = {
-                        viewModel.deleteTransaction(tx) { ok ->
-                            showDeleteConfirm = false
-                            if (ok == true) {
-                                MiuixToastHelper.showShort(context, "账单已删除")
-                                onDismiss()
-                            }
+                Text("取消", style = MiuixTheme.textStyles.button)
+            }
+            GlassDialogButton(
+                onClick = {
+                    val target = deleteTx ?: return@GlassDialogButton
+                    viewModel.deleteTransaction(target) { ok ->
+                        showDeleteConfirm = false
+                        if (ok == true) {
+                            MiuixToastHelper.showShort(context, "账单已删除")
+                            onDismiss()
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive
-                ) {
-                    Text("删除", style = MiuixTheme.textStyles.button)
-                }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Destructive
+            ) {
+                Text("删除", style = MiuixTheme.textStyles.button)
             }
         }
     }
-    if (refundOffsetTarget != null && tx != null) {
-        val candidate = refundOffsetTarget!!
-        val expense = candidate.expense
-        val offsetAmount = minOf(tx.amount, expense.getRemainingReimbursableAmount())
+    var lastRefundTarget by remember { mutableStateOf(refundOffsetTarget) }
+    var lastRefundTx by remember { mutableStateOf(tx) }
+    LaunchedEffect(refundOffsetTarget, tx) {
+        if (refundOffsetTarget != null && tx != null) {
+            lastRefundTarget = refundOffsetTarget
+            lastRefundTx = tx
+        }
+    }
+    val activeRefundCandidate = refundOffsetTarget ?: lastRefundTarget
+    val activeRefundTx = if (refundOffsetTarget != null && tx != null) tx else lastRefundTx
+    val refundSummary = if (activeRefundCandidate != null && activeRefundTx != null) {
+        val expense = activeRefundCandidate.expense
+        val offsetAmount = minOf(activeRefundTx.amount, expense.getRemainingReimbursableAmount())
             .coerceAtLeast(0.0)
         val expenseSymbol = expense.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
         val expenseDate = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(expense.date))
-        WindowDialog(
-            show = true,
-            title = "抵扣原单",
-            summary = String.format(
+        Triple(
+            expense,
+            offsetAmount,
+            String.format(
                 Locale.CHINA,
                 "把本笔退款的 %s%.2f 抵扣到「%s」%s%.2f（%s）的支出。\n抵扣后原单净支出减少，账户余额不变（退款流水已另行入账，不会重复加钱）。",
                 expenseSymbol,
@@ -272,38 +286,44 @@ internal fun MiuixBillDetailSheet(
                 expenseSymbol,
                 expense.amount,
                 expenseDate
-            ),
-            onDismissRequest = { refundOffsetTarget = null }
+            )
+        )
+    } else null
+    WindowDialog(
+        show = refundOffsetTarget != null && tx != null,
+        title = "抵扣原单",
+        summary = refundSummary?.third,
+        onDismissRequest = { refundOffsetTarget = null }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            GlassDialogButton(
+                onClick = { refundOffsetTarget = null },
+                modifier = Modifier.weight(1f)
             ) {
-                GlassDialogButton(
-                    onClick = { refundOffsetTarget = null },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("取消", style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = {
-                        val refundId = tx.id
-                        refundOffsetTarget = null
-                        HapticUtils.confirm(hostView)
-                        viewModel.offsetRefundToOriginal(expense.id, refundId, offsetAmount) { ok ->
-                            if (ok == true) {
-                                MiuixToastHelper.showShort(context, "已抵扣原单")
-                                onDismiss()
-                            } else {
-                                MiuixToastHelper.showShort(context, "抵扣失败，请稍后重试")
-                            }
+                Text("取消", style = MiuixTheme.textStyles.button)
+            }
+            GlassDialogButton(
+                onClick = {
+                    val refundId = activeRefundTx?.id ?: return@GlassDialogButton
+                    val summaryTriple = refundSummary ?: return@GlassDialogButton
+                    refundOffsetTarget = null
+                    HapticUtils.confirm(hostView)
+                    viewModel.offsetRefundToOriginal(summaryTriple.first.id, refundId, summaryTriple.second) { ok ->
+                        if (ok == true) {
+                            MiuixToastHelper.showShort(context, "已抵扣原单")
+                            onDismiss()
+                        } else {
+                            MiuixToastHelper.showShort(context, "抵扣失败，请稍后重试")
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary
-                ) {
-                    Text("确认抵扣", style = MiuixTheme.textStyles.button)
-                }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Primary
+            ) {
+                Text("确认抵扣", style = MiuixTheme.textStyles.button)
             }
         }
     }
@@ -323,6 +343,7 @@ private fun BillDetailBody(
     onOpenDay: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
+    val context = LocalContext.current
     val colors = MiuixTheme.colorScheme
     val symbol = tx.currencySymbol?.takeIf { it.isNotEmpty() } ?: "¥"
     val isTransfer = tx.type == 2 || tx.category == "资产互转"
@@ -380,6 +401,12 @@ private fun BillDetailBody(
     }
 
     val isPending = tx.reimburseStatus == Transaction.REIMBURSE_PENDING
+    var showReconcile by remember(tx.id) { mutableStateOf(false) }
+    val reconciledOut = if (tx.type == 0) tx.reimbursedAmount.coerceAtLeast(0.0) else 0.0
+    val netAmount = if (tx.type == 0) (tx.amount - reconciledOut).coerceAtLeast(0.0) else tx.amount
+    val reimburseLinkedCount = if (reconciledOut > 0.004 || tx.reimburseStatus == Transaction.REIMBURSE_DONE) 1 else 0
+    val candidateLinkedCount = if (tx.type == 1) refundCandidates.size else 0
+    val relationCount = reimburseLinkedCount
     val actions = buildList {
         if (!isTransfer) {
             add(
@@ -482,7 +509,7 @@ private fun BillDetailBody(
             .fillMaxWidth()
             .navigationBarsPadding()
             .heightIn(max = 620.dp)
-            .verticalScroll(rememberScrollState())
+            .bookaVerticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -574,8 +601,104 @@ private fun BillDetailBody(
                     Text(
                         text = remarkText,
                         style = MiuixTheme.textStyles.body2,
-                        color = colors.onSurface
+                        color = colors.onSurface,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+
+        // 「关联与对账」统一卡片：展示净额、已抵扣/报销、关联笔数，点开查看对账明细
+        if (tx.type == 0 || tx.type == 1) {
+            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showReconcile = !showReconcile }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "关联与对账",
+                                style = MiuixTheme.textStyles.body2,
+                                color = colors.primary
+                            )
+                            Text(
+                                text = buildString {
+                                    append("关联 $relationCount 笔 · 对账净额 ${symbol}${String.format(Locale.CHINA, "%.2f", netAmount)}")
+                                    if (tx.type == 1 && candidateLinkedCount > 0) {
+                                        append(" · 候选 $candidateLinkedCount 笔")
+                                    }
+                                },
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colors.onSurfaceVariantSummary
+                            )
+                        }
+                        Text(
+                            text = if (showReconcile) "收起" else "查看",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colors.primary
+                        )
+                    }
+                    if (showReconcile) {
+                        HorizontalDivider(color = colors.dividerLine.copy(alpha = 0.5f))
+                        ReconcileRow("原始金额", "$symbol${String.format(Locale.CHINA, "%.2f", tx.amount)}")
+                        if (tx.type == 0) {
+                            ReconcileRow(
+                                "已报销 / 抵扣",
+                                "-$symbol${String.format(Locale.CHINA, "%.2f", reconciledOut)}"
+                            )
+                            ReconcileRow(
+                                "对账净额",
+                                "$symbol${String.format(Locale.CHINA, "%.2f", netAmount)}"
+                            )
+                            val statusText = when {
+                                tx.reimburseStatus == Transaction.REIMBURSE_PENDING -> "待报销"
+                                tx.reimburseStatus == Transaction.REIMBURSE_DONE -> "已报销"
+                                reconciledOut > 0.004 -> "已部分抵扣"
+                                else -> "未关联报销 / 退款"
+                            }
+                            ReconcileRow("报销关联", statusText)
+                        } else {
+                            ReconcileRow(
+                                "疑似退款原单",
+                                if (candidateLinkedCount > 0) "$candidateLinkedCount 笔候选（仅提示，不自动抵扣）"
+                                else "暂无候选原单"
+                            )
+                            ReconcileRow(
+                                "退款处理",
+                                "退款入账后不会再次改动资产余额；抵扣只冲减原单净支出"
+                            )
+                        }
+                        Text(
+                            text = if (tx.type == 0) {
+                                "提示：在报销单中按整单到账 / 撤销时由报销单统一核对，不重复记收入。"
+                            } else {
+                                "提示：可在下方「疑似退款原单」中手动选择原单抵扣，避免重复计入收支。"
+                            },
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = colors.onSurfaceVariantSummary
+                        )
+                        Text(
+                            text = if (tx.type == 0) "打开报销与退款管理 ›" else "打开关联冲抵管理 ›",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    com.example.budgetapp.miuix.MiuixReimburseActivity.start(
+                                        context
+                                    )
+                                }
+                                .padding(horizontal = 2.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -717,6 +840,30 @@ private fun BillDetailBody(
     }
 }
 
+@Composable
+private fun ReconcileRow(label: String, value: String) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote2,
+            color = colors.onSurfaceVariantSummary,
+            modifier = Modifier.width(96.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MiuixTheme.textStyles.footnote2,
+            color = colors.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 /** Miuix 规范状态标签：12% 底色 + 6dp 圆角。 */
 @Composable
 private fun BillStatusTag(
@@ -800,6 +947,8 @@ private fun cloneTransaction(src: Transaction): Transaction {
     copy.payerLabel = src.payerLabel
     copy.excludeFromBudget = src.excludeFromBudget
     copy.excludeFromStats = src.excludeFromStats
+    copy.originalAmount = src.originalAmount
+    copy.reconciled = src.reconciled
     copy.isSettled = src.isSettled
     copy.recurringRuleId = src.recurringRuleId
     copy.scheduledExecuteTime = src.scheduledExecuteTime

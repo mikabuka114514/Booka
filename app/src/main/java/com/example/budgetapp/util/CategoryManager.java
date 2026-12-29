@@ -47,6 +47,8 @@ public class CategoryManager {
         saveList(context, KEY_EXPENSE, toSave);
         applyScopeChanges(context, LedgerItemScope.KIND_EXPENSE_CATEGORY, oldList, toSave);
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -59,6 +61,8 @@ public class CategoryManager {
         saveList(context, KEY_INCOME, toSave);
         applyScopeChanges(context, LedgerItemScope.KIND_INCOME_CATEGORY, oldList, toSave);
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -152,6 +156,8 @@ public class CategoryManager {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_ENABLE_SUB_CATEGORY, enabled).apply();
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -224,6 +230,8 @@ public class CategoryManager {
         }
         if (!addedExpense.isEmpty() || !addedIncome.isEmpty()) {
             com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
             scheduleAnchorRebuild(context);
         }
     }
@@ -248,6 +256,25 @@ public class CategoryManager {
             }
         }
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
+        scheduleAnchorRebuild(context);
+    }
+
+    /** 删除分类时清空其二级分类配置（不影响其它分类）。 */
+    public static void clearSubCategories(Context context, String parentCategory) {
+        if (context == null || parentCategory == null) return;
+        List<String> oldSubs = getSubCategories(context, parentCategory);
+        saveList(context, "sub_cat_" + parentCategory, new ArrayList<>());
+        for (String sub : oldSubs) {
+            if (sub != null) {
+                LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_SUBCATEGORY,
+                        parentCategory + "::" + sub);
+            }
+        }
+        com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -327,6 +354,8 @@ public class CategoryManager {
         }
         editor.apply();
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -341,6 +370,8 @@ public class CategoryManager {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_ENABLE_DETAILED_CATEGORY, enabled).apply();
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
     }
 
     // 【新增】标准预设分类开关状态
@@ -353,6 +384,8 @@ public class CategoryManager {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_ENABLE_PRESET_CATEGORY, enabled).apply();
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 
@@ -382,6 +415,8 @@ public class CategoryManager {
 
     public static void triggerPostBatchSync(Context context) {
         com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
+        com.example.budgetapp.events.LedgerChangeBus.publish(
+                com.example.budgetapp.events.LedgerChangeEvent.CATEGORY_CATALOG);
         scheduleAnchorRebuild(context);
     }
 

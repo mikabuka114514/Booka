@@ -1,4 +1,4 @@
-﻿package com.example.budgetapp.miuix
+package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
@@ -33,6 +33,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,12 +57,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.example.budgetapp.design.HorizontalDivider
-import com.example.budgetapp.design.ButtonDefaults
-import com.example.budgetapp.design.Text
-import com.example.budgetapp.design.ArrowPreference
-import com.example.budgetapp.design.GlassDropdownPreference
-import com.example.budgetapp.design.SwitchPreference
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,8 +92,15 @@ import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.util.LocationHelper
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
+import com.example.budgetapp.validation.OpenItemValidationPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -265,12 +269,18 @@ private fun MiuixRecordEditorScreen(
     var initializedFromExisting by remember { mutableStateOf(false) }
     var typeTabIndex by remember { mutableIntStateOf(0) } // 0=支出, 1=收入, 2=负债, 3=借出
     var amountText by remember { mutableStateOf("") }
+    var discountOriginalAmount by remember { mutableStateOf(0.0) }
+    var showDiscountDialog by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(expenseCategories.firstOrNull() ?: "餐饮") }
     var selectedSubCategory by remember { mutableStateOf("") }
     var customCategoryText by remember { mutableStateOf("") }
     var targetObjectText by remember { mutableStateOf("") }
     var locationText by remember { mutableStateOf("") }
     var payerLabelText by remember { mutableStateOf("") }
+    var payerRoles by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showPayerRoleManager by remember { mutableStateOf(false) }
+    var payerRoleInput by remember { mutableStateOf("") }
+    var payerRoleEditingOld by remember { mutableStateOf<String?>(null) }
     var remarkText by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
     var excludeFromBudget by remember { mutableStateOf(false) }
@@ -293,6 +303,9 @@ private fun MiuixRecordEditorScreen(
     var ledgerInitialized by remember { mutableStateOf(false) }
     val selectedLedgerEntity = remember(selectableLedgers, selectedLedgerId) {
         selectableLedgers.firstOrNull { it.id == selectedLedgerId }
+    }
+    LaunchedEffect(selectedLedgerId) {
+        payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(context, selectedLedgerId)
     }
     val isAaLedgerSelected = !isEditMode && isMultiLedgerEnabled && (selectedLedgerEntity?.isAaMode == true)
     LaunchedEffect(isAaLedgerSelected) {
@@ -331,6 +344,7 @@ private fun MiuixRecordEditorScreen(
     fun formSignature(): String = listOf(
         typeTabIndex.toString(),
         amountText,
+        discountOriginalAmount.toString(),
         selectedCategory,
         selectedSubCategory,
         customCategoryText,
@@ -352,42 +366,32 @@ private fun MiuixRecordEditorScreen(
     ).joinToString("\u0001")
 
     fun validateForm(): Pair<RecordEditorFormValues?, String?> {
-        if (existingTx != null && existingTx.type == 2) {
-            return null to "转账记录不支持在此改为收支，请先删除原转账（将自动退回双边余额）后再记一笔"
-        }
         val amount = amountText.toDoubleOrNull()
-        if (amount == null || amount <= 0.0) {
-            return null to "请输入有效金额"
-        }
         val txType = when (typeTabIndex) {
             1 -> 1
             2 -> 3
             3 -> 4
             else -> 0
         }
+        val error = OpenItemValidationPolicy.validateConvertibleFromTransaction(existingTx, txType)
+            ?: OpenItemValidationPolicy.validateDraftForSave(
+                txType,
+                amount,
+                selectedCategory,
+                customCategoryText.trim(),
+                targetObjectText.trim(),
+                isAaLedgerSelected
+            )
+        if (error != null) {
+            return null to error
+        }
         val finalCategory = when (txType) {
             3 -> "借入"
             4 -> "借出"
-            else -> {
-                if (selectedCategory == "自定义") {
-                    val custom = customCategoryText.trim()
-                    if (custom.isEmpty()) {
-                        return null to "请输入自定义分类"
-                    }
-                    custom
-                } else {
-                    selectedCategory
-                }
-            }
+            else -> if (selectedCategory == "自定义") customCategoryText.trim() else selectedCategory
         }
-        val finalTarget = if (txType == 3 || txType == 4) {
-            val t = targetObjectText.trim()
-            if (t.isEmpty()) {
-                return null to "请输入负债/借出对象"
-            }
-            t
-        } else ""
-        return RecordEditorFormValues(txType, amount, finalCategory, finalTarget) to null
+        val finalTarget = if (txType == 3 || txType == 4) targetObjectText.trim() else ""
+        return RecordEditorFormValues(txType, amount ?: 0.0, finalCategory, finalTarget) to null
     }
 
     fun buildTransactionForSave(
@@ -411,6 +415,10 @@ private fun MiuixRecordEditorScreen(
             this.targetObject = values.finalTarget
             this.excludeFromBudget = if (txType == 0) excludeFromBudget else false
             this.excludeFromStats = if (txType == 0 || txType == 1) excludeFromStats else false
+            this.originalAmount = if (txType == 0 || txType == 1) {
+                com.example.budgetapp.util.DiscountCalculator.normalizeOriginal(amount, discountOriginalAmount)
+            } else 0.0
+            this.reconciled = existingTx?.reconciled ?: false
             if (txType == 0) {
                 val prevReimbursed = existingTx?.reimbursedAmount ?: 0.0
                 val clampedReimbursed = prevReimbursed.coerceIn(0.0, amount)
@@ -502,6 +510,7 @@ private fun MiuixRecordEditorScreen(
             else -> 0
         }
         amountText = String.format(Locale.US, "%.2f", tx.amount)
+        discountOriginalAmount = tx.originalAmount
         timestampMillis = tx.date
         remarkText = ThemeConfig.extractEditableRemark(tx.note, tx.remark)
         photoPath = tx.photoPath ?: ""
@@ -565,10 +574,6 @@ private fun MiuixRecordEditorScreen(
         // AA 账本快捷入账分流：默认自己买单 + 全员均摊，不写入个人 transactions 与资产余额
         val liveTargetLedger = selectableLedgers.firstOrNull { it.id == selectedLedgerId }
         if (!isEditMode && isMultiLedgerEnabled && liveTargetLedger != null && liveTargetLedger.isAaMode) {
-            if (txType != 0) {
-                MiuixToastHelper.showShort(context, "AA 账本仅支持记录支出")
-                return
-            }
             val appCtx = context.applicationContext
             val aaLedgerId = liveTargetLedger.id
             val aaSub = selectedSubCategory
@@ -652,7 +657,7 @@ private fun MiuixRecordEditorScreen(
             if ((txType == 0 || txType == 1) && amount > 0.004 &&
                 com.example.budgetapp.util.TransactionDedupEngine.isDedupEnabled(context)
             ) {
-                val windowMs = 5L * 60_000L
+                val windowMs = 2L * 60_000L
                 val appCtx = context.applicationContext
                 com.example.budgetapp.database.AppDatabase.databaseWriteExecutor.execute {
                     val dupes = com.example.budgetapp.database.AppDatabase.getDatabase(appCtx)
@@ -671,7 +676,7 @@ private fun MiuixRecordEditorScreen(
                             MiuixDialogHelper.showConfirmDialog(
                                 activity = activity,
                                 title = "检测到疑似重复账单",
-                                summary = "5 分钟内已有 ${dupes.size} 笔相同金额（$typeLabel ¥%.2f）的记录，仍要继续保存吗？".format(amount),
+                                summary = "交易时间前后两分钟内有同金额流水（$typeLabel ¥%.2f）。如果是另一笔，可以继续保存。".format(amount),
                                 confirmText = "仍要保存",
                                 cancelText = "取消",
                                 isDestructive = false,
@@ -793,6 +798,7 @@ private fun MiuixRecordEditorScreen(
                 .background(if (isDark) Color.Black else MiuixTheme.colorScheme.background)
         ) {
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -875,6 +881,22 @@ private fun MiuixRecordEditorScreen(
                                 ),
                                 cursorColor = typeAccentColor,
                                 modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val discountActive = discountOriginalAmount > 0.0
+                            Text(
+                                text = if (discountActive) "优惠已设" else "优惠",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (discountActive) typeAccentColor else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (discountActive) typeAccentColor.copy(alpha = 0.14f)
+                                        else MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
+                                    )
+                                    .clickable { showDiscountDialog = true }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
 
@@ -1011,6 +1033,49 @@ private fun MiuixRecordEditorScreen(
                                 placeholder = "这笔收支归属的角色或实际付款人（可选）",
                                 modifier = Modifier.weight(1f)
                             )
+                            Text(
+                                text = "管理",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        payerRoleInput = ""
+                                        payerRoleEditingOld = null
+                                        showPayerRoleManager = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (payerRoles.isNotEmpty()) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                payerRoles.forEach { role ->
+                                    val selectedRole = payerLabelText.trim() == role
+                                    Text(
+                                        text = role,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selectedRole) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (selectedRole) MiuixTheme.colorScheme.primary
+                                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (selectedRole) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                else MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f)
+                                            )
+                                            .clickable {
+                                                payerLabelText = if (selectedRole) "" else role
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
 
                         if (showTagBar || selectedTags.isNotEmpty()) {
@@ -1243,7 +1308,7 @@ private fun MiuixRecordEditorScreen(
                                                             .background(visual.background),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        top.yukonga.miuix.kmp.basic.Icon(
+                                                        com.example.budgetapp.design.Icon(
                                                             painter = androidx.compose.ui.res.painterResource(id = visual.iconRes),
                                                             contentDescription = cat,
                                                             tint = com.example.budgetapp.miuix.record.QuickRecordVisuals.Ink,
@@ -1380,7 +1445,7 @@ private fun MiuixRecordEditorScreen(
                         val targetZone = zoneState as RecordEditorTypeZone.Target
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                         Box(modifier = Modifier.padding(14.dp)) {
-                            MiuixGlassTextField(
+                            TextField(
                                 value = targetObjectText,
                                 onValueChange = { targetObjectText = it },
                                 label = if (targetZone.isDebt) "输入负债对象（必填）" else "输入借出对象（必填）",
@@ -1834,6 +1899,18 @@ private fun MiuixRecordEditorScreen(
             showCurrency = isCurrencyEnabled,
             defaultSymbol = currencySymbol,
             onDismiss = { showReimburseDialog = false },
+            onMarkPending = {
+                val tx = existingTx
+                showReimburseDialog = false
+                if (tx != null) {
+                    com.example.budgetapp.batch.ReconcileMarkerManager.markPendingReimburse(
+                        context, listOf(tx.id)
+                    ) { result ->
+                        MiuixToastHelper.showShort(context, result.message)
+                        if (result.success) onFinish()
+                    }
+                }
+            },
             onConfirm = { txId, deltaAmount, targetAssetId, reimburseTime ->
                 viewModel.applyReimbursement(txId, deltaAmount, targetAssetId, reimburseTime) { ok ->
                     if (ok) {
@@ -1931,6 +2008,20 @@ private fun MiuixRecordEditorScreen(
                 )
             }
         }
+
+        val evaluatedForDiscount = amountText.trim().toDoubleOrNull() ?: 0.0
+        com.example.budgetapp.miuix.record.DiscountThreeFieldDialog(
+            show = showDiscountDialog,
+            initialOriginal = if (discountOriginalAmount > 0.0) discountOriginalAmount else evaluatedForDiscount,
+            initialFinal = evaluatedForDiscount,
+            accent = MiuixTheme.colorScheme.primary,
+            onDismiss = { showDiscountDialog = false },
+            onConfirm = { originalAmount, finalAmount ->
+                discountOriginalAmount = originalAmount
+                amountText = String.format(Locale.US, "%.2f", finalAmount)
+                showDiscountDialog = false
+            }
+        )
 
         // Currency Picker Dialog (原生 Miuix WindowDialog)
         val currencySymbols = remember { listOf("¥", "$", "€", "£", "HK$", "NT$", "₩", "₽") }
@@ -2096,6 +2187,180 @@ private fun MiuixRecordEditorScreen(
                     text = "取消",
                     onClick = { showPhotoActionDialog = false },
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 付款人/角色管理弹窗：排序、改名（同步迁移账单）、删除保护（有账单时禁止删除）
+        WindowDialog(
+            show = showPayerRoleManager,
+            title = "付款人角色管理",
+            summary = "角色按账本保存，可调整顺序、改名或删除；改名会同步迁移该账本下的历史账单，仍有账单使用的角色禁止删除。",
+            onDismissRequest = { showPayerRoleManager = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .bookaVerticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (payerRoles.isEmpty()) {
+                    Text(
+                        text = "当前账本暂无角色，可在下方新增。",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+                payerRoles.forEachIndexed { index, role ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.05f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = role,
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        @Composable
+                        fun roleAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+                            Text(
+                                text = label,
+                                fontSize = 12.5.sp,
+                                color = if (enabled) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.disabledOnSurface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = enabled, onClick = onClick)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                        roleAction("↑", enabled = index > 0) {
+                            if (com.example.budgetapp.util.PayerRoleManager.moveRole(context, selectedLedgerId, role, -1)) {
+                                payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(context, selectedLedgerId)
+                            }
+                        }
+                        roleAction("↓", enabled = index < payerRoles.lastIndex) {
+                            if (com.example.budgetapp.util.PayerRoleManager.moveRole(context, selectedLedgerId, role, 1)) {
+                                payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(context, selectedLedgerId)
+                            }
+                        }
+                        roleAction("改名") {
+                            payerRoleEditingOld = role
+                            payerRoleInput = role
+                        }
+                        roleAction("删除") {
+                            com.example.budgetapp.util.PayerRoleManager.deleteRole(
+                                context,
+                                selectedLedgerId,
+                                role
+                            ) { result ->
+                                MiuixToastHelper.showLong(context, result.message)
+                                if (result.success) {
+                                    payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(
+                                        context, selectedLedgerId
+                                    )
+                                    if (payerLabelText.trim() == role) payerLabelText = ""
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MiuixInlineTextField(
+                    value = payerRoleInput,
+                    onValueChange = { payerRoleInput = it },
+                    textStyle = TextStyle(
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface
+                    ),
+                    placeholder = if (payerRoleEditingOld != null) "输入新的角色名称" else "新增角色名称",
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (payerRoleEditingOld != null) "保存" else "添加",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            val input = payerRoleInput.trim()
+                            if (input.isEmpty()) {
+                                MiuixToastHelper.showShort(context, "请输入角色名称")
+                                return@clickable
+                            }
+                            val editingOld = payerRoleEditingOld
+                            if (editingOld != null) {
+                                com.example.budgetapp.util.PayerRoleManager.renameRoleWithMigration(
+                                    context,
+                                    selectedLedgerId,
+                                    editingOld,
+                                    input
+                                ) { result ->
+                                    MiuixToastHelper.showLong(context, result.message)
+                                    if (result.success) {
+                                        if (payerLabelText.trim() == editingOld) payerLabelText = input
+                                        payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(
+                                            context, selectedLedgerId
+                                        )
+                                        payerRoleEditingOld = null
+                                        payerRoleInput = ""
+                                    }
+                                }
+                            } else {
+                                if (com.example.budgetapp.util.PayerRoleManager.addRole(
+                                        context, selectedLedgerId, input
+                                    )
+                                ) {
+                                    payerRoles = com.example.budgetapp.util.PayerRoleManager.getRoles(
+                                        context, selectedLedgerId
+                                    )
+                                    payerRoleInput = ""
+                                } else {
+                                    MiuixToastHelper.showShort(context, "角色已存在或数量已达上限")
+                                }
+                            }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                if (payerRoleEditingOld != null) {
+                    Text(
+                        text = "取消改名",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                payerRoleEditingOld = null
+                                payerRoleInput = ""
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    text = "关闭",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { showPayerRoleManager = false }
                 )
             }
         }

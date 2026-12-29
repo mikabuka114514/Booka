@@ -41,10 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
 import top.yukonga.miuix.kmp.icon.symbol.Ai
@@ -102,6 +102,7 @@ import com.example.budgetapp.util.TopBarIconPrefs
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.BasicComponent
+import com.example.budgetapp.design.BookaGroupEdge
 import com.example.budgetapp.design.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
@@ -188,6 +189,15 @@ fun MiuixSettingsScreen(
         com.example.budgetapp.util.HapticUtils.getEnabledScopeCount(context)
     }
     val appPrefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+    var manualDedupEnabled by remember {
+        mutableStateOf(com.example.budgetapp.util.TransactionDedupEngine.isDedupEnabled(context))
+    }
+    var transferFeeSeparateDefault by remember {
+        mutableStateOf(appPrefs.getBoolean("key_transfer_fee_separate_default", false))
+    }
+    var showReconciledBadge by remember {
+        mutableStateOf(appPrefs.getBoolean("key_show_reconciled_badge", true))
+    }
     val hostView = androidx.compose.ui.platform.LocalView.current
     var superIslandEnabled by remember {
         mutableStateOf(com.example.budgetapp.util.SuperIslandNotifier.isEnabled(context))
@@ -291,6 +301,10 @@ fun MiuixSettingsScreen(
         "$darkModeLabel · $colorSourceLabel · $paletteStyleLabel"
     }
     val navState = rememberMiuixNavStackState<MiuixSettingsRoute>(initialRoute)
+    val rootListState = rememberLazyListState()
+    val rootCouiScrollBehavior = if (MiuixTheme.isCoui) {
+        com.itos.coui.topappbar.CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(rootListState)
+    } else null
     val financeViewModel = remember(activity) {
         ViewModelProvider(activity)[FinanceViewModel::class.java]
     }
@@ -349,7 +363,9 @@ fun MiuixSettingsScreen(
                         title = "设置",
                         onBack = onBack,
                         colorMode = colorMode,
+                        listState = rootListState,
                         useLargeTitle = true,
+                        couiScrollBehavior = rootCouiScrollBehavior,
                         actions = {
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Search,
@@ -361,9 +377,9 @@ fun MiuixSettingsScreen(
                     ) { paddingValues, listState ->
                         val rootOverscroll = rememberBookaOverscrollEffect()
                         LazyColumn(
+                            state = listState,
                             overscrollEffect = rootOverscroll,
                             flingBehavior = rememberBookaScrollFlingBehavior(rootOverscroll),
-                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = 12.dp,
@@ -405,7 +421,8 @@ fun MiuixSettingsScreen(
                                         title = "主题设置",
                                         summary = colorModeLabel,
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Theme, Color(0xFF7B61FF)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.ThemeSettings) }
+                                        onClick = { navState.push(MiuixSettingsRoute.ThemeSettings) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DefaultPage, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -498,7 +515,8 @@ fun MiuixSettingsScreen(
                                             singleLineRemark = checked
                                             com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
                                             ThemeConfig.setSingleLineRemarkEnabled(context, checked)
-                                        }
+                                        },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -511,7 +529,8 @@ fun MiuixSettingsScreen(
                                         title = "自动记账",
                                         summary = "记账通道、识别与截图、附加功能与诊断",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Scan, Color(0xFF2F7BFF)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrack) }
+                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrack) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     SwitchPreference(
                                         title = "记账成功提醒",
@@ -592,7 +611,8 @@ fun MiuixSettingsScreen(
                                                 label = "AI 识屏",
                                                 iconRes = com.example.budgetapp.R.mipmap.ic_launcher
                                             )
-                                        }
+                                        },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -605,7 +625,8 @@ fun MiuixSettingsScreen(
                                         title = "货币单位设置",
                                         summary = "多币种支持、默认货币与汇率刷新",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Currency, Color(0xFF24B54B)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) }
+                                        onClick = { navState.push(MiuixSettingsRoute.CurrencySettings) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.CategorySettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -638,6 +659,20 @@ fun MiuixSettingsScreen(
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReimburseRefund, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "关联与对账",
+                                        summary = "报销与退款集中管理：待报销、已抵扣与退款冲抵净额",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF14B8A6)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.ReimburseRefund) }
+                                    )
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PayerRoles, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "付款人角色管理",
+                                        summary = "调整当前账本付款人顺序、改名迁移与删除保护",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF7B61FF)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.PayerRoles) }
+                                    )
                                     SwitchPreference(
                                         title = "记住上次付款人",
                                         summary = "新建账单时自动带出当前账本上次填写的付款人/角色",
@@ -663,16 +698,74 @@ fun MiuixSettingsScreen(
                                             com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
                                             ThemeConfig.setHideOvertimeEnabled(context, checked)
                                             MiuixToastHelper.showShort(context, if (checked) "已隐藏加班元素" else "已显示加班元素")
-                                        }
+                                        },
+                                        groupEdge = BookaGroupEdge.Middle
                                     )
                                     if (!hideOvertime) {
                                         ArrowPreference(
-                                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OvertimeSettings, corners = bottomRowCorners, containerColor = cardSurfaceColor),
+                                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OvertimeSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                             title = "加班薪资标准",
                                             startAction = { SettingsIconBadge(MiuixIcons.Symbol.WorldClock, Color(0xFFFF8F1F)) },
-                                            onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) }
+                                            onClick = { navState.push(MiuixSettingsRoute.OvertimeSettings) },
+                                            groupEdge = BookaGroupEdge.Middle
                                         )
                                     }
+                                    ArrowPreference(
+                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TransferPresets, corners = middleRowCorners, containerColor = cardSurfaceColor),
+                                        title = "常用转账组合",
+                                        summary = "管理转出/转入卡组、默认用途与手续费率预设",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF2F7BFF)) },
+                                        onClick = { navState.push(MiuixSettingsRoute.TransferPresets) },
+                                        groupEdge = BookaGroupEdge.Middle
+                                    )
+                                    SwitchPreference(
+                                        title = "转账手续费默认另记支出",
+                                        summary = "关闭时默认从转账金额中扣除；开启后默认另记一笔转出账户支出（不计预算）",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFF14B8A6)) },
+                                        checked = transferFeeSeparateDefault,
+                                        onCheckedChange = { checked ->
+                                            transferFeeSeparateDefault = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            appPrefs.edit().putBoolean("key_transfer_fee_separate_default", checked).apply()
+                                            MiuixToastHelper.showShort(
+                                                context,
+                                                if (checked) "转账手续费默认另记支出" else "转账手续费默认从转账金额中扣除"
+                                            )
+                                        },
+                                        groupEdge = BookaGroupEdge.Middle
+                                    )
+                                    SwitchPreference(
+                                        title = "保存前疑似重复提示",
+                                        summary = "手动记账保存前检测交易时间前后两分钟内的同金额流水",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SimilarFilter, Color(0xFFEF4444)) },
+                                        checked = manualDedupEnabled,
+                                        onCheckedChange = { checked ->
+                                            manualDedupEnabled = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            com.example.budgetapp.util.TransactionDedupEngine.setDedupEnabled(context, checked)
+                                            MiuixToastHelper.showShort(
+                                                context,
+                                                if (checked) "已开启保存前疑似重复提示" else "已关闭保存前疑似重复提示"
+                                            )
+                                        },
+                                        groupEdge = BookaGroupEdge.Middle
+                                    )
+                                    SwitchPreference(
+                                        title = "显示已核对徽章",
+                                        summary = "在流水列表金额旁展示「已核对」标签，仅影响显示",
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF24B54B)) },
+                                        checked = showReconciledBadge,
+                                        onCheckedChange = { checked ->
+                                            showReconciledBadge = checked
+                                            com.example.budgetapp.util.HapticUtils.toggle(hostView, checked)
+                                            appPrefs.edit().putBoolean("key_show_reconciled_badge", checked).apply()
+                                            MiuixToastHelper.showShort(
+                                                context,
+                                                if (checked) "已显示已核对徽章" else "已隐藏已核对徽章"
+                                            )
+                                        },
+                                        groupEdge = BookaGroupEdge.Last
+                                    )
                                 }
                             }
 
@@ -683,7 +776,8 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "AI 记账配置",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Ai, Color(0xFF7B61FF)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.AiSetting) }
+                                        onClick = { navState.push(MiuixSettingsRoute.AiSetting) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiFeatureCenter, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -718,7 +812,8 @@ fun MiuixSettingsScreen(
                                         title = "AI 记账质量",
                                         summary = "本机统计分类采纳与自动入账数据，不上传",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.DigitalStatistics, Color(0xFFEF4444)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) }
+                                        onClick = { navState.push(MiuixSettingsRoute.AccuracyMetrics) },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -730,7 +825,8 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.BackupRestore, corners = topRowCorners, containerColor = cardSurfaceColor),
                                         title = "数据备份与恢复",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Backup, Color(0xFFFF8F1F)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.BackupRestore) }
+                                        onClick = { navState.push(MiuixSettingsRoute.BackupRestore) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.WebdavSettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -755,7 +851,8 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.SecuritySettings, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "密码与生物识别",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security1, Color(0xFF7B61FF)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) }
+                                        onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -768,7 +865,8 @@ fun MiuixSettingsScreen(
                                         title = "后台隐藏与保活",
                                         summary = if (com.example.budgetapp.keepalive.KeepAliveSettings.isEnabled(context)) "保活已开启" else "常驻通知、隐藏任务卡片与电池白名单",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) }
+                                        onClick = { navState.push(MiuixSettingsRoute.KeepAliveSettings) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.NotificationDisplay, corners = middleRowCorners, containerColor = cardSurfaceColor),
@@ -788,7 +886,8 @@ fun MiuixSettingsScreen(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackLog, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "日志",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log1, Color(0xFF6B7280)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) }
+                                        onClick = { navState.push(MiuixSettingsRoute.AutoTrackLog) },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -801,13 +900,15 @@ fun MiuixSettingsScreen(
                                         title = "版本更新",
                                         summary = "查看版本亮点与自动检测更新",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Update, Color(0xFF24B54B)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.ReleaseHighlights) }
+                                        onClick = { navState.push(MiuixSettingsRoute.ReleaseHighlights) },
+                                        groupEdge = BookaGroupEdge.First
                                     )
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.About, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "关于",
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Info, Color(0xFF6B7280)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.About) }
+                                        onClick = { navState.push(MiuixSettingsRoute.About) },
+                                        groupEdge = BookaGroupEdge.Last
                                     )
                                 }
                             }
@@ -922,6 +1023,12 @@ fun MiuixSettingsScreen(
                     onBack = popPage
                 )
                 MiuixSettingsRoute.ReimbursementClaims -> MiuixReimbursementClaimsScreen(onBack = popPage)
+                MiuixSettingsRoute.ReimburseRefund -> MiuixReimburseScreen(
+                    viewModel = financeViewModel,
+                    onBack = popPage
+                )
+                MiuixSettingsRoute.PayerRoles -> MiuixPayerRoleScreen(onBack = popPage)
+                MiuixSettingsRoute.TransferPresets -> MiuixTransferPresetsScreen(onBack = popPage)
                 MiuixSettingsRoute.FinancialReport -> {
                     val today = remember { java.time.LocalDate.now() }
                     MiuixFinancialReportScreen(
@@ -1091,8 +1198,11 @@ private fun MiuixHapticSettingsPage(onBack: () -> Unit) {
         title = "振动控件细分",
         onBack = onBack
     ) { paddingValues, listState ->
+        val hapticOverscroll = rememberBookaOverscrollEffect()
         LazyColumn(
             state = listState,
+            overscrollEffect = hapticOverscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(hapticOverscroll),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,

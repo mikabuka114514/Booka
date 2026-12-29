@@ -72,8 +72,8 @@ public class P2QueryAndMigrationContractTest {
     @Test
     public void migration48To49OnlyDropsThreeVerifiedRedundantIndexesAndPreservesData() throws Exception {
         String appDb = readUtf8(locateRepoFile("app/src/main/java/com/example/budgetapp/database/AppDatabase.java"));
-        // v50 新增理财买卖台账 investment_trades（只建表，不动 48→49 的索引精简契约）
-        assertTrue(appDb.contains("version = 50"));
+        // v50 新增理财买卖台账 investment_trades；v51 为账单增加优惠前金额/已核对列（只加列保留数据）
+        assertTrue(appDb.contains("version = 51"));
         int mIdx = appDb.indexOf("MIGRATION_48_49 = new Migration(48, 49)");
         assertTrue(mIdx > 0);
         int endIdx = appDb.indexOf("};", mIdx);
@@ -93,7 +93,15 @@ public class P2QueryAndMigrationContractTest {
         assertTrue(mBody50.contains("index_investment_trades_accountId_tradeTime"));
         assertFalse("v50 migration must only add a new table", mBody50.contains("DROP TABLE"));
         assertFalse("v50 migration must not delete rows", mBody50.contains("DELETE FROM"));
-        assertTrue(appDb.contains("MIGRATION_48_49, MIGRATION_49_50"));
+        assertTrue(appDb.contains("MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51"));
+
+        int mIdx51 = appDb.indexOf("MIGRATION_50_51 = new Migration(50, 51)");
+        assertTrue(mIdx51 > 0);
+        String mBody51 = appDb.substring(mIdx51, appDb.indexOf("};", mIdx51));
+        assertTrue(mBody51.contains("ADD COLUMN `originalAmount`"));
+        assertTrue(mBody51.contains("ADD COLUMN `reconciled`"));
+        assertFalse("v51 migration must not drop tables", mBody51.contains("DROP TABLE"));
+        assertFalse("v51 migration must not delete rows", mBody51.contains("DELETE FROM"));
 
         String entity = readUtf8(locateRepoFile("app/src/main/java/com/example/budgetapp/database/Transaction.java"));
         assertFalse(entity.contains("@Index(\"type\")"));

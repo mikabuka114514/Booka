@@ -138,6 +138,8 @@ public final class AmortizationHelper {
         copy.payerLabel = src.payerLabel;
         copy.excludeFromBudget = src.excludeFromBudget;
         copy.excludeFromStats = src.excludeFromStats;
+        copy.originalAmount = src.originalAmount;
+        copy.reconciled = src.reconciled;
         copy.isSettled = src.isSettled;
         copy.recurringRuleId = src.recurringRuleId;
         copy.scheduledExecuteTime = src.scheduledExecuteTime;
