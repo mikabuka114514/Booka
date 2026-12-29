@@ -562,7 +562,7 @@ private fun BudgetHeroCard(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
             Text(
-                text = surplusText,
+                text = if (summary.hasBudget) com.example.budgetapp.util.PrivacyMaskManager.mask(surplusText) else surplusText,
                 fontSize = if (summary.hasBudget) 30.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = surplusColor,
@@ -580,7 +580,9 @@ private fun BudgetHeroCard(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Text(
-                        text = String.format(Locale.CHINA, "%.2f", summary.monthlyBudget),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%.2f", summary.monthlyBudget)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface
@@ -593,7 +595,9 @@ private fun BudgetHeroCard(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Text(
-                        text = String.format(Locale.CHINA, "%.2f", summary.dailyAvailable),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%.2f", summary.dailyAvailable)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface
@@ -641,7 +645,9 @@ private fun CategoryBudgetCard(
                     color = MiuixTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = String.format(Locale.CHINA, "已用 %.2f / %.2f", item.spent, item.limit),
+                    text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                        String.format(Locale.CHINA, "已用 %.2f / %.2f", item.spent, item.limit)
+                    ),
                     fontSize = 12.5.sp,
                     color = if (exceeded) FinanceColors.destructive else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )

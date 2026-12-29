@@ -965,7 +965,9 @@ private fun StatsOverviewCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("总支出", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Text(
-                        text = String.format(Locale.CHINA, "%.2f", overview.expense),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%.2f", overview.expense)
+                        ),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = FinanceColors.expenseGreen
@@ -988,7 +990,9 @@ private fun StatsOverviewCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("总收入", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Text(
-                        text = String.format(Locale.CHINA, "%.2f", overview.income),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%.2f", overview.income)
+                        ),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = FinanceColors.incomeRed
@@ -1013,7 +1017,9 @@ private fun StatsOverviewCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("净结余", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Text(
-                        text = String.format(Locale.CHINA, "%s%.2f", if (overview.balance >= 0) "+" else "", overview.balance),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%s%.2f", if (overview.balance >= 0) "+" else "", overview.balance)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (overview.balance >= 0) FinanceColors.incomeRed else FinanceColors.expenseGreen
@@ -1022,7 +1028,9 @@ private fun StatsOverviewCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("日均消费", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Text(
-                        text = String.format(Locale.CHINA, "%.2f", overview.dailyAvg),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "%.2f", overview.dailyAvg)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface
@@ -1119,9 +1127,10 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
                     val inc = snapshot.incomeSeries[idx] ?: 0.0
                     val exp = snapshot.expenseSeries[idx] ?: 0.0
                     val net = inc - exp
-                    val incText = if (Math.abs(inc) < 0.005) "0.00" else String.format(Locale.CHINA, "+%.2f", inc)
-                    val expText = if (Math.abs(exp) < 0.005) "0.00" else String.format(Locale.CHINA, "-%.2f", exp)
-                    val netText = if (Math.abs(net) < 0.005) "0.00" else String.format(
+                    val masked = com.example.budgetapp.util.PrivacyMaskManager.isMasked
+                    val incText = if (masked) "****" else if (Math.abs(inc) < 0.005) "0.00" else String.format(Locale.CHINA, "+%.2f", inc)
+                    val expText = if (masked) "****" else if (Math.abs(exp) < 0.005) "0.00" else String.format(Locale.CHINA, "-%.2f", exp)
+                    val netText = if (masked) "****" else if (Math.abs(net) < 0.005) "0.00" else String.format(
                         Locale.CHINA,
                         "%s%.2f",
                         if (net > 0) "+" else "",
@@ -1393,7 +1402,8 @@ private fun StatsRoleCard(
                     color = MiuixTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = String.format(Locale.CHINA, "合计 %.2f 元", totalExpense),
+                    text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "合计 **** 元"
+                    else String.format(Locale.CHINA, "合计 %.2f 元", totalExpense),
                     fontSize = 13.sp,
                     color = summaryTextColor
                 )
@@ -1433,7 +1443,8 @@ private fun StatsRoleCard(
                             color = summaryTextColor
                         )
                         Text(
-                            text = String.format(Locale.CHINA, "%.2f 元", role.amount),
+                            text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "**** 元"
+                            else String.format(Locale.CHINA, "%.2f 元", role.amount),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface
@@ -1640,7 +1651,9 @@ private fun StatsTopExpensesCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = String.format(Locale.CHINA, "-%.2f", tx.amount),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "-%.2f", tx.amount)
+                        ),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = FinanceColors.expenseGreen
@@ -1687,7 +1700,8 @@ private fun StatsFrequentPlacesCard(places: List<StatsFrequentPlace>) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = String.format(Locale.CHINA, "消费 %d 次 · 均单 %.2f 元", place.visits, place.avgAmount),
+                            text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "消费 ${place.visits} 次 · 均单 **** 元"
+                            else String.format(Locale.CHINA, "消费 %d 次 · 均单 %.2f 元", place.visits, place.avgAmount),
                             fontSize = 11.5.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
@@ -1696,7 +1710,9 @@ private fun StatsFrequentPlacesCard(places: List<StatsFrequentPlace>) {
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = String.format(Locale.CHINA, "-%.2f", place.totalAmount),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "-%.2f", place.totalAmount)
+                        ),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = FinanceColors.expenseGreen
@@ -1754,7 +1770,9 @@ private fun StatsHabitsCard(snapshot: StatsSnapshot) {
                     maxDailyExpense = snapshot.heatmapMaxDay
                 )
                 Text(
-                    text = String.format(
+                    text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+                        "全年有消费记录 ${snapshot.heatmapActiveDays} 天 · 单日最高 **** 元"
+                    } else String.format(
                         Locale.CHINA,
                         "全年有消费记录 %d 天 · 单日最高 %.2f 元",
                         snapshot.heatmapActiveDays,
@@ -1779,7 +1797,8 @@ private fun StatsHabitsCard(snapshot: StatsSnapshot) {
                         ) {
                             Text(slot.label, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface)
                             Text(
-                                text = String.format(Locale.CHINA, "%.2f 元 (%.1f%%)", slot.amount, slot.percent),
+                                text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) String.format(Locale.CHINA, "**** 元 (%.1f%%)", slot.percent)
+                                else String.format(Locale.CHINA, "%.2f 元 (%.1f%%)", slot.amount, slot.percent),
                                 fontSize = 12.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
@@ -1931,7 +1950,9 @@ private fun StatsSummaryCard(
                 )
                 if (snapshot.totalExpense > 0.001) {
                     Text(
-                        text = String.format(Locale.CHINA, "-%.2f", snapshot.totalExpense),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "-%.2f", snapshot.totalExpense)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = expenseColor
@@ -1947,7 +1968,8 @@ private fun StatsSummaryCard(
                         SummaryCategoryBarRow(
                             rank = idx + 1,
                             category = cat,
-                            amountText = String.format(Locale.CHINA, "%.2f 元", amt),
+                            amountText = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "**** 元"
+                            else String.format(Locale.CHINA, "%.2f 元", amt),
                             percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
                             ratio = ratio,
                             barColor = expenseColor,
@@ -1957,7 +1979,8 @@ private fun StatsSummaryCard(
                     }
                 }
                 Text(
-                    text = String.format(Locale.CHINA, "日均消费 %.2f 元", snapshot.dailyAvgExpense),
+                    text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "日均消费 **** 元"
+                    else String.format(Locale.CHINA, "日均消费 %.2f 元", snapshot.dailyAvgExpense),
                     fontSize = 12.sp,
                     color = summaryTextColor
                 )
@@ -1977,7 +2000,9 @@ private fun StatsSummaryCard(
                         color = MiuixTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format(Locale.CHINA, "+%.2f", snapshot.totalIncome),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "+%.2f", snapshot.totalIncome)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = incomeColor
@@ -1989,7 +2014,8 @@ private fun StatsSummaryCard(
                         SummaryCategoryBarRow(
                             rank = idx + 1,
                             category = cat,
-                            amountText = String.format(Locale.CHINA, "%.2f 元", amt),
+                            amountText = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "**** 元"
+                            else String.format(Locale.CHINA, "%.2f 元", amt),
                             percentText = String.format(Locale.CHINA, "%.1f%%", ratio * 100f),
                             ratio = ratio,
                             barColor = incomeColor,
@@ -2005,7 +2031,10 @@ private fun StatsSummaryCard(
                         text = buildAnnotatedString {
                             append("$label ")
                             withStyle(SpanStyle(color = if (balance >= 0) incomeColor else expenseColor, fontWeight = FontWeight.Medium)) {
-                                append(String.format(Locale.CHINA, "%s%.2f 元", if (balance > 0) "+" else "", balance))
+                                append(
+                                    if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "**** 元"
+                                    else String.format(Locale.CHINA, "%s%.2f 元", if (balance > 0) "+" else "", balance)
+                                )
                             }
                         },
                         fontSize = 12.sp,
@@ -2028,7 +2057,9 @@ private fun StatsSummaryCard(
                         color = MiuixTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format(Locale.CHINA, "+%.2f", ot.totalIncome),
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                            String.format(Locale.CHINA, "+%.2f", ot.totalIncome)
+                        ),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = incomeColor
@@ -2038,7 +2069,10 @@ private fun StatsSummaryCard(
                     text = buildAnnotatedString {
                         append(String.format(Locale.CHINA, "共计 %.1f 小时（工作日 %.1f / 节假日 %.1f）", ot.totalHours, ot.weekdayHours, ot.holidayHours))
                         ot.estimatedMonthlySalary?.let { salary ->
-                            append(String.format(Locale.CHINA, "\n本月预估工资 %.2f 元", salary))
+                            append(
+                                if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "\n本月预估工资 **** 元"
+                                else String.format(Locale.CHINA, "\n本月预估工资 %.2f 元", salary)
+                            )
                         }
                     },
                     fontSize = 12.5.sp,
@@ -2300,7 +2334,7 @@ private fun StatsRecurringSubscriptionsCard(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "¥${String.format(Locale.US, "%.2f", item.latestAmount)}",
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask("¥${String.format(Locale.US, "%.2f", item.latestAmount)}"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface

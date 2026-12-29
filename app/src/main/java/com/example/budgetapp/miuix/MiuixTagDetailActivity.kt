@@ -46,6 +46,9 @@ import com.example.budgetapp.design.LinearProgressIndicator
 import com.example.budgetapp.design.ProgressIndicatorDefaults
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,7 +155,20 @@ internal fun MiuixTagDetailScreen(
 
     MiuixAdaptiveScaffold(
         title = "#$currentTag",
-        onBack = onBack
+        onBack = onBack,
+        actions = {
+            if (taggedList.isNotEmpty()) {
+                MiuixTopBarCircleButton(
+                    imageVector = MiuixIcons.Symbol.Share.toImageVector(),
+                    contentDescription = "生成纪念长图",
+                    onClick = {
+                        HapticUtils.tap(hostView)
+                        MiuixEventReportActivity.startForTag(context, currentTag)
+                    },
+                    modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
+                )
+            }
+        }
     ) { paddingValues, listState ->
         LazyColumn(
             overscrollEffect = rememberBookaOverscrollEffect(),

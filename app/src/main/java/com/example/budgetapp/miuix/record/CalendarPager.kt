@@ -408,6 +408,7 @@ private fun CalendarDay(
             !showAmount && creditTagText.isNotEmpty() -> creditTagText
             !showAmount -> lunar
             filter == 4 -> String.format(Locale.US, "%.1fh", amount)
+            com.example.budgetapp.util.PrivacyMaskManager.isMasked -> com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT
             else -> String.format(Locale.US, "%.2f", amount).let { if (it.length <= 6) it else it.substringBefore('.') }
         }
     }

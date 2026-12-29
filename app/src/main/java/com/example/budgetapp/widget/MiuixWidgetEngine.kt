@@ -757,6 +757,9 @@ object MiuixWidgetEngine {
     }
 
     fun openAiChatIntent(context: Context, reqCode: Int): PendingIntent {
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(context)) {
+            return openQuickRecordIntent(context, reqCode)
+        }
         val intent = Intent(context, AiChatActivity::class.java).apply {
             data = Uri.parse("budgetapp://widget_ai/$reqCode")
         }

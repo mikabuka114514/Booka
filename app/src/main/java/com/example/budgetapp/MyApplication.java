@@ -88,6 +88,8 @@ public class MyApplication extends Application {
         }
         // 统一强制切换至 Miuix 主题（兼容旧版本升级迁移）
         com.example.budgetapp.util.ThemeConfig.ensureMiuixMode(this);
+        com.example.budgetapp.util.LocalOnlyModeManager.ensureInit(this);
+        com.example.budgetapp.util.PrivacyMaskManager.ensureInit(this);
         // 截图后 AI 识别悬浮窗：无通知观察者随进程启动恢复；旧版常驻通知与渠道删除 IPC 放后台线程避免拖慢 onCreate 主线程。
         try {
             final android.content.Context appCtx = getApplicationContext();
@@ -203,6 +205,19 @@ public class MyApplication extends Application {
             );
             return false;
         });
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // 内存紧张时立即释放闲置 ONNX Session；退到后台且空闲超过 3 分钟时释放（日常可省 40~70MB）
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL
+                || level == TRIM_MEMORY_RUNNING_LOW
+                || level >= TRIM_MEMORY_MODERATE) {
+            com.example.budgetapp.vector.BgeEmbedder.releaseIfLoadedAsync(0L);
+        } else if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            com.example.budgetapp.vector.BgeEmbedder.releaseIfLoadedAsync(180_000L);
+        }
     }
 
     private void runDeferredBackgroundInit() {

@@ -469,6 +469,17 @@ fun MiuixTopBarActionItems(
     host: MiuixTopBarActionHost,
     items: List<TopBarIconItem> = host.state.visibleItems
 ) {
+    if (com.example.budgetapp.util.PrivacyMaskManager.featureEnabled) {
+        val masked = com.example.budgetapp.util.PrivacyMaskManager.isMasked
+        MiuixTopBarCircleButton(
+            imageVector = if (masked) com.example.budgetapp.util.PrivacyMaskManager.EyeClosedIcon
+            else com.example.budgetapp.util.PrivacyMaskManager.EyeOpenIcon,
+            contentDescription = if (masked) "显示金额" else "隐藏金额",
+            onClick = {
+                com.example.budgetapp.util.PrivacyMaskManager.toggleMasked(host.context)
+            }
+        )
+    }
     items.forEach { item ->
         key(item.id) {
             if (host.isEligible(item)) {

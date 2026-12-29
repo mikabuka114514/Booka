@@ -66,6 +66,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.ClearSearch
         ),
         SettingsSearchItem(
+            title = "一键金额隐私遮罩",
+            path = "外观与交互",
+            keywords = "隐私 遮罩 金额 隐藏 眼睛 打码 **** mask privacy",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
             title = "账单备注单行显示",
             path = "外观与交互",
             keywords = "备注 单行 省略 列表 显示",
@@ -416,6 +422,12 @@ object MiuixSettingsSearchIndex {
             action = SettingsSearchAction.Route(MiuixSettingsRoute.BackupRestore)
         ),
         SettingsSearchItem(
+            title = "纯本地模式",
+            path = "数据与安全",
+            keywords = "纯本地 离线 断网 零联网 本地模式 隐私 local offline",
+            action = SettingsSearchAction.ClearSearch
+        ),
+        SettingsSearchItem(
             title = "WebDAV 云端备份",
             path = "数据与安全",
             keywords = "云备份 同步 坚果云 webdav 自动上传",
@@ -538,7 +550,11 @@ object MiuixSettingsSearchIndex {
     fun search(query: String): List<SettingsSearchItem> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
+        val localOnly = com.example.budgetapp.util.LocalOnlyModeManager.isLocalOnly
         return items.filter { item ->
+            if (localOnly && (item.title == "WebDAV 云端备份" || item.title == "AI 记账配置" || item.title == "AI 能力中心" || item.title == "模型预设管理")) {
+                return@filter false
+            }
             item.title.lowercase().contains(q) ||
                 item.path.lowercase().contains(q) ||
                 item.keywords.lowercase().contains(q)

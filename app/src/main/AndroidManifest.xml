@@ -447,6 +447,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".miuix.MiuixEventReportActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.BudgetApp" />
+
+        <activity
             android:name=".ui.AiSettingActivity"
             android:exported="false"
             android:screenOrientation="portrait"

@@ -74,6 +74,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -245,6 +246,17 @@ internal fun MiuixAaLedgerScreen(
             onBack = onBack,
             colorMode = colorMode,
             actions = {
+                if (expenses.isNotEmpty()) {
+                    MiuixTopBarCircleButton(
+                        imageVector = MiuixIcons.Symbol.Share.toImageVector(),
+                        contentDescription = "生成纪念长图",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            MiuixEventReportActivity.startForAaLedger(context, ledgerId)
+                        }
+                    )
+                    Spacer(Modifier.width(MiuixTopBarActionSpacing))
+                }
                 MiuixTopBarCircleButton(
                     imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                     contentDescription = "记一笔 AA",

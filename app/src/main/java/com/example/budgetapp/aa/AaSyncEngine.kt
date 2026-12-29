@@ -121,6 +121,9 @@ object AaSyncEngine {
         syncExecutor.execute {
             try {
                 val baseUrl = AaSyncConfig.getServerUrl(appCtx)
+                if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    throw IllegalStateException("纯本地模式下已停用 AA 多人云端同步")
+                }
                 if (baseUrl.isEmpty()) {
                     throw IllegalStateException("请先在「同步服务器设置」中填写你的后端域名")
                 }
@@ -239,6 +242,9 @@ object AaSyncEngine {
         syncExecutor.execute {
             try {
                 val baseUrl = AaSyncConfig.getServerUrl(appCtx)
+                if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    throw IllegalStateException("纯本地模式下已停用 AA 多人云端同步")
+                }
                 if (baseUrl.isEmpty()) {
                     throw IllegalStateException("请先配置同步服务器地址")
                 }
@@ -294,6 +300,9 @@ object AaSyncEngine {
         syncExecutor.execute {
             try {
                 val baseUrl = AaSyncConfig.getServerUrl(appCtx)
+                if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    throw IllegalStateException("纯本地模式下已停用 AA 多人云端同步")
+                }
                 if (baseUrl.isEmpty()) {
                     throw IllegalStateException("请先在「同步服务器设置」中填写后端域名")
                 }
@@ -415,7 +424,9 @@ object AaSyncEngine {
                 db.aaLedgerDao().insertPendingOp(
                     PendingOpEntity(ledgerId, PendingOpEntity.ENTITY_MEMBER, member.memberId, encrypted)
                 )
-                pushPendingOpsSync(appCtx, ledgerId)
+                if (!com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    pushPendingOpsSync(appCtx, ledgerId)
+                }
             } catch (e: Throwable) {
                 Log.w(TAG, "enqueueMemberChangeAndPush failed (kept offline)", e)
             }
@@ -437,7 +448,9 @@ object AaSyncEngine {
                 db.aaLedgerDao().insertPendingOp(
                     PendingOpEntity(ledgerId, PendingOpEntity.ENTITY_EXPENSE, expense.expenseId, encrypted)
                 )
-                pushPendingOpsSync(appCtx, ledgerId)
+                if (!com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    pushPendingOpsSync(appCtx, ledgerId)
+                }
             } catch (e: Throwable) {
                 Log.w(TAG, "enqueueExpenseChangeAndPush failed (kept offline)", e)
             }
@@ -455,6 +468,9 @@ object AaSyncEngine {
         val appCtx = context.applicationContext
         syncExecutor.execute {
             try {
+                if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+                    throw IllegalStateException("纯本地模式下已停用 AA 多人云端同步")
+                }
                 val pushed = pushPendingOpsSync(appCtx, ledgerId)
                 val (pulled, latestSeq) = pullOpsSync(appCtx, ledgerId)
                 val stats = SyncStats(pushed, pulled, latestSeq)
@@ -471,6 +487,7 @@ object AaSyncEngine {
     }
 
     private fun pushPendingOpsSync(context: Context, ledgerId: Long): Int {
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(context)) return 0
         val baseUrl = AaSyncConfig.getServerUrl(context)
         if (baseUrl.isEmpty()) return 0
         val db = AppDatabase.getDatabase(context)
@@ -705,6 +722,7 @@ object AaSyncEngine {
     ): PokeSession? {
         if (!isLedgerSynced(ledger)) return null
         val appCtx = context.applicationContext
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) return null
         val baseUrl = AaSyncConfig.getServerUrl(appCtx)
         if (baseUrl.isEmpty()) return null
 

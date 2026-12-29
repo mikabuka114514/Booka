@@ -728,7 +728,7 @@ private fun AssetsSummaryHeroCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
                 Text(
-                    text = summary.totalAssetsText,
+                    text = com.example.budgetapp.util.PrivacyMaskManager.mask(summary.totalAssetsText),
                     fontSize = if (summary.totalAssetsCompact) 20.sp else 32.sp,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.primary,
@@ -773,7 +773,7 @@ private fun AssetsSummaryHeroCard(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Text(
-                        text = summary.totalLiabilityText,
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(summary.totalLiabilityText),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = FinanceColors.expenseGreen,
@@ -814,7 +814,7 @@ private fun AssetsSummaryHeroCard(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Text(
-                        text = summary.totalLentText,
+                        text = com.example.budgetapp.util.PrivacyMaskManager.mask(summary.totalLentText),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = FinanceColors.incomeRed,
@@ -934,7 +934,9 @@ private fun AssetAccountCard(
                 AssetAccountAvatar(account = account, containerColor = avatarContainerColor)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = info,
+                    text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+                        "${account.name} ($typeStr | $interestStr)\n本金/市值: ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}\n存入: $depositStr | 结算: $settlementStr\n周期: ${account.durationMonths}个月 | 年化: ${String.format(Locale.CHINA, "%.2f%%", account.interestRate)}\n预计结算: ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
+                    } else info,
                     fontSize = 13.5.sp,
                     lineHeight = 20.sp,
                     color = contentColor,
@@ -956,7 +958,9 @@ private fun AssetAccountCard(
                 displaySymbol + String.format(Locale.CHINA, "%.2f", account.amount)
             }
             val subtitle = when {
-                account.type == 4 -> String.format(
+                account.type == 4 -> if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+                    "还剩 ${account.remainingInstallments}/${account.totalInstallments} 期 | ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}/期"
+                } else String.format(
                     Locale.CHINA,
                     "还剩 %d/%d 期 | %s%.2f/期",
                     account.remainingInstallments,
@@ -1009,7 +1013,7 @@ private fun AssetAccountCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = amountStr,
+                    text = com.example.budgetapp.util.PrivacyMaskManager.mask(amountStr),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = amountColor
@@ -1055,32 +1059,40 @@ private fun AssetCardWithFaceBackground(
         } else {
             "--" to "--"
         }
-        String.format(
-            Locale.CHINA,
-            "%s (%s | %s)\n本金/市值: %s%.2f%s\n存入: %s | 结算: %s\n周期: %d个月 | 年化: %.2f%%\n预计结算: %s%.2f",
-            account.name,
-            typeStr,
-            interestStr,
-            symbol,
-            displayAmount,
-            investmentValue,
-            depositStr,
-            settlementStr,
-            account.durationMonths,
-            account.interestRate,
-            symbol,
-            account.expectedReturn
-        )
+        if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+            "${account.name} ($typeStr | $interestStr)\n本金/市值: ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}\n存入: $depositStr | 结算: $settlementStr\n周期: ${account.durationMonths}个月 | 年化: ${String.format(Locale.CHINA, "%.2f%%", account.interestRate)}\n预计结算: ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
+        } else {
+            String.format(
+                Locale.CHINA,
+                "%s (%s | %s)\n本金/市值: %s%.2f%s\n存入: %s | 结算: %s\n周期: %d个月 | 年化: %.2f%%\n预计结算: %s%.2f",
+                account.name,
+                typeStr,
+                interestStr,
+                symbol,
+                displayAmount,
+                investmentValue,
+                depositStr,
+                settlementStr,
+                account.durationMonths,
+                account.interestRate,
+                symbol,
+                account.expectedReturn
+            )
+        }
     } else ""
 
     val displaySymbol = if (isCurrencyEnabled) symbol else ""
-    val amountStr = if (account.type == 4) {
-        displaySymbol + String.format(Locale.CHINA, "%.2f", account.remainingAmount)
-    } else {
-        displaySymbol + String.format(Locale.CHINA, "%.2f", account.amount)
-    }
+    val amountStr = com.example.budgetapp.util.PrivacyMaskManager.mask(
+        if (account.type == 4) {
+            displaySymbol + String.format(Locale.CHINA, "%.2f", account.remainingAmount)
+        } else {
+            displaySymbol + String.format(Locale.CHINA, "%.2f", account.amount)
+        }
+    )
     val subtitle = when {
-        account.type == 4 -> String.format(
+        account.type == 4 -> if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+            "还剩 ${account.remainingInstallments}/${account.totalInstallments} 期 | ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}/期"
+        } else String.format(
             Locale.CHINA,
             "还剩 %d/%d 期 | %s%.2f/期",
             account.remainingInstallments,

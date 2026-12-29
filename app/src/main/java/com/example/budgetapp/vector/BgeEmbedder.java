@@ -50,6 +50,7 @@ public final class BgeEmbedder {
     private volatile boolean ready = false;
     private volatile boolean loading = false;
     private volatile long lastLoadAttempt = 0L;
+    private volatile long lastUsedAt = 0L;
     private volatile String lastLoadError = "";
     private final AtomicBoolean warmedUp = new AtomicBoolean(false);
 
@@ -144,6 +145,7 @@ public final class BgeEmbedder {
                 session = env.createSession(modelFile.getAbsolutePath(), opts);
             }
             ready = true;
+            lastUsedAt = System.currentTimeMillis();
             lastLoadError = "";
             VectorConfig.setModelReady(appContext, true);
             Log.i(TAG, "model loaded in " + (System.currentTimeMillis() - t0)
@@ -160,6 +162,7 @@ public final class BgeEmbedder {
 
     /** 同步编码，调用方需自行保证不在主线程。synchronized：OrtSession 非线程安全 */
     public synchronized float[] embedSync(String text) {
+        lastUsedAt = System.currentTimeMillis();
         if (!ready) {
             ensureLoaded();
             if (!ready) return null;
@@ -262,6 +265,38 @@ public final class BgeEmbedder {
         return out;
     }
 
+    /**
+     * 若当前已创建实例且满足空闲时间阈值，则在推理串行线程释放 OrtSession（回收约 40~70MB Native 内存）。
+     * 不改变 VectorConfig 模型就绪状态，下次触发向量分类时会按需重新加载。
+     */
+    public static void releaseIfLoadedAsync(long minIdleMs) {
+        BgeEmbedder inst = INSTANCE;
+        if (inst == null || !inst.ready) return;
+        inst.releaseSessionAsync(minIdleMs);
+    }
+
+    public void releaseSessionAsync(long minIdleMs) {
+        if (!ready) return;
+        exec.execute(() -> releaseSessionIfIdle(minIdleMs));
+    }
+
+    private synchronized void releaseSessionIfIdle(long minIdleMs) {
+        if (!ready || session == null) return;
+        long idle = System.currentTimeMillis() - lastUsedAt;
+        if (minIdleMs > 0L && lastUsedAt > 0L && idle < minIdleMs) {
+            return;
+        }
+        try {
+            session.close();
+            Log.i(TAG, "released idle OrtSession after " + idle + "ms to save native memory");
+        } catch (Throwable ignored) {
+        }
+        session = null;
+        ready = false;
+        warmedUp.set(false);
+        lastLoadAttempt = 0L;
+    }
+
     public synchronized void close() {
         try {
             if (session != null) session.close();
@@ -269,6 +304,7 @@ public final class BgeEmbedder {
         }
         session = null;
         ready = false;
+        warmedUp.set(false);
     }
 
     public interface Callback {

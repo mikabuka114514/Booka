@@ -57,3 +57,5 @@ Lcom/example/budgetapp/miuix/details/MiuixDetailsPageKt;
 Lcom/example/budgetapp/miuix/details/MiuixDetailsPageKt$*;
 Lcom/example/budgetapp/miuix/stats/MiuixStatsPageKt;
 Lcom/example/budgetapp/miuix/stats/MiuixStatsPageKt$*;
+Lcom/example/budgetapp/miuix/MiuixEventReportActivity;
+Lcom/example/budgetapp/miuix/MiuixEventReportActivity$*;

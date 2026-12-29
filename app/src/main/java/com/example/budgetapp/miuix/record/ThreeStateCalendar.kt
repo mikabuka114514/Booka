@@ -272,7 +272,9 @@ private fun RecordDayBillRow(
                 )
             }
             Text(
-                text = String.format(Locale.CHINA, "%s%s%.2f", sign, symbol, bill.amount),
+                text = com.example.budgetapp.util.PrivacyMaskManager.mask(
+                    String.format(Locale.CHINA, "%s%s%.2f", sign, symbol, bill.amount)
+                ),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = amountColor
@@ -782,7 +784,10 @@ private fun CreditBillingReminderCard(
                             )
                         }
                         Text(
-                            if (acc.amount > 0.005) "当前待还 $sym${String.format(Locale.US, "%.2f", acc.amount)}"
+                            if (acc.amount > 0.005) {
+                                if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "当前待还 ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
+                                else "当前待还 $sym${String.format(Locale.US, "%.2f", acc.amount)}"
+                            }
                             else "当前已结清",
                             color = colors.onSurfaceVariantSummary,
                             fontSize = 12.5.sp
@@ -864,7 +869,11 @@ private fun DailyBudgetCard(
                 )
             } else {
                 val statusColor = if (budget.exceeded) FinanceColors.incomeRed else FinanceColors.expenseGreen
-                val amounts = String.format(Locale.getDefault(), "已用 %.2f / 日预算 %.2f", budget.spent, budget.limit)
+                val amounts = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+                    "已用 ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT} / 日预算 ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
+                } else {
+                    String.format(Locale.getDefault(), "已用 %.2f / 日预算 %.2f", budget.spent, budget.limit)
+                }
                 Text(amounts, color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
@@ -874,7 +883,8 @@ private fun DailyBudgetCard(
                 )
                 val status = if (budget.exceeded) "已超支" else "剩余"
                 Text(
-                    String.format(Locale.getDefault(), "%s %.2f", status, abs(budget.limit - budget.spent)),
+                    if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "$status ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
+                    else String.format(Locale.getDefault(), "%s %.2f", status, abs(budget.limit - budget.spent)),
                     color = statusColor,
                     fontSize = 13.sp
                 )
@@ -967,6 +977,9 @@ private fun RecordSummaryCard(background: Color, content: @Composable () -> Unit
 
 
 private fun formatSummary(amount: Double, forceMinus: Boolean = false): String {
+    if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
+        return com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT
+    }
     val prefix = if (forceMinus || amount < 0) "-" else "+"
     val result = prefix + String.format(Locale.US, "%.2f", abs(amount))
     return if (result.length > 8) result.substringBefore('.') else result

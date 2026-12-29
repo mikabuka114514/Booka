@@ -710,6 +710,10 @@ public class AiAccountingClient {
     }
 
     private HttpURLConnection openConnectionWithEndpoint(String url, String apiKey, boolean jsonContentType) throws Exception {
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isLocalOnlyActive()
+                && !MobiInferClient.isLoopbackUrl(url)) {
+            throw new IOException("纯本地模式下已停用云端 AI 请求（本地回环模型不受影响）");
+        }
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -1231,6 +1235,10 @@ public class AiAccountingClient {
      */
     public List<String> fetchModels(String baseUrl, String apiKey) throws Exception {
         String endpoint = buildModelsEndpoint(baseUrl);
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isLocalOnlyActive()
+                && !MobiInferClient.isLoopbackUrl(endpoint)) {
+            throw new IOException("纯本地模式下已停用云端 AI 请求（本地回环模型不受影响）");
+        }
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
         connection.setRequestMethod("GET");
         connection.setConnectTimeout(15000);

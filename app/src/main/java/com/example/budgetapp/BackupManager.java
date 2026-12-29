@@ -3237,6 +3237,9 @@ public class BackupManager {
     // WebDAV 备份上传
     // ============================================================================================
     public static void uploadToWebDAV(Context context, String webdavUrl, String username, String password, List<Transaction> transactions, List<AssetAccount> assets, List<Goal> goals) throws Exception {
+        if (context != null && com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(context)) {
+            throw new java.io.IOException("纯本地模式下已停用 WebDAV 云端上传");
+        }
         final BackupData data = buildWebDavBackupData(context, transactions, assets, goals);
         String dirUrlStr = com.example.budgetapp.util.WebDavUploadExecutor.ensureTrailingSlash(webdavUrl);
         String authToken = com.example.budgetapp.util.WebDavUploadExecutor.buildBasicAuthToken(username, password);
@@ -3432,6 +3435,9 @@ public class BackupManager {
     // WebDAV 备份下载与同步
     // ============================================================================================
     public static BackupData downloadFromWebDAV(Context context, String webdavUrl, String username, String password) throws Exception {
+        if (context != null && com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(context)) {
+            throw new java.io.IOException("纯本地模式下已停用 WebDAV 云端下载");
+        }
         String targetUrl = webdavUrl;
         if (!targetUrl.endsWith("/")) targetUrl += "/";
         targetUrl += "budget_backup.zip"; // 下载固定的备份文件名
@@ -3772,6 +3778,9 @@ public class BackupManager {
             return;
         }
         Context appCtx = context.getApplicationContext();
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+            return; // 纯本地模式下禁止 WebDAV 自动联网上传
+        }
         if (com.example.budgetapp.util.DemoModeManager.isDemoMode(appCtx)) {
             return; // 演示模式下禁止自动上传，避免覆盖云端真实备份
         }
@@ -3800,6 +3809,9 @@ public class BackupManager {
             return;
         }
         Context appCtx = context.getApplicationContext();
+        if (com.example.budgetapp.util.LocalOnlyModeManager.isEnabled(appCtx)) {
+            return; // 纯本地模式下禁止 WebDAV 自动联网上传
+        }
         if (com.example.budgetapp.util.DemoModeManager.isDemoMode(appCtx)) {
             return;
         }

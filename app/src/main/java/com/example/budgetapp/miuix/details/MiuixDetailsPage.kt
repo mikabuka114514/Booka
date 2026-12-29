@@ -789,20 +789,21 @@ private fun DetailsPeriodContent(
         )
     ) {
         item(key = "summary_header") {
+            val masked = com.example.budgetapp.util.PrivacyMaskManager.isMasked
             val summaryText = buildAnnotatedString {
                 withStyle(SpanStyle(color = MiuixTheme.colorScheme.onSurfaceVariantSummary)) {
                     append(String.format(Locale.CHINA, "账单 %d 条  ", count))
                 }
                 withStyle(SpanStyle(color = FinanceColors.expenseGreen)) {
-                    append(String.format(Locale.CHINA, "支出 %.2f  ", totalExpense))
+                    append(if (masked) "支出 ****  " else String.format(Locale.CHINA, "支出 %.2f  ", totalExpense))
                 }
                 withStyle(SpanStyle(color = FinanceColors.incomeRed)) {
-                    append(String.format(Locale.CHINA, "收入 %.2f  ", totalIncome))
+                    append(if (masked) "收入 ****  " else String.format(Locale.CHINA, "收入 %.2f  ", totalIncome))
                 }
                 withStyle(
                     SpanStyle(color = if (balance >= 0) FinanceColors.incomeRed else FinanceColors.expenseGreen)
                 ) {
-                    append(String.format(Locale.CHINA, "结余 %.2f", balance))
+                    append(if (masked) "结余 ****" else String.format(Locale.CHINA, "结余 %.2f", balance))
                 }
             }
             // 外层 8dp 底部留白严格还原原 spacedBy(8.dp) 的 item 间距
@@ -1049,14 +1050,15 @@ private fun DetailsTransactionRow(
 
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = displayAmount,
+                text = com.example.budgetapp.util.PrivacyMaskManager.mask(displayAmount),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = amountColor
             )
             if (transaction.originalAmount > transaction.amount + 0.004) {
                 Text(
-                    text = String.format("原价 %.2f", transaction.originalAmount),
+                    text = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "原价 ****"
+                    else String.format("原价 %.2f", transaction.originalAmount),
                     fontSize = 10.5.sp,
                     color = secondaryColor,
                     maxLines = 1
