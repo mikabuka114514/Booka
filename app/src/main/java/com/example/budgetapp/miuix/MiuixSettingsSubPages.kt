@@ -1122,9 +1122,6 @@ internal fun MiuixSecurityScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
     var hasPassword by remember { mutableStateOf(com.example.budgetapp.util.AppLock.isPasswordSet(context)) }
-    var privacyMaskEnabled by remember {
-        mutableStateOf(com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(context))
-    }
     val showPwdDialog = remember { mutableStateOf(false) }
 
     MiuixSubPageScaffold(title = "密码与生物识别", onBack = onBack) { paddingValues, listState ->
@@ -1162,27 +1159,6 @@ internal fun MiuixSecurityScreen(
                             }
                         }
                     )
-                    SwitchPreference(
-                        title = "后台隐私遮罩",
-                        summary = if (hasPassword) {
-                            "应用进入后台或息屏时模糊遮挡内容，解锁后恢复"
-                        } else {
-                            "请先设置应用密码"
-                        },
-                        checked = privacyMaskEnabled && hasPassword,
-                        enabled = hasPassword,
-                        onCheckedChange = { checked ->
-                            privacyMaskEnabled = checked
-                            com.example.budgetapp.util.AppLock.setPrivacyMaskEnabled(context, checked)
-                            if (!checked) {
-                                com.example.budgetapp.miuix.AppLockPrivacyState.hide()
-                            }
-                            MiuixToastHelper.showShort(
-                                context,
-                                if (checked) "后台隐私遮罩已开启" else "后台隐私遮罩已关闭"
-                            )
-                        }
-                    )
                 }
             }
         }
@@ -1217,7 +1193,6 @@ internal fun MiuixSecurityScreen(
                                 com.example.budgetapp.util.AppLock.setPassword(context, "")
                                 hasPassword = false
                                 biometricState.value = false
-                                com.example.budgetapp.miuix.AppLockPrivacyState.hide()
                                 showPwdDialog.value = false
                                 MiuixToastHelper.showShort(context, "密码已清除，生物识别已自动关闭")
                             },

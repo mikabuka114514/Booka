@@ -393,25 +393,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onPause() {
-        if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldShowAfterPause(
-                com.example.budgetapp.util.AppLock.isPasswordSet(this),
-                com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(this))) {
-            com.example.budgetapp.miuix.AppLockPrivacyState.show();
-        }
-        super.onPause();
-    }
-
-    @Override
     protected void onResume() {
         super.onResume();
         logStartupStage("onResume 进入");
-        if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldHideOnResume(
-                com.example.budgetapp.util.AppLock.isPasswordSet(this),
-                MyApplication.isUnlocked)) {
-            com.example.budgetapp.miuix.AppLockPrivacyState.hide();
-        }
-
         // 【资产快照】前台补采节流执行；写入在后台线程，失败不影响首页。
         com.example.budgetapp.assets.AssetSnapshotManager.captureIfDue(getApplicationContext());
 

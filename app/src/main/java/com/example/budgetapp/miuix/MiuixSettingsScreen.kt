@@ -632,20 +632,6 @@ fun MiuixSettingsScreen(
                                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFFEF4444)) },
                                         onClick = { navState.push(MiuixSettingsRoute.AutoRenewal) }
                                     )
-                                    ArrowPreference(
-                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReimburseRefund, corners = middleRowCorners, containerColor = cardSurfaceColor),
-                                        title = "关联与对账",
-                                        summary = "报销与退款集中管理：待报销、已抵扣与退款冲抵净额",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF14B8A6)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.ReimburseRefund) }
-                                    )
-                                    ArrowPreference(
-                                        modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PayerRoles, corners = middleRowCorners, containerColor = cardSurfaceColor),
-                                        title = "付款人角色管理",
-                                        summary = "调整当前账本付款人顺序、改名迁移与删除保护",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF7B61FF)) },
-                                        onClick = { navState.push(MiuixSettingsRoute.PayerRoles) }
-                                    )
                                     SwitchPreference(
                                         title = "记住上次付款人",
                                         summary = "新建账单时自动带出当前账本上次填写的付款人/角色",
@@ -930,11 +916,6 @@ fun MiuixSettingsScreen(
                     onBack = popPage
                 )
                 MiuixSettingsRoute.ReimbursementClaims -> MiuixReimbursementClaimsScreen(onBack = popPage)
-                MiuixSettingsRoute.ReimburseRefund -> MiuixReimburseScreen(
-                    viewModel = financeViewModel,
-                    onBack = popPage
-                )
-                MiuixSettingsRoute.PayerRoles -> MiuixPayerRoleScreen(onBack = popPage)
                 MiuixSettingsRoute.FinancialReport -> {
                     val today = remember { java.time.LocalDate.now() }
                     MiuixFinancialReportScreen(

@@ -136,8 +136,6 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.EntryTemplateManager> { content(it as T) }
         entry<MiuixSettingsRoute.BatchEdit> { content(it as T) }
         entry<MiuixSettingsRoute.ReimbursementClaims> { content(it as T) }
-        entry<MiuixSettingsRoute.ReimburseRefund> { content(it as T) }
-        entry<MiuixSettingsRoute.PayerRoles> { content(it as T) }
         entry<MiuixSettingsRoute.FinancialReport> { content(it as T) }
         entry<MiuixSettingsRoute.AssetTrend> { content(it as T) }
         entry<MiuixSettingsRoute.Investment> { content(it as T) }
@@ -245,8 +243,6 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object EntryTemplateManager : MiuixSettingsRoute
     data object BatchEdit : MiuixSettingsRoute
     data object ReimbursementClaims : MiuixSettingsRoute
-    data object ReimburseRefund : MiuixSettingsRoute
-    data object PayerRoles : MiuixSettingsRoute
     data object FinancialReport : MiuixSettingsRoute
     data object AssetTrend : MiuixSettingsRoute
     data object Investment : MiuixSettingsRoute
