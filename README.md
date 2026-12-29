@@ -10,14 +10,14 @@
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![ABI](https://img.shields.io/badge/ABI-arm64--v8a-FF6B6B?style=flat-square)](https://developer.android.com/ndk/guides/abis)
-[![UI](https://img.shields.io/badge/UI-Compose%20%2B%20Miuix%20OS4-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
+[![UI](https://img.shields.io/badge/UI-Compose%20%2B%20Miuix%20OS4%20%2F%20COUI-4285F4?style=flat-square)](https://github.com/compose-miuix-ui/miuix)
 [![License](https://img.shields.io/badge/License-Apache%202.0-2ECC71?style=flat-square)](./LICENSE)
 
 [界面预览](#界面预览) · [核心功能](#核心功能) · [自动记账](#自动记账与-ai-协作) · [下载安装](#下载与安装) · [隐私与权限](#数据隐私与默认状态) · [进阶与源码构建](#进阶与源码构建)
 
 </div>
 
-> 数据库 schema **v50** · 包名 `io.github.poorka.booka`
+> 数据库 schema **v51** · 包名 `io.github.poorka.booka`
 >
 > 本项目基于 [cypressincloud/Tally](https://github.com/cypressincloud/Tally) 二次开发，感谢原作者的开源贡献。
 
@@ -27,7 +27,7 @@
 
 | 本地优先 | 可解释自动化 | 原生质感 |
 |---|---|---|
-| 无需注册账号，无广告与追踪 SDK。账单、资产、预算与规则默认保存在本机 Room 数据库，断网照样完整记账。 | 每次自动识别都带来源、置信度与重复预警；敏感页面硬中止，实时自动记账一律弹确认窗，绝不静默落库。 | 基于 Jetpack Compose 与 Miuix OS4 液态玻璃组件构建，支持年/月/周/展开月历视图、宽屏侧栏、深色主题与实时模糊导航栏（Android 13 以下安全降级）。 |
+| 无需注册账号，无广告与追踪 SDK。账单、资产、预算与规则默认保存在本机 Room 数据库，断网照样完整记账。 | 每次自动识别都带来源、置信度与重复预警；敏感页面硬中止，实时自动记账一律弹确认窗，绝不静默落库。 | 基于 Jetpack Compose 构建，支持 **Miuix OS4** 液态玻璃与 **COUI** 独立主题双皮肤实时切换，提供年/月/周/展开月历视图、宽屏侧栏、深色主题与实时模糊导航栏（低版本安全降级）。 |
 
 ---
 
@@ -92,10 +92,10 @@
 
 | 模块 | 亮点 |
 |---|---|
-| **记账与账本** | 收入 / 支出 / 转账 / 分期 / 报销（含退款候选提示与一键抵扣）；年/月/周/展开月历切换与收支/结余模式；多账本隔离（分类/标签/商户规则独立隐藏或删除、新建账本场景模板、AA 账本强制不计入总账本）；编辑返回自动保存；模板、周期记账、自动续费；报销单 FIFO 单事务核销；重复清理区分完全相同与疑似重复；批量编辑与白名单安全删除（5 分钟整批撤销） |
+| **记账与账本** | 收入 / 支出 / 转账 / 分期 / 报销（含退款候选提示与一键抵扣）；优惠前金额与三字段联动、已核对徽章；年/月/周/展开月历切换与收支/结余模式；多账本隔离（分类/标签/商户规则独立隐藏或删除、新建账本场景模板、AA 账本强制不计入总账本）；编辑返回自动保存；模板、周期记账、自动续费；报销单 FIFO 单事务核销；重复清理区分完全相同与疑似重复；批量编辑（含合并、迁移账本、多选导出 Excel/长图小票与 `GlassActionBar`）与白名单安全删除（5 分钟整批撤销） |
 | **自动记账** | 无障碍统一管道 + 本地规则包、银行短信与剪贴板短信自动识别（免短信权限，支持弹出式/实况通知核对）、截图识别（Shizuku / Root）、HyperOS 4 小爱与小米钱包 LSPosed 模块四条通道；支持离线 OCR、语义向量分类、可选无感 AI 兜底、支付方式账户强记忆与三选一增量学习 |
-| **AI 助手** | 兼容任意 OpenAI 风格接口，文本 / 视觉 / 音频可分别配置模型与 Key；贴底可调高度对话面板，支持自然语言记账查账、图片与语音转草稿、下月预算建议草案、周期支出/报销候选/语义去重等增强能力 |
-| **资产管理** | 现金、银行卡、信用、理财、负债、借出、分期；卡面背景与手动排序；理财买卖台账（移动加权成本、已实现盈亏与导出）；自动账户匹配、按分类记忆关联资产与组合支付拆分（自动过滤红包/立减/券）；每日真实快照与净资产曲线；信用卡免息期估算与活期计息 |
+| **AI 助手** | 兼容任意 OpenAI 风格接口（Base URL 自动补齐与 400/422 参数降级重试），文本 / 视觉 / 音频可分别配置模型与 Key；贴底可调高度对话面板，支持自然语言记账查账、图片与语音转草稿、下月预算建议草案、周期支出/报销候选/语义去重等增强能力 |
+| **资产管理** | 现金、银行卡、信用、理财、负债、借出、分期；卡面背景与手动排序；账户合并；转账手续费（固定金额/万分比费率、扣款或单独记账及常用转账组合预设）；理财买卖台账（移动加权成本、已实现盈亏与导出）；自动账户匹配、按分类记忆关联资产与组合支付拆分（自动过滤红包/立减/券）；每日真实快照与净资产曲线；信用卡免息期估算与活期计息 |
 | **预算与存钱** | 月度总预算 / 分类预算、沿用上月、预算对比与年度视图；「不计入预算」与「不计入收支统计」独立生效且不影响资产；储蓄目标与 365 天 / 52 周 / 12&36 存单计划 |
 | **统计与报告** | 年 / 月 / 周趋势、分类与标签统计、大件摊销、年度热力图、高频商户与消费习惯；本地秒算离线财务体检报告，可选脱敏 AI 点评 |
 | **AA 多人分账** | 均摊 / 按金额 / 按权重（整数「分」运算 + 最大余数法）；最少转账次数清账；客户端 AES-256-GCM 端到端加密同步，好友可通过 `#k=` 链接免安装 H5 只读查账 |
@@ -149,7 +149,7 @@ flowchart LR
 | `vector-pack-v1.zip` | `BAAI/bge-small-zh-v1.5`（int8）+ CPU ONNX Runtime，本地语义分类与向量学习 | 21.8 MB |
 | `preset-head-pack-v1.zip` | 冷启动轻量 MLP 分类头（只读兜底，不覆盖本地已学向量与用户规则） | 428 KB |
 
-> 各包 SHA-256 校验值与旧版 `ocr-pack-v1.zip` 兼容说明见 [`dist/packs/README.md`](./dist/packs/README.md)。
+> `ocr-pack-v2.zip`、`vector-pack-v1.zip` 的 SHA-256 校验值与旧版 `ocr-pack-v1.zip` 兼容说明见 [`dist/packs/README.md`](./dist/packs/README.md)（`preset-head-pack-v1.zip` 未存放在本地 `dist/packs/` 目录，以 Release 附件为准）。
 
 ---
 
@@ -157,7 +157,7 @@ flowchart LR
 
 - **数据归属**：个人账单、资产、预算、目标、模板、规则与 AA 账本均存放在本机私有 Room 数据库。
 - **密钥与脱敏**：AI API Key 与 MCP 令牌由 Android Keystore（AES-256-GCM）加密保管；无障碍日志经 `LogRedactor` 脱敏（隐藏长单号/手机号/卡号）；AI 请求前经 `AiPrivacySanitizer` 清洗敏感字段。
-- **备份与恢复**：支持本地 ZIP / CSV 导出导入，以及 **WebDAV 后台静默自动备份**（坚果云、TeraCloud 等）；导出的备份文件为明文，请妥善存放或自行加密。
+- **备份与恢复**：支持本地 ZIP / CSV / Excel 导出导入，以及 **WebDAV 后台静默自动备份**（坚果云、TeraCloud 等）；导出的备份文件为明文，请妥善存放或自行加密。
 - **应用防护**：支持生物识别应用锁（退后台立即重锁）与「演示数据」沙盒模式。
 
 - **默认关闭**：多账本、AA 同步、自动记账、短信记账、剪贴板短信识别、无感 AI 兜底、截图记账、AI 记账、WebDAV、预算管理、周期记账与自动续费、生物识别锁、演示数据、本地 MCP 服务。
@@ -231,7 +231,7 @@ npm run deploy
 <details>
 <summary><b>从源码构建与测试</b></summary>
 
-**构建环境**：JDK `21` · Gradle `9.3.1`（Wrapper） · AGP `9.1.1` · Kotlin `2.4.21` · `compileSdk 37` · `targetSdk 36` · `minSdk 26`
+**构建环境**：JDK `21` · Gradle `9.6.0`（Wrapper） · AGP `9.5.3` · Kotlin `2.5.0` · `compileSdk 37` · `targetSdk 36` · `minSdk 26`
 
 ```bash
 git clone https://github.com/mikabuka114514/Booka.git
@@ -269,44 +269,48 @@ Booka/
 │   │   ├── batch/           # 批量编辑、安全删除与 5 分钟撤销
 │   │   ├── budget/          # 预算计算与月度口径
 │   │   ├── capture/         # 截图记账（MediaProjection / Shizuku / Root）
-│   │   ├── coui/            # 独立 COUI-Kit 主题预览（与 Miuix 完全隔离）
-│   │   ├── database/        # Room 实体、DAO 与迁移（schema v50）
+│   │   ├── coui/            # 保留的独立 COUI-Kit 主题预览页（全局双皮肤切换由 design/ 驱动）
+│   │   ├── database/        # Room 实体、DAO 与迁移（schema v51）
+│   │   ├── design/          # 跨引擎封装层（Miuix / COUI 双皮肤适配）
 │   │   ├── entrytemplate/   # 记账模板
+│   │   ├── events/          # 账本变更事件总线
 │   │   ├── hyperai/         # HyperAI 桥接与 OCR 引擎
 │   │   ├── importbatch/     # 导入批次与按批撤销
 │   │   ├── investment/      # 理财买卖台账与移动加权成本
 │   │   ├── keepalive/       # 后台保活与自愈检测
 │   │   ├── mcp/             # 本地 MCP 服务
 │   │   ├── metrics/         # 本地自动记账准确度度量
-│   │   ├── miuix/           # Jetpack Compose + Miuix OS4 页面与主题
+│   │   ├── miuix/           # Jetpack Compose 页面与主题（经 design/ 适配 Miuix / COUI 双皮肤）
 │   │   ├── pack/            # 离线组件包下载与 SHA-256 校验
 │   │   ├── recognition/     # 识别规则包与分类兜底
 │   │   ├── refund/          # 退款候选匹配与原单抵扣
 │   │   ├── reimbursement/   # 报销单与 FIFO 核销
 │   │   ├── savingplan/      # 存钱计划规则与单事务存取
 │   │   ├── service/         # 磁贴、短信、截图与保活服务
+│   │   ├── transfer/        # 转账余额校验与同步规则
 │   │   ├── ui/              # 保留的独立页面与辅助视图
 │   │   ├── util/            # 导入导出与通用工具（含 autotrack/）
+│   │   ├── validation/      # 未结项校验策略
 │   │   ├── vector/          # 本地向量推理与增量学习
 │   │   ├── viewmodel/       # MVVM ViewModel
 │   │   ├── widget/          # 18 个桌面小组件
 │   │   ├── xiaoai/          # 小爱 / 小米钱包桥接
 │   │   └── xposed/          # LSPosed Hook（HyperOS 4，libxposed API 102）
-│   └── schemas/             # 导出的 Room schema JSON（含 50.json）
+│   └── schemas/             # 导出的 Room schema JSON（含 51.json）
 ├── aa-sync-worker/          # Cloudflare Workers E2EE 同步服务端
 ├── dist/packs/              # 离线模型与 OCR 组件包及校验说明
-├── docs/                    # 需求、设计、规则规范与 README 截图
+├── docs/                    # 需求、设计、分域工程细则（agents/）与 README 截图
 ├── tools/                   # 原生占位库与银行 PDF 语料测试工具
 ├── website/                 # 项目展示页（GitHub Pages）
-├── AGENTS.md                # 工程硬性约定（提交代码前必读）
+├── AGENTS.md                # 工程红线速查与 docs/agents/ 索引（提交代码前必读）
 └── gradle/libs.versions.toml
 ```
 
 | 层次 | 选型 |
 |---|---|
-| 语言 / 构建 | Java 21 · Kotlin 2.4.21 · Gradle 9.3.1 · AGP 9.1.1 |
-| UI | Jetpack Compose · Miuix `0.9.5-rc06` OS4 · COUI-Kit `17.0.3-alpha2` · ViewBinding |
-| 数据与架构 | Room `2.6.1`（schema v50）· ViewModel + LiveData · WorkManager `2.9.0` |
+| 语言 / 构建 | Java 21 · Kotlin 2.5.0 · Gradle 9.6.0 · AGP 9.5.3 |
+| UI | Jetpack Compose · Miuix `0.9.5-rc07` OS4 · COUI-Kit `17.0.3-alpha2` · ViewBinding |
+| 数据与架构 | Room `2.6.1`（schema v51）· ViewModel + LiveData · WorkManager `2.9.0` |
 | 离线推理 | ONNX Runtime `1.22.0`（PP-OCRv6 Small + `bge-small-zh-v1.5`）· ML Kit 中文 OCR `16.0.1` |
 | 网络与导入 | OkHttp `4.12.0` · WebDAV · `jxl` `2.6.12` + 自研 `.xlsx` 解析 · pdfbox-android `2.0.27.0` · ZXing `3.5.3` |
 | 图表与安全 | MPAndroidChart `v3.1.0` · lunar-java `1.3.15` · Biometric `1.1.0` · Android Keystore AES-256-GCM |
@@ -319,7 +323,7 @@ Booka/
 
 - **仅 `arm64-v8a`**：不提供 32 位与 x86 安装包，x86 模拟器无法安装。
 - **Android 13 以下**：Miuix OS4 实时模糊与陀螺仪边缘高光降级为普通材质。
-- **COUI 独立主题**：入口位于「设置 → 主题设置 → COUI 独立主题」，独立 `ComponentActivity` 与主题树，与 Miuix 互不干扰；仅支持 Android 12（API 31）及以上（API 34+ 启用顶栏玻璃按钮，API 31–33 安全降级）。
+- **COUI 独立主题**：入口位于「设置 → 主题设置 → COUI 独立主题」，经 `design/` 实现全局双皮肤实时切换（配色、排版、弹窗、菜单与底栏均由 COUI-Kit 驱动，支持强调色预设与轮廓光效开关）；仅支持 Android 12（API 31）及以上：API 34+ 启用完整悬浮材质，API 33 启用模糊材质但悬浮控件降级，API 31–32 使用基础填色兼容模式。
 - **微信节点保护**：8.0.81+ 部分页面不暴露无障碍文本，请改用分享 / 截图 / 手动确认。
 - **小爱 Hook**：仅支持 HyperOS 4 + LSPosed，其他环境自动不生效。
 - **离线组件包**：首次使用离线 OCR / 向量分类需下载组件包，直连受限时支持手动导入 zip。
@@ -334,7 +338,7 @@ Booka/
 ## 文档与贡献
 
 - 需求、规则规范与架构说明见 [`docs/`](./docs)。
-- 参与代码修改前请先阅读 [`AGENTS.md`](./AGENTS.md)，提交前确保 `./gradlew test` 与 `./gradlew :app:assembleDebug` 通过。
+- 参与代码修改前请先阅读 [`AGENTS.md`](./AGENTS.md) 及对应模块细则（[`docs/agents/`](./docs/agents)），提交前确保 `./gradlew test` 与 `./gradlew :app:assembleDebug` 通过。
 - 欢迎通过 [Issues](https://github.com/mikabuka114514/Booka/issues) 反馈问题或建议。
 
 ## 致谢

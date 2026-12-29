@@ -6,6 +6,7 @@
 |---|---:|---|
 | `vector-pack-v1.zip`（CPU 向量模型） | 22,841,906 | `81a746d1091be95703fe39a6ad4743a123bc803f1d3888c99bf4879f7b2e7608` |
 | `ocr-pack-v2.zip`（PP-OCRv6 Small 本地 ONNX OCR，含 ML Kit 兜底库） | 38,133,942 | `8a8cfde28c317ff1db56aebe3fe2b8e2435764353fcb84b4be6282d015827071` |
+| `preset-head-pack-v1.zip`（冷启动轻量 MLP 分类头，只读兜底） | 438,055 | `8fad9ca007867d2e75cbdd23c05587aa6e55ffe595131c1c30e942b3e7f30f62` |
 | `ocr-pack-v1.zip`（旧版 ML Kit 中文 OCR，保留给旧版 App） | 4,395,483 | `400968281a01d1385829db23d46131684040f0ad0cf0c642230a6d0070e495bf` |
 
 `ocr-pack-v2.zip` 内的模型与文件：
@@ -18,9 +19,15 @@
 | `lib/arm64-v8a/libonnxruntime4j_jni.so` | 100,600 | `5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758` |
 | `lib/arm64-v8a/libmlkit_google_ocr_pipeline.so` | 11,064,544 | `fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646` |
 
+`preset-head-pack-v1.zip` 内的文件（当前仅通过 Release 附件分发，未存放在本目录）：
+
+| 文件 | 大小（字节） | SHA-256 |
+|---|---:|---|
+| `models/preset_head_v1.bin` | 477,017 | `92aaf7de3acf505ae337cda565718730d6f445a783e4f7465f5588769a42fc6c` |
+
 新版本 App 的离线 OCR 主引擎只使用 PP-OCRv6 Small（det/rec 均为 small，不使用 tiny/medium），
 ML Kit 原生库仅用于低置信度/异常/缺包时的兜底。旧版 `ocr-pack-v1.zip` 必须保留，避免旧版 App 下载失效；
-应用只下载向量包与 OCR 组件包，不再提供 NPU 版向量模型或其它 PaddleOCR 变体。
+应用按需下载向量包、OCR 组件包与预训练分类头（冷启动只读兜底，不覆盖本地已学向量与用户规则），不再提供 NPU 版向量模型或其它 PaddleOCR 变体。
 
 默认下载地址为 `https://github.com/mikabuka114514/Booka/releases/download/packs-v1/<文件名>`，
 也可以在构建时通过 `-PfeaturePackBaseUrl=https://你的静态目录` 覆盖。
