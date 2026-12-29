@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -46,13 +47,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.budgetapp.R
 import com.example.budgetapp.ai.ChartUnitResolver
 import com.example.budgetapp.util.HapticUtils
 import org.json.JSONArray
 import org.json.JSONObject
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -399,16 +399,22 @@ object AiChatChartHost {
     }
 }
 
-private val CHART_PALETTE = listOf(
-    Color(0xFF3482FF),
-    Color(0xFF2CC295),
-    Color(0xFFFF8A34),
-    Color(0xFF8B6CFF),
-    Color(0xFFEF5B70),
-    Color(0xFF28B5E8),
-    Color(0xFFF2B830),
-    Color(0xFF637694)
+private val CHART_SECONDARY_COLORS_ARGB = intArrayOf(
+    0xFF2CC295.toInt(),
+    0xFFFF8A34.toInt(),
+    0xFF8B6CFF.toInt(),
+    0xFFEF5B70.toInt(),
+    0xFF28B5E8.toInt(),
+    0xFFF2B830.toInt(),
+    0xFF637694.toInt()
 )
+
+/** 序列 0 及每轮循环首项（8、16...）始终使用当前主题主色，其余 1..7 保持原有辅助色板。 */
+internal fun resolveChartSeriesColorArgb(index: Int, primaryColorArgb: Int): Int {
+    val cycle = CHART_SECONDARY_COLORS_ARGB.size + 1
+    val slot = Math.floorMod(index, cycle)
+    return if (slot == 0) primaryColorArgb else CHART_SECONDARY_COLORS_ARGB[slot - 1]
+}
 
 private fun parseColorOrDefault(hex: String?, fallback: Color): Color {
     if (hex.isNullOrBlank()) return fallback
@@ -504,7 +510,7 @@ private fun DonutChartBody(spec: AiChartSpec.Donut) {
     var selectedIdx by remember(spec) { mutableIntStateOf(-1) }
     val sliceColors = remember(spec.items, colors.primary) {
         spec.items.mapIndexed { idx, item ->
-            val fallback = if (idx == 0) colors.primary else CHART_PALETTE[idx % CHART_PALETTE.size]
+            val fallback = Color(resolveChartSeriesColorArgb(idx, colors.primary.toArgb()))
             parseColorOrDefault(item.colorHex, fallback)
         }
     }
@@ -664,10 +670,9 @@ private fun DonutChartBody(spec: AiChartSpec.Donut) {
 // ============================================================================================
 @Composable
 private fun LineChartBody(spec: AiChartSpec.Line) {
-    val context = LocalContext.current
     val hostView = LocalView.current
     val colors = MiuixTheme.colorScheme
-    val primaryLine = Color(MiuixViewStyler.resolveColor(context, R.color.expense_green))
+    val primaryLine = FinanceColors.expenseGreen
     val compareLine = colors.primary
     val refColor = Color(0xFFFF6B57)
     val gridColor = colors.dividerLine.copy(alpha = 0.45f)
@@ -856,15 +861,17 @@ private fun buildSmoothPath(points: List<Offset>): Path {
 // ============================================================================================
 @Composable
 private fun BarChartBody(spec: AiChartSpec.Bar) {
-    val context = LocalContext.current
     val hostView = LocalView.current
     val colors = MiuixTheme.colorScheme
-    val defaultSeriesColors = listOf(
-        colors.primary,
-        Color(MiuixViewStyler.resolveColor(context, R.color.expense_green)),
-        Color(0xFFFF8A34)
-    )
-    val seriesColors = remember(spec.series) {
+    val expenseGreen = FinanceColors.expenseGreen
+    val defaultSeriesColors = remember(colors.primary, expenseGreen) {
+        listOf(
+            colors.primary,
+            expenseGreen,
+            Color(0xFFFF8A34)
+        )
+    }
+    val seriesColors = remember(spec.series, defaultSeriesColors) {
         spec.series.mapIndexed { i, s ->
             parseColorOrDefault(s.colorHex, defaultSeriesColors[i % defaultSeriesColors.size])
         }
@@ -998,7 +1005,7 @@ private fun RankChartBody(spec: AiChartSpec.Rank) {
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         spec.items.forEachIndexed { idx, item ->
-            val fallback = if (idx == 0) colors.primary else CHART_PALETTE[idx % CHART_PALETTE.size]
+            val fallback = Color(resolveChartSeriesColorArgb(idx, colors.primary.toArgb()))
             val barColor = parseColorOrDefault(item.colorHex, fallback)
             val fraction = (item.value / maxVal).toFloat().coerceIn(0.04f, 1f)
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1074,9 +1081,8 @@ private fun RankChartBody(spec: AiChartSpec.Rank) {
 // ============================================================================================
 @Composable
 private fun ProgressChartBody(spec: AiChartSpec.Progress) {
-    val context = LocalContext.current
     val colors = MiuixTheme.colorScheme
-    val safeGreen = Color(MiuixViewStyler.resolveColor(context, R.color.expense_green))
+    val safeGreen = FinanceColors.expenseGreen
     val warnOrange = Color(0xFFFF9500)
     val dangerRed = Color(0xFFEF5350)
     val trackColor = colors.dividerLine.copy(alpha = 0.30f)

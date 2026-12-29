@@ -746,7 +746,7 @@ private fun DetailsPeriodContent(
     }
 
     val context = LocalContext.current
-    val assetColorMap = remember(assetMap, context) {
+    val assetColorMap = remember(assetMap, context, MiuixTheme.isDark, MiuixTheme.isCoui, MiuixTheme.colorScheme) {
         assetMap.mapValues { (_, acc) -> Color(ThemeConfig.resolveAssetDisplayColor(context, acc)) }
     }
     val expenseGreen = FinanceColors.expenseGreen

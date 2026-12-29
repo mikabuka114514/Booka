@@ -98,6 +98,33 @@ internal fun resolveCouiAppPalette(isDark: Boolean, accentPreset: Int): AppPalet
     )
 }
 
+/** 纯 Kotlin 解析 `#RRGGBB` / `#AARRGGBB` 颜色字符串，非法值返回 null（兼容 JVM 单测）。 */
+internal fun parseHexColorOrNull(raw: String?): Int? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val hex = if (trimmed.startsWith("#")) trimmed.substring(1) else trimmed
+    return when (hex.length) {
+        6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+        8 -> hex.toLongOrNull(16)?.toInt()
+        else -> null
+    }
+}
+
+/** 根据统一 [AppPalette] 解析资产展示色，避免在业务层重复读取各设计系统预设。 */
+fun resolveAssetDisplayColorFromPalette(
+    palette: AppPalette,
+    colorType: Int,
+    customColorHex: String?
+): Int {
+    val fallbackDefault = palette.onSurfaceVariantSummary
+    return when (colorType) {
+        1 -> palette.incomeRed
+        2 -> palette.expenseGreen
+        3 -> parseHexColorOrNull(customColorHex) ?: fallbackDefault
+        else -> fallbackDefault
+    }
+}
+
 /** 统一运行期调色板入口：自动根据当前设计系统、亮暗模式与独立强调色解析。 */
 fun resolveAppPalette(context: Context): AppPalette {
     val isDark = ThemeConfig.isEffectiveDark(context)

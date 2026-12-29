@@ -479,7 +479,7 @@ object MiuixWidgetEngine {
         progress: Int,
         isExceeded: Boolean,
         isDark: Boolean,
-        accentColor: Int = 0xFF4B9EFF.toInt()
+        accentColor: Int
     ): Bitmap {
         val width = 480
         val height = 22
@@ -517,7 +517,7 @@ object MiuixWidgetEngine {
         usedPercent: Int,
         hasBudget: Boolean,
         isDark: Boolean,
-        accentColor: Int = 0xFF4B9EFF.toInt()
+        accentColor: Int
     ): Bitmap {
         val size = 300
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -592,7 +592,7 @@ object MiuixWidgetEngine {
         values: DoubleArray,
         labels: Array<String>,
         isDark: Boolean,
-        accentColor: Int = 0xFF2B7BFF.toInt()
+        accentColor: Int
     ): Bitmap {
         val width = 640
         val height = 128

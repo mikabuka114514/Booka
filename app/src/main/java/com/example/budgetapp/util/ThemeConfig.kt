@@ -377,46 +377,12 @@ object ThemeConfig {
         context: Context,
         asset: com.example.budgetapp.database.AssetAccount?
     ): Int {
-        val isDark = isEffectiveDark(context)
-        val defaultComposeColor = if (isCouiMode(context)) {
-            val couiPreset = if (isDark) com.itos.coui.theme.CouiPresets.Dark else com.itos.coui.theme.CouiPresets.Light
-            couiPreset.onSurfaceVariant
-        } else {
-            val scheme = com.example.budgetapp.miuix.resolveMiuixColors(
-                context,
-                getMiuixColorMode(context),
-                isDark
-            )
-            scheme.onSurfaceVariantSummary
-        }
-        val fallbackDefault = android.graphics.Color.argb(
-            (defaultComposeColor.alpha * 255).toInt(),
-            (defaultComposeColor.red * 255).toInt(),
-            (defaultComposeColor.green * 255).toInt(),
-            (defaultComposeColor.blue * 255).toInt()
+        val palette = com.example.budgetapp.design.resolveAppPalette(context)
+        return com.example.budgetapp.design.resolveAssetDisplayColorFromPalette(
+            palette = palette,
+            colorType = asset?.colorType ?: 0,
+            customColorHex = asset?.customColorHex
         )
-        if (asset == null) return fallbackDefault
-        return when (asset.colorType) {
-            1 -> {
-                val c = if (isDark) com.example.budgetapp.miuix.FinanceColors.RedDark else com.example.budgetapp.miuix.FinanceColors.RedLight
-                android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
-            }
-            2 -> {
-                val c = if (isDark) com.example.budgetapp.miuix.FinanceColors.GreenDark else com.example.budgetapp.miuix.FinanceColors.GreenLight
-                android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
-            }
-            3 -> {
-                val raw = asset.customColorHex?.trim().orEmpty()
-                if (raw.isNotEmpty()) {
-                    try {
-                        android.graphics.Color.parseColor(if (raw.startsWith("#")) raw else "#$raw")
-                    } catch (_: Exception) {
-                        fallbackDefault
-                    }
-                } else fallbackDefault
-            }
-            else -> fallbackDefault
-        }
     }
 
     @JvmStatic

@@ -44,7 +44,7 @@ class MiuixRepaymentRenewalWidget : AppWidgetProvider() {
                 val items = MiuixWidgetEngine.loadUpcomingObligations(context)
                 val warnColor = ContextCompat.getColor(context, R.color.widget_warn)
                 val dangerColor = ContextCompat.getColor(context, R.color.widget_danger)
-                val accentColor = ContextCompat.getColor(context, R.color.widget_accent)
+                val accentColor = com.example.budgetapp.miuix.MiuixViewStyler.resolvePalette(context).primary
 
                 val rowIds = intArrayOf(R.id.row_obligation_1, R.id.row_obligation_2)
                 val dotIds = intArrayOf(R.id.tv_ob1_dot, R.id.tv_ob2_dot)
