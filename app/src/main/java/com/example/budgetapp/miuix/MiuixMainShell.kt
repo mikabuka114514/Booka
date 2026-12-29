@@ -414,7 +414,6 @@ private fun MiuixMainShell(
                         .then(if (couiBodyBackdrop != null) Modifier.couiBackdrop(couiBodyBackdrop) else Modifier)
                         .miuixLayerBackdrop(rootBackdrop)
                         .background(bgColor)
-                        .then(if (privacyMasked) Modifier.blur(18.dp) else Modifier)
                         .then(
                             if (wideLayout) {
                                 Modifier.windowInsetsPadding(MiuixRailStartInsets(railState))
