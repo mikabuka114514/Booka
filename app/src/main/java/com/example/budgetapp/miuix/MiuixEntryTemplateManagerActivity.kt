@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,6 +111,8 @@ internal fun MiuixEntryTemplateManagerScreen(
 
     val draft = editing
     if (draft != null) {
+        // 拦截预测性返回/手势返回，先收起编辑器回到模板列表，避免直接退出 Activity 跳回上上一页。
+        BackHandler { editing = null }
         MiuixEntryTemplateEditor(
             original = draft,
             assets = assets,

@@ -156,4 +156,25 @@ class AppPaletteTest {
             resolveChartSeriesColorArgb(8, couiDarkAccent.primary)
         )
     }
+
+    @Test
+    fun darkCouiContainersAreOpaqueAndStayDarkWhenAlphaIsForced() {
+        val darkPalette = resolveCouiAppPalette(isDark = true, accentPreset = ThemeConfig.COUI_ACCENT_PRESET_DEFAULT)
+        val darkColors = BookaColors(couiColors = CouiPresets.Dark, isDark = true)
+
+        fun assertOpaqueDark(color: Color, label: String) {
+            assertEquals("$label alpha", 1f, color.alpha, 0.001f)
+            val forced = color.copy(alpha = 1f)
+            org.junit.Assert.assertTrue("$label red=${forced.red}", forced.red < 0.5f)
+            org.junit.Assert.assertTrue("$label green=${forced.green}", forced.green < 0.5f)
+            org.junit.Assert.assertTrue("$label blue=${forced.blue}", forced.blue < 0.5f)
+        }
+
+        assertOpaqueDark(Color(darkPalette.primaryContainer), "palette.primaryContainer")
+        assertOpaqueDark(Color(darkPalette.errorContainer), "palette.errorContainer")
+        assertOpaqueDark(darkColors.primaryVariant, "colors.primaryVariant")
+        assertOpaqueDark(darkColors.primaryContainer, "colors.primaryContainer")
+        assertOpaqueDark(darkColors.errorContainer, "colors.errorContainer")
+        assertOpaqueDark(darkColors.secondaryContainer, "colors.secondaryContainer")
+    }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -53,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog as ComposeDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
@@ -77,11 +80,14 @@ import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiContentColor
 
-// 镜像 CouiDialogDefaults 内部常量（17.0.3-alpha2 公开字节码值，避免 internal API 抑制）
-private const val COUI_DIALOG_ENTER_MS = 250
-private const val COUI_DIALOG_CENTER_EXIT_MS = 150
-private val COUI_DIALOG_ENTER_EASING = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
-private val COUI_DIALOG_EXIT_EASING = CubicBezierEasing(0.3f, 0f, 1f, 1f)
+// 镜像 CouiDialogDefaults 内部常量（17.0.3-alpha2 公开字节码值，避免 internal API 抑制），
+// 供 CouiWindowDialogHost 与其他 COUI 浮层动效统一复用。
+internal const val COUI_DIALOG_ENTER_MS = 250
+internal const val COUI_DIALOG_CENTER_EXIT_MS = 150
+internal const val COUI_DIALOG_DISMISS_WAIT_MS = 320L
+internal const val COUI_SHEET_DISMISS_WAIT_MS = 450L
+internal val COUI_DIALOG_ENTER_EASING = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
+internal val COUI_DIALOG_EXIT_EASING = CubicBezierEasing(0.3f, 0f, 1f, 1f)
 
 /** 标记当前子树是否处于 COUI 自定义弹窗正文中，用于让单行输入自动切换为 UnderlinedTextField。 */
 val LocalBookaInCouiDialog = compositionLocalOf { false }
@@ -279,25 +285,58 @@ fun CouiWindowDialogHost(
     content: @Composable () -> Unit
 ) {
     var mounted by remember { mutableStateOf(visible) }
-    val progress = remember { Animatable(if (visible) 1f else 0f) }
     val placement = rememberCouiDialogPlacement()
-    val exitDurationMs = if (placement == CouiDialogPlacement.Center) {
-        COUI_DIALOG_CENTER_EXIT_MS
-    } else {
-        COUI_DIALOG_ENTER_MS
-    }
-    LaunchedEffect(visible, exitDurationMs) {
+    val density = LocalDensity.current.density
+    val fallbackHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    var containerHeightPx by remember { androidx.compose.runtime.mutableFloatStateOf(fallbackHeightPx) }
+    val scaleAnim = remember { Animatable(0.8f) }
+    val alphaAnim = remember { Animatable(0f) }
+    val translationAnim = remember { Animatable(fallbackHeightPx) }
+    val scrimAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(visible, placement) {
+        val targetHeight = containerHeightPx.takeIf { it > 0f } ?: fallbackHeightPx
         if (visible) {
+            val wasMounted = mounted
             mounted = true
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(COUI_DIALOG_ENTER_MS, easing = COUI_DIALOG_ENTER_EASING)
-            )
+            if (!wasMounted) {
+                scaleAnim.snapTo(if (placement == CouiDialogPlacement.Bottom) 1f else 0.8f)
+                alphaAnim.snapTo(if (placement == CouiDialogPlacement.Bottom) 1f else 0f)
+                translationAnim.snapTo(if (placement == CouiDialogPlacement.Bottom) targetHeight else 0f)
+                scrimAnim.snapTo(0f)
+            }
+            val enterSpec = tween<Float>(COUI_DIALOG_ENTER_MS, easing = COUI_DIALOG_ENTER_EASING)
+            coroutineScope {
+                launch { scrimAnim.animateTo(1f, animationSpec = enterSpec) }
+                if (placement == CouiDialogPlacement.Bottom) {
+                    // 对齐 CouiDialogWindow(Bottom)：仅纵向全高度位移动画，scale/alpha 恒为 1f。
+                    launch { scaleAnim.snapTo(1f) }
+                    launch { alphaAnim.snapTo(1f) }
+                    launch { translationAnim.animateTo(0f, animationSpec = enterSpec) }
+                } else {
+                    // 对齐 CouiDialogWindow(Center)：scale 0.8→1 + alpha 0→1（250ms）。
+                    launch { translationAnim.snapTo(0f) }
+                    launch { scaleAnim.animateTo(1f, animationSpec = enterSpec) }
+                    launch { alphaAnim.animateTo(1f, animationSpec = enterSpec) }
+                }
+            }
         } else if (mounted) {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(exitDurationMs, easing = COUI_DIALOG_EXIT_EASING)
-            )
+            val exitDurationMs = if (placement == CouiDialogPlacement.Center) {
+                COUI_DIALOG_CENTER_EXIT_MS
+            } else {
+                COUI_DIALOG_ENTER_MS
+            }
+            val exitSpec = tween<Float>(exitDurationMs, easing = COUI_DIALOG_EXIT_EASING)
+            coroutineScope {
+                launch { scrimAnim.animateTo(0f, animationSpec = exitSpec) }
+                if (placement == CouiDialogPlacement.Bottom) {
+                    // 对齐 CouiDialogWindow(Bottom)：仅向下滑出窗口高度，scale/alpha 恒为 1f。
+                    launch { translationAnim.animateTo(targetHeight, animationSpec = exitSpec) }
+                } else {
+                    // 对齐 CouiDialogWindow(Center)：退场仅 150ms 淡出，无缩放。
+                    launch { alphaAnim.animateTo(0f, animationSpec = exitSpec) }
+                }
+            }
             mounted = false
         }
     }
@@ -306,7 +345,6 @@ fun CouiWindowDialogHost(
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
     val colors = CouiDialogDefaults.themeColors(dark)
-    val density = LocalDensity.current.density
     val contourGlow = LocalCouiContourGlowEnabled.current
     val renderer = remember(dark, backdrop != null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && backdrop != null) {
@@ -332,11 +370,15 @@ fun CouiWindowDialogHost(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { if (it.height > 0) containerHeightPx = it.height.toFloat() }
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = colors.dimAmount * progress.value))
+                    .background(Color.Black.copy(alpha = colors.dimAmount * scrimAnim.value))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -411,12 +453,16 @@ fun CouiWindowDialogHost(
                     .heightIn(max = maxHeight)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = progress.value
-                        val scale = 0.94f + 0.06f * progress.value
-                        scaleX = scale
-                        scaleY = scale
                         if (placement == CouiDialogPlacement.Bottom) {
-                            translationY = (1f - progress.value) * 32.dp.toPx()
+                            scaleX = 1f
+                            scaleY = 1f
+                            alpha = 1f
+                            translationY = translationAnim.value
+                        } else {
+                            scaleX = scaleAnim.value
+                            scaleY = scaleAnim.value
+                            alpha = alphaAnim.value
+                            translationY = 0f
                         }
                     }
                     .then(surfaceModifier)

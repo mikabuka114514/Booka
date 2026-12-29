@@ -521,23 +521,6 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             }
                         )
                     }
-                    MiuixArrowPreference(
-                        title = "打开 COUI 主题预览",
-                        summary = if (couiSupported) {
-                            "独立 Activity 展示 COUI 原生组件（不影响当前主题设置）"
-                        } else {
-                            "需要 Android 12 (API 31) 及以上系统"
-                        },
-                        enabled = couiSupported,
-                        onClick = {
-                            context.startActivity(
-                                android.content.Intent(
-                                    context,
-                                    com.example.budgetapp.coui.CouiThemePreviewActivity::class.java
-                                )
-                            )
-                        }
-                    )
                 }
             }
 

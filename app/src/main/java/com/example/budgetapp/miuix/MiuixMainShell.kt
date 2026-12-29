@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -750,6 +751,7 @@ if (MiuixTheme.isCoui) {
                 expanded = show,
                 onDismissRequest = onDismissRequest,
                 items = menuItems,
+                modifier = Modifier.heightIn(max = 420.dp),
                 showSelectionCheckmark = true,
                 onItemClick = { clicked ->
                     if (clicked.value == manageKey) {

@@ -35,7 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +61,7 @@ import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.design.Card
 import com.example.budgetapp.design.CardDefaults
+import com.example.budgetapp.design.COUI_DIALOG_DISMISS_WAIT_MS
 import com.example.budgetapp.design.CouiSingleChoiceDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
@@ -218,16 +222,27 @@ object MiuixDropdownPopupHelper {
                                 CouiSingleChoiceItem(idx, text)
                             }
                         }
+                        var couiVisible by remember { mutableStateOf(false) }
+                        var closing by remember { mutableStateOf(false) }
+                        val hostView = LocalView.current
+                        LaunchedEffect(Unit) { couiVisible = true }
+                        val requestClose: (Int?) -> Unit = { selectedIdx ->
+                            if (!closing) {
+                                closing = true
+                                selectedIdx?.let { spinner.setSelection(it) }
+                                couiVisible = false
+                                hostView.postDelayed({
+                                    runCatching { if (dialog.isShowing) dialog.dismiss() }
+                                }, COUI_DIALOG_DISMISS_WAIT_MS)
+                            }
+                        }
                         CouiSingleChoiceDialogHost(
-                            visible = true,
+                            visible = couiVisible,
                             title = spinner.prompt?.toString()?.takeIf { it.isNotBlank() },
                             items = choiceItems,
                             selectedValue = selectedPos.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
-                            onItemSelected = { index ->
-                                spinner.setSelection(index)
-                                dialog.dismiss()
-                            },
-                            onDismissRequest = { dialog.dismiss() }
+                            onItemSelected = { index -> requestClose(index) },
+                            onDismissRequest = { requestClose(null) }
                         )
                     } else {
                         MiuixDropdownListContent(

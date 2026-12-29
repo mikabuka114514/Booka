@@ -64,9 +64,12 @@ import kotlinx.coroutines.launch
 import com.example.budgetapp.design.Card
 import com.example.budgetapp.design.CardDefaults
 import com.example.budgetapp.design.Checkbox
+import com.example.budgetapp.design.COUI_SHEET_DISMISS_WAIT_MS
+import com.example.budgetapp.design.CouiWindowBottomSheetHost
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.example.budgetapp.util.ThemeConfig
 import java.util.function.Consumer
 
 /**
@@ -169,7 +172,7 @@ object MiuixImportDialogs {
                         if (!visible) return
                         visible = false
                         scope.launch {
-                            delay(220)
+                            delay(if (ThemeConfig.isCouiMode(activity)) COUI_SHEET_DISMISS_WAIT_MS else 220L)
                             composeView?.let { contentRoot.removeView(it) }
                             after?.invoke()
                         }
@@ -235,7 +238,7 @@ object MiuixImportDialogs {
                         if (!visible) return
                         visible = false
                         scope.launch {
-                            delay(220)
+                            delay(if (ThemeConfig.isCouiMode(activity)) COUI_SHEET_DISMISS_WAIT_MS else 220L)
                             composeView?.let { contentRoot.removeView(it) }
                             after?.invoke()
                         }
@@ -389,7 +392,7 @@ object MiuixImportDialogs {
                         if (!visible) return
                         visible = false
                         scope.launch {
-                            delay(220)
+                            delay(if (ThemeConfig.isCouiMode(activity)) COUI_SHEET_DISMISS_WAIT_MS else 220L)
                             composeView?.let { contentRoot.removeView(it) }
                             after?.invoke()
                         }
@@ -435,6 +438,28 @@ object MiuixImportDialogs {
         onDismissRequest: () -> Unit,
         content: @Composable () -> Unit
     ) {
+        if (MiuixTheme.isCoui) {
+            CouiWindowBottomSheetHost(
+                visible = visible,
+                title = null,
+                startAction = null,
+                endAction = null,
+                allowDismiss = true,
+                backgroundColor = null,
+                onDismissRequest = onDismissRequest,
+                scrollableContent = false,
+                content = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                    ) {
+                        content()
+                    }
+                }
+            )
+            return
+        }
         val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(

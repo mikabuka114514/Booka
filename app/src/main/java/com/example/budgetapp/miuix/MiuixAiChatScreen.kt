@@ -107,6 +107,8 @@ import com.example.budgetapp.util.TransferDiscountRules
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_EASING
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_MS
 import com.example.budgetapp.design.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.example.budgetapp.design.Scaffold
@@ -927,7 +929,12 @@ internal fun AiDraftCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clipToBounds()
-                            .animateContentSize(tween(240, easing = AiDialogHyperOsEase)),
+                            .animateContentSize(
+                                tween(
+                                    durationMillis = if (MiuixTheme.isCoui) COUI_DIALOG_ENTER_MS else 240,
+                                    easing = if (MiuixTheme.isCoui) COUI_DIALOG_ENTER_EASING else AiDialogHyperOsEase
+                                )
+                            ),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

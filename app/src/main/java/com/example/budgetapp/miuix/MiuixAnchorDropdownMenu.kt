@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -342,6 +343,7 @@ private fun BoxScope.CouiAnchorDropdownMenu(
                 expanded = show,
                 onDismissRequest = onDismissRequest,
                 items = couiItems,
+                modifier = Modifier.heightIn(max = maxHeight),
                 showSelectionCheckmark = true,
                 onItemClick = { clicked ->
                     val entry = actionMap[clicked.value] ?: return@BookaNativeCouiMenu

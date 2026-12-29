@@ -41,22 +41,26 @@ class BookaColors internal constructor(
 ) {
     private val resolvedCoui: CouiColorScheme
         get() = couiColors ?: if (isDark) CouiPresets.Dark else CouiPresets.Light
+    // CouiPresets.Dark.card 为 0x1AFFFFFF（半透明白），直接做 compositeOver 基底后若调用方再 .copy(alpha = 1f) 会变成纯白；
+    // 先合成到不透明 background（深色为 #1A1A1A，浅色仍为 #FFFFFF）再派生容器色。
+    private val opaqueCouiCard: Color
+        get() = resolvedCoui.card.compositeOver(resolvedCoui.background)
     private val couiError: Color
         get() = couiErrorColor(isDark)
 
     val primary: Color get() = miuixColors?.primary ?: resolvedCoui.accent
     val onPrimary: Color get() = miuixColors?.onPrimary ?: resolvedCoui.onAccent
     val primaryVariant: Color
-        get() = miuixColors?.primaryVariant ?: resolvedCoui.accent.copy(alpha = 0.16f).compositeOver(resolvedCoui.card)
+        get() = miuixColors?.primaryVariant ?: resolvedCoui.accent.copy(alpha = 0.16f).compositeOver(opaqueCouiCard)
     val onPrimaryVariant: Color get() = miuixColors?.onPrimaryVariant ?: resolvedCoui.accentOnSurface
     val primaryContainer: Color
-        get() = miuixColors?.primaryContainer ?: resolvedCoui.accent.copy(alpha = 0.14f).compositeOver(resolvedCoui.card)
+        get() = miuixColors?.primaryContainer ?: resolvedCoui.accent.copy(alpha = 0.14f).compositeOver(opaqueCouiCard)
     val onPrimaryContainer: Color get() = miuixColors?.onPrimaryContainer ?: resolvedCoui.accentOnSurface
     val disabledPrimary: Color get() = miuixColors?.disabledPrimary ?: resolvedCoui.controlAccent.copy(alpha = 0.38f)
     val onError: Color get() = miuixColors?.onError ?: Color.White
     val error: Color get() = miuixColors?.error ?: couiError
     val errorContainer: Color
-        get() = miuixColors?.errorContainer ?: couiError.copy(alpha = 0.14f).compositeOver(resolvedCoui.card)
+        get() = miuixColors?.errorContainer ?: couiError.copy(alpha = 0.14f).compositeOver(opaqueCouiCard)
     val onErrorContainer: Color get() = miuixColors?.onErrorContainer ?: couiError
     val secondary: Color
         get() = miuixColors?.secondary ?: resolvedCoui.container
@@ -64,7 +68,7 @@ class BookaColors internal constructor(
     val secondaryContainer: Color
         get() = miuixColors?.secondaryContainer ?: resolvedCoui.onSurface
             .copy(alpha = if (isDark) 0.10f else 0.055f)
-            .compositeOver(resolvedCoui.card)
+            .compositeOver(opaqueCouiCard)
     val onSecondaryContainer: Color get() = miuixColors?.onSecondaryContainer ?: resolvedCoui.onSurface
     val secondaryVariant: Color
         get() = miuixColors?.secondaryVariant ?: resolvedCoui.surface

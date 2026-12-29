@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.R
+import com.example.budgetapp.design.COUI_SHEET_DISMISS_WAIT_MS
 import com.example.budgetapp.design.rememberCouiDialogPlacement
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
@@ -296,8 +297,8 @@ object MiuixDatePickerHelper {
                     LaunchedEffect(visibleState.value, hasOpened) {
                         if (hasOpened && !visibleState.value && !closed) {
                             closed = true
-                            delay(320L)
-                            dialog.dismiss()
+                            delay(COUI_SHEET_DISMISS_WAIT_MS)
+                            runCatching { if (dialog.isShowing) dialog.dismiss() }
                             pendingAction?.invoke()
                             pendingAction = null
                         }

@@ -70,6 +70,12 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.COUI_DIALOG_CENTER_EXIT_MS
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_EASING
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_MS
+import com.example.budgetapp.design.COUI_DIALOG_EXIT_EASING
+import com.example.budgetapp.design.COUI_SHEET_DISMISS_WAIT_MS
+import com.example.budgetapp.design.CouiWindowBottomSheetHost
 import com.example.budgetapp.design.InfiniteProgressIndicator
 import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -211,11 +217,17 @@ internal fun MiuixVoiceBookkeepingScreen(
             Box(modifier = Modifier.size(40.dp))
         }
 
+        val isCoui = MiuixTheme.isCoui
         AnimatedContent(
             targetState = state.phase,
             transitionSpec = {
-                fadeIn(tween(200, easing = VoiceHyperOsEase)) togetherWith
-                        fadeOut(tween(140, easing = VoiceHyperOsEase))
+                if (isCoui) {
+                    fadeIn(tween(COUI_DIALOG_ENTER_MS, easing = COUI_DIALOG_ENTER_EASING)) togetherWith
+                            fadeOut(tween(COUI_DIALOG_CENTER_EXIT_MS, easing = COUI_DIALOG_EXIT_EASING))
+                } else {
+                    fadeIn(tween(200, easing = VoiceHyperOsEase)) togetherWith
+                            fadeOut(tween(140, easing = VoiceHyperOsEase))
+                }
             },
             label = "voiceBookkeepingPhase"
         ) { phase ->
@@ -268,6 +280,37 @@ private fun VoiceBookkeepingSheetFrame(
     onDismiss: () -> Unit,
     content: @Composable (dragModifier: Modifier, requestClose: () -> Unit) -> Unit
 ) {
+    if (MiuixTheme.isCoui) {
+        val scope = rememberCoroutineScope()
+        var couiVisible by remember { mutableStateOf(false) }
+        var isClosing by remember { mutableStateOf(false) }
+        val requestDismiss: () -> Unit = {
+            if (!isClosing) {
+                isClosing = true
+                couiVisible = false
+                scope.launch {
+                    delay(COUI_SHEET_DISMISS_WAIT_MS)
+                    onDismiss()
+                }
+            }
+        }
+        LaunchedEffect(Unit) { couiVisible = true }
+        CouiWindowBottomSheetHost(
+            visible = couiVisible,
+            title = null,
+            startAction = null,
+            endAction = null,
+            allowDismiss = true,
+            backgroundColor = null,
+            onDismissRequest = requestDismiss,
+            scrollableContent = false
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content(Modifier, requestDismiss)
+            }
+        }
+        return
+    }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val scrimAlpha = remember { Animatable(0f) }

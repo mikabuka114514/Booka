@@ -38,10 +38,13 @@ import com.example.budgetapp.util.autotrack.AutoTrackPackagePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 private data class AllowlistAppItem(
     val label: String,
@@ -343,49 +346,86 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showManualAddDialog,
-        title = "手动添加包名",
-        summary = "输入要纳入白名单的应用包名（如 com.example.bank）",
-        onDismissRequest = { showManualAddDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val submitManualPackage: () -> Unit = {
+        val pkg = manualPackageInput.trim()
+        when {
+            pkg.isEmpty() || !pkg.contains('.') -> {
+                MiuixToastHelper.showShort(context, "请输入有效的包名")
+            }
+            pkg == context.packageName -> {
+                MiuixToastHelper.showShort(context, "不能添加本应用自身")
+            }
+            else -> {
+                toggleUserPackage(pkg, true)
+                showManualAddDialog = false
+                MiuixToastHelper.showShort(context, "已加入白名单：$pkg")
+            }
+        }
+    }
+
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showManualAddDialog,
+            title = "手动添加包名",
+            message = "输入要纳入白名单的应用包名（如 com.example.bank）",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showManualAddDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "添加",
+                        onClick = submitManualPackage,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = { showManualAddDialog = false }
+        ) {
             TextField(
                 value = manualPackageInput,
                 onValueChange = { manualPackageInput = it },
                 label = "应用包名",
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
             )
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showManualAddDialog = false },
-                    modifier = Modifier.weight(1f)
+        }
+    } else {
+        WindowDialog(
+            show = showManualAddDialog,
+            title = "手动添加包名",
+            summary = "输入要纳入白名单的应用包名（如 com.example.bank）",
+            onDismissRequest = { showManualAddDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextField(
+                    value = manualPackageInput,
+                    onValueChange = { manualPackageInput = it },
+                    label = "应用包名",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(
-                    text = "添加",
-                    onClick = {
-                        val pkg = manualPackageInput.trim()
-                        if (pkg.isEmpty() || !pkg.contains('.')) {
-                            MiuixToastHelper.showShort(context, "请输入有效的包名")
-                            return@TextButton
-                        }
-                        if (pkg == context.packageName) {
-                            MiuixToastHelper.showShort(context, "不能添加本应用自身")
-                            return@TextButton
-                        }
-                        toggleUserPackage(pkg, true)
-                        showManualAddDialog = false
-                        MiuixToastHelper.showShort(context, "已加入白名单：$pkg")
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showManualAddDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "添加",
+                        onClick = submitManualPackage,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

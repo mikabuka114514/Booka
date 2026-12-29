@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,8 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.motion.couiScaleVisibility
+import com.itos.coui.motion.rememberCouiScaleVisibility
 
 /**
  * 首次完成引导进入主页后的轻量气泡引导（Coach Mark），每个核心模块仅提示一次，点击「知道了」即关闭。
@@ -116,16 +119,19 @@ object MiuixCoachMarkHelper {
         var removed = false
         lateinit var composeView: ComposeView
 
+        fun finishRemoval() {
+            if (!removed) {
+                removed = true
+                composeView.disposeComposition()
+                (composeView.parent as? ViewGroup)?.removeView(composeView)
+            }
+        }
+
         fun closeOverlay() {
             if (removed) return
             visible = false
-            composeView.postDelayed({
-                if (!removed) {
-                    removed = true
-                    composeView.disposeComposition()
-                    (composeView.parent as? ViewGroup)?.removeView(composeView)
-                }
-            }, 220L)
+            val waitMs = if (ThemeConfig.isCouiMode(activity)) 600L else 220L
+            composeView.postDelayed({ finishRemoval() }, waitMs)
         }
 
         composeView = ComposeView(activity).apply {
@@ -156,11 +162,7 @@ object MiuixCoachMarkHelper {
                             .padding(bottom = 96.dp),
                         contentAlignment = Alignment.BottomCenter
                     ) {
-                        AnimatedVisibility(
-                            visible = visible,
-                            enter = fadeIn() + slideInVertically { it / 3 },
-                            exit = fadeOut() + slideOutVertically { it / 3 }
-                        ) {
+                        val cardContent: @Composable () -> Unit = {
                             val shape = if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(20.dp)
                             val bg = if (MiuixTheme.isCoui) MiuixTheme.colorScheme.surfaceContainer else if (isDark) MiuixTheme.colorScheme.surfaceContainerHigh else Color.White
                             val border = MiuixTheme.colorScheme.outline.copy(alpha = 0.22f)
@@ -243,6 +245,29 @@ object MiuixCoachMarkHelper {
                                         )
                                     }
                                 }
+                            }
+                        }
+                        if (MiuixTheme.isCoui) {
+                            val motion = rememberCouiScaleVisibility(visible)
+                            var hasBeenPresent by remember { mutableStateOf(false) }
+                            LaunchedEffect(visible, motion.isPresent) {
+                                if (motion.isPresent) hasBeenPresent = true
+                                if (hasBeenPresent && !visible && !motion.isPresent) {
+                                    finishRemoval()
+                                }
+                            }
+                            if (motion.isPresent) {
+                                Box(modifier = Modifier.couiScaleVisibility(motion)) {
+                                    cardContent()
+                                }
+                            }
+                        } else {
+                            AnimatedVisibility(
+                                visible = visible,
+                                enter = fadeIn() + slideInVertically { it / 3 },
+                                exit = fadeOut() + slideOutVertically { it / 3 }
+                            ) {
+                                cardContent()
                             }
                         }
                     }

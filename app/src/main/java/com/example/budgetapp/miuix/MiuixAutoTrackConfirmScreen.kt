@@ -122,9 +122,14 @@ import com.google.android.accessibility.selecttospeak.SelectToSpeakService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.budgetapp.design.COUI_DIALOG_CENTER_EXIT_MS
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_EASING
+import com.example.budgetapp.design.COUI_DIALOG_ENTER_MS
+import com.example.budgetapp.design.COUI_DIALOG_EXIT_EASING
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.InfiniteProgressIndicator
 import com.example.budgetapp.design.Text
+import com.itos.coui.dialog.CouiDialogDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -809,12 +814,19 @@ private fun MiuixAutoTrackConfirmScreen(
     val scrimAlpha = remember { Animatable(0f) }
     var isMinimizing by remember { mutableStateOf(false) }
 
+    val isCouiMotion = MiuixTheme.isCoui
+    val sheetEnterEase = if (isCouiMotion) COUI_DIALOG_ENTER_EASING else HyperOsEase
+    val sheetExitEase = if (isCouiMotion) COUI_DIALOG_EXIT_EASING else HyperOsEase
+    val targetScrim = if (isCouiMotion) CouiDialogDefaults.themeColors(MiuixTheme.isDark).dimAmount else 0.45f
+    val enterBaseMs = if (isCouiMotion) COUI_DIALOG_ENTER_MS else com.example.budgetapp.util.MotionPolicy.SHEET_ENTER_MS
+    val exitBaseMs = if (isCouiMotion) COUI_DIALOG_ENTER_MS else com.example.budgetapp.util.MotionPolicy.SHEET_EXIT_MS
+
     LaunchedEffect(Unit) {
-        val enterMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_ENTER_MS)
+        val enterMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, enterBaseMs)
         launch {
             cardOffsetY.animateTo(
                 0f,
-                animationSpec = tween(enterMs, easing = HyperOsEase)
+                animationSpec = tween(enterMs, easing = sheetEnterEase)
             )
             // 从 Peek 条展开时，旧悬浮条之前只靠视觉叠层过渡、从未关闭，
             // 会一直悬浮在确认窗底部挡住「取消/保存」按钮；展开动画结束后关闭它。
@@ -824,8 +836,8 @@ private fun MiuixAutoTrackConfirmScreen(
         }
         launch {
             scrimAlpha.animateTo(
-                0.45f,
-                animationSpec = tween(enterMs, easing = HyperOsEase)
+                targetScrim,
+                animationSpec = tween(enterMs, easing = sheetEnterEase)
             )
         }
     }
@@ -838,18 +850,18 @@ private fun MiuixAutoTrackConfirmScreen(
         val startY = (cardOffsetY.value + startDrag).coerceAtLeast(0f)
         val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
         val startScrim = if (startDrag > 0f) {
-            0.45f * (1f - (startY / maxSpan).coerceIn(0f, 1f))
+            targetScrim * (1f - (startY / maxSpan).coerceIn(0f, 1f))
         } else {
-            scrimAlpha.value.coerceIn(0f, 0.45f)
+            scrimAlpha.value.coerceIn(0f, targetScrim)
         }
         scope.launch {
             cardOffsetY.snapTo(startY)
             scrimAlpha.snapTo(startScrim)
             dragOffsetPx.floatValue = 0f
-            val exitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, com.example.budgetapp.util.MotionPolicy.SHEET_EXIT_MS)
+            val exitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, exitBaseMs)
             val targetY = (cardHeightPx - peekPx).coerceAtLeast(0f)
-            launch { cardOffsetY.animateTo(targetY, tween(exitMs, easing = HyperOsEase)) }
-            launch { scrimAlpha.animateTo(0f, tween(exitMs, easing = HyperOsEase)) }
+            launch { cardOffsetY.animateTo(targetY, tween(exitMs, easing = sheetExitEase)) }
+            launch { scrimAlpha.animateTo(0f, tween(exitMs, easing = sheetExitEase)) }
         }.invokeOnCompletion {
             onMinimized()
         }
@@ -881,13 +893,14 @@ private fun MiuixAutoTrackConfirmScreen(
             } else if (currentDrag > 0f) {
                 val startY = (cardOffsetY.value + currentDrag).coerceAtLeast(0f)
                 val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
-                val startScrim = 0.45f * (1f - (startY / maxSpan).coerceIn(0f, 1f))
+                val startScrim = targetScrim * (1f - (startY / maxSpan).coerceIn(0f, 1f))
+                val settleMs = if (isCouiMotion) COUI_DIALOG_ENTER_MS else 260
                 scope.launch {
                     cardOffsetY.snapTo(startY)
                     scrimAlpha.snapTo(startScrim)
                     dragOffsetPx.floatValue = 0f
-                    launch { cardOffsetY.animateTo(0f, tween(260, easing = HyperOsEase)) }
-                    launch { scrimAlpha.animateTo(0.45f, tween(260, easing = HyperOsEase)) }
+                    launch { cardOffsetY.animateTo(0f, tween(settleMs, easing = sheetEnterEase)) }
+                    launch { scrimAlpha.animateTo(targetScrim, tween(settleMs, easing = sheetEnterEase)) }
                 }
             }
         }
@@ -897,9 +910,9 @@ private fun MiuixAutoTrackConfirmScreen(
     val latestFinishSheetDrag by rememberUpdatedState(finishSheetDrag)
     val effectiveScrimAlpha = if (dragOffsetPx.floatValue > 0f) {
         val maxSpan = (cardHeightPx - peekPx).coerceAtLeast(1f)
-        0.45f * (1f - (effectiveSheetOffsetY / maxSpan).coerceIn(0f, 1f))
+        targetScrim * (1f - (effectiveSheetOffsetY / maxSpan).coerceIn(0f, 1f))
     } else {
-        scrimAlpha.value.coerceIn(0f, 0.45f)
+        scrimAlpha.value.coerceIn(0f, targetScrim)
     }
 
     CompositionLocalProvider(LocalMiuixBackdrop provides backdrop) {
@@ -1118,11 +1131,12 @@ private fun MiuixAutoTrackConfirmScreen(
                         targetState = controller.currentPage,
                         transitionSpec = {
                             val forward = targetState > initialState
+                            val slideMs = if (isCouiMotion) COUI_DIALOG_ENTER_MS else 260
                             slideInHorizontally(
-                                animationSpec = tween(260, easing = HyperOsEase),
+                                animationSpec = tween(slideMs, easing = sheetEnterEase),
                                 initialOffsetX = { w -> if (forward) w else -w }
                             ) togetherWith slideOutHorizontally(
-                                animationSpec = tween(260, easing = HyperOsEase),
+                                animationSpec = tween(slideMs, easing = sheetExitEase),
                                 targetOffsetX = { w -> if (forward) -w else w }
                             )
                         },
@@ -2274,8 +2288,17 @@ private fun AutoTrackMainPage(
     val context = LocalContext.current
     val hostView = LocalView.current
     val isDark = MiuixTheme.isDark
-    val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_ANIM_MS)
-    val zoneExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_EXIT_MS)
+    val couiMotion = MiuixTheme.isCoui
+    val zoneEnterEase = if (couiMotion) COUI_DIALOG_ENTER_EASING else HyperOsEase
+    val zoneExitEase = if (couiMotion) COUI_DIALOG_EXIT_EASING else HyperOsEase
+    val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(
+        context,
+        if (couiMotion) COUI_DIALOG_ENTER_MS else CONFIRM_ZONE_ANIM_MS
+    )
+    val zoneExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(
+        context,
+        if (couiMotion) COUI_DIALOG_CENTER_EXIT_MS else CONFIRM_ZONE_EXIT_MS
+    )
     val isIncomeType = currentType == 1
     val isTransferType = currentType == 2
     val amountColor = when (currentType) {
@@ -2378,8 +2401,8 @@ private fun AutoTrackMainPage(
             // ===== 相似账单强提示横幅 =====
             AnimatedVisibility(
                 visible = similarMatch != null,
-                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = HyperOsEase)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(180, easing = HyperOsEase))
+                enter = fadeIn(tween(180, easing = zoneEnterEase)) + expandVertically(tween(if (couiMotion) COUI_DIALOG_ENTER_MS else 220, easing = zoneEnterEase)),
+                exit = fadeOut(tween(150, easing = zoneExitEase)) + shrinkVertically(tween(if (couiMotion) COUI_DIALOG_CENTER_EXIT_MS else 180, easing = zoneExitEase))
             ) {
                 val match = similarMatch
                 if (match != null) {
@@ -2487,8 +2510,8 @@ private fun AutoTrackMainPage(
             // ===== 退款疑似原单提示（仅自动识别到退款 / 押金退回时出现，只提示不自动抵扣） =====
             AnimatedVisibility(
                 visible = refundHint.isNotBlank(),
-                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = HyperOsEase)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(180, easing = HyperOsEase))
+                enter = fadeIn(tween(180, easing = zoneEnterEase)) + expandVertically(tween(if (couiMotion) COUI_DIALOG_ENTER_MS else 220, easing = zoneEnterEase)),
+                exit = fadeOut(tween(150, easing = zoneExitEase)) + shrinkVertically(tween(if (couiMotion) COUI_DIALOG_CENTER_EXIT_MS else 180, easing = zoneExitEase))
             ) {
                 Row(
                     modifier = Modifier
@@ -2755,22 +2778,22 @@ private fun AutoTrackMainPage(
                     val content = if (structural) {
                         val expanding = targetState is ConfirmTypeZone.Categories
                         val rise = if (expanding) 1f else -1f
-                        (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs)) +
-                            slideInVertically(tween(zoneAnimMs, easing = HyperOsEase)) {
+                        (fadeIn(tween(zoneAnimMs, delayMillis = zoneExitMs, easing = zoneEnterEase)) +
+                            slideInVertically(tween(zoneAnimMs, easing = zoneEnterEase)) {
                                 (it * 0.06f * rise).toInt()
                             })
                             .togetherWith(
-                                fadeOut(tween(zoneExitMs)) +
-                                    slideOutVertically(tween(zoneExitMs)) {
+                                fadeOut(tween(zoneExitMs, easing = zoneExitEase)) +
+                                    slideOutVertically(tween(zoneExitMs, easing = zoneExitEase)) {
                                         (it * 0.04f * -rise).toInt()
                                     }
                             )
                     } else {
-                        fadeIn(tween(zoneExitMs)) togetherWith fadeOut(tween(zoneExitMs))
+                        fadeIn(tween(zoneExitMs, easing = zoneEnterEase)) togetherWith fadeOut(tween(zoneExitMs, easing = zoneExitEase))
                     }
                     content.using(
                         SizeTransform(clip = true) { _, _ ->
-                            tween(zoneAnimMs, easing = HyperOsEase)
+                            tween(zoneAnimMs, easing = zoneEnterEase)
                         }
                     )
                 },
@@ -2837,25 +2860,25 @@ private fun AutoTrackMainPage(
                         AnimatedVisibility(
                             visible = selectedCategory != "自定义" && subs.isNotEmpty(),
                             enter = expandVertically(
-                                animationSpec = tween(230, easing = HyperOsEase),
+                                animationSpec = tween(if (couiMotion) COUI_DIALOG_ENTER_MS else 230, easing = zoneEnterEase),
                                 expandFrom = Alignment.Top
-                            ) + fadeIn(animationSpec = tween(170, delayMillis = 40)),
+                            ) + fadeIn(animationSpec = tween(170, delayMillis = 40, easing = zoneEnterEase)),
                             exit = shrinkVertically(
-                                animationSpec = tween(170, easing = HyperOsEase),
+                                animationSpec = tween(if (couiMotion) COUI_DIALOG_CENTER_EXIT_MS else 170, easing = zoneExitEase),
                                 shrinkTowards = Alignment.Top
-                            ) + fadeOut(animationSpec = tween(110))
+                            ) + fadeOut(animationSpec = tween(110, easing = zoneExitEase))
                         ) {
                             AnimatedContent(
                                 targetState = selectedCategory,
                                 transitionSpec = {
                                     (slideInHorizontally(
-                                        animationSpec = tween(230, easing = HyperOsEase),
+                                        animationSpec = tween(if (couiMotion) COUI_DIALOG_ENTER_MS else 230, easing = zoneEnterEase),
                                         initialOffsetX = { it / 4 }
-                                    ) + fadeIn(animationSpec = tween(180))) togetherWith
+                                    ) + fadeIn(animationSpec = tween(180, easing = zoneEnterEase))) togetherWith
                                         (slideOutHorizontally(
-                                            animationSpec = tween(140),
+                                            animationSpec = tween(if (couiMotion) COUI_DIALOG_CENTER_EXIT_MS else 140, easing = zoneExitEase),
                                             targetOffsetX = { -it / 5 }
-                                        ) + fadeOut(animationSpec = tween(100)))
+                                        ) + fadeOut(animationSpec = tween(100, easing = zoneExitEase)))
                                 },
                                 label = "autotrack_subcategory_expand"
                             ) { cat ->
@@ -3127,14 +3150,14 @@ private fun AutoTrackMainPage(
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
                     .clipToBounds()
-                    .animateContentSize(animationSpec = tween(zoneAnimMs, easing = HyperOsEase)),
+                    .animateContentSize(animationSpec = tween(zoneAnimMs, easing = zoneEnterEase)),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AnimatedVisibility(
                     visible = currentType == 0 || currentType == 1,
-                    enter = fadeIn(tween(zoneAnimMs, easing = HyperOsEase)),
-                    exit = fadeOut(tween(zoneExitMs))
+                    enter = fadeIn(tween(zoneAnimMs, easing = zoneEnterEase)),
+                    exit = fadeOut(tween(zoneExitMs, easing = zoneExitEase))
                 ) {
                     TagChip(
                         text = "不计收支",
@@ -3148,8 +3171,8 @@ private fun AutoTrackMainPage(
                 }
                 AnimatedVisibility(
                     visible = currentType == 0,
-                    enter = fadeIn(tween(zoneAnimMs, easing = HyperOsEase)),
-                    exit = fadeOut(tween(zoneExitMs))
+                    enter = fadeIn(tween(zoneAnimMs, easing = zoneEnterEase)),
+                    exit = fadeOut(tween(zoneExitMs, easing = zoneExitEase))
                 ) {
                     TagChip(
                         text = "不计预算",

@@ -68,8 +68,9 @@ internal fun buildCouiColorScheme(isDark: Boolean, accentPreset: Int): CouiColor
 internal fun resolveCouiAppPalette(isDark: Boolean, accentPreset: Int): AppPalette {
     val scheme = buildCouiColorScheme(isDark = isDark, accentPreset = accentPreset)
     val error = couiErrorColor(isDark)
-    val primaryContainer = scheme.accent.copy(alpha = 0.14f).compositeOver(scheme.card)
-    val errorContainer = error.copy(alpha = 0.14f).compositeOver(scheme.card)
+    val opaqueCard = scheme.card.compositeOver(scheme.background)
+    val primaryContainer = scheme.accent.copy(alpha = 0.14f).compositeOver(opaqueCard)
+    val errorContainer = error.copy(alpha = 0.14f).compositeOver(opaqueCard)
     val onSurfaceSecondary = scheme.onSurface.copy(alpha = 0.72f).compositeOver(scheme.surface)
     val incomeRed = (if (isDark) FinanceColors.RedDark else FinanceColors.RedLight).toArgb()
     val expenseGreen = (if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight).toArgb()
