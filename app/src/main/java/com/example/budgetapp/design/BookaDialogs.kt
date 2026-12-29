@@ -1,11 +1,13 @@
 package com.example.budgetapp.design
 
+import android.content.res.Configuration
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -335,14 +339,32 @@ fun CouiWindowDialogHost(
                         contourGlowEnabled = contourGlow
                     ),
                     contourGlowEnabled = contourGlow,
-                    alpha = progress.value
+                    // 透明度由外层 graphicsLayer 统一驱动，避免 progress² 双重衰减。
+                    alpha = 1f
                 )
             } else {
+                // API 31–33 或 GL 渲染器创建失败：使用 COUI 纯色卡片 + 轻投影/细轮廓保证浅暗模式边界清晰。
                 Modifier
+                    .shadow(
+                        elevation = if (dark) 0.dp else 8.dp,
+                        shape = CouiDialogDefaults.shape,
+                        clip = false
+                    )
                     .clip(CouiDialogDefaults.shape)
                     .background(colors.surface)
+                    .border(
+                        width = 0.5.dp,
+                        color = CouiTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.45f else 0.25f),
+                        shape = CouiDialogDefaults.shape
+                    )
             }
 
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val maxHeight = if (isLandscape) {
+                CouiDialogDefaults.landscapeMaxHeight
+            } else {
+                CouiDialogDefaults.maxHeight
+            }
             val cardAlignment = if (placement == CouiDialogPlacement.Center) {
                 Alignment.Center
             } else {
@@ -361,6 +383,7 @@ fun CouiWindowDialogHost(
                     .imePadding()
                     .padding(horizontal = CouiDialogDefaults.horizontalMargin, vertical = verticalMargin)
                     .widthIn(max = CouiDialogDefaults.maxWidth)
+                    .heightIn(max = maxHeight)
                     .fillMaxWidth()
                     .graphicsLayer {
                         alpha = progress.value
