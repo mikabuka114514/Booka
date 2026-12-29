@@ -18,8 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 四个新能力的统一备用入口：即使预算/资产模块入口隐藏，也能到达。

@@ -54,8 +54,8 @@ import com.example.budgetapp.widget.MonthSummaryWidget
 import com.example.budgetapp.widget.OvertimeSummaryWidget
 import com.example.budgetapp.widget.TodayBudgetWidget
 import com.example.budgetapp.widget.TodaySummaryWidget
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 class MiuixWidgetPickerActivity : ComponentActivity() {
     companion object {

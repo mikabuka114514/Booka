@@ -47,8 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.AppDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId

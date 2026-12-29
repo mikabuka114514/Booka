@@ -38,9 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 private fun copyToClipboard(context: Context, label: String, text: String, toastMsg: String = "已复制到剪贴板") {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

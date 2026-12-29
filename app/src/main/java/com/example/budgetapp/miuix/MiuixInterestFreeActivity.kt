@@ -29,8 +29,8 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.budgetapp.util.CreditCardBillingHelper
 import com.example.budgetapp.util.CreditCardInterestFreeCalculator
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 

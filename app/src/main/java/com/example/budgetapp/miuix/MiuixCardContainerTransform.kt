@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import com.example.budgetapp.R
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 

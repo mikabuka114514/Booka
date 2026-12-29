@@ -39,10 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.keepalive.AccessibilityStatusHelper
 import com.example.budgetapp.ui.AssistantManagerActivity
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 自动记账统一入口：把原先散落在设置根页的「记账助手设置 / 识别方式 / 截图方式」

@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.budgetapp.util.MotionPolicy
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 新功能卡片跳转设置子页时的一次性定位目标。

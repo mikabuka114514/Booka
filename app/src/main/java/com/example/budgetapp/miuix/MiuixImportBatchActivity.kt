@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.ImportBatch
 import com.example.budgetapp.importbatch.ImportBatchManager
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

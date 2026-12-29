@@ -27,9 +27,9 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

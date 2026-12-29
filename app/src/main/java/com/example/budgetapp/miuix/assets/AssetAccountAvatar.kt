@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.util.AssetIconHelper
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 internal val AssetAccountAvatarSize = 40.dp
 

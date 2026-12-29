@@ -75,8 +75,9 @@ import com.example.budgetapp.util.TopBarIconItem
 import com.example.budgetapp.util.TopBarIconPage
 import com.example.budgetapp.util.TopBarIconPrefs
 import kotlinx.coroutines.isActive
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.Switch
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
@@ -85,7 +86,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 private val TopBarCardEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)

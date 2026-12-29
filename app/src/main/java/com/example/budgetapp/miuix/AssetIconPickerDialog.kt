@@ -49,8 +49,8 @@ import com.example.budgetapp.miuix.assets.AssetPresetIcon
 import com.example.budgetapp.util.AssetIconCatalog
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 private val IconPickerTabEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
