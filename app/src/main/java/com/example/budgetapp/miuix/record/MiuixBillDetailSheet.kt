@@ -95,7 +95,7 @@ internal fun MiuixBillDetailSheet(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
     val colors = MiuixTheme.colorScheme
 
     // 关闭动画期间保留最后一份内容，避免弹窗先变空再收起。

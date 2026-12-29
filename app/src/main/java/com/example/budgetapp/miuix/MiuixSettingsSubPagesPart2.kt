@@ -1487,7 +1487,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                         else -> MiuixTheme.colorScheme.primary
                     }
                     val displaySource = if (entry.tag.isNotEmpty()) entry.tag else entry.packageName
-                    val isDark = ThemeConfig.isMiuixEffectiveDark(activity)
+                    val isDark = MiuixTheme.isDark
 
                     MiuixSubPageCard(
                         modifier = Modifier

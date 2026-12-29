@@ -155,7 +155,7 @@ private fun RecordDayBillRow(
     onLongClick: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val isDark = com.example.budgetapp.util.ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val shape = RoundedCornerShape(
         topStart = if (isFirst) 18.dp else 0.dp,
         topEnd = if (isFirst) 18.dp else 0.dp,

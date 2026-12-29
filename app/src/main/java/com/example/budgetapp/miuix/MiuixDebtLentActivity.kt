@@ -268,7 +268,7 @@ private fun DebtLentOverviewScreen(
     val hostView = LocalView.current
     val isLiability = mode == MiuixDebtLentActivity.MODE_LIABILITY
     val title = if (isLiability) "负债" else "借出"
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
 
     val pendingColor = if (isLiability) {
         FinanceColors.expenseGreen
@@ -630,7 +630,7 @@ private fun DebtLentDetailScreen(
     val isLiability = mode == MiuixDebtLentActivity.MODE_LIABILITY
     val isInstallment = account.type == 4
     val sym = if (!account.currencySymbol.isNullOrEmpty()) account.currencySymbol else "¥"
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val incomeColor = FinanceColors.incomeRed
     val expenseColor = FinanceColors.expenseGreen
     val sdfFull = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }

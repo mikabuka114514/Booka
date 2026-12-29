@@ -2125,7 +2125,7 @@ private fun AutoTrackMainPage(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
     val zoneAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_ANIM_MS)
     val zoneExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(context, CONFIRM_ZONE_EXIT_MS)
     val isIncomeType = currentType == 1

@@ -141,7 +141,7 @@ private fun MiuixReimburseScreen(
         title = "报销与退款",
         onBack = onBack
     ) { paddingValues, listState ->
-        val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+        val isDark = MiuixTheme.isDark
         val amber = FinanceColors.amber
         val green = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
 

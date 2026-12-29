@@ -232,7 +232,7 @@ private fun MiuixCategoryListScreen(
         if (filterByPayer) add(payerFilter.ifBlank { "未指定" })
     }.joinToString(" · ").ifBlank { if (type == 1) "全部收入" else "全部支出" }
 
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val accentColor = if (type == 1) {
         Color(if (isDark) 0xFFFF6B6B else 0xFFE53935)
     } else {

@@ -994,7 +994,7 @@ private fun StatsTrendCard(snapshot: StatsSnapshot) {
     val dividerArgb = MiuixTheme.colorScheme.dividerLine.toArgb()
     val cardSurfaceArgb = MiuixTheme.colorScheme.surfaceContainer.toArgb()
     val context = LocalContext.current
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val chartPrefs = remember(context) {
         context.getSharedPreferences("stats_section_prefs", Context.MODE_PRIVATE)
     }

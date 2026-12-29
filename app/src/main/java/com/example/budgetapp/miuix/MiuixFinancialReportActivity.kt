@@ -156,7 +156,7 @@ internal fun MiuixFinancialReportScreen(
     val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
     val showCurrency = remember { prefs.getBoolean("enable_currency", false) }
     val sym = if (showCurrency) (prefs.getString("default_currency_symbol", "¥") ?: "¥") else ""
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val expenseColor = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
     val incomeColor = if (isDark) FinanceColors.RedDark else FinanceColors.RedLight
     val amberColor = FinanceColors.amber

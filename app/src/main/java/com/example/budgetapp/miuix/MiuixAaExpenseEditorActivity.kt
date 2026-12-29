@@ -161,7 +161,7 @@ private fun MiuixAaExpenseEditorScreen(
     val context = LocalContext.current
     val hostView = LocalView.current
     val colorMode = remember { ThemeConfig.getMiuixColorMode(context) }
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
     val currency = remember {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         if (prefs.getBoolean("enable_currency", false)) {

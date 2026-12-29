@@ -174,7 +174,7 @@ private fun MiuixDateDetailScreen(
     var deletingTransfer by remember { mutableStateOf<Transaction?>(null) }
     val hideOvertime = remember(context) { ThemeConfig.isHideOvertimeEnabled(context) }
 
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val incomeColor = Color(if (isDark) 0xFFFF6B6B else 0xFFE53935)
     val expenseColor = Color(if (isDark) 0xFF52D18A else 0xFF2E9E5B)
 

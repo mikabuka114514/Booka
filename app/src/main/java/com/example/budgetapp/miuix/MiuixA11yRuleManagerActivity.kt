@@ -223,7 +223,7 @@ internal fun MiuixA11yRuleManagerRoot(
         }
     }
 
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val builtInBadgeBg = if (isDark) Color(0x2E4B91FF) else Color(0x1E3482FF)
     val customBadgeBg = if (isDark) Color(0x2E34D399) else Color(0x1E1EB57A)
     val customBadgeFg = if (isDark) Color(0xFF34D399) else Color(0xFF1EB57A)
@@ -614,7 +614,7 @@ private fun MiuixA11yRuleEditorScreen(
     onDelete: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val snapshots = remember { A11ySnapshotStore.loadSnapshots(context) }
 
     var name by remember { mutableStateOf(initialRule.name) }

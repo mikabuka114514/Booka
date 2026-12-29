@@ -211,7 +211,7 @@ internal fun QuickRecordSheet(
     val sheetTitle = if (isEditMode) "编辑账单" else "记一笔"
     val hostView = LocalView.current
     val context = LocalContext.current
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
     val colors = MiuixTheme.colorScheme
     var searchActive by remember(sessionKey) { mutableStateOf(false) }
     var searchQuery by remember(sessionKey) { mutableStateOf("") }
@@ -470,7 +470,7 @@ private fun QuickRecordSheetBody(
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
     val isMultiLedgerEnabled = remember { LedgerManager.isMultiLedgerEnabled(context) }
     val rememberPayerEnabled = remember { PayerLabelMemory.isEnabled(context) }
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
     val colors = MiuixTheme.colorScheme
     val reduceMotion = remember(context) { MotionPolicy.isReducedMotion(context) }
     val zoneAnimMs = if (reduceMotion) 0 else QUICK_ZONE_ANIM_MS

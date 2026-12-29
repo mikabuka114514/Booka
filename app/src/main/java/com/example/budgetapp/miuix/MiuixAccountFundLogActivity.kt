@@ -749,7 +749,7 @@ private fun FundBalanceLineChart(
     val dividerArgb = MiuixTheme.colorScheme.dividerLine.toArgb()
     val cardSurfaceArgb = MiuixTheme.colorScheme.surfaceContainer.toArgb()
     val neutralHighlightArgb = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f).toArgb()
-    val isDark = ThemeConfig.isMiuixEffectiveDark(LocalContext.current)
+    val isDark = MiuixTheme.isDark
 
     key("fund_balance_line_${nodes.size}") {
         AndroidView(

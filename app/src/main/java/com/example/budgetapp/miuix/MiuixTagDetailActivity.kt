@@ -107,7 +107,7 @@ internal fun MiuixTagDetailScreen(
     val showCurrency = remember { prefs.getBoolean("enable_currency", false) }
     val defaultSymbol = remember { prefs.getString("default_currency_symbol", "¥") ?: "¥" }
     val sym = if (showCurrency) defaultSymbol else ""
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val expenseColor = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
     val incomeColor = if (isDark) FinanceColors.RedDark else FinanceColors.RedLight
 

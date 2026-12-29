@@ -253,7 +253,7 @@ private fun TrendSummaryCard(points: List<AssetSnapshotSummary>, currency: Strin
     val first = points.firstOrNull() ?: return
     val latest = points.lastOrNull() ?: return
     val context = LocalContext.current
-    val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+    val isDark = MiuixTheme.isDark
     val positiveColor = if (isDark) FinanceColors.RedDark else FinanceColors.RedLight
     val negativeColor = if (isDark) FinanceColors.GreenDark else FinanceColors.GreenLight
     val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary

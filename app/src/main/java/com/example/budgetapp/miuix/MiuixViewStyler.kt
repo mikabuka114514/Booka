@@ -36,7 +36,7 @@ object MiuixViewStyler {
     @JvmStatic
     fun resolvePalette(context: Context): Palette {
         val colorMode = ThemeConfig.getMiuixColorMode(context)
-        val isDark = ThemeConfig.isMiuixEffectiveDark(context)
+        val isDark = ThemeConfig.isEffectiveDark(context)
         val scheme = resolveMiuixColors(context, colorMode, isDark)
         val cardSurface = scheme.surfaceContainer.toArgb()
         val incomeRed = (if (isDark) FinanceColors.RedDark else FinanceColors.RedLight).toArgb()

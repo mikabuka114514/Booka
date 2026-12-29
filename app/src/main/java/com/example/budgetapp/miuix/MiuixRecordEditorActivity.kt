@@ -249,7 +249,7 @@ private fun MiuixRecordEditorScreen(
     val isPhotoBackupEnabled = remember { prefs.getBoolean("enable_photo_backup", false) }
     val isSubCategoryEnabled = remember { CategoryManager.isSubCategoryEnabled(context) }
     val rememberPayerEnabled = remember { com.example.budgetapp.util.PayerLabelMemory.isEnabled(context) }
-    val isDark = remember(context) { ThemeConfig.isMiuixEffectiveDark(context) }
+    val isDark = MiuixTheme.isDark
 
     val selectableAssets = remember(allAssets) {
         buildList {
