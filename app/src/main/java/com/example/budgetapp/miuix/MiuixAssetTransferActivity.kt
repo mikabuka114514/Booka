@@ -37,10 +37,10 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.TransferDiscountRules
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
 
 /**

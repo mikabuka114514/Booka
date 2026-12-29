@@ -47,9 +47,9 @@ import com.example.budgetapp.aa.AaSyncConfig
 import com.example.budgetapp.aa.AaSyncEngine
 import com.example.budgetapp.database.LedgerEntity
 import com.example.budgetapp.util.HapticUtils
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 自定义 AA 同步服务器配置弹窗（原生 Miuix WindowDialog，仅保存本机）

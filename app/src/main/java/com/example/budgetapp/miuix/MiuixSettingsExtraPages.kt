@@ -19,10 +19,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.AssistantConfig
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 private fun Float.toInputText(): String = if (this > 0f) this.toString() else ""
 

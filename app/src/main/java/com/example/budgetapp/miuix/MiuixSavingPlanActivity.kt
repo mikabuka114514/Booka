@@ -58,14 +58,14 @@ import com.example.budgetapp.savingplan.SavingPlanManager
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CardDefaults
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.ProgressIndicatorDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId

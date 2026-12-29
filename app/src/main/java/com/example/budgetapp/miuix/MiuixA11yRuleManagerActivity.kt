@@ -52,15 +52,15 @@ import com.example.budgetapp.a11y.A11ySnapshotStore
 import com.example.budgetapp.a11y.CapturedNode
 import com.example.budgetapp.a11y.FieldSelector
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.SwitchPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

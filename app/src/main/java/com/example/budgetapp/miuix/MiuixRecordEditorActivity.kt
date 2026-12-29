@@ -53,7 +53,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,12 +97,6 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate

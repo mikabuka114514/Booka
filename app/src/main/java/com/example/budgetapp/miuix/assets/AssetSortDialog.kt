@@ -55,9 +55,9 @@ import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.isActive
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
 
 private val SortRowHeight = 52.dp

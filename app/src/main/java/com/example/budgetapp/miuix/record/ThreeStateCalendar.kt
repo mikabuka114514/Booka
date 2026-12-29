@@ -79,11 +79,11 @@ import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.ProgressIndicatorDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs

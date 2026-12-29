@@ -55,9 +55,9 @@ import com.example.budgetapp.reimbursement.ReimbursementClaimManager
 import com.example.budgetapp.reimbursement.ReimbursementPayoutCalculator
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant

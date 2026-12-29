@@ -37,10 +37,10 @@ import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.SmallTitle
 import com.example.budgetapp.miuix.TextButton
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 离线识别组件的下载/导入页面：展示每个组件的未下载、下载中、校验中、已就绪、离线或失败状态。

@@ -26,10 +26,10 @@ import com.example.budgetapp.ai.MobiInferClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 本地模型（MobiInfer）独立设置页：设置 → 记账与 AI → 本地模型（MobiInfer）。

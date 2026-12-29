@@ -57,12 +57,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassIconButton
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.GlassDialogButton
+import com.example.budgetapp.design.GlassDialogButtonRole
+import com.example.budgetapp.design.GlassIconButton
+import com.example.budgetapp.design.LocalContentColor
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -73,8 +75,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 「账单详情」底部弹窗（记账页点击账单后展示，替代直接进入编辑页）。

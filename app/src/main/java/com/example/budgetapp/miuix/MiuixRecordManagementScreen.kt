@@ -18,9 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.example.budgetapp.aa.AaSyncConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.SwitchPreference
 
 /**
  * 记账管理：从记账页「更多」菜单或长按底部「记账」进入。

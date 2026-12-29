@@ -52,9 +52,9 @@ import com.example.budgetapp.assets.AssetSnapshotManager
 import com.example.budgetapp.database.AppDatabase
 import com.example.budgetapp.database.AssetSnapshotSummary
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max

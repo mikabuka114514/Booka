@@ -83,15 +83,15 @@ import com.example.budgetapp.xiaoai.XiaoAiHookConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.IconButton
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Calendar
 import java.util.Locale
 

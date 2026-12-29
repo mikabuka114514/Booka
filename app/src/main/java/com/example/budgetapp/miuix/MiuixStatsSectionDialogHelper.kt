@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Switch
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 统计板块管理：原生 Miuix `WindowBottomSheet` 底部抽屉 + 重绘的 4 宫格 Bento 板块管理图标。

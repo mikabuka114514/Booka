@@ -39,15 +39,15 @@ import com.example.budgetapp.BackupManager
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.ProgressIndicatorDefaults
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
 
 object MiuixInstallmentDetailEntry {

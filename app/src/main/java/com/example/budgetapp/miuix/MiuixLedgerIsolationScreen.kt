@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import top.yukonga.miuix.kmp.basic.Text as MaterialText
+import com.example.budgetapp.design.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,9 +31,9 @@ import com.example.budgetapp.util.LedgerItemScope
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.viewmodel.FinanceViewModel
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 账本内容隔离（轻量版）：

@@ -96,16 +96,16 @@ import com.example.budgetapp.util.ThemeConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Image
 import top.yukonga.miuix.kmp.icon.symbol.Ok
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.example.budgetapp.design.Button as MiuixButton
 
 /**
  * 选择卡面页（Miuix OS4）：搜索、银行/卡种下拉筛选、默认纯色、相册自定义与平铺网格预览。

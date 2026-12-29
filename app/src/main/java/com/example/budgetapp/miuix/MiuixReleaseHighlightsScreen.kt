@@ -32,10 +32,10 @@ import com.example.budgetapp.util.UpdateAutoCheck
 import com.example.budgetapp.util.UpdateChecker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 版本亮点与自动检测更新设置页：

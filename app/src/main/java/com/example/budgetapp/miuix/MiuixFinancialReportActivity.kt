@@ -59,11 +59,11 @@ import com.example.budgetapp.util.ThemeConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.ProgressIndicatorDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
