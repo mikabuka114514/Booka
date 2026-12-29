@@ -42,6 +42,7 @@ import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.Symbol
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -50,7 +51,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.Starred
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -377,8 +378,8 @@ internal fun SettingsWhatsNewCard(
                                 .background(pillBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Rocket),
+                            Symbol(
+                                symbol = MiuixIcons.Symbol.Rocket,
                                 contentDescription = null,
                                 tint = pillTint,
                                 modifier = Modifier.size(18.dp)
@@ -426,8 +427,8 @@ internal fun SettingsWhatsNewCard(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                    Symbol(
+                        symbol = MiuixIcons.Symbol.Close1,
                         contentDescription = "关闭新功能提示",
                         tint = closeTint,
                         modifier = Modifier.size(15.dp)
@@ -486,8 +487,8 @@ internal fun SettingsWhatsNewCard(
                                 color = pillTint
                             )
                         }
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
+                        Symbol(
+                            symbol = MiuixIcons.Symbol.ChevronForward,
                             contentDescription = null,
                             tint = chevronTint,
                             modifier = Modifier.size(16.dp)
@@ -524,8 +525,8 @@ internal fun SettingsWhatsNewCard(
                         fontWeight = FontWeight.Medium,
                         color = pillTint
                     )
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
+                    Symbol(
+                        symbol = MiuixIcons.Symbol.ChevronForward,
                         contentDescription = null,
                         tint = pillTint,
                         modifier = Modifier.size(13.dp)

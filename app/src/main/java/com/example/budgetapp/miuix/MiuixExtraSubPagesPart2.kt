@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.FingerprintFacePassword
@@ -54,14 +54,15 @@ import com.example.budgetapp.vector.CategoryVectorStore
 import com.example.budgetapp.vector.VectorConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.Symbol
+import com.example.budgetapp.design.LinearProgressIndicator
+import com.example.budgetapp.design.Scaffold
+import com.example.budgetapp.design.TabRowDefaults
+import com.example.budgetapp.design.Text
+import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -843,8 +844,8 @@ fun MiuixAuthScreen(
                             cornerRadius = 24.dp,
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                             leadingIcon = {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FingerprintFacePassword),
+                                Symbol(
+                                    symbol = MiuixIcons.Symbol.FingerprintFacePassword,
                                     contentDescription = "生物识别解锁",
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)

@@ -12,12 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.util.HapticUtils
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.example.budgetapp.design.Symbol
+import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 设置项左侧圆角彩色图标徽章（参考 HyperOS / Miuix 设置页风格）。
@@ -35,8 +34,8 @@ fun SettingsIconBadge(
             .background(backgroundColor),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = rememberSymbolPainter(symbol),
+        Symbol(
+            symbol = symbol,
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(18.dp)

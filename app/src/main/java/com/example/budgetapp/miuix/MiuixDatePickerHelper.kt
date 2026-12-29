@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,9 +51,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.budgetapp.R
+import com.example.budgetapp.design.rememberCouiDialogPlacement
+import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.util.ThemeConfig
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.menu.rememberCouiWindowBackdrop
+import com.itos.coui.picker.CalendarPicker
+import com.itos.coui.picker.CouiCalendarDefaults
+import com.itos.coui.picker.CouiPickerDefaults
+import com.itos.coui.picker.WheelPicker
 import com.itos.coui.picker.couiPickerSelectionLines
+import com.itos.coui.segmentbutton.SegmentedControl as CouiSegmentedControl
+import com.itos.coui.sheet.BottomSheet as CouiBottomSheet
+import com.itos.coui.sheet.CouiSheetButton
 import com.itos.coui.sheet.CouiSheetDefaults
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.budgetapp.design.NumberPicker
 import com.example.budgetapp.design.Text
@@ -84,14 +101,31 @@ object MiuixDatePickerHelper {
         initialDay: Int,
         listener: OnMiuixDatePickedListener
     ) {
+        val y = initialYear.coerceIn(2000, 2050)
+        val m = initialMonth.coerceIn(1, 12)
+        if (ThemeConfig.isCouiMode(context)) {
+            showCouiSheetDialog(context) { visibleState, requestClose ->
+                CouiDatePickerSheet(
+                    visibleState = visibleState,
+                    initialYear = y,
+                    initialMonth = m,
+                    initialDay = initialDay,
+                    onCancel = { requestClose {} },
+                    onConfirm = { py, pm, pd ->
+                        requestClose { listener.onDatePicked(py, pm, pd) }
+                    }
+                )
+            }
+            return
+        }
         showPickerSheet(context) { requestDismiss ->
             MiuixDatePickerSheetContent(
-                initialYear = initialYear.coerceIn(2000, 2050),
-                initialMonth = initialMonth.coerceIn(1, 12),
+                initialYear = y,
+                initialMonth = m,
                 initialDay = initialDay,
                 onCancel = { requestDismiss {} },
-                onConfirm = { y, m, d ->
-                    requestDismiss { listener.onDatePicked(y, m, d) }
+                onConfirm = { py, pm, pd ->
+                    requestDismiss { listener.onDatePicked(py, pm, pd) }
                 }
             )
         }
@@ -104,13 +138,29 @@ object MiuixDatePickerHelper {
         initialMinute: Int,
         listener: OnMiuixTimePickedListener
     ) {
+        val h = initialHour.coerceIn(0, 23)
+        val m = initialMinute.coerceIn(0, 59)
+        if (ThemeConfig.isCouiMode(context)) {
+            showCouiSheetDialog(context) { visibleState, requestClose ->
+                CouiTimePickerSheet(
+                    visibleState = visibleState,
+                    initialHour = h,
+                    initialMinute = m,
+                    onCancel = { requestClose {} },
+                    onConfirm = { ph, pm ->
+                        requestClose { listener.onTimePicked(ph, pm) }
+                    }
+                )
+            }
+            return
+        }
         showPickerSheet(context) { requestDismiss ->
             MiuixTimePickerSheetContent(
-                initialHour = initialHour.coerceIn(0, 23),
-                initialMinute = initialMinute.coerceIn(0, 59),
+                initialHour = h,
+                initialMinute = m,
                 onCancel = { requestDismiss {} },
-                onConfirm = { h, m ->
-                    requestDismiss { listener.onTimePicked(h, m) }
+                onConfirm = { ph, pm ->
+                    requestDismiss { listener.onTimePicked(ph, pm) }
                 }
             )
         }
@@ -126,17 +176,43 @@ object MiuixDatePickerHelper {
         listener: OnMiuixDateTimePickedListener
     ) {
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = initialMillis }
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val min = cal.get(java.util.Calendar.MINUTE)
+        if (ThemeConfig.isCouiMode(context)) {
+            showCouiSheetDialog(context) { visibleState, requestClose ->
+                CouiDateTimePickerSheet(
+                    visibleState = visibleState,
+                    initialYear = y,
+                    initialMonth = m,
+                    initialDay = d,
+                    initialHour = h,
+                    initialMinute = min,
+                    onCancel = { requestClose {} },
+                    onConfirm = { py, pm, pd, ph, pmin ->
+                        val picked = java.util.Calendar.getInstance().apply {
+                            set(py, pm - 1, pd, ph, pmin, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        requestClose { listener.onDateTimePicked(picked) }
+                    }
+                )
+            }
+            return
+        }
         showPickerSheet(context) { requestDismiss ->
             MiuixDateTimePickerSheetContent(
-                initialYear = cal.get(java.util.Calendar.YEAR),
-                initialMonth = cal.get(java.util.Calendar.MONTH) + 1,
-                initialDay = cal.get(java.util.Calendar.DAY_OF_MONTH),
-                initialHour = cal.get(java.util.Calendar.HOUR_OF_DAY),
-                initialMinute = cal.get(java.util.Calendar.MINUTE),
+                initialYear = y,
+                initialMonth = m,
+                initialDay = d,
+                initialHour = h,
+                initialMinute = min,
                 onCancel = { requestDismiss {} },
-                onConfirm = { y, m, d, h, min ->
+                onConfirm = { py, pm, pd, ph, pmin ->
                     val picked = java.util.Calendar.getInstance().apply {
-                        set(y, m - 1, d, h, min, 0)
+                        set(py, pm - 1, pd, ph, pmin, 0)
                         set(java.util.Calendar.MILLISECOND, 0)
                     }.timeInMillis
                     requestDismiss { listener.onDateTimePicked(picked) }
@@ -172,6 +248,72 @@ object MiuixDatePickerHelper {
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.setDimAmount(0f)
             // 系统窗口动画全部关闭，进场 / 退场只走 Compose 动画
+            window.setWindowAnimations(0)
+            @Suppress("DEPRECATION")
+            window.setStatusBarColor(android.graphics.Color.TRANSPARENT)
+            @Suppress("DEPRECATION")
+            window.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * COUI 原生底部选择面板宿主：绕过 MIUIX `MiuixPickerSheetFrame`，
+     * 直接挂载常驻 `CouiBottomSheet` 并在退场动画完成后销毁透明宿主 Dialog。
+     */
+    private fun showCouiSheetDialog(
+        context: Context,
+        content: @Composable (
+            visibleState: MutableState<Boolean>,
+            requestClose: (afterDismiss: () -> Unit) -> Unit
+        ) -> Unit
+    ) {
+        val dialog = MiuixPickerSheetDialog(context)
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                BudgetMiuixTheme {
+                    val visibleState = remember { mutableStateOf(false) }
+                    var hasOpened by remember { mutableStateOf(false) }
+                    var closed by remember { mutableStateOf(false) }
+                    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+                    val requestClose: (afterDismiss: () -> Unit) -> Unit = { afterDismiss ->
+                        if (!closed && visibleState.value) {
+                            pendingAction = afterDismiss
+                            visibleState.value = false
+                        }
+                    }
+
+                    LaunchedEffect(Unit) {
+                        visibleState.value = true
+                        hasOpened = true
+                    }
+                    LaunchedEffect(visibleState.value, hasOpened) {
+                        if (hasOpened && !visibleState.value && !closed) {
+                            closed = true
+                            delay(320L)
+                            dialog.dismiss()
+                            pendingAction?.invoke()
+                            pendingAction = null
+                        }
+                    }
+
+                    content(visibleState, requestClose)
+                }
+            }
+        }
+        dialog.setContentView(composeView)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0f)
             window.setWindowAnimations(0)
             @Suppress("DEPRECATION")
             window.setStatusBarColor(android.graphics.Color.TRANSPARENT)
@@ -719,5 +861,322 @@ private fun MiuixDateTimePickerSheetContent(
                 }
             }
         }
+}
+
+private val CouiMinPickerDate: LocalDate = LocalDate.of(2000, 1, 1)
+private val CouiMaxPickerDate: LocalDate = LocalDate.of(2050, 12, 31)
+
+@Composable
+private fun CouiDatePickerSheet(
+    visibleState: MutableState<Boolean>,
+    initialYear: Int,
+    initialMonth: Int,
+    initialDay: Int,
+    onCancel: () -> Unit,
+    onConfirm: (Int, Int, Int) -> Unit
+) {
+    val hostView = LocalView.current
+    val isDark = CouiTheme.isDark
+    val backdrop = rememberCouiWindowBackdrop()
+    val placement = rememberCouiDialogPlacement()
+    var draftDate by remember {
+        val maxDay = YearMonth.of(initialYear, initialMonth).lengthOfMonth()
+        mutableStateOf(
+            LocalDate.of(initialYear, initialMonth, initialDay.coerceIn(1, maxDay))
+                .coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
+        )
+    }
+
+    CouiBottomSheet(
+        visible = visibleState,
+        onDismissRequest = onCancel,
+        placement = placement,
+        backdrop = backdrop,
+        leadingButton = CouiSheetButton(
+            onClick = onCancel,
+            label = "取消",
+            enabled = visibleState.value
+        ),
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.confirm(hostView, HapticUtils.Scope.PICKER)
+                onConfirm(draftDate.year, draftDate.monthValue, draftDate.dayOfMonth)
+            },
+            label = "确定",
+            enabled = visibleState.value
+        ),
+        titleContent = {
+            CouiText(
+                text = "选择日期",
+                kind = CouiTextKind.SheetTitle,
+                color = CouiTheme.colorScheme.onSurface
+            )
+        },
+        scrollableContent = false
+    ) {
+        CalendarPicker(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            value = draftDate,
+            onValueChange = { picked ->
+                draftDate = picked.coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
+                HapticUtils.tick(hostView)
+            },
+            dark = isDark,
+            accent = CouiTheme.colorScheme.accent,
+            previousDescription = "上个月",
+            nextDescription = "下个月",
+            changeMonthDescription = "选择年月",
+            yearLabel = "年",
+            monthLabel = "月",
+            dayLabel = "日",
+            minDate = CouiMinPickerDate,
+            maxDate = CouiMaxPickerDate,
+            today = LocalDate.now(),
+            colors = CouiCalendarDefaults.colors(isDark)
+        )
+    }
+}
+
+@Composable
+private fun CouiTimePickerSheet(
+    visibleState: MutableState<Boolean>,
+    initialHour: Int,
+    initialMinute: Int,
+    onCancel: () -> Unit,
+    onConfirm: (Int, Int) -> Unit
+) {
+    val hostView = LocalView.current
+    val isDark = CouiTheme.isDark
+    val backdrop = rememberCouiWindowBackdrop()
+    val placement = rememberCouiDialogPlacement()
+    val totalMinutes = remember { mutableIntStateOf(initialHour * 60 + initialMinute) }
+
+    CouiBottomSheet(
+        visible = visibleState,
+        onDismissRequest = onCancel,
+        placement = placement,
+        backdrop = backdrop,
+        leadingButton = CouiSheetButton(
+            onClick = onCancel,
+            label = "取消",
+            enabled = visibleState.value
+        ),
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.confirm(hostView, HapticUtils.Scope.PICKER)
+                onConfirm(totalMinutes.intValue / 60, totalMinutes.intValue % 60)
+            },
+            label = "确定",
+            enabled = visibleState.value
+        ),
+        titleContent = {
+            CouiText(
+                text = "选择时间",
+                kind = CouiTextKind.SheetTitle,
+                color = CouiTheme.colorScheme.onSurface
+            )
+        },
+        scrollableContent = false
+    ) {
+        CouiTimeWheelRow(
+            totalMinutes = totalMinutes,
+            isDark = isDark,
+            onTick = { HapticUtils.tick(hostView) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun CouiDateTimePickerSheet(
+    visibleState: MutableState<Boolean>,
+    initialYear: Int,
+    initialMonth: Int,
+    initialDay: Int,
+    initialHour: Int,
+    initialMinute: Int,
+    onCancel: () -> Unit,
+    onConfirm: (year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Unit
+) {
+    val hostView = LocalView.current
+    val isDark = CouiTheme.isDark
+    val backdrop = rememberCouiWindowBackdrop()
+    val placement = rememberCouiDialogPlacement()
+    val clampedYear = initialYear.coerceIn(2000, 2050)
+    val clampedMonth = initialMonth.coerceIn(1, 12)
+    val maxDay = YearMonth.of(clampedYear, clampedMonth).lengthOfMonth()
+    var draftDate by remember {
+        mutableStateOf(
+            LocalDate.of(clampedYear, clampedMonth, initialDay.coerceIn(1, maxDay))
+                .coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
+        )
+    }
+    val totalMinutes = remember {
+        mutableIntStateOf(initialHour.coerceIn(0, 23) * 60 + initialMinute.coerceIn(0, 59))
+    }
+    var tabIndex by remember { mutableIntStateOf(0) }
+
+    val previewText = remember(draftDate, totalMinutes.intValue) {
+        val dateStr = draftDate.format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA))
+        String.format(Locale.CHINA, "%s %02d:%02d", dateStr, totalMinutes.intValue / 60, totalMinutes.intValue % 60)
+    }
+
+    CouiBottomSheet(
+        visible = visibleState,
+        onDismissRequest = onCancel,
+        placement = placement,
+        backdrop = backdrop,
+        leadingButton = CouiSheetButton(
+            onClick = onCancel,
+            label = "取消",
+            enabled = visibleState.value
+        ),
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.confirm(hostView, HapticUtils.Scope.PICKER)
+                onConfirm(
+                    draftDate.year,
+                    draftDate.monthValue,
+                    draftDate.dayOfMonth,
+                    totalMinutes.intValue / 60,
+                    totalMinutes.intValue % 60
+                )
+            },
+            label = "确定",
+            enabled = visibleState.value
+        ),
+        titleContent = {
+            CouiText(
+                text = "选择日期与时间",
+                kind = CouiTextKind.SheetTitle,
+                color = CouiTheme.colorScheme.onSurface
+            )
+        },
+        scrollableContent = false
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CouiText(
+                text = previewText,
+                kind = CouiTextKind.ItemSummary,
+                color = CouiTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            CouiSegmentedControl(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                labels = listOf("日期", "时间"),
+                selectedIndex = tabIndex,
+                onSelected = { tabIndex = it },
+                dark = isDark
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (tabIndex == 0) {
+                CalendarPicker(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    value = draftDate,
+                    onValueChange = { picked ->
+                        draftDate = picked.coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
+                        HapticUtils.tick(hostView)
+                    },
+                    dark = isDark,
+                    accent = CouiTheme.colorScheme.accent,
+                    previousDescription = "上个月",
+                    nextDescription = "下个月",
+                    changeMonthDescription = "选择年月",
+                    yearLabel = "年",
+                    monthLabel = "月",
+                    dayLabel = "日",
+                    minDate = CouiMinPickerDate,
+                    maxDate = CouiMaxPickerDate,
+                    today = LocalDate.now(),
+                    colors = CouiCalendarDefaults.colors(isDark)
+                )
+            } else {
+                CouiTimeWheelRow(
+                    totalMinutes = totalMinutes,
+                    isDark = isDark,
+                    onTick = { HapticUtils.tick(hostView) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            CouiButton(
+                onClick = {
+                    val now = java.util.Calendar.getInstance()
+                    draftDate = LocalDate.now().coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
+                    totalMinutes.intValue = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+                        now.get(java.util.Calendar.MINUTE)
+                    HapticUtils.tick(hostView)
+                },
+                style = CouiButtonStyle.Secondary,
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                CouiText(text = "此刻", kind = CouiTextKind.Button)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CouiTimeWheelRow(
+    totalMinutes: androidx.compose.runtime.MutableIntState,
+    isDark: Boolean,
+    onTick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val twoDigits: (Int) -> String = { String.format(Locale.CHINA, "%02d", it) }
+    val wheelColors = CouiPickerDefaults.wheelColors(isDark)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = modifier
+                .couiPickerSelectionLines(CouiTheme.colorScheme.outlineVariant)
+                .padding(vertical = CouiPickerDefaults.padding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WheelPicker(
+                modifier = Modifier.weight(1f),
+                value = totalMinutes.intValue / 60,
+                onValueChange = { hour ->
+                    totalMinutes.intValue = hour * 60 + totalMinutes.intValue % 60
+                    onTick()
+                },
+                valueRange = 0..23,
+                label = "时",
+                dark = isDark,
+                formatter = twoDigits,
+                colors = wheelColors,
+                visualWidth = 76.dp,
+                visualAlignment = Alignment.End
+            )
+            WheelPicker(
+                modifier = Modifier.weight(1f),
+                value = totalMinutes.intValue % 60,
+                onValueChange = { minute ->
+                    totalMinutes.intValue = (totalMinutes.intValue / 60) * 60 + minute
+                    onTick()
+                },
+                valueRange = 0..59,
+                label = "分",
+                dark = isDark,
+                formatter = twoDigits,
+                colors = wheelColors,
+                visualWidth = 76.dp,
+                visualAlignment = Alignment.Start
+            )
+        }
+    }
 }
 

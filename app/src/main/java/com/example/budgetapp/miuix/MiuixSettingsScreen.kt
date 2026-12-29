@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -316,7 +317,8 @@ fun MiuixSettingsScreen(
             bottomLeft = MiuixSubPageCardCornerRadius
         )
     }
-    val navTransition = if (MotionPolicy.isReducedMotion(context)) {
+    val reducedMotion = MotionPolicy.isReducedMotion(context)
+    val navTransition = if (reducedMotion) {
         NavTransitions.None
     } else {
         NavTransitions.MiuixDefault
@@ -328,6 +330,7 @@ fun MiuixSettingsScreen(
         MiuixNavStackHost(
             state = navState,
             transition = navTransition,
+            reducedMotion = reducedMotion,
             onPoppedToRoot = {
                 refreshRootSummary()
             }
@@ -1327,7 +1330,9 @@ private fun CouiSettingsSearchOverlay(
     onDismissRequest: () -> Unit,
     onOpenRoute: (MiuixSettingsRoute) -> Unit
 ) {
-    val searchState = com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
+    val searchState = key(expanded) {
+        com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
+    }
     var query by remember { mutableStateOf("") }
     val resultsListState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

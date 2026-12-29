@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.itos.coui.icon.Icon as CouiIcon
-import com.itos.coui.icons.CouiIcons
 import com.itos.coui.layout.Divider as CouiDivider
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
@@ -371,43 +370,6 @@ fun Symbol(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun couiSymbolVector(name: String): ImageVector? {
-    return when (name.lowercase()) {
-        "add" -> CouiIcons.Outlined.Add
-        "addcircle" -> CouiIcons.Outlined.AddCircle
-        "back", "chevronbackward" -> CouiIcons.Outlined.Back
-        "next", "chevronforward" -> CouiIcons.Outlined.Next
-        "popup", "chevrondown" -> CouiIcons.Outlined.Popup
-        "close", "close1", "close2" -> CouiIcons.Outlined.Close
-        "search" -> CouiIcons.Outlined.Search
-        "more" -> CouiIcons.Outlined.More
-        "settings", "settings1" -> CouiIcons.Outlined.Setting
-        "delete" -> CouiIcons.Outlined.Delete
-        "edit" -> CouiIcons.Outlined.Pen
-        "share" -> CouiIcons.Outlined.Share
-        "send" -> CouiIcons.Outlined.Send
-        "info" -> CouiIcons.Outlined.Info
-        "gift" -> CouiIcons.Outlined.Gift
-        "image" -> CouiIcons.Outlined.Photo
-        "album" -> CouiIcons.Outlined.Album
-        "camera" -> CouiIcons.Outlined.Camera
-        "keyboard" -> CouiIcons.Outlined.Keyboard
-        "scan" -> CouiIcons.Outlined.Scan
-        "filter" -> CouiIcons.Outlined.ListFilter
-        "tune" -> CouiIcons.Outlined.SliderCustom
-        "theme", "darklight" -> CouiIcons.Outlined.DarkLight
-        "clouddata" -> CouiIcons.Outlined.CloudData
-        "cloudlink" -> CouiIcons.Outlined.CloudLink
-        "favorite", "starred" -> CouiIcons.Outlined.Favorite
-        "translate" -> CouiIcons.Outlined.Translate
-        "wandspark", "ai" -> CouiIcons.Outlined.WandSpark
-        "headset" -> CouiIcons.Outlined.Headset
-        "layers" -> CouiIcons.Outlined.LayoutSpliced
-        else -> null
     }
 }
 

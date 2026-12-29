@@ -36,13 +36,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.util.autotrack.AutoTagStore
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.HorizontalDivider
+import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.IconButton
+import com.example.budgetapp.design.Symbol
+import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -221,8 +222,8 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
                                     )
                                 }
                                 IconButton(onClick = { deleteRule(rule) }) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                    Symbol(
+                                        symbol = MiuixIcons.Symbol.Delete,
                                         contentDescription = "删除",
                                         tint = MiuixTheme.colorScheme.error,
                                         modifier = Modifier.size(22.dp)

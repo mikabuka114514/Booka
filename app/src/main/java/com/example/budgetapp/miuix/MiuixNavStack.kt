@@ -8,6 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import com.example.budgetapp.design.BookaTheme
+import com.itos.coui.navigation3.CouiBackPreset
+import com.itos.coui.navigation3.PredictiveBackNavDisplay
+import com.itos.coui.theme.CouiTheme
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource as officialNavTransitionSource
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
@@ -18,19 +23,27 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 @Stable
 internal class MiuixNavStackState<T>(initialRoute: T) {
     val backStack: SnapshotStateList<T> = mutableStateListOf(initialRoute)
+    private val entryIds: SnapshotStateList<Long> = mutableStateListOf(1L)
+    private var nextEntryId: Long = 2L
 
     val canPop: Boolean get() = backStack.size > 1
     val currentRoute: T get() = backStack.last()
 
     fun push(route: T) {
         backStack.add(route)
+        entryIds.add(nextEntryId++)
     }
 
     fun pop(): Boolean {
         if (backStack.size <= 1) return false
         backStack.removeAt(backStack.lastIndex)
+        if (entryIds.isNotEmpty()) {
+            entryIds.removeAt(entryIds.lastIndex)
+        }
         return true
     }
+
+    internal fun entryKeyAt(index: Int): Long = entryIds.getOrNull(index) ?: index.toLong()
 }
 
 @Composable
@@ -46,9 +59,20 @@ internal fun <T : NavKey> MiuixNavStackHost(
     state: MiuixNavStackState<T>,
     modifier: Modifier = Modifier,
     transition: NavTransition = NavTransitions.MiuixDefault,
+    reducedMotion: Boolean = false,
     onPoppedToRoot: () -> Unit = {},
     content: @Composable (route: T) -> Unit
 ) {
+    if (BookaTheme.isCoui) {
+        CouiNavStackHost(
+            state = state,
+            modifier = modifier,
+            reducedMotion = reducedMotion,
+            onPoppedToRoot = onPoppedToRoot,
+            content = content
+        )
+        return
+    }
     NavDisplay(
         backStack = state.backStack as SnapshotStateList<NavKey>,
         modifier = modifier,
@@ -112,6 +136,8 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.EntryTemplateManager> { content(it as T) }
         entry<MiuixSettingsRoute.BatchEdit> { content(it as T) }
         entry<MiuixSettingsRoute.ReimbursementClaims> { content(it as T) }
+        entry<MiuixSettingsRoute.ReimburseRefund> { content(it as T) }
+        entry<MiuixSettingsRoute.PayerRoles> { content(it as T) }
         entry<MiuixSettingsRoute.FinancialReport> { content(it as T) }
         entry<MiuixSettingsRoute.AssetTrend> { content(it as T) }
         entry<MiuixSettingsRoute.Investment> { content(it as T) }
@@ -127,6 +153,42 @@ internal fun <T : NavKey> MiuixNavStackHost(
         entry<MiuixSettingsRoute.FeaturePack> { content(it as T) }
         entry<MiuixSettingsRoute.AaLedger> { content(it as T) }
     }
+}
+
+/**
+ * COUI 独立导航容器：基于 COUI-Kit 官方 [PredictiveBackNavDisplay] 与 Navigation 3 [NavEntry]，
+ * 与 MIUIX `NavDisplay` / `NavTransitions.MiuixDefault` 完全解耦。
+ */
+@Composable
+private fun <T : NavKey> CouiNavStackHost(
+    state: MiuixNavStackState<T>,
+    modifier: Modifier,
+    reducedMotion: Boolean,
+    onPoppedToRoot: () -> Unit,
+    content: @Composable (route: T) -> Unit
+) {
+    val entries = state.backStack.mapIndexed { index, route ->
+        NavEntry(
+            key = route,
+            contentKey = "coui_${state.entryKeyAt(index)}"
+        ) { entryRoute ->
+            content(entryRoute)
+        }
+    }
+    PredictiveBackNavDisplay(
+        modifier = modifier,
+        entries = entries,
+        preset = CouiBackPreset.AOSP,
+        backHandlerEnabled = state.canPop,
+        usePredictiveTransition = { _, _ -> !reducedMotion },
+        backgroundColor = CouiTheme.colorScheme.background,
+        contentColor = CouiTheme.colorScheme.onSurface,
+        onBack = {
+            if (state.pop() && state.backStack.size == 1) {
+                onPoppedToRoot()
+            }
+        }
+    )
 }
 
 sealed interface MiuixSettingsRoute : NavKey {
@@ -183,6 +245,8 @@ sealed interface MiuixSettingsRoute : NavKey {
     data object EntryTemplateManager : MiuixSettingsRoute
     data object BatchEdit : MiuixSettingsRoute
     data object ReimbursementClaims : MiuixSettingsRoute
+    data object ReimburseRefund : MiuixSettingsRoute
+    data object PayerRoles : MiuixSettingsRoute
     data object FinancialReport : MiuixSettingsRoute
     data object AssetTrend : MiuixSettingsRoute
     data object Investment : MiuixSettingsRoute
@@ -224,6 +288,7 @@ fun Modifier.navTransitionSource(
     shape: androidx.compose.ui.graphics.Shape? = null,
     sourceKey: String? = null,
 ): Modifier {
+    if (BookaTheme.isCoui) return this
     if (LocalMiuixSettingsNavigator.current == null) return this
     // 官方实现在节点 attach 时要求 LocalNavExpansionState 与 LocalNavTransitionScope.entryKey 都存在；
     // 只有 NavDisplay 的 entry 内容作用域才满足 entryKey != null，非该作用域直接退化为无修饰。
