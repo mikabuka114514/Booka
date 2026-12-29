@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -60,7 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HapticIntensity
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.InfoFill
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Log1
@@ -114,6 +116,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import com.example.budgetapp.miuix.MiuixArrowPreference as ArrowPreference
 import com.example.budgetapp.design.SwitchPreference
 
@@ -906,7 +909,7 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.About, corners = bottomRowCorners, containerColor = cardSurfaceColor),
                                         title = "关于",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Info, Color(0xFF6B7280)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.InfoFill, Color(0xFF6B7280)) },
                                         onClick = { navState.push(MiuixSettingsRoute.About) },
                                         groupEdge = BookaGroupEdge.Last
                                     )
@@ -1317,10 +1320,35 @@ private fun MiuixAssistantManagerHost(onBack: () -> Unit) {
     )
 }
 
+private const val SETTINGS_SEARCH_HISTORY_KEY = "settings_search_history_v1"
+private const val SETTINGS_SEARCH_HISTORY_LIMIT = 6
+private val SETTINGS_SEARCH_QUICK_KEYWORDS = listOf("分类", "预算", "AI 记账", "WebDAV", "日志")
+
+private fun loadSettingsSearchHistory(prefs: android.content.SharedPreferences): List<String> =
+    runCatching {
+        val raw = prefs.getString(SETTINGS_SEARCH_HISTORY_KEY, null) ?: return@runCatching emptyList()
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optString(i).trim()
+                if (item.isNotEmpty() && item !in this) add(item)
+            }
+        }.take(SETTINGS_SEARCH_HISTORY_LIMIT)
+    }.getOrDefault(emptyList())
+
+private fun saveSettingsSearchHistory(
+    prefs: android.content.SharedPreferences,
+    history: List<String>
+) {
+    val array = JSONArray()
+    history.take(SETTINGS_SEARCH_HISTORY_LIMIT).forEach { array.put(it) }
+    prefs.edit().putString(SETTINGS_SEARCH_HISTORY_KEY, array.toString()).apply()
+}
+
 /**
  * OS4 设置搜索层：全屏 GlassSearchOverlay + 结果列表。
- * 输入由组件内部持有（展开状态变化时清空，展开时自动聚焦并弹出输入法）；
- * 结果列表顶部避让状态栏 + 搜索胶囊，底部避让系统导航栏。
+ * 外部提升 queryState（组件在初始化与 expanded 变化时会清空输入框），
+ * 仅在用户点击最近搜索或常用关键词时回填；退场期间保留退出前的查询结果快照。
  */
 @Composable
 private fun MiuixSettingsSearchOverlay(
@@ -1332,6 +1360,11 @@ private fun MiuixSettingsSearchOverlay(
         CouiSettingsSearchOverlay(expanded, onDismissRequest, onOpenRoute)
         return
     }
+    val context = LocalContext.current
+    val appPrefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+    val queryState = remember { TextFieldState() }
+    var exitQuery by remember { mutableStateOf<String?>(null) }
+    var searchHistory by remember { mutableStateOf(loadSettingsSearchHistory(appPrefs)) }
     val blurActive = LocalMiuixBlurActive.current
     val resultsListState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1341,9 +1374,31 @@ private fun MiuixSettingsSearchOverlay(
     val resultsTopPadding = statusBarTop + searchTopPadding +
         GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
 
+    fun recordQuery(raw: String) {
+        val term = raw.trim()
+        if (term.isEmpty()) return
+        val updated = (listOf(term) + searchHistory.filterNot { it == term })
+            .take(SETTINGS_SEARCH_HISTORY_LIMIT)
+        if (updated != searchHistory) {
+            searchHistory = updated
+            saveSettingsSearchHistory(appPrefs, updated)
+        }
+    }
+
+    fun closeOverlay() {
+        val snapshot = queryState.text.toString()
+        recordQuery(snapshot)
+        exitQuery = snapshot
+        onDismissRequest()
+    }
+
+    LaunchedEffect(expanded) {
+        if (expanded) exitQuery = null
+    }
+
     GlassSearchOverlay(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = ::closeOverlay,
         modifier = Modifier.fillMaxSize(),
         label = "搜索设置",
         scrollOffset = {
@@ -1354,16 +1409,17 @@ private fun MiuixSettingsSearchOverlay(
             }
         },
         searchTopPadding = { searchTopPadding },
-        blurEnabled = blurActive
+        blurEnabled = blurActive,
+        queryState = queryState
     ) { query ->
-        LaunchedEffect(query) {
+        val keyword = (exitQuery ?: query).trim()
+        LaunchedEffect(keyword) {
             if (resultsListState.firstVisibleItemIndex != 0 ||
                 resultsListState.firstVisibleItemScrollOffset != 0
             ) {
                 resultsListState.scrollToItem(0)
             }
         }
-        val keyword = query.trim()
         LazyColumn(
             state = resultsListState,
             modifier = Modifier.fillMaxSize(),
@@ -1376,13 +1432,39 @@ private fun MiuixSettingsSearchOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (keyword.isEmpty()) {
+                if (searchHistory.isNotEmpty()) {
+                    item {
+                        SmallTitle(text = "最近搜索")
+                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                            searchHistory.forEach { item ->
+                                ArrowPreference(
+                                    title = item,
+                                    enabled = expanded,
+                                    onClick = { queryState.setTextAndPlaceCursorAtEnd(item) }
+                                )
+                            }
+                            ArrowPreference(
+                                title = "清空搜索历史",
+                                summary = "清除全部最近搜索记录",
+                                enabled = expanded,
+                                onClick = {
+                                    searchHistory = emptyList()
+                                    saveSettingsSearchHistory(appPrefs, emptyList())
+                                }
+                            )
+                        }
+                    }
+                }
                 item {
-                    SmallTitle(text = "搜索设置")
+                    SmallTitle(text = "常用搜索")
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        BasicComponent(
-                            title = "输入关键词搜索设置项",
-                            summary = "可搜索：分类、预算、AI 记账、WebDAV、日志等"
-                        )
+                        SETTINGS_SEARCH_QUICK_KEYWORDS.forEach { tag ->
+                            ArrowPreference(
+                                title = tag,
+                                enabled = expanded,
+                                onClick = { queryState.setTextAndPlaceCursorAtEnd(tag) }
+                            )
+                        }
                     }
                 }
             } else {
@@ -1400,14 +1482,15 @@ private fun MiuixSettingsSearchOverlay(
                                 ArrowPreference(
                                     title = entry.title,
                                     summary = entry.path,
+                                    enabled = expanded,
                                     onClick = {
                                         when (val action = entry.action) {
                                             is SettingsSearchAction.Route -> {
-                                                onDismissRequest()
+                                                closeOverlay()
                                                 MiuixSettingsFocus.request(action.route, "${entry.title} $keyword")
                                                 onOpenRoute(action.route)
                                             }
-                                            SettingsSearchAction.ClearSearch -> onDismissRequest()
+                                            SettingsSearchAction.ClearSearch -> closeOverlay()
                                         }
                                     }
                                 )

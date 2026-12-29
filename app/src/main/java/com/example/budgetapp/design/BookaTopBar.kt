@@ -65,7 +65,10 @@ fun GlassTopAppBar(
     titleAlpha: (() -> Float)? = null,
     stroke: EdgeStroke? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {}
+    actions: @Composable RowScope.() -> Unit = {},
+    showAlternateButtons: Boolean? = null,
+    alternateNavigationIcon: (@Composable () -> Unit)? = null,
+    alternateActions: (@Composable RowScope.() -> Unit)? = null
 ) {
     if (!BookaTheme.isCoui) {
         MiuixGlassTopAppBar(
@@ -81,9 +84,23 @@ fun GlassTopAppBar(
             titleAlpha = titleAlpha ?: { 1f },
             stroke = stroke,
             navigationIcon = navigationIcon ?: {},
-            actions = actions
+            actions = actions,
+            showAlternateButtons = showAlternateButtons,
+            alternateNavigationIcon = alternateNavigationIcon,
+            alternateActions = alternateActions
         )
     } else {
+        val useAlternate = showAlternateButtons == true
+        val resolvedNavigationIcon = if (useAlternate && alternateNavigationIcon != null) {
+            alternateNavigationIcon
+        } else {
+            navigationIcon
+        }
+        val resolvedActions = if (useAlternate && alternateActions != null) {
+            alternateActions
+        } else {
+            actions
+        }
         if (largeTitle != null || subtitle != null) {
             val titleText = largeTitle ?: title
             val titleA = titleAlpha?.invoke() ?: 1f
@@ -124,7 +141,7 @@ fun GlassTopAppBar(
                         }
                         Row(
                             verticalAlignment = Alignment.Top,
-                            content = actions
+                            content = resolvedActions
                         )
                     }
                 }
@@ -141,12 +158,12 @@ fun GlassTopAppBar(
                 },
                 navigationIcon = {
                     CompositionLocalProvider(LocalBookaInCouiTopBar provides true) {
-                        navigationIcon?.invoke()
+                        resolvedNavigationIcon?.invoke()
                     }
                 },
                 actions = {
                     CompositionLocalProvider(LocalBookaInCouiTopBar provides true) {
-                        actions()
+                        resolvedActions()
                     }
                 }
             )

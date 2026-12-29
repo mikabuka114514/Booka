@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.FingerprintFacePassword
+import top.yukonga.miuix.kmp.icon.symbol.Fingerprint
 import top.yukonga.miuix.kmp.icon.symbol.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -847,7 +847,7 @@ fun MiuixAuthScreen(
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                             leadingIcon = {
                                 Symbol(
-                                    symbol = MiuixIcons.Symbol.FingerprintFacePassword,
+                                    symbol = MiuixIcons.Symbol.Fingerprint,
                                     contentDescription = "生物识别解锁",
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)

@@ -44,7 +44,7 @@ class BookaIconMappingTest {
         val domainOnly = listOf(
             "Copy", "Refresh", "Timer", "Date", "Months", "Years", "Weeks",
             "Car", "Store", "Discount", "Rocket", "Notes", "Tags",
-            "BankCard", "Financial", "FingerprintFacePassword", "DigitalStatistics", "Report"
+            "BankCard", "Financial", "Fingerprint", "DigitalStatistics", "Report"
         )
         for (name in domainOnly) {
             assertNull("Expected $name to stay unmapped", BookaIconMapping.resolveCouiIconKey(name))

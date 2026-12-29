@@ -48,6 +48,18 @@ import androidx.lifecycle.ViewModelProvider
 import com.itos.coui.floatingtoolbar.CouiFloatingToolbarItem
 import com.itos.coui.floatingtoolbar.FloatingToolbar as CouiFloatingToolbar
 import com.itos.coui.icons.CouiIcons
+import top.yukonga.miuix.kmp.glass.GlassActionBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.example.budgetapp.batch.BulkDeleteResult
 import com.example.budgetapp.batch.BulkEditResult
 import com.example.budgetapp.batch.BulkEditSpec
@@ -595,7 +607,10 @@ internal fun MiuixBatchEditScreen(
         )
     }
 
+    var showMoreActionsDialog by remember { mutableStateOf(false) }
+    val useMiuixGlassActionBar = !MiuixTheme.isCoui
     val useCouiFloatingToolbar = MiuixTheme.isCoui && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val useLegacyActionCard = !useCouiFloatingToolbar && !useMiuixGlassActionBar
     val toolbarItems = if (useCouiFloatingToolbar) {
         listOf(
             CouiFloatingToolbarItem(
@@ -654,6 +669,32 @@ internal fun MiuixBatchEditScreen(
         title = "批量编辑",
         onBack = onBack,
         listState = batchListState,
+        showAlternateButtons = selectedCount > 0,
+        alternateNavigationIcon = {
+            MiuixTopBarCircleButton(
+                symbol = MiuixIcons.Symbol.Close1,
+                contentDescription = "清空选择",
+                onClick = {
+                    if (!busy) {
+                        selectedIds = emptySet()
+                        showEditPanel = false
+                    }
+                },
+                modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
+            )
+        },
+        alternateActions = {
+            MiuixTopBarCircleButton(
+                symbol = MiuixIcons.Symbol.SelectAll,
+                contentDescription = "全选当前结果",
+                onClick = {
+                    if (!busy && filteredList.isNotEmpty()) {
+                        selectedIds = filteredList.map { it.id }.toSet()
+                    }
+                },
+                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
+            )
+        },
         bottomBar = {
             if (useCouiFloatingToolbar) {
                 CouiFloatingToolbar(
@@ -678,6 +719,66 @@ internal fun MiuixBatchEditScreen(
                         }
                     },
                     visible = selectedCount > 0
+                )
+            } else if (useMiuixGlassActionBar) {
+                val actionBarBackdrop = LocalMiuixBackdrop.current
+                val editIcon = MiuixIcons.Symbol.Edit.toImageVector()
+                val okIcon = MiuixIcons.Symbol.Ok.toImageVector()
+                val shareIcon = MiuixIcons.Symbol.Share.toImageVector()
+                val deleteIcon = MiuixIcons.Symbol.Delete.toImageVector()
+                val moreIcon = MiuixIcons.Symbol.More.toImageVector()
+                val actionItems = remember(
+                    editIcon, okIcon, shareIcon, deleteIcon, moreIcon,
+                    showEditPanel, allSelectedReconciled
+                ) {
+                    listOf(
+                        GlassNavigationItem(
+                            icon = editIcon,
+                            label = if (showEditPanel) "收起" else "修改",
+                            contentDescription = if (showEditPanel) "收起修改面板" else "批量修改"
+                        ),
+                        GlassNavigationItem(
+                            icon = okIcon,
+                            label = if (allSelectedReconciled) "取消核对" else "已核对",
+                            contentDescription = if (allSelectedReconciled) "取消已核对标记" else "标记已核对"
+                        ),
+                        GlassNavigationItem(
+                            icon = shareIcon,
+                            label = "导出",
+                            contentDescription = "导出所选账单"
+                        ),
+                        GlassNavigationItem(
+                            icon = deleteIcon,
+                            label = "删除",
+                            contentDescription = "删除所选账单"
+                        ),
+                        GlassNavigationItem(
+                            icon = moreIcon,
+                            label = "更多",
+                            contentDescription = "更多批量操作"
+                        )
+                    )
+                }
+                GlassActionBar(
+                    items = actionItems,
+                    onAction = { index ->
+                        if (busy) return@GlassActionBar
+                        when (index) {
+                            0 -> if (effectiveSelectedIds.isNotEmpty()) {
+                                showEditPanel = !showEditPanel
+                                if (showEditPanel) {
+                                    scope.launch { batchListState.animateScrollToItem(0) }
+                                }
+                            }
+                            1 -> toggleReconciled()
+                            2 -> if (effectiveSelectedIds.isNotEmpty()) showExportDialog = true
+                            3 -> if (effectiveSelectedIds.isNotEmpty()) showDeleteConfirm = true
+                            4 -> if (effectiveSelectedIds.isNotEmpty()) showMoreActionsDialog = true
+                        }
+                    },
+                    backdrop = actionBarBackdrop,
+                    visible = selectedCount > 0,
+                    stroke = rememberOs4EdgeStroke(GlassNavigationBarDefaults.stroke())
                 )
             }
         }
@@ -1097,8 +1198,8 @@ internal fun MiuixBatchEditScreen(
                 }
             }
 
-            // 底部操作栏（COUI API 34+ 主操作由官方 FloatingToolbar 承担，此处仅在撤销/忙碌态展示状态条）
-            if (!useCouiFloatingToolbar || undoAvailable || mergeUndoAvailable || busy) {
+            // 底部操作栏（Miuix 使用 GlassActionBar，COUI API 34+ 使用 FloatingToolbar，此处仅在撤销/忙碌态或旧 COUI 降级态展示）
+            if (useLegacyActionCard || undoAvailable || mergeUndoAvailable || busy) {
             MiuixSubPageCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1158,7 +1259,7 @@ internal fun MiuixBatchEditScreen(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
-                    if (!useCouiFloatingToolbar) {
+                    if (useLegacyActionCard) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1281,6 +1382,72 @@ internal fun MiuixBatchEditScreen(
                     }
                 }
             }
+            }
+        }
+
+        // 更多批量操作弹窗（Miuix GlassActionBar 溢出操作）
+        WindowDialog(
+            show = showMoreActionsDialog,
+            title = "更多批量操作（已选 $selectedCount 笔）",
+            summary = "选择要对当前所选账单执行的操作",
+            onDismissRequest = { if (!busy) showMoreActionsDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val moreItems = listOf(
+                    Triple("合并所选（至少 2 笔）", !busy && selectedCount >= 2) {
+                        showMoreActionsDialog = false
+                        requestMergePreview()
+                    },
+                    Triple("迁移账本", !busy && selectedCount > 0) {
+                        showMoreActionsDialog = false
+                        showMigrateDialog = true
+                    },
+                    Triple("标记待报销", !busy && selectedCount > 0) {
+                        showMoreActionsDialog = false
+                        markSelectedPendingReimburse()
+                    },
+                    Triple("关联抵扣（1 笔支出 + 1 笔收入）", !busy && refundAssociatePair != null) {
+                        showMoreActionsDialog = false
+                        associateSelectedRefund()
+                    },
+                    Triple(if (allSelectedExcludedStats) "改为计收支" else "改为不计收支", !busy && selectedCount > 0) {
+                        showMoreActionsDialog = false
+                        quickToggleExclude(true)
+                    },
+                    Triple(if (allSelectedExcludedBudget) "改为计预算" else "改为不计预算", !busy && selectedCount > 0) {
+                        showMoreActionsDialog = false
+                        quickToggleExclude(false)
+                    },
+                    Triple("反选当前结果", !busy && filteredList.isNotEmpty()) {
+                        showMoreActionsDialog = false
+                        selectedIds = filteredList.map { it.id }.toSet() - effectiveSelectedIds
+                    }
+                )
+                moreItems.forEach { (label, enabled, action) ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .clickable(enabled = enabled, onClick = action)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 14.sp,
+                            color = if (enabled) MiuixTheme.colorScheme.onSurface
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f)
+                        )
+                    }
+                }
+                TextButton(
+                    text = "取消",
+                    onClick = { if (!busy) showMoreActionsDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                )
             }
         }
 

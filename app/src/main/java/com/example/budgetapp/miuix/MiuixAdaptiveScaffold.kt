@@ -593,6 +593,9 @@ fun MiuixAdaptiveScaffold(
     bottomBar: @Composable () -> Unit = {},
     useLargeTitle: Boolean = false,
     couiScrollBehavior: CouiTopAppBarScrollBehavior? = null,
+    showAlternateButtons: Boolean? = null,
+    alternateNavigationIcon: (@Composable () -> Unit)? = null,
+    alternateActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (PaddingValues, LazyListState) -> Unit
 ) {
     if (BookaTheme.isCoui) {
@@ -616,18 +619,32 @@ fun MiuixAdaptiveScaffold(
                             modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
                         )
                     }
+                    val useAlternate = showAlternateButtons == true
+                    val resolvedNavIcon = if (useAlternate && alternateNavigationIcon != null) {
+                        alternateNavigationIcon
+                    } else {
+                        navIcon
+                    }
+                    val resolvedActions = if (useAlternate && alternateActions != null) {
+                        alternateActions
+                    } else {
+                        actions
+                    }
                     if (largeScrollBehavior != null) {
                         CouiLargeTopAppBarHost(
                             title = title,
                             scrollBehavior = largeScrollBehavior,
-                            navigationIcon = navIcon,
-                            actions = actions
+                            navigationIcon = resolvedNavIcon,
+                            actions = resolvedActions
                         )
                     } else {
                         GlassTopAppBar(
                             title = title,
                             navigationIcon = navIcon,
-                            actions = actions
+                            actions = actions,
+                            showAlternateButtons = showAlternateButtons,
+                            alternateNavigationIcon = alternateNavigationIcon,
+                            alternateActions = alternateActions
                         )
                     }
                 },
@@ -687,9 +704,13 @@ fun MiuixAdaptiveScaffold(
                                 modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
                             )
                         },
-                        actions = actions
+                        actions = actions,
+                        showAlternateButtons = showAlternateButtons,
+                        alternateNavigationIcon = alternateNavigationIcon,
+                        alternateActions = alternateActions
                     )
                 },
+                bottomBar = bottomBar,
                 floatingActionButton = floatingActionButton
             ) { innerPadding ->
                 val layerBackdropHostView = LocalView.current
