@@ -160,6 +160,7 @@ private fun MiuixTemplateRecordScreen(
 
     MiuixAdaptiveScaffold(title = "确认${t.name ?: "记账"}", onBack = onFinish) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -223,7 +224,7 @@ private fun MiuixTemplateRecordScreen(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        MiuixGlassTextField(
+                        TextField(
                             value = amountText,
                             onValueChange = { value ->
                                 val clean = value.filter { it.isDigit() || it == '.' }
@@ -280,7 +281,7 @@ private fun MiuixTemplateRecordScreen(
                                 color = MiuixTheme.colorScheme.error
                             )
                         }
-                        MiuixGlassTextField(
+                        TextField(
                             value = remark,
                             onValueChange = { if (it.length <= 120) remark = it },
                             label = "本次备注（可修改）",

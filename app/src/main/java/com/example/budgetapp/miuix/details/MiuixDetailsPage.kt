@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
@@ -100,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.miuixLayerBackdrop
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import com.example.budgetapp.miuix.trackPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -253,10 +255,19 @@ fun MiuixDetailsPage(
     val visibleDate = remember(state.currentMode, state.anchorDate, pagerState.currentPage, isGlobal) {
         detailsDateForPage(state.currentMode, state.anchorDate, pagerState.currentPage, isGlobal)
     }
-    // 周期页最近一次数据快照（按 range 起点索引），翻页/页面重建时先用旧值占位，
-    // 避免滑入新页或回滑时先渲染空列表再回填造成闪烁；切筛选/换账本/刷新数据时自动失效。
-    val pageTransactionsCache = remember(state.pagerGeneration, isGlobal, effectiveLedgerId, refreshTick) {
-        HashMap<Long, List<Transaction>>()
+    // 周期页数据快照（按 [start, end] 双键缓存，跨 年/月/周 切换与 pagerGeneration 不清空）：
+    // 切换周期时先命中同区间缓存或从已加载的更大覆盖区间（如 年→月→周）同步切片预填，杜绝白屏闪烁。
+    val pageTransactionsCache = remember(
+        isGlobal,
+        effectiveLedgerId,
+        refreshTick,
+        state.filter.type,
+        state.filter.minAmount,
+        state.filter.maxAmount,
+        state.filter.category,
+        state.filter.assetName
+    ) {
+        HashMap<Pair<Long, Long>, List<Transaction>>()
     }
     val collapsed by remember(scrollBehavior) {
         androidx.compose.runtime.derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f }
@@ -329,7 +340,7 @@ fun MiuixDetailsPage(
                                     HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                     showOverflowMenu = true
                                 },
-                                modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
+                                modifier = Modifier.trackPopupAnchor(overflowAnchor, cornerRadius = 21.dp, floating = true)
                             )
                         }
                     }
@@ -461,14 +472,23 @@ fun MiuixDetailsPage(
                                     assetName
                                 )
                             }
+                            val rangeKey = range[0] to range[1]
+                            val seededTransactions = remember(rangeKey, pageTransactionsCache) {
+                                pageTransactionsCache[rangeKey] ?: pageTransactionsCache.entries
+                                    .asSequence()
+                                    .filter { (k, _) -> k.first <= range[0] && k.second >= range[1] }
+                                    .minByOrNull { (k, _) -> k.second - k.first }
+                                    ?.value
+                                    ?.filter { tx -> tx.date in range[0]..range[1] }
+                            }
                             val observedTransactions: List<Transaction>? = key(live) {
-                                live.observeAsState(initial = pageTransactionsCache[range[0]]).value
+                                live.observeAsState(initial = seededTransactions).value
                             }
                             if (observedTransactions != null) {
-                                pageTransactionsCache[range[0]] = observedTransactions
+                                pageTransactionsCache[rangeKey] = observedTransactions
                             }
                             val rawPageTransactions: List<Transaction>? =
-                                observedTransactions ?: pageTransactionsCache[range[0]]
+                                observedTransactions ?: seededTransactions
                             val pageTransactions: List<Transaction>? = remember(
                                 rawPageTransactions,
                                 state.filter.reimburseFilter,
@@ -509,39 +529,43 @@ fun MiuixDetailsPage(
                 }
             }
 
-            deletingTransfer?.let { tx ->
-                WindowDialog(
-                    show = true,
-                    title = "删除记录",
-                    summary = "确定要删除这条资产转移记录吗？",
-                    onDismissRequest = { deletingTransfer = null }
+            var lastDeletingTransfer by remember { mutableStateOf(deletingTransfer) }
+            LaunchedEffect(deletingTransfer) {
+                if (deletingTransfer != null) lastDeletingTransfer = deletingTransfer
+            }
+            val deleteTargetTx = deletingTransfer ?: lastDeletingTransfer
+            WindowDialog(
+                show = deletingTransfer != null,
+                title = "删除记录",
+                summary = "确定要删除这条资产转移记录吗？",
+                onDismissRequest = { deletingTransfer = null }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = { deletingTransfer = null },
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            text = "删除",
-                            colors = ButtonDefaults.textButtonColors(
-                                color = MiuixTheme.colorScheme.errorContainer,
-                                textColor = MiuixTheme.colorScheme.onErrorContainer
-                            ),
-                            onClick = {
-                                viewModel.deleteTransaction(tx) { ok ->
-                                    if (ok == true) {
-                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
-                                    }
-                                    deletingTransfer = null
+                    TextButton(
+                        text = "取消",
+                        onClick = { deletingTransfer = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "删除",
+                        colors = ButtonDefaults.textButtonColors(
+                            color = MiuixTheme.colorScheme.errorContainer,
+                            textColor = MiuixTheme.colorScheme.onErrorContainer
+                        ),
+                        onClick = {
+                            val tx = deleteTargetTx ?: return@TextButton
+                            viewModel.deleteTransaction(tx) { ok ->
+                                if (ok == true) {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
                                 }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                                deletingTransfer = null
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -752,8 +776,11 @@ private fun DetailsPeriodContent(
     val expenseGreen = FinanceColors.expenseGreen
     val incomeRed = FinanceColors.incomeRed
 
+    val detailsOverscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        overscrollEffect = detailsOverscroll,
+        flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(detailsOverscroll),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -964,6 +991,24 @@ private fun DetailsTransactionRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val showReconciledBadge = androidx.compose.ui.platform.LocalContext.current
+                    .getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("key_show_reconciled_badge", true)
+                if (transaction.reconciled && showReconciledBadge) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "已核对",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.primary
+                        )
+                    }
+                }
                 if (!transaction.photoPath.isNullOrEmpty()) {
                     Box(
                         modifier = Modifier
@@ -985,8 +1030,8 @@ private fun DetailsTransactionRow(
                     text = noteText,
                     fontSize = 12.sp,
                     color = secondaryColor,
-                    maxLines = if (singleLineRemark) 1 else Int.MAX_VALUE,
-                    overflow = if (singleLineRemark) TextOverflow.Ellipsis else TextOverflow.Clip
+                    maxLines = if (singleLineRemark) 1 else 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (extraMeta.isNotEmpty()) {
@@ -1009,6 +1054,14 @@ private fun DetailsTransactionRow(
                 fontWeight = FontWeight.SemiBold,
                 color = amountColor
             )
+            if (transaction.originalAmount > transaction.amount + 0.004) {
+                Text(
+                    text = String.format("原价 %.2f", transaction.originalAmount),
+                    fontSize = 10.5.sp,
+                    color = secondaryColor,
+                    maxLines = 1
+                )
+            }
             if (asset != null) {
                 val assetColor = if (!settled) {
                     MiuixTheme.colorScheme.disabledOnSurface

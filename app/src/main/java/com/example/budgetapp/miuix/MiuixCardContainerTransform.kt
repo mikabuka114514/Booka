@@ -199,6 +199,9 @@ fun MiuixCardExpandContainer(
                 .background(surfaceBg)
         ) {
             content(controller)
+            if (AppLockPrivacyState.masked) {
+                AppLockPrivacyOverlay(modifier = Modifier.fillMaxSize())
+            }
         }
     }
 }

@@ -428,9 +428,7 @@ private fun MiuixDatePickerSheetContent(
 
     val isDark = MiuixTheme.isDark
     val baseScheme = MiuixTheme.colorScheme
-    val sheetBg = if (MiuixTheme.isCoui) {
-        CouiSheetDefaults.colors(isDark).surface
-    } else if (isDark) {
+    val sheetBg = if (isDark) {
         baseScheme.surfaceContainerHigh
     } else {
         baseScheme.surfaceContainer
@@ -558,9 +556,7 @@ private fun MiuixTimePickerSheetContent(
 
     val isDark = MiuixTheme.isDark
     val baseScheme = MiuixTheme.colorScheme
-    val sheetBg = if (MiuixTheme.isCoui) {
-        CouiSheetDefaults.colors(isDark).surface
-    } else if (isDark) {
+    val sheetBg = if (isDark) {
         baseScheme.surfaceContainerHigh
     } else {
         baseScheme.surfaceContainer
@@ -690,9 +686,7 @@ private fun MiuixDateTimePickerSheetContent(
 
     val isDark = MiuixTheme.isDark
     val baseScheme = MiuixTheme.colorScheme
-    val sheetBg = if (MiuixTheme.isCoui) {
-        CouiSheetDefaults.colors(isDark).surface
-    } else if (isDark) {
+    val sheetBg = if (isDark) {
         baseScheme.surfaceContainerHigh
     } else {
         baseScheme.surfaceContainer

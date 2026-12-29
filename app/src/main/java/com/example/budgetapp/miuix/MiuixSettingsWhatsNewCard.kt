@@ -262,7 +262,7 @@ internal fun SettingsWhatsNewCard(
     val titleColor = if (isCoui) couiScheme.onSurface else if (isDark) Color(0xFFF7F3FF) else Color(0xFF23193B)
     val subtitleColor = if (isCoui) couiScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFC5BCE2) else Color(0xFF564A73)
     val rowBg = if (isCoui) couiScheme.surfaceContainerHigh else if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.62f)
-    val rowBorder = if (isCoui) couiScheme.outline.copy(alpha = 0.5f) else if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
+    val rowBorder = if (isCoui) couiScheme.outline else if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
     val rowTitleColor = if (isCoui) couiScheme.onSurface else if (isDark) Color(0xFFF4F0FF) else Color(0xFF2B2142)
     val chevronTint = if (isCoui) couiScheme.onSurfaceVariantSummary else if (isDark) Color(0xFFCFC6EA) else Color(0xFF7A6C99)
     val closeBg = if (isCoui) couiScheme.surfaceContainerHigh else if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.66f)
@@ -340,7 +340,7 @@ internal fun SettingsWhatsNewCard(
             }
             .then(
                 if (isCoui) {
-                    Modifier.border(0.5.dp, couiScheme.outline.copy(alpha = 0.6f), shape)
+                    Modifier.border(0.5.dp, couiScheme.outline, shape)
                 } else {
                     Modifier.border(
                         width = 1.dp,

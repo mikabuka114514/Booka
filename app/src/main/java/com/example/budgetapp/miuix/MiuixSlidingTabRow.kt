@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.util.HapticUtils
+import com.itos.coui.segmentbutton.SegmentedControl
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
@@ -44,6 +45,22 @@ fun MiuixSlidingTabRow(
     useHostGlassBackground: Boolean = false
 ) {
     val view = LocalView.current
+    if (MiuixTheme.isCoui) {
+        if (tabs.isEmpty()) return
+        val couiIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
+        SegmentedControl(
+            modifier = modifier.fillMaxWidth(),
+            labels = tabs,
+            selectedIndex = couiIndex,
+            onSelected = { index ->
+                if (index != couiIndex) {
+                    HapticUtils.tap(view)
+                    onTabSelected(index)
+                }
+            }
+        )
+        return
+    }
     val blurActive = LocalMiuixBlurActive.current
     val hostBackdrop = LocalMiuixBackdrop.current
     // rc06 的 GlassSegmentedTabRow 要求非空 Backdrop：模糊关闭时传一份未挂载的备用源并设 surfaceAlpha = 0f，

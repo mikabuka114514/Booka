@@ -68,6 +68,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "MCP 服务", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

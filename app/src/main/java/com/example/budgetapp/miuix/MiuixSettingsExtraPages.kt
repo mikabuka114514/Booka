@@ -40,6 +40,7 @@ fun MiuixOvertimeSettingsPage(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "加班薪资标准", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -128,6 +129,7 @@ fun MiuixBackupRestorePage(
 ) {
     MiuixAdaptiveScaffold(title = "数据备份与恢复", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

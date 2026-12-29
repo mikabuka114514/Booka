@@ -102,6 +102,7 @@ internal fun AiFeatureCenterScreen(onBack: () -> Unit) {
             )
         }
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,

@@ -146,6 +146,7 @@ internal fun MiuixEntryTemplateManagerScreen(
 
     MiuixAdaptiveScaffold(title = "记账模板", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -389,6 +390,7 @@ private fun MiuixEntryTemplateEditor(
         onBack = onCancel
     ) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -404,7 +406,7 @@ private fun MiuixEntryTemplateEditor(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        MiuixGlassTextField(
+                        TextField(
                             value = name,
                             onValueChange = { if (it.length <= 24) name = it },
                             label = "模板名称（如 早餐 / 停车）",
@@ -420,7 +422,7 @@ private fun MiuixEntryTemplateEditor(
                                 subCategory = ""
                             }
                         )
-                        MiuixGlassTextField(
+                        TextField(
                             value = amountText,
                             onValueChange = { value ->
                                 val clean = value.filter { it.isDigit() || it == '.' }
@@ -478,31 +480,31 @@ private fun MiuixEntryTemplateEditor(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        MiuixGlassTextField(
+                        TextField(
                             value = tags,
                             onValueChange = { tags = it },
                             label = "标签（逗号分隔，可留空）",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        MiuixGlassTextField(
+                        TextField(
                             value = note,
                             onValueChange = { note = it },
                             label = "商户 / 用途（可留空，默认用模板名）",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        MiuixGlassTextField(
+                        TextField(
                             value = remark,
                             onValueChange = { remark = it },
                             label = "备注（可留空）",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        MiuixGlassTextField(
+                        TextField(
                             value = locationText,
                             onValueChange = { locationText = it },
                             label = "位置 / 门店（可留空，记账时带出）",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        MiuixGlassTextField(
+                        TextField(
                             value = payerLabelText,
                             onValueChange = { payerLabelText = it },
                             label = "付款人 / 角色（可留空，记账时带出）",

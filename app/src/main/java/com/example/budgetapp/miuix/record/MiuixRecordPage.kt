@@ -106,6 +106,7 @@ import com.example.budgetapp.miuix.miuixLayerBackdrop
 import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import com.example.budgetapp.miuix.trackPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.example.budgetapp.miuix.isMiuixDarkTheme
 import com.example.budgetapp.ui.SettingsActivity
@@ -497,7 +498,7 @@ fun MiuixRecordTabScreen(
                                     symbol = currentView.symbol,
                                     contentDescription = "切换视图",
                                     onClick = { showViewMenu = true },
-                                    modifier = Modifier.glassPopupAnchor(
+                                    modifier = Modifier.trackPopupAnchor(
                                         viewMenuAnchor,
                                         cornerRadius = 21.dp,
                                         floating = true
@@ -507,7 +508,7 @@ fun MiuixRecordTabScreen(
                                     symbol = MiuixIcons.Symbol.More,
                                     contentDescription = "更多",
                                     onClick = { showDisplayMenu = true },
-                                    modifier = Modifier.glassPopupAnchor(
+                                    modifier = Modifier.trackPopupAnchor(
                                         displayMenuAnchor,
                                         cornerRadius = 21.dp,
                                         floating = true

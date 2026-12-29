@@ -235,6 +235,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "截图方式", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -379,6 +380,7 @@ fun MiuixRecognitionSettingsScreen(
 
     MiuixAdaptiveScaffold(title = "识别方式", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -555,6 +557,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "后台隐藏与保活", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1122,6 +1125,7 @@ fun MiuixNotificationDisplayScreen(
 
     MiuixAdaptiveScaffold(title = "通知栏显示", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

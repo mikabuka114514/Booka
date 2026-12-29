@@ -91,6 +91,7 @@ import com.example.budgetapp.miuix.miuixLayerBackdrop
 import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import com.example.budgetapp.miuix.trackPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -327,7 +328,7 @@ fun MiuixBudgetPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(
+                                    modifier = Modifier.trackPopupAnchor(
                                         overflowAnchor,
                                         cornerRadius = 21.dp,
                                         floating = true
@@ -381,8 +382,11 @@ fun MiuixBudgetPage(
                                 modifier = Modifier.weight(1f)
                             ) { page ->
                                 if (page == 0) {
+                                    val budgetPage0Overscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
+                                        overscrollEffect = budgetPage0Overscroll,
+                                        flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(budgetPage0Overscroll),
                                         contentPadding = PaddingValues(
                                             start = 16.dp,
                                             end = 16.dp,
@@ -433,8 +437,11 @@ fun MiuixBudgetPage(
                                         }
                                     }
                                 } else {
+                                    val budgetPage1Overscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
+                                        overscrollEffect = budgetPage1Overscroll,
+                                        flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(budgetPage1Overscroll),
                                         contentPadding = PaddingValues(
                                             start = 16.dp,
                                             end = 16.dp,
@@ -461,8 +468,11 @@ fun MiuixBudgetPage(
                             }
                         }
                     } else {
+                        val budgetSingleOverscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
+                            overscrollEffect = budgetSingleOverscroll,
+                            flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(budgetSingleOverscroll),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,

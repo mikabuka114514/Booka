@@ -53,6 +53,7 @@ import com.example.budgetapp.assets.AssetAccountSortRules
 import com.example.budgetapp.database.AssetAccount
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.WindowDialog
+import com.example.budgetapp.miuix.bookaVerticalScroll
 import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.isActive
 import com.example.budgetapp.design.ButtonDefaults
@@ -182,7 +183,7 @@ internal fun AssetSortDialog(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .onSizeChanged { viewportHeightPx = it.height }
-                    .verticalScroll(scrollState),
+                    .bookaVerticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(SortRowSpacing)
             ) {
                 ordered.forEach { account ->

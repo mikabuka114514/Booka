@@ -21,6 +21,20 @@ public class MyApplication extends Application {
     // 全局静态变量，记录当前是否已经解锁过
     public static boolean isUnlocked = false;
 
+    /**
+     * 按当前「后台隐私遮罩」开关设置 Android 13+ 最近任务预览保护，
+     * 避免子 Activity 暴露在多任务缩略图中，同时不影响应用内正常截屏。
+     */
+    public static void applyRecentsPrivacy(Activity activity) {
+        if (activity == null || activity instanceof AuthActivity) {
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            boolean maskEnabled = com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(activity);
+            activity.setRecentsScreenshotEnabled(!maskEnabled);
+        }
+    }
+
     // 应用是否刚回到前台，用于剪贴板短信只检查一次
     private volatile boolean clipboardSmsCheckPending = true;
 
@@ -98,6 +112,10 @@ public class MyApplication extends Application {
             public void onReceive(Context context, Intent intent) {
                 if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                     isUnlocked = false;
+                    if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldShowAfterScreenOff(
+                            com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(MyApplication.this))) {
+                        com.example.budgetapp.miuix.AppLockPrivacyState.show();
+                    }
                 }
             }
         }, filter);
@@ -111,6 +129,10 @@ public class MyApplication extends Application {
                             clipboardSmsCheckPending = true;
                         } else if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                             isUnlocked = false;
+                            if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldShowAfterPause(
+                                    com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(MyApplication.this))) {
+                                com.example.budgetapp.miuix.AppLockPrivacyState.show();
+                            }
                         }
                     });
         } catch (Throwable ignored) {
@@ -120,6 +142,7 @@ public class MyApplication extends Application {
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
             public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                applyRecentsPrivacy(activity);
             }
 
             @Override
@@ -129,6 +152,7 @@ public class MyApplication extends Application {
 
             @Override
             public void onActivityResumed(Activity activity) {
+                applyRecentsPrivacy(activity);
                 // 如果当前进入的页面不是验证页本身，检查是否需要拦截
                 if (!(activity instanceof AuthActivity)) {
                     // 密码只以加盐哈希保存（旧版明文密码由 AppLock 在首次校验成功后自动迁移）
@@ -136,17 +160,23 @@ public class MyApplication extends Application {
 
                     // 如果用户设置了密码，且当前状态是“未解锁”
                     if (passwordSet && !isUnlocked) {
+                        if (com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(MyApplication.this)) {
+                            com.example.budgetapp.miuix.AppLockPrivacyState.show();
+                        }
                         Intent intent = new Intent(activity, AuthActivity.class);
                         // 去除跳转动画，让遮挡更自然
                         intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION); 
                         activity.startActivity(intent);
-                    } else if (clipboardSmsCheckPending) {
-                        // 剪贴板短信自动识别：应用回到前台且已解锁时检查一次
-                        clipboardSmsCheckPending = false;
-                        try {
-                            com.example.budgetapp.util.autotrack.ClipboardSmsIntake
-                                    .checkOnForeground(MyApplication.this);
-                        } catch (Throwable ignored) {
+                    } else {
+                        com.example.budgetapp.miuix.AppLockPrivacyState.hide();
+                        if (clipboardSmsCheckPending) {
+                            // 剪贴板短信自动识别：应用回到前台且已解锁时检查一次
+                            clipboardSmsCheckPending = false;
+                            try {
+                                com.example.budgetapp.util.autotrack.ClipboardSmsIntake
+                                        .checkOnForeground(MyApplication.this);
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
                 }

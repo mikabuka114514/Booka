@@ -214,6 +214,7 @@ private fun MiuixMainShell(
     val context = LocalContext.current
     val density = LocalDensity.current
     val hostView = LocalView.current
+    val privacyMasked = AppLockPrivacyState.masked
     val quickAddPlacement = remember { QuickAddButtonPlacement.get(context) }
     // 页内记一笔从 + 按钮位置原样展开成整屏，这里记录按钮在窗口中的位置用于展开动画
     var quickAddBounds by remember { mutableStateOf<Rect?>(null) }
@@ -414,6 +415,7 @@ private fun MiuixMainShell(
                         .then(if (couiBodyBackdrop != null) Modifier.couiBackdrop(couiBodyBackdrop) else Modifier)
                         .miuixLayerBackdrop(rootBackdrop)
                         .background(bgColor)
+                        .then(if (privacyMasked) Modifier.blur(18.dp) else Modifier)
                         .then(
                             if (wideLayout) {
                                 Modifier.windowInsetsPadding(MiuixRailStartInsets(railState))
@@ -686,6 +688,9 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                     }
                 }
             )
+            if (privacyMasked) {
+                AppLockPrivacyOverlay(modifier = Modifier.fillMaxSize())
+            }
             }
         }
     }

@@ -98,6 +98,7 @@ internal fun MiuixAssetReminderScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "资产提醒", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

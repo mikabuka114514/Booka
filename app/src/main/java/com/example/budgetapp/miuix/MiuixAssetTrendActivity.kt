@@ -138,6 +138,7 @@ internal fun MiuixAssetTrendScreen(onBack: () -> Unit) {
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

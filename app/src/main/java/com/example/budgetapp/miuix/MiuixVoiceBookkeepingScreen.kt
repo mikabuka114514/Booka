@@ -72,13 +72,13 @@ import kotlinx.coroutines.launch
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.InfiniteProgressIndicator
 import com.example.budgetapp.design.Text
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.icon.symbol.Ok
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /** AI 语音记账弹窗的阶段。 */
 enum class VoiceBookkeepingPhase {
@@ -346,7 +346,7 @@ private fun VoiceBookkeepingSheetFrame(
                     color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f),
                     shape = sheetShape
                 )
-                .imePadding()
+                .bookaImePadding()
                 .navigationBarsPadding()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -538,7 +538,7 @@ private fun VoiceTranscriptQuote(text: String, label: String = "听到的内容"
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
@@ -608,7 +608,7 @@ private fun VoiceResultContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .bookaVerticalScroll(rememberScrollState())
             .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
     ) {
         VoiceTranscriptQuote(text = state.transcript)

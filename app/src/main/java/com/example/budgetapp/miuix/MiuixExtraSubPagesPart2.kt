@@ -187,6 +187,7 @@ fun MiuixVectorLearningScreen(
 
     MiuixAdaptiveScaffold(title = "本地智能分类学习", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -596,6 +597,7 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "预算历史", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

@@ -235,6 +235,7 @@ internal fun MiuixFinancialReportScreen(
         val dividerColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.16f)
 
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

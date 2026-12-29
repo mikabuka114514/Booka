@@ -221,6 +221,7 @@ internal fun MiuixLedgerManagerScreen(
             val bareHintColor = miuixBareWallpaperTextColor(isSecondary = true)
             val bareHintShadow = miuixBareWallpaperShadow()
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -889,7 +890,7 @@ private fun LedgerEditDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 540.dp)
-                .verticalScroll(rememberScrollState())
+                .bookaVerticalScroll(rememberScrollState())
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

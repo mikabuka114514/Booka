@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import androidx.core.graphics.ColorUtils
+import com.example.budgetapp.util.ThemeConfig
 
 /**
  * OS4「柔光玻璃」圆角 / 胶囊 Drawable，用于悬浮窗、悬浮 Toast 等无法使用 Compose Glass 组件的浮层。
@@ -175,7 +176,7 @@ class MiuixOs4GlassDrawable(
             val bottomAlpha = (tintAlpha - 26).coerceAtLeast(0)
             val fillTop = ColorUtils.setAlphaComponent(tintBaseColor, topAlpha)
             val fillBottom = ColorUtils.setAlphaComponent(tintBaseColor, bottomAlpha)
-            val (borderTop, borderBottom) = resolveNavGlassBorderColors(palette)
+            val (borderTop, borderBottom) = resolveNavGlassBorderColors(palette, ThemeConfig.isCouiMode(context))
             val strokePx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 1f, context.resources.displayMetrics
             ).coerceAtLeast(1f)
@@ -194,7 +195,17 @@ class MiuixOs4GlassDrawable(
             )
         }
 
-        private fun resolveNavGlassBorderColors(palette: MiuixViewStyler.Palette): Pair<Int, Int> {
+        private fun resolveNavGlassBorderColors(palette: MiuixViewStyler.Palette, isCoui: Boolean): Pair<Int, Int> {
+            // COUI 的 outlineVariant 本身是低透明黑色分割色，若强行 setAlphaComponent(115) 会变成突兀黑边。
+            if (isCoui) {
+                return if (palette.isDark) {
+                    ColorUtils.setAlphaComponent(Color.WHITE, 46) to
+                        ColorUtils.setAlphaComponent(Color.WHITE, 14)
+                } else {
+                    ColorUtils.setAlphaComponent(Color.WHITE, 235) to
+                        ColorUtils.setAlphaComponent(Color.BLACK, 20)
+                }
+            }
             return if (palette.isDark) {
                 ColorUtils.setAlphaComponent(palette.outline, 115) to
                     ColorUtils.setAlphaComponent(palette.outline, 31)

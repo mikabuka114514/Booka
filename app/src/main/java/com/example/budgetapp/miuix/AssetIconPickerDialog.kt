@@ -304,6 +304,7 @@ private fun BankIconPicker(
             )
         } else {
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp),

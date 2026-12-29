@@ -134,6 +134,7 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -224,6 +225,7 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                                 onClick = { probe() },
                                 enabled = !probing,
                                 modifier = Modifier.weight(1f),
+                                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                                 colors = ButtonDefaults.textButtonColorsPrimary()
                             )
                             TextButton(
@@ -237,7 +239,8 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                                         )
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
                             )
                         }
                     }

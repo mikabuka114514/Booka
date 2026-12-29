@@ -1,10 +1,12 @@
 package com.example.budgetapp.miuix
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -165,18 +167,31 @@ private fun <T : NavKey> CouiNavStackHost(
     onPoppedToRoot: () -> Unit,
     content: @Composable (route: T) -> Unit
 ) {
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val knownKeys = remember { mutableSetOf<String>() }
+    val activeKeys = state.backStack.indices.map { index -> "coui_${state.entryKeyAt(index)}" }
+    val activeKeySet = activeKeys.toSet()
+    LaunchedEffect(activeKeys) {
+        val removed = knownKeys.filter { it !in activeKeySet }
+        removed.forEach { saveableStateHolder.removeState(it) }
+        knownKeys.removeAll(removed.toSet())
+        knownKeys.addAll(activeKeySet)
+    }
     val entries = state.backStack.mapIndexed { index, route ->
+        val contentKey = activeKeys[index]
         NavEntry(
             key = route,
-            contentKey = "coui_${state.entryKeyAt(index)}"
+            contentKey = contentKey
         ) { entryRoute ->
-            content(entryRoute)
+            saveableStateHolder.SaveableStateProvider(contentKey) {
+                content(entryRoute)
+            }
         }
     }
     PredictiveBackNavDisplay(
         modifier = modifier,
         entries = entries,
-        preset = CouiBackPreset.AOSP,
+        preset = CouiBackPreset.CHATGPT,
         backHandlerEnabled = state.canPop,
         usePredictiveTransition = { _, _ -> !reducedMotion },
         backgroundColor = CouiTheme.colorScheme.background,

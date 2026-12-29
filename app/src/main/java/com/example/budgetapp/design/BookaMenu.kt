@@ -1,5 +1,6 @@
 package com.example.budgetapp.design
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -35,6 +40,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.motion.couiScaleVisibility
+import com.itos.coui.motion.rememberCouiScaleVisibility
 import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
 import com.itos.coui.menu.CouiMenuAnchor
@@ -132,12 +139,18 @@ fun BookaMenuRow(
         }
         if (selected && checkmark) {
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "✓",
-                color = scheme.primary,
-                fontSize = 14.sp,
-                lineHeight = 18.sp
-            )
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val path = Path().apply {
+                    moveTo(size.width * 0.2f, size.height * 0.52f)
+                    lineTo(size.width * 0.42f, size.height * 0.74f)
+                    lineTo(size.width * 0.82f, size.height * 0.28f)
+                }
+                drawPath(
+                    path = path,
+                    color = scheme.primary,
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
         } else if (showArrow) {
             Spacer(modifier = Modifier.width(8.dp))
             CouiIcon(
@@ -163,8 +176,10 @@ fun BookaPopupMenu(
     maxHeight: Dp = 420.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (!show) return
+    val motion = rememberCouiScaleVisibility(show)
+    if (!motion.isPresent) return
     val scheme = BookaTheme.colorScheme
+    val isDark = CouiTheme.isDark
     val density = LocalDensity.current
     val positionProvider = remember(anchorBounds, preferAbove, alignEnd, density) {
         object : PopupPositionProvider {
@@ -204,11 +219,16 @@ fun BookaPopupMenu(
     ) {
         Column(
             modifier = Modifier
+                .couiScaleVisibility(motion)
                 .widthIn(min = minWidth, max = maxWidth)
                 .heightIn(max = maxHeight)
                 .clip(CouiMenuDefaults.shape)
                 .background(scheme.menuSurface)
-                .border(0.5.dp, scheme.outline.copy(alpha = 0.45f), CouiMenuDefaults.shape)
+                .border(
+                    width = 0.5.dp,
+                    color = CouiTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.14f else 0.08f),
+                    shape = CouiMenuDefaults.shape
+                )
                 .padding(vertical = 6.dp),
             content = content
         )

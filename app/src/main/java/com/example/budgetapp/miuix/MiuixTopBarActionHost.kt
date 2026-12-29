@@ -490,12 +490,10 @@ private fun MiuixTopBarActionButton(host: MiuixTopBarActionHost, item: TopBarIco
         }
         host.invoke(item.id, bounds, fromOverflow = false)
     }
-    val anchorModifier: Modifier = if (MiuixTheme.isCoui) {
-        Modifier
-    } else when (item.id) {
-        TopBarIconPrefs.DETAILS_FILTER -> Modifier.glassPopupAnchor(host.filterAnchor, cornerRadius = 21.dp)
-        TopBarIconPrefs.BUDGET_ADD_GOAL -> Modifier.glassPopupAnchor(host.budgetAddAnchor, cornerRadius = 21.dp, floating = true)
-        TopBarIconPrefs.ASSETS_ADD -> Modifier.glassPopupAnchor(host.assetsAddAnchor, cornerRadius = 21.dp, floating = true)
+    val anchorModifier: Modifier = when (item.id) {
+        TopBarIconPrefs.DETAILS_FILTER -> Modifier.trackPopupAnchor(host.filterAnchor, cornerRadius = 21.dp)
+        TopBarIconPrefs.BUDGET_ADD_GOAL -> Modifier.trackPopupAnchor(host.budgetAddAnchor, cornerRadius = 21.dp, floating = true)
+        TopBarIconPrefs.ASSETS_ADD -> Modifier.trackPopupAnchor(host.assetsAddAnchor, cornerRadius = 21.dp, floating = true)
         else -> Modifier
     }
     val iconModifier: Modifier = if (!MiuixTheme.isCoui && item.id == TopBarIconPrefs.DETAILS_FILTER) {

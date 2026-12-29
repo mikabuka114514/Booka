@@ -139,6 +139,7 @@ private fun MiuixInstallmentDetailScreen(
             }
 
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding(),
@@ -302,65 +303,64 @@ private fun MiuixInstallmentDetailScreen(
         }
     }
 
-    if (showEditDialog && account != null) {
-        EditInstallmentDialog(
-            account = account,
-            onDismiss = { showEditDialog = false },
-            onSave = { newName, newPeriods, newAmount ->
-                if (newPeriods != account.totalInstallments) {
-                    val trimmed = account.paidInstallmentsList.filter { it <= newPeriods }
-                    account.setPaidInstallmentsList(trimmed)
-                }
-                account.name = newName
-                account.totalInstallments = newPeriods
-                account.installmentAmount = newAmount
-                account.amount = account.remainingAmount
-                account.updateTime = System.currentTimeMillis()
-                viewModel.updateAsset(account)
-                BackupManager.triggerAutoUploadIfEnabled(context)
-                MiuixToastHelper.showShort(context, "修改成功")
-                showEditDialog = false
+    EditInstallmentDialog(
+        show = showEditDialog && account != null,
+        account = account,
+        onDismiss = { showEditDialog = false },
+        onSave = { newName, newPeriods, newAmount ->
+            val target = account ?: return@EditInstallmentDialog
+            if (newPeriods != target.totalInstallments) {
+                val trimmed = target.paidInstallmentsList.filter { it <= newPeriods }
+                target.setPaidInstallmentsList(trimmed)
             }
-        )
-    }
+            target.name = newName
+            target.totalInstallments = newPeriods
+            target.installmentAmount = newAmount
+            target.amount = target.remainingAmount
+            target.updateTime = System.currentTimeMillis()
+            viewModel.updateAsset(target)
+            BackupManager.triggerAutoUploadIfEnabled(context)
+            MiuixToastHelper.showShort(context, "修改成功")
+            showEditDialog = false
+        }
+    )
 
-    if (showDeleteDialog && account != null) {
-        WindowDialog(
-            show = true,
-            title = "删除分期",
-            onDismissRequest = { showDeleteDialog = false }
+    WindowDialog(
+        show = showDeleteDialog && account != null,
+        title = "删除分期",
+        onDismissRequest = { showDeleteDialog = false }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
+            Text(
+                text = "确定要删除分期 \"${account?.name.orEmpty()}\" 吗？\n所有还款记录将被删除。",
+                fontSize = 14.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "确定要删除分期 \"${account.name}\" 吗？\n所有还款记录将被删除。",
-                    fontSize = 14.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                TextButton(
+                    text = "取消",
+                    onClick = { showDeleteDialog = false },
+                    modifier = Modifier.weight(1f)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showDeleteDialog = false },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "删除",
-                        onClick = {
-                            viewModel.deleteAsset(account)
-                            BackupManager.triggerAutoUploadIfEnabled(context)
-                            MiuixToastHelper.showShort(context, "分期已删除")
-                            showDeleteDialog = false
-                            onBack()
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
-                }
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = account ?: return@TextButton
+                        viewModel.deleteAsset(target)
+                        BackupManager.triggerAutoUploadIfEnabled(context)
+                        MiuixToastHelper.showShort(context, "分期已删除")
+                        showDeleteDialog = false
+                        onBack()
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary()
+                )
             }
         }
     }
@@ -368,15 +368,18 @@ private fun MiuixInstallmentDetailScreen(
 
 @Composable
 private fun EditInstallmentDialog(
-    account: AssetAccount,
+    show: Boolean,
+    account: AssetAccount?,
     onDismiss: () -> Unit,
     onSave: (String, Int, Double) -> Unit
 ) {
     val context = LocalContext.current
-    var nameText by remember(account.id) { mutableStateOf(account.name.orEmpty()) }
-    var periodsText by remember(account.id) { mutableStateOf(account.totalInstallments.toString()) }
-    var amountText by remember(account.id) {
-        mutableStateOf(String.format(Locale.US, "%.2f", account.installmentAmount))
+    var nameText by remember(account?.id) { mutableStateOf(account?.name.orEmpty()) }
+    var periodsText by remember(account?.id) { mutableStateOf(account?.totalInstallments?.toString().orEmpty()) }
+    var amountText by remember(account?.id) {
+        mutableStateOf(
+            if (account != null) String.format(Locale.US, "%.2f", account.installmentAmount) else ""
+        )
     }
 
     val previewTotal = remember(periodsText, amountText) {
@@ -386,7 +389,7 @@ private fun EditInstallmentDialog(
     }
 
     WindowDialog(
-        show = true,
+        show = show,
         title = "修改分期",
         onDismissRequest = onDismiss
     ) {

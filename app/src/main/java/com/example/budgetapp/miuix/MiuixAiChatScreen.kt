@@ -108,14 +108,13 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
 import com.example.budgetapp.design.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.example.budgetapp.design.Scaffold
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.example.budgetapp.design.GlassIconButton
 import com.example.budgetapp.design.GlassTopAppBar
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -127,6 +126,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -326,15 +326,19 @@ private fun MiuixAiChatScreen(
                             .fillMaxSize()
                             .miuixLayerBackdrop(chatBackdrop)
                             .background(bgColor)
-                            .imePadding()
+                            .bookaImePadding()
                     ) {
                         LazyColumn(
                             state = listState,
+                            overscrollEffect = rememberBookaOverscrollEffect(),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .clipToBounds()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .then(
+                        if (MiuixTheme.isCoui) Modifier
+                        else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    ),
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
@@ -461,40 +465,38 @@ private fun MiuixAiChatScreen(
             }
         }
 
-        if (showClearDialog) {
-            WindowDialog(
-                show = true,
-                title = "清空聊天记录",
-                onDismissRequest = { showClearDialog = false }
+        WindowDialog(
+            show = showClearDialog,
+            title = "清空聊天记录",
+            onDismissRequest = { showClearDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(
+                Text(
+                    text = "确定要删除所有本地保存的 AI 对话记录吗？",
+                    fontSize = 14.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "确定要删除所有本地保存的 AI 对话记录吗？",
-                        fontSize = 14.5.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    TextButton(
+                        text = "取消",
+                        onClick = { showClearDialog = false },
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = { showClearDialog = false },
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            text = "删除",
-                            onClick = {
-                                showClearDialog = false
-                                callbacks.onClearHistoryConfirm()
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColorsPrimary()
-                        )
-                    }
+                    TextButton(
+                        text = "删除",
+                        onClick = {
+                            showClearDialog = false
+                            callbacks.onClearHistoryConfirm()
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
                 }
             }
         }
@@ -1129,127 +1131,127 @@ internal fun AiDraftCard(
         }
     }
 
-    val parentForSub = subCatDialogParent
-    if (parentForSub != null) {
-        val subs = remember(parentForSub) { CategoryManager.getSubCategories(context, parentForSub).orEmpty() }
-        WindowDialog(
-            show = true,
-            title = "$parentForSub · 二级分类",
-            onDismissRequest = { subCatDialogParent = null }
+    var lastSubCatParent by remember { mutableStateOf(subCatDialogParent) }
+    LaunchedEffect(subCatDialogParent) {
+        if (subCatDialogParent != null) lastSubCatParent = subCatDialogParent
+    }
+    val parentForSub = subCatDialogParent ?: lastSubCatParent
+    val subs = remember(parentForSub) {
+        if (parentForSub != null) CategoryManager.getSubCategories(context, parentForSub).orEmpty() else emptyList()
+    }
+    WindowDialog(
+        show = subCatDialogParent != null,
+        title = "${parentForSub.orEmpty()} · 二级分类",
+        onDismissRequest = { subCatDialogParent = null }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (subs.isEmpty()) {
-                    Text("暂无二级分类", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        subs.forEach { sub ->
-                            val selected = editSubCategory == sub
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (selected) MiuixTheme.colorScheme.primary
-                                        else MiuixTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .clickable {
-                                        editSubCategory = sub
-                                        subCatDialogParent = null
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = sub,
-                                    fontSize = 13.5.sp,
-                                    color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+            if (subs.isEmpty()) {
+                Text("暂无二级分类", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    subs.forEach { sub ->
+                        val selected = editSubCategory == sub
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.surfaceContainerHigh
                                 )
-                            }
-                        }
-                    }
-                }
-                TextButton(
-                    text = "关闭",
-                    onClick = { subCatDialogParent = null },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-
-    if (showAssetDialog) {
-        WindowDialog(
-            show = true,
-            title = "选择资产账户",
-            onDismissRequest = { showAssetDialog = false }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                selectableAssets.forEach { acc ->
-                    val selected = acc.id == editAssetId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) MiuixTheme.colorScheme.primaryContainer
-                                else MiuixTheme.colorScheme.surfaceContainerHigh
-                            )
-                            .clickable {
-                                editAssetId = acc.id
-                                showAssetDialog = false
-                            }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(acc.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
-                        if (acc.id != 0) {
+                                .clickable {
+                                    editSubCategory = sub
+                                    subCatDialogParent = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
                             Text(
-                                String.format(Locale.CHINA, "¥%.2f", acc.amount),
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                text = sub,
+                                fontSize = 13.5.sp,
+                                color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                }
+            }
+            TextButton(
+                text = "关闭",
+                onClick = { subCatDialogParent = null },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    WindowDialog(
+        show = showAssetDialog,
+        title = "选择资产账户",
+        onDismissRequest = { showAssetDialog = false }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            selectableAssets.forEach { acc ->
+                val selected = acc.id == editAssetId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) MiuixTheme.colorScheme.primaryContainer
+                            else MiuixTheme.colorScheme.surfaceContainerHigh
+                        )
+                        .clickable {
+                            editAssetId = acc.id
+                            showAssetDialog = false
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(acc.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+                    if (acc.id != 0) {
+                        Text(
+                            String.format(Locale.CHINA, "¥%.2f", acc.amount),
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
                     }
                 }
             }
         }
     }
 
-    if (showLedgerDialog) {
-        WindowDialog(
-            show = true,
-            title = "选择账本",
-            onDismissRequest = { showLedgerDialog = false }
+    WindowDialog(
+        show = showLedgerDialog,
+        title = "选择账本",
+        onDismissRequest = { showLedgerDialog = false }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                allLedgers.forEach { ledger ->
-                    val selected = ledger.id == editLedgerId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) MiuixTheme.colorScheme.primaryContainer
-                                else MiuixTheme.colorScheme.surfaceContainerHigh
-                            )
-                            .clickable {
-                                editLedgerId = ledger.id
-                                showLedgerDialog = false
-                            }
-                            .padding(horizontal = 14.dp, vertical = 11.dp)
-                    ) {
-                        Text(ledger.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
-                    }
+            allLedgers.forEach { ledger ->
+                val selected = ledger.id == editLedgerId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) MiuixTheme.colorScheme.primaryContainer
+                            else MiuixTheme.colorScheme.surfaceContainerHigh
+                        )
+                        .clickable {
+                            editLedgerId = ledger.id
+                            showLedgerDialog = false
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                ) {
+                    Text(ledger.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
                 }
             }
         }

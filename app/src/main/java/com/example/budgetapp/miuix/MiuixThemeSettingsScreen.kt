@@ -104,6 +104,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         title = "主题设置",
         onBack = onBack,
         colorMode = colorMode,
+        useLargeTitle = true,
         colorSourceOverride = selectedColorSource,
         seedColorOverride = seedColorArgb,
         paletteStyleIndexOverride = paletteStyleIndex,
@@ -124,7 +125,10 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
             listState.animateScrollToItem(sectionIndex)
         }
         val backdrop = LocalMiuixBackdrop.current
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

@@ -268,7 +268,7 @@ object MiuixImportDialogs {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 360.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .bookaVerticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             skippedDups.forEachIndexed { index, tx ->
@@ -785,7 +785,7 @@ object MiuixImportDialogs {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 300.dp)
-                .verticalScroll(rememberScrollState()),
+                .bookaVerticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (filteredItems.isEmpty()) {

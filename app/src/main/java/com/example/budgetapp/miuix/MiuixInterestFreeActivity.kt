@@ -78,6 +78,7 @@ internal fun MiuixInterestFreeScreen(
 
     MiuixAdaptiveScaffold(title = "信用卡免息期速查", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

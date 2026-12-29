@@ -84,6 +84,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.IconButton
@@ -92,6 +93,15 @@ import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.GlassDropdownPreference
 import com.example.budgetapp.design.SwitchPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider as CouiDivider
+import com.itos.coui.layout.Item as CouiItem
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
 import java.util.Calendar
 import java.util.Locale
 
@@ -320,6 +330,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -390,7 +401,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                 item {
                     SmallTitle(text = "常见服务商预设")
                     val presets = listOf(
-                        Triple("选择预设（点击自动填入地址与模型）", "", ""),
+                        Triple("请选择预设", "", ""),
                         Triple("OpenAI", "https://api.openai.com/v1", "gpt-5.4-mini"),
                         Triple("阿里百炼 (通义千问)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.7-plus"),
                         Triple("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
@@ -432,6 +443,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             summary = if (presetIndex == 0) "不覆盖已填写的 API Key" else presets[presetIndex].second,
                             items = presets.map { it.first },
                             selectedIndex = presetIndex,
+                            headerText = "快速填充预设",
                             onSelectedIndexChange = { idx ->
                                 presetIndex = idx
                                 val (name, url, model) = presets[idx]
@@ -478,7 +490,8 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                     text = if (mobiInferProbing) "检测中…" else "检测并拉取模型",
                                     onClick = { probeMobiInfer() },
                                     enabled = !mobiInferProbing,
-                                    modifier = Modifier.weight(1.25f),
+                                    modifier = Modifier.weight(1f),
+                                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                                     colors = ButtonDefaults.textButtonColorsPrimary()
                                 )
                                 TextButton(
@@ -492,7 +505,8 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                                             )
                                         }
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
                                 )
                             }
                         }
@@ -738,105 +752,218 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
         2 -> "音频模型预设"
         else -> "文本模型预设"
     }
-    WindowDialog(
-        show = showProfilePicker,
-        title = currentModelTitle,
-        onDismissRequest = { showProfilePicker = false }
-    ) {
+    val applySelectedProfile: (com.example.budgetapp.ai.AiModelProfile) -> Unit = { p ->
+        when (selectedModelTab) {
+            0 -> {
+                textModel = p.modelName.orEmpty()
+                textBaseUrl = p.baseUrl.orEmpty()
+                textApiKey = p.apiKey.orEmpty()
+            }
+            1 -> {
+                visionModel = p.modelName.orEmpty()
+                visionBaseUrl = p.baseUrl.orEmpty()
+                visionApiKey = p.apiKey.orEmpty()
+            }
+            else -> {
+                audioModel = p.modelName.orEmpty()
+                audioBaseUrl = p.baseUrl.orEmpty()
+                audioApiKey = p.apiKey.orEmpty()
+            }
+        }
+        MiuixToastHelper.showShort(context, "已应用配置：${p.name}")
+        showProfilePicker = false
+    }
+    val openModelManager: () -> Unit = {
+        showProfilePicker = false
+        navigator?.invoke(MiuixSettingsRoute.AiModelManager(currentModelType))
+            ?: context.startActivity(
+                Intent(context, AiModelManagerActivity::class.java)
+                    .putExtra("model_type", currentModelType)
+            )
+    }
+    if (MiuixTheme.isCoui) {
         val profiles = remember(showProfilePicker, currentModelType) {
             com.example.budgetapp.ai.AiModelProfile.loadProfilesByType(context, currentModelType)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (profiles.isEmpty()) {
-                Text(
-                    text = "暂无已保存的$currentModelTitle",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        val couiPageColors = CouiPageDefaults.themeColors()
+        CouiActionDialogHost(
+            visible = showProfilePicker,
+            title = currentModelTitle,
+            message = if (profiles.isEmpty()) "暂无已保存的$currentModelTitle" else null,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction("取消", { showProfilePicker = false }, style = CouiButtonStyle.Secondary),
+                    CouiDialogAction("管理预设", openModelManager, style = CouiButtonStyle.Primary)
                 )
-            } else {
-                profiles.forEach { p ->
-                    ArrowPreference(
-                        title = p.name.orEmpty(),
-                        summary = p.modelName.orEmpty(),
-                        onClick = {
-                            when (selectedModelTab) {
-                                0 -> {
-                                    textModel = p.modelName.orEmpty()
-                                    textBaseUrl = p.baseUrl.orEmpty()
-                                    textApiKey = p.apiKey.orEmpty()
-                                }
-                                1 -> {
-                                    visionModel = p.modelName.orEmpty()
-                                    visionBaseUrl = p.baseUrl.orEmpty()
-                                    visionApiKey = p.apiKey.orEmpty()
-                                }
-                                else -> {
-                                    audioModel = p.modelName.orEmpty()
-                                    audioBaseUrl = p.baseUrl.orEmpty()
-                                    audioApiKey = p.apiKey.orEmpty()
-                                }
+            ),
+            onDismissRequest = { showProfilePicker = false }
+        ) {
+            if (profiles.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    profiles.forEachIndexed { idx, p ->
+                        CouiItem(
+                            onClick = { applySelectedProfile(p) },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp),
+                            title = {
+                                CouiText(
+                                    text = p.name.orEmpty(),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = couiPageColors.title,
+                                    maxLines = 2
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = p.modelName.orEmpty(),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = couiPageColors.summary,
+                                    maxLines = 1
+                                )
+                            },
+                            trailing = {
+                                CouiIcon(
+                                    imageVector = CouiIcons.Outlined.Next,
+                                    contentDescription = null,
+                                    tint = couiPageColors.summary
+                                )
                             }
-                            MiuixToastHelper.showShort(context, "已应用配置：${p.name}")
-                            showProfilePicker = false
+                        )
+                        if (idx < profiles.lastIndex) {
+                            CouiDivider(startIndent = 0.dp)
                         }
+                    }
+                }
+            }
+        }
+    } else {
+        WindowDialog(
+            show = showProfilePicker,
+            title = currentModelTitle,
+            onDismissRequest = { showProfilePicker = false }
+        ) {
+            val profiles = remember(showProfilePicker, currentModelType) {
+                com.example.budgetapp.ai.AiModelProfile.loadProfilesByType(context, currentModelType)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (profiles.isEmpty()) {
+                    Text(
+                        text = "暂无已保存的$currentModelTitle",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                } else {
+                    profiles.forEach { p ->
+                        ArrowPreference(
+                            title = p.name.orEmpty(),
+                            summary = p.modelName.orEmpty(),
+                            onClick = { applySelectedProfile(p) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showProfilePicker = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "管理预设",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = openModelManager,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showProfilePicker = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "管理预设",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        showProfilePicker = false
-                        navigator?.invoke(MiuixSettingsRoute.AiModelManager(currentModelType))
-                            ?: context.startActivity(
-                                Intent(context, AiModelManagerActivity::class.java)
-                                    .putExtra("model_type", currentModelType)
-                            )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
         }
     }
-    WindowDialog(
-        show = showMobiInferPicker,
-        title = "选择 MobiInfer 模型",
-        onDismissRequest = { showMobiInferPicker = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            mobiInferModels.forEach { m ->
-                val summary = buildList {
-                    if (m.multimodal) add("多模态 · 同步填入视觉模型")
-                    if (m.contextSize > 0) add("上下文 ${m.contextSize}")
-                }.joinToString(" · ").ifEmpty { "纯文本模型" }
-                ArrowPreference(
-                    title = m.id,
-                    summary = summary,
-                    onClick = {
-                        applyMobiInferModel(m, mobiInferProbeUrl)
-                        showMobiInferPicker = false
-                        MiuixToastHelper.showShort(context, "已填入 MobiInfer 模型：${m.id}")
+    if (MiuixTheme.isCoui) {
+        val couiPageColors = CouiPageDefaults.themeColors()
+        CouiActionDialogHost(
+            visible = showMobiInferPicker,
+            title = "选择 MobiInfer 模型",
+            actionRows = listOf(
+                listOf(CouiDialogAction("取消", { showMobiInferPicker = false }, style = CouiButtonStyle.Secondary))
+            ),
+            onDismissRequest = { showMobiInferPicker = false }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                mobiInferModels.forEachIndexed { idx, m ->
+                    val summary = buildList {
+                        if (m.multimodal) add("多模态 · 同步填入视觉模型")
+                        if (m.contextSize > 0) add("上下文 ${m.contextSize}")
+                    }.joinToString(" · ").ifEmpty { "纯文本模型" }
+                    CouiItem(
+                        onClick = {
+                            applyMobiInferModel(m, mobiInferProbeUrl)
+                            showMobiInferPicker = false
+                            MiuixToastHelper.showShort(context, "已填入 MobiInfer 模型：${m.id}")
+                        },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp),
+                        title = {
+                            CouiText(
+                                text = m.id,
+                                kind = CouiTextKind.ItemTitle,
+                                color = couiPageColors.title,
+                                maxLines = 2
+                            )
+                        },
+                        summary = {
+                            CouiText(
+                                text = summary,
+                                kind = CouiTextKind.ItemSummary,
+                                color = couiPageColors.summary,
+                                maxLines = 1
+                            )
+                        },
+                        trailing = {
+                            CouiIcon(
+                                imageVector = CouiIcons.Outlined.Next,
+                                contentDescription = null,
+                                tint = couiPageColors.summary
+                            )
+                        }
+                    )
+                    if (idx < mobiInferModels.lastIndex) {
+                        CouiDivider(startIndent = 0.dp)
                     }
-                )
+                }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showMobiInferPicker = false },
-                    modifier = Modifier.weight(1f)
-                )
+        }
+    } else {
+        WindowDialog(
+            show = showMobiInferPicker,
+            title = "选择 MobiInfer 模型",
+            onDismissRequest = { showMobiInferPicker = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                mobiInferModels.forEach { m ->
+                    val summary = buildList {
+                        if (m.multimodal) add("多模态 · 同步填入视觉模型")
+                        if (m.contextSize > 0) add("上下文 ${m.contextSize}")
+                    }.joinToString(" · ").ifEmpty { "纯文本模型" }
+                    ArrowPreference(
+                        title = m.id,
+                        summary = summary,
+                        onClick = {
+                            applyMobiInferModel(m, mobiInferProbeUrl)
+                            showMobiInferPicker = false
+                            MiuixToastHelper.showShort(context, "已填入 MobiInfer 模型：${m.id}")
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showMobiInferPicker = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -845,69 +972,147 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
         1 -> visionModel
         else -> audioModel
     }
-    WindowDialog(
-        show = showProviderModelPicker,
-        title = when (providerModelTab) {
-            1 -> "选择视觉模型"
-            2 -> "选择音频模型"
-            else -> "选择文本模型"
-        },
-        summary = "共 ${providerModels.size} 个模型，点击即可填入",
-        onDismissRequest = { showProviderModelPicker = false }
-    ) {
-        val filteredModels = remember(providerModels, providerModelSearch) {
-            val query = providerModelSearch.trim()
-            if (query.isEmpty()) {
-                providerModels
-            } else {
-                providerModels.filter { it.contains(query, ignoreCase = true) }
-            }
+    val providerPickerTitle = when (providerModelTab) {
+        1 -> "选择视觉模型"
+        2 -> "选择音频模型"
+        else -> "选择文本模型"
+    }
+    val filteredProviderModels = remember(providerModels, providerModelSearch) {
+        val query = providerModelSearch.trim()
+        if (query.isEmpty()) {
+            providerModels
+        } else {
+            providerModels.filter { it.contains(query, ignoreCase = true) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (providerModels.size > 8) {
-                TextField(
-                    value = providerModelSearch,
-                    onValueChange = { providerModelSearch = it },
-                    label = "搜索模型（共 ${providerModels.size} 个）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            if (filteredModels.isEmpty()) {
-                Text(
-                    text = "没有匹配的模型",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filteredModels) { model ->
-                        ArrowPreference(
-                            title = model,
-                            summary = if (model == providerPickerCurrentModel) "当前模型" else "",
-                            onClick = {
-                                applyProviderModel(providerModelTab, model)
-                                showProviderModelPicker = false
-                                MiuixToastHelper.showShort(context, "已填入模型：$model")
+    }
+    if (MiuixTheme.isCoui) {
+        val couiPageColors = CouiPageDefaults.themeColors()
+        CouiActionDialogHost(
+            visible = showProviderModelPicker,
+            title = providerPickerTitle,
+            message = "共 ${providerModels.size} 个模型，点击即可填入",
+            actionRows = listOf(
+                listOf(CouiDialogAction("取消", { showProviderModelPicker = false }, style = CouiButtonStyle.Secondary))
+            ),
+            onDismissRequest = { showProviderModelPicker = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (providerModels.size > 8) {
+                    TextField(
+                        value = providerModelSearch,
+                        onValueChange = { providerModelSearch = it },
+                        label = "搜索模型（共 ${providerModels.size} 个）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (filteredProviderModels.isEmpty()) {
+                    CouiText(
+                        text = "没有匹配的模型",
+                        kind = CouiTextKind.ItemSummary,
+                        color = couiPageColors.summary
+                    )
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        filteredProviderModels.forEachIndexed { idx, model ->
+                            val isCurrent = model == providerPickerCurrentModel
+                            CouiItem(
+                                onClick = {
+                                    applyProviderModel(providerModelTab, model)
+                                    showProviderModelPicker = false
+                                    MiuixToastHelper.showShort(context, "已填入模型：$model")
+                                },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp),
+                                title = {
+                                    CouiText(
+                                        text = model,
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = if (isCurrent) MiuixTheme.colorScheme.primary else couiPageColors.title,
+                                        maxLines = 2
+                                    )
+                                },
+                                summary = if (isCurrent) {
+                                    {
+                                        CouiText(
+                                            text = "当前模型",
+                                            kind = CouiTextKind.ItemSummary,
+                                            color = couiPageColors.summary
+                                        )
+                                    }
+                                } else null,
+                                trailing = {
+                                    CouiIcon(
+                                        imageVector = CouiIcons.Outlined.Next,
+                                        contentDescription = null,
+                                        tint = couiPageColors.summary
+                                    )
+                                }
+                            )
+                            if (idx < filteredProviderModels.lastIndex) {
+                                CouiDivider(startIndent = 0.dp)
                             }
-                        )
+                        }
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showProviderModelPicker = false },
-                    modifier = Modifier.weight(1f)
-                )
+        }
+    } else {
+        WindowDialog(
+            show = showProviderModelPicker,
+            title = providerPickerTitle,
+            summary = "共 ${providerModels.size} 个模型，点击即可填入",
+            onDismissRequest = { showProviderModelPicker = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (providerModels.size > 8) {
+                    TextField(
+                        value = providerModelSearch,
+                        onValueChange = { providerModelSearch = it },
+                        label = "搜索模型（共 ${providerModels.size} 个）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (filteredProviderModels.isEmpty()) {
+                    Text(
+                        text = "没有匹配的模型",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                } else {
+                    LazyColumn(
+                        overscrollEffect = rememberBookaOverscrollEffect(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredProviderModels) { model ->
+                            ArrowPreference(
+                                title = model,
+                                summary = if (model == providerPickerCurrentModel) "当前模型" else "",
+                                onClick = {
+                                    applyProviderModel(providerModelTab, model)
+                                    showProviderModelPicker = false
+                                    MiuixToastHelper.showShort(context, "已填入模型：$model")
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showProviderModelPicker = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1021,6 +1226,7 @@ internal fun MiuixAssistantManagerScreen(
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1392,6 +1598,7 @@ internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1621,6 +1828,7 @@ internal fun MiuixRecurringTransactionScreen(
         }
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1779,7 +1987,7 @@ internal fun MiuixRecurringTransactionScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .bookaVerticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         TabRow(

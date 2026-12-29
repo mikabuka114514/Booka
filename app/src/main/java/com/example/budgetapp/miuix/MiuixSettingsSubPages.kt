@@ -17,8 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -46,7 +49,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -66,7 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -86,6 +93,19 @@ import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ReleaseHighlightsManager
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.LinearProgressIndicator as BookaLinearProgressIndicator
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider as CouiDivider
+import com.itos.coui.layout.Group as CouiGroup
+import com.itos.coui.layout.Item as CouiItem
+import com.itos.coui.shape.CouiShape
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
+import com.itos.coui.theme.CouiTheme
 import com.example.budgetapp.util.UpdateChecker
 import com.example.budgetapp.util.UpdateDownloader
 import com.example.budgetapp.viewmodel.FinanceViewModel
@@ -143,7 +163,10 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
     }
     var longPressAction by remember { mutableStateOf(RecordEntryGesturePrefs.get(context)) }
     MiuixSubPageScaffold(title = "应用默认页面设置", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -245,6 +268,31 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
             val days = ((today.timeInMillis - start.timeInMillis) / (1000L * 60 * 60 * 24)) + 1
             "已坚持记账 $days 天，共记账 ${summary.count} 条"
         }
+    }
+
+    if (MiuixTheme.isCoui) {
+        CouiAboutScreen(
+            context = context,
+            navigator = navigator,
+            versionName = versionName,
+            statsInfo = statsInfo,
+            checkingUpdate = checkingUpdate,
+            onCheckUpdate = {
+                if (!checkingUpdate) {
+                    checkingUpdate = true
+                    updateScope.launch {
+                        updateResult = UpdateChecker.check(versionName.trimStart('v', 'V'), force = true)
+                        checkingUpdate = false
+                        showUpdateDialog = true
+                    }
+                }
+            },
+            showUpdateDialog = showUpdateDialog,
+            updateResult = updateResult,
+            onDismissUpdateDialog = { showUpdateDialog = false },
+            onBack = onBack
+        )
+        return
     }
 
     val isDark = MiuixTheme.isDark
@@ -501,6 +549,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
             // Cards List: glides smoothly upward from below hero to right beneath the top bar
             val cardsTopPadding = statusTopDp + 62.dp + heroHeightDp * (1f - collapseProgress)
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = aboutListState,
                 modifier = Modifier
                     .fillMaxSize()
@@ -837,6 +886,168 @@ internal fun UpdateResultDialog(
             latestVersion = null
         }
     }
+    if (MiuixTheme.isCoui) {
+        val startDownload: () -> Unit = {
+            if (apkUrl != null && latestVersion != null) {
+                downloadError = null
+                isDownloading = true
+                progress = null
+                downloadJob = scope.launch {
+                    when (val dl = UpdateDownloader.downloadApk(
+                        context = context.applicationContext,
+                        apkUrl = apkUrl,
+                        version = latestVersion,
+                        onProgress = { progress = it }
+                    )) {
+                        is UpdateDownloader.DownloadResult.Success -> {
+                            isDownloading = false
+                            progress = null
+                            val ok = UpdateDownloader.installApk(context, dl.apkFile)
+                            if (ok) {
+                                onDismiss()
+                            } else {
+                                downloadError = "无法调起系统安装器"
+                            }
+                        }
+                        is UpdateDownloader.DownloadResult.Failed -> {
+                            isDownloading = false
+                            progress = null
+                            downloadError = dl.message
+                        }
+                    }
+                }
+            }
+        }
+        val actionRows: List<List<CouiDialogAction>> = when {
+            isDownloading -> listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消下载",
+                        onClick = {
+                            downloadJob?.cancel()
+                            downloadJob = null
+                            isDownloading = false
+                            progress = null
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            )
+            apkUrl != null && latestVersion != null && releaseUrl != null -> listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = if (downloadError != null) "去 GitHub" else "取消",
+                        onClick = {
+                            if (downloadError != null) {
+                                onDismiss()
+                                onOpenRelease(releaseUrl)
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = if (downloadError != null) "重试下载" else "立即更新",
+                        onClick = startDownload,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            )
+            releaseUrl != null -> listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "前往下载",
+                        onClick = {
+                            onDismiss()
+                            onOpenRelease(releaseUrl)
+                        },
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            )
+            else -> listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "知道了",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            )
+        }
+        CouiActionDialogHost(
+            visible = show,
+            title = title,
+            message = if (markdownNotes == null) body else null,
+            actionRows = actionRows,
+            onDismissRequest = {
+                if (!isDownloading) {
+                    onDismiss()
+                }
+            }
+        ) {
+            if (markdownNotes != null || isDownloading || downloadError != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (markdownNotes != null) {
+                        val accent = MiuixTheme.colorScheme.primary
+                        val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        val codeBg = MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        val styledNotes = parseMarkdownAnnotatedString(markdownNotes, accent, muted, codeBg)
+                        Text(
+                            text = body,
+                            fontSize = 13.5.sp,
+                            color = muted,
+                            textAlign = TextAlign.Start
+                        )
+                        Text(
+                            text = styledNotes,
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (isDownloading) {
+                        val p = progress
+                        BookaLinearProgressIndicator(
+                            progress = p?.fraction,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val statusText = if (p != null && p.totalBytes > 0L) {
+                            val percent = ((p.downloadedBytes * 100L) / p.totalBytes).coerceIn(0L, 100L)
+                            "正在下载 $percent% (${UpdateDownloader.formatBytes(p.downloadedBytes)} / ${UpdateDownloader.formatBytes(p.totalBytes)})"
+                        } else if (p != null) {
+                            "正在下载 ${UpdateDownloader.formatBytes(p.downloadedBytes)}…"
+                        } else {
+                            "正在连接更新服务器…"
+                        }
+                        Text(
+                            text = statusText,
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    } else if (downloadError != null) {
+                        Text(
+                            text = "应用内下载失败：$downloadError\n可重试或前往 GitHub 手动下载。",
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     WindowDialog(
         show = show,
         title = title,
@@ -859,7 +1070,7 @@ internal fun UpdateResultDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 280.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .bookaVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -886,7 +1097,7 @@ internal fun UpdateResultDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState())
+                        .bookaVerticalScroll(rememberScrollState())
                 )
             }
             if (isDownloading) {
@@ -1072,7 +1283,10 @@ internal fun MiuixPhotoBackupScreen(
     var enabled by remember { mutableStateOf(prefs.getBoolean("enable_photo_backup", false)) }
 
     MiuixSubPageScaffold(title = "照片备注设置", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1122,10 +1336,16 @@ internal fun MiuixSecurityScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(ThemeConfig.PREFS_NAME, Context.MODE_PRIVATE) }
     var hasPassword by remember { mutableStateOf(com.example.budgetapp.util.AppLock.isPasswordSet(context)) }
+    var privacyMaskEnabled by remember {
+        mutableStateOf(com.example.budgetapp.util.AppLock.isPrivacyMaskEnabled(context))
+    }
     val showPwdDialog = remember { mutableStateOf(false) }
 
     MiuixSubPageScaffold(title = "密码与生物识别", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1159,6 +1379,23 @@ internal fun MiuixSecurityScreen(
                             }
                         }
                     )
+                    SwitchPreference(
+                        title = "后台隐私遮罩",
+                        summary = "应用进入后台或息屏时模糊遮挡内容，返回前台后恢复",
+                        checked = privacyMaskEnabled,
+                        onCheckedChange = { checked ->
+                            privacyMaskEnabled = checked
+                            com.example.budgetapp.util.AppLock.setPrivacyMaskEnabled(context, checked)
+                            MyApplication.applyRecentsPrivacy(CardSourceBounds.findActivity(context))
+                            if (!checked) {
+                                com.example.budgetapp.miuix.AppLockPrivacyState.hide()
+                            }
+                            MiuixToastHelper.showShort(
+                                context,
+                                if (checked) "后台隐私遮罩已开启" else "后台隐私遮罩已关闭"
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -1167,60 +1404,103 @@ internal fun MiuixSecurityScreen(
         LaunchedEffect(showPwdDialog.value) {
             if (showPwdDialog.value) pwdInput = ""
         }
-        WindowDialog(
-            show = showPwdDialog.value,
-            title = if (hasPassword) "修改应用密码" else "设置应用密码",
-            onDismissRequest = { showPwdDialog.value = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(
-                    value = pwdInput,
-                    onValueChange = { pwdInput = it },
-                    label = "输入至少 4 位密码",
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (hasPassword) {
-                        TextButton(
-                            text = "清除密码",
-                            onClick = {
-                                prefs.edit().putBoolean("biometric_enabled", false).apply()
-                                com.example.budgetapp.util.AppLock.setPassword(context, "")
-                                hasPassword = false
-                                biometricState.value = false
-                                showPwdDialog.value = false
-                                MiuixToastHelper.showShort(context, "密码已清除，生物识别已自动关闭")
-                            },
-                            modifier = Modifier.weight(1f)
+        val savePassword: () -> Unit = {
+            if (pwdInput.length >= 4) {
+                com.example.budgetapp.util.AppLock.setPassword(context, pwdInput)
+                MyApplication.isUnlocked = true
+                hasPassword = true
+                showPwdDialog.value = false
+                MiuixToastHelper.showShort(context, "密码设置成功")
+            } else {
+                MiuixToastHelper.showShort(context, "密码长度不能少于4位")
+            }
+        }
+        val clearPassword: () -> Unit = {
+            prefs.edit().putBoolean("biometric_enabled", false).apply()
+            com.example.budgetapp.util.AppLock.setPassword(context, "")
+            hasPassword = false
+            biometricState.value = false
+            showPwdDialog.value = false
+            MiuixToastHelper.showShort(context, "密码已清除，生物识别已自动关闭")
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showPwdDialog.value,
+                title = if (hasPassword) "修改应用密码" else "设置应用密码",
+                actionRows = listOf(
+                    listOf(
+                        if (hasPassword) {
+                            CouiDialogAction(
+                                text = "清除密码",
+                                onClick = clearPassword,
+                                style = CouiButtonStyle.Secondary
+                            )
+                        } else {
+                            CouiDialogAction(
+                                text = "取消",
+                                onClick = { showPwdDialog.value = false },
+                                style = CouiButtonStyle.Secondary
+                            )
+                        },
+                        CouiDialogAction(
+                            text = "确定",
+                            onClick = savePassword,
+                            style = CouiButtonStyle.Primary
                         )
-                    } else {
+                    )
+                ),
+                onDismissRequest = { showPwdDialog.value = false }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+                    TextField(
+                        value = pwdInput,
+                        onValueChange = { pwdInput = it },
+                        label = "输入至少 4 位密码",
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            WindowDialog(
+                show = showPwdDialog.value,
+                title = if (hasPassword) "修改应用密码" else "设置应用密码",
+                onDismissRequest = { showPwdDialog.value = false }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextField(
+                        value = pwdInput,
+                        onValueChange = { pwdInput = it },
+                        label = "输入至少 4 位密码",
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (hasPassword) {
+                            TextButton(
+                                text = "清除密码",
+                                onClick = clearPassword,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            TextButton(
+                                text = "取消",
+                                onClick = { showPwdDialog.value = false },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         TextButton(
-                            text = "取消",
-                            onClick = { showPwdDialog.value = false },
-                            modifier = Modifier.weight(1f)
+                            text = "确定",
+                            onClick = savePassword,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
                         )
                     }
-                    TextButton(
-                        text = "确定",
-                        onClick = {
-                            if (pwdInput.length >= 4) {
-                                com.example.budgetapp.util.AppLock.setPassword(context, pwdInput)
-                                MyApplication.isUnlocked = true
-                                hasPassword = true
-                                showPwdDialog.value = false
-                                MiuixToastHelper.showShort(context, "密码设置成功")
-                            } else {
-                                MiuixToastHelper.showShort(context, "密码长度不能少于4位")
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
                 }
             }
         }
@@ -1230,6 +1510,308 @@ internal fun MiuixSecurityScreen(
 // =====================================================================
 // 5. BudgetManagementScreen
 // =====================================================================
+
+@Composable
+private fun CouiAboutScreen(
+    context: Context,
+    navigator: ((MiuixSettingsRoute) -> Unit)?,
+    versionName: String,
+    statsInfo: String,
+    checkingUpdate: Boolean,
+    onCheckUpdate: () -> Unit,
+    showUpdateDialog: Boolean,
+    updateResult: UpdateChecker.Result?,
+    onDismissUpdateDialog: () -> Unit,
+    onBack: () -> Unit
+) {
+    val cleanVersion = versionName.trimStart('v', 'V')
+    val dark = CouiTheme.isDark
+    val pageColors = CouiPageDefaults.themeColors(dark)
+    val compactStatsInfo = remember(statsInfo) {
+        statsInfo
+            .replace("已坚持记账 ", "已坚持 ")
+            .replace("，共记账 ", " · ")
+    }
+    MiuixAdaptiveScaffold(
+        title = "关于",
+        onBack = onBack,
+        useLargeTitle = true
+    ) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
+        LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = paddingValues.calculateTopPadding() + 8.dp,
+                bottom = paddingValues.calculateBottomPadding() + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(CouiPageDefaults.groupSpacing)
+        ) {
+            item(key = "coui_about_hero") {
+                CouiAboutHeroCard(version = cleanVersion)
+            }
+            item(key = "coui_about_meta") {
+                CouiGroup(colors = pageColors) {
+                    CouiAboutInfoRow(label = "应用版本", value = versionName)
+                    CouiDivider()
+                    CouiAboutInfoRow(label = "界面设计系统", value = "COUI-Kit 17.0.3-alpha2")
+                    CouiDivider()
+                    CouiAboutInfoRow(label = "记账统计", value = compactStatsInfo)
+                }
+            }
+            item(key = "coui_about_devs") {
+                CouiGroup(colors = pageColors) {
+                    CouiAboutDeveloperRow(
+                        avatarRes = R.drawable.dev_poorka_avatar,
+                        name = UpdateChecker.DEVELOPER_NAME,
+                        handle = "@" + UpdateChecker.DEVELOPER_HANDLE + " · GitHub",
+                        url = UpdateChecker.DEVELOPER_PROFILE_URL,
+                        context = context
+                    )
+                    CouiDivider()
+                    CouiAboutDeveloperRow(
+                        avatarRes = R.drawable.dev_chuncui24_avatar,
+                        name = "chuncui24",
+                        handle = "@chuncui24 · GitHub",
+                        url = "https://github.com/chuncui24",
+                        context = context
+                    )
+                }
+            }
+            item(key = "coui_about_guides") {
+                CouiGroup(colors = pageColors) {
+                    ArrowPreference(
+                        title = "新手引导",
+                        summary = "重新查看功能指南与快捷手势提示",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.First,
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.Onboarding)
+                                ?: MiuixOnboardingActivity.start(context, true)
+                        }
+                    )
+                    CouiDivider()
+                    ArrowPreference(
+                        title = "用户须知",
+                        summary = "功能说明与默认配置",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.UserNotice)
+                                ?: context.startActivity(Intent(context, UserNoticeActivity::class.java))
+                        }
+                    )
+                    CouiDivider()
+                    ArrowPreference(
+                        title = "AI 记账使用指南",
+                        summary = "API 配置与使用技巧",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.AiGuide)
+                                ?: context.startActivity(Intent(context, AiGuideActivity::class.java))
+                        }
+                    )
+                }
+            }
+            item(key = "coui_about_links") {
+                CouiGroup(colors = pageColors) {
+                    ArrowPreference(
+                        title = "隐私政策",
+                        summary = "本地存储与数据安全说明",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.First,
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.PrivacyPolicy)
+                                ?: context.startActivity(Intent(context, PrivacyPolicyActivity::class.java))
+                        }
+                    )
+                    CouiDivider()
+                    ArrowPreference(
+                        title = "GitHub 开源地址",
+                        summary = "github.com/mikabuka114514/Booka",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mikabuka114514/Booka"))
+                                )
+                            } catch (_: Exception) {
+                                MiuixToastHelper.showShort(context, "无法打开浏览器")
+                            }
+                        }
+                    )
+                    CouiDivider()
+                    ArrowPreference(
+                        title = "开源许可",
+                        summary = "COUI-Kit、Miuix、Room、MPAndroidChart 等",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
+                        onClick = {
+                            navigator?.invoke(MiuixSettingsRoute.OpenSourceLicense)
+                                ?: context.startActivity(Intent(context, OpenSourceLicenseActivity::class.java))
+                        }
+                    )
+                    CouiDivider()
+                    ArrowPreference(
+                        title = "检查更新",
+                        summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
+                        groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
+                        onClick = onCheckUpdate
+                    )
+                }
+            }
+        }
+    }
+    UpdateResultDialog(
+        show = showUpdateDialog,
+        result = updateResult,
+        onDismiss = onDismissUpdateDialog,
+        onOpenRelease = { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                MiuixToastHelper.showShort(context, "无法打开浏览器")
+            }
+        }
+    )
+}
+
+@Composable
+private fun CouiAboutInfoRow(label: String, value: String) {
+    val pageColors = CouiPageDefaults.themeColors(CouiTheme.isDark)
+    CouiItem(
+        title = {
+            CouiText(
+                text = label,
+                kind = CouiTextKind.ItemTitle,
+                color = pageColors.title,
+                textAlign = TextAlign.Start
+            )
+        },
+        trailing = {
+            CouiText(
+                text = value,
+                kind = CouiTextKind.ItemValue,
+                color = pageColors.summary,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp)
+            )
+        }
+    )
+}
+
+@Composable
+private fun CouiAboutDeveloperRow(
+    avatarRes: Int,
+    name: String,
+    handle: String,
+    url: String,
+    context: Context
+) {
+    val dark = CouiTheme.isDark
+    val pageColors = CouiPageDefaults.themeColors(dark)
+    CouiItem(
+        onClick = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                MiuixToastHelper.showShort(context, "无法打开浏览器")
+            }
+        },
+        icon = {
+            Image(
+                painter = painterResource(avatarRes),
+                contentDescription = "开发者头像",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(CircleShape)
+            )
+        },
+        title = {
+            CouiText(
+                text = name,
+                kind = CouiTextKind.ItemTitle,
+                color = pageColors.title,
+                textAlign = TextAlign.Start
+            )
+        },
+        summary = {
+            CouiText(
+                text = handle,
+                kind = CouiTextKind.ItemSummary,
+                color = pageColors.summary,
+                textAlign = TextAlign.Start
+            )
+        },
+        trailing = {
+            Icon(
+                imageVector = com.itos.coui.icons.CouiIcons.Outlined.Next,
+                contentDescription = null,
+                tint = Color(if (dark) 0x4DFFFFFF else 0x42000000),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    )
+}
+
+/**
+ * 静态 COUI-Kit Demo 同款关于页 Hero 卡片（复用 `about_hero_last_frame` 底图，不引入视频体积）。
+ * 标题使用 SIL OFL 1.1 几何无衬线 Poppins 字体呈现英文名 `Booka`，复刻 ColorOS 标识字重与紧致锁排。
+ */
+@Composable
+private fun CouiAboutHeroCard(version: String) {
+    val heroShape = remember { CouiShape(28.dp, 3f) }
+    val heroFontFamily = remember {
+        FontFamily(
+            Font(R.font.poppins_regular, FontWeight.Normal),
+            Font(R.font.poppins_medium, FontWeight.Medium)
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = CouiPageDefaults.horizontalMargin)
+            .height(328.dp)
+            .clip(heroShape),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Image(
+            painter = painterResource(R.drawable.about_hero_last_frame),
+            contentDescription = "Booka",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 98.dp)
+        ) {
+            BasicText(
+                text = "Booka",
+                style = TextStyle(
+                    fontFamily = heroFontFamily,
+                    fontSize = 54.sp,
+                    lineHeight = 56.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.2.sp,
+                    color = Color.White,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            BasicText(
+                text = version,
+                style = TextStyle(
+                    fontFamily = heroFontFamily,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.4.sp,
+                    color = Color(0xF0FFFFFF),
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+        }
+    }
+}
 
 @Composable
 internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
@@ -1266,7 +1848,10 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
     val dailyAvg = effectiveMonthly / YearMonth.now().lengthOfMonth()
 
     MiuixSubPageScaffold(title = "预算管理设置", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1435,7 +2020,10 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
     }
 
     MiuixSubPageScaffold(title = "WebDAV 云端备份", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1598,46 +2186,60 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
             }
         }
 
-        WindowDialog(
-            show = showSyncConfirm,
-            title = "同步数据确认",
-            summary = "将用 WebDAV 数据覆盖本地全部账单、资产和分类设置，继续吗？",
-            onDismissRequest = { showSyncConfirm = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val confirmWebDavSync: () -> Unit = {
+            showSyncConfirm = false
+            isSyncing = true
+            val u = url.trim(); val usr = username.trim(); val pwd = password.trim()
+            Thread {
+                try {
+                    val data = com.example.budgetapp.BackupManager.downloadFromWebDAV(activity, u, usr, pwd)
+                    com.example.budgetapp.BackupManager.restoreWebDavReplaceSync(activity, data)
+                    activity.runOnUiThread {
+                        isSyncing = false
+                        MiuixToastHelper.showLong(activity, "✅ 数据同步成功！请重新启动应用使设置生效。")
+                    }
+                } catch (e: Exception) {
+                    activity.runOnUiThread {
+                        isSyncing = false
+                        MiuixToastHelper.showLong(activity, "❌ 同步失败: ${e.message}")
+                    }
+                }
+            }.start()
+        }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showSyncConfirm,
+                title = "同步数据确认",
+                message = "将用 WebDAV 数据覆盖本地全部账单、资产和分类设置，继续吗？",
+                confirmText = "确认同步",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = confirmWebDavSync,
+                onDismissRequest = { showSyncConfirm = false }
+            )
+        } else {
+            WindowDialog(
+                show = showSyncConfirm,
+                title = "同步数据确认",
+                summary = "将用 WebDAV 数据覆盖本地全部账单、资产和分类设置，继续吗？",
+                onDismissRequest = { showSyncConfirm = false }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showSyncConfirm = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "确认同步",
-                    onClick = {
-                        showSyncConfirm = false
-                        isSyncing = true
-                        val u = url.trim(); val usr = username.trim(); val pwd = password.trim()
-                        Thread {
-                            try {
-                                val data = com.example.budgetapp.BackupManager.downloadFromWebDAV(activity, u, usr, pwd)
-                                com.example.budgetapp.BackupManager.restoreWebDavReplaceSync(activity, data)
-                                activity.runOnUiThread {
-                                    isSyncing = false
-                                    MiuixToastHelper.showLong(activity, "✅ 数据同步成功！请重新启动应用使设置生效。")
-                                }
-                            } catch (e: Exception) {
-                                activity.runOnUiThread {
-                                    isSyncing = false
-                                    MiuixToastHelper.showLong(activity, "❌ 同步失败: ${e.message}")
-                                }
-                            }
-                        }.start()
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showSyncConfirm = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确认同步",
+                        onClick = confirmWebDavSync,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
             }
         }
     }

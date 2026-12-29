@@ -86,7 +86,8 @@ internal object BookaIconMapping {
         "hide" to "square_eye_closed",
         "ai" to "ai",
         "superxiaoai" to "ai",
-        "location" to "location"
+        "location" to "location",
+        "healthyphoneusage" to "health"
     )
 
     private val outlinedKeys: Set<String> = setOf(
@@ -105,7 +106,7 @@ internal object BookaIconMapping {
         "microphone", "wallet", "wallet_shield", "lock", "shield_check",
         "shield_key", "users", "book_open", "grid", "setting_detail", "bell",
         "battery", "gamepad", "phone", "transfer", "scan_document", "app_update",
-        "square_eye_closed", "ai", "location"
+        "square_eye_closed", "ai", "location", "health"
     )
 
     fun resolveCouiIconKey(symbolName: String): String? =
@@ -172,6 +173,7 @@ internal fun couiSymbolVector(name: String, filled: Boolean = false): ImageVecto
             "square_eye_closed" -> CouiIcons.Filled.SquareEyeClosed
             "ai" -> CouiIcons.Filled.AI
             "location" -> CouiIcons.Filled.Location
+            "health" -> CouiIcons.Filled.Health
             else -> null
         }
     } else {

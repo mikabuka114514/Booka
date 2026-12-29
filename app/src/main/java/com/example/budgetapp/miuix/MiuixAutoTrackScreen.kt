@@ -146,7 +146,10 @@ internal fun MiuixAutoTrackScreen(onBack: () -> Unit) {
     }
 
     MiuixAdaptiveScaffold(title = "自动记账", onBack = onBack) { paddingValues, _ ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

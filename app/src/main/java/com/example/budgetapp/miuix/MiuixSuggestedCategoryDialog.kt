@@ -34,14 +34,12 @@ fun MiuixSuggestedCategoryDialog(
     onDismiss: () -> Unit,
     onCreated: (category: String, subCategory: String) -> Unit
 ) {
-    if (!show) return
-
     val context = androidx.compose.ui.platform.LocalContext.current
     var categoryName by remember(suggestedCategory) { mutableStateOf(suggestedCategory.trim()) }
     var subCategoryName by remember(suggestedSubCategory) { mutableStateOf(suggestedSubCategory.trim()) }
 
     WindowDialog(
-        show = true,
+        show = show,
         title = "AI 建议新建分类",
         onDismissRequest = onDismiss
     ) {

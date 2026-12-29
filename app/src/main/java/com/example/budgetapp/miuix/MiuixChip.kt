@@ -3,6 +3,7 @@ package com.example.budgetapp.miuix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.shape.CouiShape
+import com.itos.coui.theme.CouiTheme
 
 /**
  * 全项目统一的可选中胶囊 / Chip：
@@ -54,6 +60,61 @@ fun MiuixSelectableChip(
     contentAlignment: Alignment.Horizontal = Alignment.Start,
     role: Role? = null
 ) {
+    if (MiuixTheme.isCoui) {
+        val couiShape = if (cornerRadius >= 999.dp) CouiCapsuleShape else CouiShape(cornerRadius, 2f)
+        val container = if (selected) selectedContainerColor else unselectedContainerColor
+        val contentTint = if (selected) selectedContentColor else unselectedContentColor
+        val source = remember { MutableInteractionSource() }
+        val interactionModifier = if (role != null) {
+            Modifier.selectable(
+                selected = selected,
+                interactionSource = source,
+                indication = null,
+                role = role,
+                onClick = onClick
+            )
+        } else {
+            Modifier.clickable(
+                interactionSource = source,
+                indication = null,
+                onClick = onClick
+            )
+        }
+        val chipModifier = modifier
+            .clip(couiShape)
+            .background(container)
+            .then(
+                if (borderColor != null && borderWidth > 0.dp) {
+                    Modifier.border(width = borderWidth, color = borderColor, shape = couiShape)
+                } else {
+                    Modifier
+                }
+            )
+            // 官方 CouiChip 文档明确仅用于静态 FlowRow 历史标签（不保留选中态，按住拖动会跟手形变并接管手势），
+            // 放在横向 LazyRow / horizontalScroll 内会干扰滑动；此处改用 COUI 胶囊轮廓 + 列表按压遮罩。
+            .couiButtonFeedback(CouiTheme.isDark, source, enabled = true, list = true)
+            .then(interactionModifier)
+            .padding(contentPadding)
+        Row(
+            modifier = chipModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(
+                space = if (leadingIcon != null) iconSpacing else 0.dp,
+                alignment = contentAlignment
+            )
+        ) {
+            leadingIcon?.invoke()
+            Text(
+                text = text,
+                style = textStyle,
+                fontWeight = if (selected) selectedFontWeight else unselectedFontWeight,
+                color = contentTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        return
+    }
     val shape = RoundedCornerShape(cornerRadius)
     val interactionModifier = if (role != null) {
         Modifier.selectable(selected = selected, role = role, onClick = onClick)

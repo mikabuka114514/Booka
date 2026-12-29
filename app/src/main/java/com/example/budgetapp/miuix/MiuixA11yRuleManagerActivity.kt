@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -250,6 +251,7 @@ internal fun MiuixA11yRuleManagerRoot(
         }
     ) { contentPadding, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -375,7 +377,7 @@ internal fun MiuixA11yRuleManagerRoot(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        top.yukonga.miuix.kmp.basic.Switch(
+                        com.example.budgetapp.design.Switch(
                             checked = rule.enabled,
                             onCheckedChange = { checked ->
                                 rules = A11yRuleRepository.upsertRule(context, rule.copy(enabled = checked))
@@ -680,6 +682,7 @@ private fun MiuixA11yRuleEditorScreen(
     ) { contentPadding, listState ->
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -964,132 +967,138 @@ private fun MiuixA11yRuleEditorScreen(
         }
     }
 
-    // 从已安装应用选择包名弹窗
-    if (showAppPicker) {
-        val installedApps = remember {
-            try {
-                val pm = context.packageManager
-                pm.getInstalledApplications(0)
-                    .filter { it.packageName != context.packageName && pm.getLaunchIntentForPackage(it.packageName) != null }
-                    .map { pm.getApplicationLabel(it).toString() to it.packageName }
-                    .sortedBy { it.first }
-            } catch (_: Throwable) {
-                emptyList()
-            }
+    // 从已安装应用选择包名弹窗（常驻挂载以保留 COUI 退场动画，仅在打开时读取应用列表）
+    val installedApps = remember(showAppPicker) {
+        if (!showAppPicker) emptyList() else try {
+            val pm = context.packageManager
+            pm.getInstalledApplications(0)
+                .filter { it.packageName != context.packageName && pm.getLaunchIntentForPackage(it.packageName) != null }
+                .map { pm.getApplicationLabel(it).toString() to it.packageName }
+                .sortedBy { it.first }
+        } catch (_: Throwable) {
+            emptyList()
         }
-        var appSearch by remember { mutableStateOf("") }
-        val filtered = remember(installedApps, appSearch) {
-            val kw = appSearch.trim()
-            if (kw.isEmpty()) installedApps else installedApps.filter {
-                it.first.contains(kw, ignoreCase = true) || it.second.contains(kw, ignoreCase = true)
-            }
+    }
+    var appSearch by remember { mutableStateOf("") }
+    LaunchedEffect(showAppPicker) {
+        if (showAppPicker) appSearch = ""
+    }
+    val filtered = remember(installedApps, appSearch) {
+        val kw = appSearch.trim()
+        if (kw.isEmpty()) installedApps else installedApps.filter {
+            it.first.contains(kw, ignoreCase = true) || it.second.contains(kw, ignoreCase = true)
         }
-        WindowDialog(
-            show = true,
-            title = "选择目标应用",
-            onDismissRequest = { showAppPicker = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextField(
-                    value = appSearch,
-                    onValueChange = { appSearch = it },
-                    label = "搜索应用名或包名",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(filtered, key = { it.second }) { (label, pkg) ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    packageName = pkg
-                                    if (name.isBlank()) name = "$label · 自动记账"
-                                    showAppPicker = false
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                            Text(text = pkg, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        }
+    }
+    WindowDialog(
+        show = showAppPicker,
+        title = "选择目标应用",
+        onDismissRequest = { showAppPicker = false }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = appSearch,
+                onValueChange = { appSearch = it },
+                label = "搜索应用名或包名",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filtered, key = { it.second }) { (label, pkg) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                packageName = pkg
+                                if (name.isBlank()) name = "$label · 自动记账"
+                                showAppPicker = false
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                        Text(text = pkg, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                 }
-                TextButton(text = "取消", onClick = { showAppPicker = false }, modifier = Modifier.fillMaxWidth())
             }
+            TextButton(text = "取消", onClick = { showAppPicker = false }, modifier = Modifier.fillMaxWidth())
         }
     }
 
     // 从快照点选节点弹窗
-    val targetField = nodePickerTarget
-    if (targetField != null && activeSnapshot != null) {
-        WindowDialog(
-            show = true,
-            title = "从快照点选节点",
-            summary = "点击节点自动填入当前定位方式",
-            onDismissRequest = { nodePickerTarget = null }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(activeSnapshot.nodes, key = { it.index }) { node ->
-                        NodePickItem(node = node) {
-                            val currentSel = when (targetField) {
-                                "amount" -> amountSel
-                                "remark" -> remarkSel
-                                "asset" -> assetSel
-                                "time" -> timeSel
-                                else -> FieldSelector()
-                            }
-                            val picked = when (currentSel.mode) {
-                                FieldSelector.MODE_ANCHOR_NEXT -> currentSel.copy(
-                                    value = node.displayText.trim()
-                                )
-                                FieldSelector.MODE_INDEX -> currentSel.copy(
-                                    value = node.index.toString()
-                                )
-                                FieldSelector.MODE_REGEX -> currentSel.copy(
-                                    value = node.displayText.trim()
-                                )
-                                FieldSelector.MODE_VIEW_ID -> {
-                                    if (node.viewId.isNotBlank()) {
-                                        currentSel.copy(value = node.viewId)
-                                    } else {
-                                        MiuixToastHelper.showShort(context, "该节点无 ViewId，请换节点或改用其他方式")
-                                        null
-                                    }
-                                }
-                                else -> {
-                                    if (node.viewId.isNotBlank()) {
-                                        FieldSelector(FieldSelector.MODE_VIEW_ID, node.viewId)
-                                    } else {
-                                        FieldSelector(FieldSelector.MODE_ANCHOR_NEXT, node.displayText.trim(), 1)
-                                    }
-                                }
-                            }
-                            if (picked != null) {
-                                when (targetField) {
-                                    "amount" -> amountSel = picked
-                                    "remark" -> remarkSel = picked
-                                    "asset" -> assetSel = picked
-                                    "time" -> timeSel = picked
-                                }
-                            }
-                            nodePickerTarget = null
+    var lastNodePickerTarget by remember { mutableStateOf(nodePickerTarget) }
+    LaunchedEffect(nodePickerTarget) {
+        if (nodePickerTarget != null) lastNodePickerTarget = nodePickerTarget
+    }
+    val targetField = nodePickerTarget ?: lastNodePickerTarget
+    WindowDialog(
+        show = nodePickerTarget != null && activeSnapshot != null,
+        title = "从快照点选节点",
+        summary = "点击节点自动填入当前定位方式",
+        onDismissRequest = { nodePickerTarget = null }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(activeSnapshot?.nodes.orEmpty(), key = { it.index }) { node ->
+                    NodePickItem(node = node) {
+                        val field = targetField ?: return@NodePickItem
+                        val currentSel = when (field) {
+                            "amount" -> amountSel
+                            "remark" -> remarkSel
+                            "asset" -> assetSel
+                            "time" -> timeSel
+                            else -> FieldSelector()
                         }
+                        val picked = when (currentSel.mode) {
+                            FieldSelector.MODE_ANCHOR_NEXT -> currentSel.copy(
+                                value = node.displayText.trim()
+                            )
+                            FieldSelector.MODE_INDEX -> currentSel.copy(
+                                value = node.index.toString()
+                            )
+                            FieldSelector.MODE_REGEX -> currentSel.copy(
+                                value = node.displayText.trim()
+                            )
+                            FieldSelector.MODE_VIEW_ID -> {
+                                if (node.viewId.isNotBlank()) {
+                                    currentSel.copy(value = node.viewId)
+                                } else {
+                                    MiuixToastHelper.showShort(context, "该节点无 ViewId，请换节点或改用其他方式")
+                                    null
+                                }
+                            }
+                            else -> {
+                                if (node.viewId.isNotBlank()) {
+                                    FieldSelector(FieldSelector.MODE_VIEW_ID, node.viewId)
+                                } else {
+                                    FieldSelector(FieldSelector.MODE_ANCHOR_NEXT, node.displayText.trim(), 1)
+                                }
+                            }
+                        }
+                        if (picked != null) {
+                            when (field) {
+                                "amount" -> amountSel = picked
+                                "remark" -> remarkSel = picked
+                                "asset" -> assetSel = picked
+                                "time" -> timeSel = picked
+                            }
+                        }
+                        nodePickerTarget = null
                     }
                 }
-                TextButton(text = "取消", onClick = { nodePickerTarget = null }, modifier = Modifier.fillMaxWidth())
             }
+            TextButton(text = "取消", onClick = { nodePickerTarget = null }, modifier = Modifier.fillMaxWidth())
         }
     }
 

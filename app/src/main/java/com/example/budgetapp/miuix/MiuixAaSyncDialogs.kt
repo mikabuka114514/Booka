@@ -237,7 +237,7 @@ fun AaJoinRoomDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 400.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .bookaVerticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -620,7 +620,7 @@ fun AaRoomSyncDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 540.dp)
-                .verticalScroll(rememberScrollState())
+                .bookaVerticalScroll(rememberScrollState())
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally

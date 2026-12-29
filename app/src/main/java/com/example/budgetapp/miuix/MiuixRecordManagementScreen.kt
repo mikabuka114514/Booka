@@ -38,6 +38,7 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "记账管理", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,

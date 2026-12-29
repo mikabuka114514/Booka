@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -25,6 +27,9 @@ import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiTextStyle
+import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
+import com.itos.coui.topappbar.LargeTopAppBar as CouiLargeTopAppBar
 import com.itos.coui.topappbar.TopAppBar as CouiTopAppBar
 import com.itos.coui.topappbar.TopAppBarButton as CouiTopAppBarButton
 import com.itos.coui.topappbar.TopAppBarSurface as CouiTopAppBarSurface
@@ -83,7 +88,7 @@ fun GlassTopAppBar(
             val titleText = largeTitle ?: title
             val titleA = titleAlpha?.invoke() ?: 1f
             val couiColors = CouiTheme.colorScheme
-            // 使用 COUI 官方 TopAppBarSurface（自带渐进模糊与状态栏安全区），不再画不透明伪顶栏。
+            // 使用 COUI 官方 TopAppBarSurface 绘制渐进模糊底栏，内部显式补 statusBarsPadding() 以避让状态栏。
             CouiTopAppBarSurface(
                 modifier = modifier.fillMaxWidth()
             ) {
@@ -92,6 +97,7 @@ fun GlassTopAppBar(
                         modifier = Modifier
                             .then(contentModifier)
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
@@ -146,6 +152,38 @@ fun GlassTopAppBar(
             )
         }
     }
+}
+
+/** COUI 折叠大标题顶栏（绑定列表滚动状态，保留 API 34+ TopAppBarButton 背景源上下文）。 */
+@Composable
+fun CouiLargeTopAppBarHost(
+    title: String,
+    scrollBehavior: CouiTopAppBarScrollBehavior,
+    modifier: Modifier = Modifier,
+    navigationIcon: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    CouiLargeTopAppBar(
+        modifier = modifier,
+        title = {
+            BasicText(
+                text = title,
+                style = LocalCouiTextStyle.current,
+                maxLines = 1
+            )
+        },
+        navigationIcon = {
+            CompositionLocalProvider(LocalBookaInCouiTopBar provides true) {
+                navigationIcon?.invoke()
+            }
+        },
+        actions = {
+            CompositionLocalProvider(LocalBookaInCouiTopBar provides true) {
+                actions()
+            }
+        },
+        scrollBehavior = scrollBehavior
+    )
 }
 
 @Composable

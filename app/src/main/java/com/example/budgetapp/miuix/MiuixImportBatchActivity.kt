@@ -73,6 +73,7 @@ private fun ImportBatchScreen(
 
     MiuixAdaptiveScaffold(title = "导入批次管理", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

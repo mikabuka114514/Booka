@@ -3,9 +3,12 @@ package com.example.budgetapp.design
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
@@ -39,6 +42,26 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference as MiuixGlassDropdown
 import top.yukonga.miuix.kmp.preference.ArrowPreference as MiuixArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference as MiuixSwitchPreference
 
+/** COUI 多项 Group 首尾 2.dp 内边距规则标记（Single 表示单项分组，不额外加 2.dp）。 */
+enum class BookaGroupEdge { Single, First, Middle, Last }
+
+private fun Modifier.applyGroupEdgeMinHeight(edge: BookaGroupEdge): Modifier =
+    if (edge == BookaGroupEdge.First || edge == BookaGroupEdge.Last) {
+        this.defaultMinSize(minHeight = CouiPageDefaults.rowMinHeight + 2.dp)
+    } else {
+        this
+    }
+
+private fun groupEdgePadding(edge: BookaGroupEdge): PaddingValues {
+    val h = CouiPageDefaults.contentPadding
+    return PaddingValues(
+        start = h,
+        end = h,
+        top = if (edge == BookaGroupEdge.First) 14.dp else 12.dp,
+        bottom = if (edge == BookaGroupEdge.Last) 14.dp else 12.dp
+    )
+}
+
 @Composable
 fun ArrowPreference(
     title: String,
@@ -47,7 +70,8 @@ fun ArrowPreference(
     endActions: (@Composable RowScope.() -> Unit)? = null,
     startAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single
 ) {
     if (!BookaTheme.isCoui) {
         MiuixArrowPreference(
@@ -62,9 +86,14 @@ fun ArrowPreference(
     } else {
         val colors = CouiPageDefaults.themeColors()
         CouiItem(
-            modifier = modifier,
+            modifier = modifier.applyGroupEdgeMinHeight(groupEdge),
             enabled = enabled,
             onClick = onClick,
+            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
+                groupEdgePadding(groupEdge)
+            } else {
+                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
+            },
             icon = startAction,
             title = {
                 CouiText(
@@ -108,7 +137,10 @@ fun SwitchPreference(
     modifier: Modifier = Modifier,
     summary: String? = null,
     startAction: (@Composable () -> Unit)? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    loadingDescription: String? = null,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single
 ) {
     if (!BookaTheme.isCoui) {
         MiuixSwitchPreference(
@@ -118,27 +150,34 @@ fun SwitchPreference(
             modifier = modifier,
             summary = summary,
             startAction = startAction,
-            enabled = enabled
+            enabled = enabled && !loading
         )
     } else {
         val colors = CouiPageDefaults.themeColors()
         val view = LocalView.current
         val interactionSource = remember { MutableInteractionSource() }
-        // 官方 COUI 整行开关写法：Item 省略 onClick，共享 interactionSource，保留拖动与触感。
+        val interactive = enabled && !loading
+        // 官方 COUI 整行开关写法：Item 省略 onClick，共享 interactionSource，保留拖动、加载态与触感。
         CouiItem(
             modifier = modifier
-                .couiButtonFeedback(CouiTheme.isDark, interactionSource, enabled, list = true)
+                .applyGroupEdgeMinHeight(groupEdge)
+                .couiButtonFeedback(CouiTheme.isDark, interactionSource, interactive, list = true)
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
                     indication = null,
-                    enabled = enabled,
+                    enabled = interactive,
                     role = Role.Switch
                 ) { target ->
                     view.performCouiHapticFeedback(CouiHapticFeedback.Switch)
                     onCheckedChange(target)
                 },
-            enabled = enabled,
+            enabled = interactive,
+            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
+                groupEdgePadding(groupEdge)
+            } else {
+                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
+            },
             icon = startAction,
             title = {
                 CouiText(
@@ -160,9 +199,11 @@ fun SwitchPreference(
                 CouiSwitch(
                     checked = checked,
                     onCheckedChange = null,
-                    onDragCheckedChange = onCheckedChange,
+                    onDragCheckedChange = if (interactive) onCheckedChange else null,
                     interactionSource = interactionSource,
-                    enabled = enabled
+                    enabled = enabled,
+                    loading = loading,
+                    loadingDescription = loadingDescription
                 )
             }
         )
@@ -179,7 +220,9 @@ fun GlassDropdownPreference(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     startAction: (@Composable () -> Unit)? = null,
-    backdrop: Backdrop? = null
+    backdrop: Backdrop? = null,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single,
+    headerText: String? = null
 ) {
     if (!BookaTheme.isCoui) {
         MiuixGlassDropdownPreference(
@@ -210,6 +253,7 @@ fun GlassDropdownPreference(
         Box(modifier = modifier) {
             CouiItem(
                 modifier = Modifier
+                    .applyGroupEdgeMinHeight(groupEdge)
                     .couiMenuAnchor(anchor)
                     .couiButtonFeedback(
                         CouiTheme.isDark,
@@ -227,6 +271,11 @@ fun GlassDropdownPreference(
                         anchor.open { expanded = true }
                     },
                 enabled = enabled,
+                contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
+                    groupEdgePadding(groupEdge)
+                } else {
+                    PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
+                },
                 icon = startAction,
                 title = {
                     CouiText(
@@ -252,10 +301,12 @@ fun GlassDropdownPreference(
                 }
             )
             CouiMenu(
+                modifier = Modifier.heightIn(max = 320.dp),
                 anchor = anchor,
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 items = menuItems,
+                headerText = headerText,
                 showSelectionCheckmark = true,
                 onItemClick = { item ->
                     expanded = false

@@ -393,9 +393,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        // 隐私遮罩统一由 ProcessLifecycleOwner(ON_STOP) 与息屏广播控制，避免跳往应用内子 Activity（如设置页）时主界面闪烁「内容已隐藏」。
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         logStartupStage("onResume 进入");
+        if (com.example.budgetapp.util.AppLockPrivacyPolicy.shouldHideOnResume(
+                com.example.budgetapp.util.AppLock.isPasswordSet(this),
+                MyApplication.isUnlocked)) {
+            com.example.budgetapp.miuix.AppLockPrivacyState.hide();
+        }
+
         // 【资产快照】前台补采节流执行；写入在后台线程，失败不影响首页。
         com.example.budgetapp.assets.AssetSnapshotManager.captureIfDue(getApplicationContext());
 

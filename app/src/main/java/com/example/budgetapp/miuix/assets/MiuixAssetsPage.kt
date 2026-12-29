@@ -104,6 +104,7 @@ import com.example.budgetapp.miuix.miuixLayerBackdrop
 import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import com.example.budgetapp.miuix.trackPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -516,7 +517,7 @@ fun MiuixAssetsPage(
                                         HapticUtils.tick(hostView, HapticUtils.Scope.BUTTON_ACTION)
                                         showOverflowMenu = true
                                     },
-                                    modifier = if (MiuixTheme.isCoui) Modifier else Modifier.glassPopupAnchor(
+                                    modifier = Modifier.trackPopupAnchor(
                                         overflowAnchor,
                                         cornerRadius = 21.dp,
                                         floating = true
@@ -548,8 +549,11 @@ fun MiuixAssetsPage(
                     )
             ) {
                 CompositionLocalProvider(LocalMiuixBackdrop provides null) {
+                    val assetsOverscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
+                        overscrollEffect = assetsOverscroll,
+                        flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(assetsOverscroll),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,

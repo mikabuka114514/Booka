@@ -77,7 +77,6 @@ import com.example.budgetapp.util.TopBarIconPrefs
 import kotlinx.coroutines.isActive
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
-import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
@@ -86,6 +85,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import kotlin.math.roundToInt
 
 private val TopBarCardEase = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
@@ -280,7 +280,7 @@ internal fun MiuixTopBarIconSettingsScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .bookaVerticalScroll(scrollState)
                     .padding(
                         start = 12.dp,
                         end = 12.dp,
@@ -646,7 +646,7 @@ private fun TopBarFloatingRow(
     shown: Boolean,
     movingTo: TopBarIconPage?
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

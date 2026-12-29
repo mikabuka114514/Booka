@@ -4,7 +4,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +44,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog as ComposeDialog
@@ -64,7 +67,9 @@ import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.CouiGlassPanelDefaults
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.effect.couiGlassPanel
+import com.itos.coui.shape.CouiShape
 import com.itos.coui.menu.rememberCouiWindowBackdrop
+import com.itos.coui.scroll.couiVerticalScroll
 import com.itos.coui.sheet.BottomSheet as CouiBottomSheet
 import com.itos.coui.sheet.CouiSheetDefaults
 import com.itos.coui.text.CouiTextKind
@@ -72,8 +77,14 @@ import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiContentColor
 
-private const val COUI_DIALOG_ENTER_MS = 260
-private const val COUI_DIALOG_EXIT_MS = 200
+// 镜像 CouiDialogDefaults 内部常量（17.0.3-alpha2 公开字节码值，避免 internal API 抑制）
+private const val COUI_DIALOG_ENTER_MS = 250
+private const val COUI_DIALOG_CENTER_EXIT_MS = 150
+private val COUI_DIALOG_ENTER_EASING = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
+private val COUI_DIALOG_EXIT_EASING = CubicBezierEasing(0.3f, 0f, 1f, 1f)
+
+/** 标记当前子树是否处于 COUI 自定义弹窗正文中，用于让单行输入自动切换为 UnderlinedTextField。 */
+val LocalBookaInCouiDialog = compositionLocalOf { false }
 
 @Composable
 internal fun rememberCouiDialogPlacement(): CouiDialogPlacement {
@@ -150,7 +161,17 @@ fun CouiActionDialogHost(
         placement = rememberCouiDialogPlacement(),
         material = material,
         backdrop = backdrop,
-        content = content
+        content = {
+            CompositionLocalProvider(LocalBookaInCouiDialog provides true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CouiDialogDefaults.contentPadding)
+                ) {
+                    content()
+                }
+            }
+        }
     )
 }
 
@@ -259,17 +280,23 @@ fun CouiWindowDialogHost(
 ) {
     var mounted by remember { mutableStateOf(visible) }
     val progress = remember { Animatable(if (visible) 1f else 0f) }
-    LaunchedEffect(visible) {
+    val placement = rememberCouiDialogPlacement()
+    val exitDurationMs = if (placement == CouiDialogPlacement.Center) {
+        COUI_DIALOG_CENTER_EXIT_MS
+    } else {
+        COUI_DIALOG_ENTER_MS
+    }
+    LaunchedEffect(visible, exitDurationMs) {
         if (visible) {
             mounted = true
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(COUI_DIALOG_ENTER_MS, easing = FastOutSlowInEasing)
+                animationSpec = tween(COUI_DIALOG_ENTER_MS, easing = COUI_DIALOG_ENTER_EASING)
             )
         } else if (mounted) {
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(COUI_DIALOG_EXIT_MS, easing = FastOutSlowInEasing)
+                animationSpec = tween(exitDurationMs, easing = COUI_DIALOG_EXIT_EASING)
             )
             mounted = false
         }
@@ -279,7 +306,6 @@ fun CouiWindowDialogHost(
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
     val colors = CouiDialogDefaults.themeColors(dark)
-    val placement = rememberCouiDialogPlacement()
     val density = LocalDensity.current.density
     val contourGlow = LocalCouiContourGlowEnabled.current
     val renderer = remember(dark, backdrop != null) {
@@ -318,30 +344,29 @@ fun CouiWindowDialogHost(
                     )
             )
 
+            val dialogShape = remember { CouiShape(CouiDialogDefaults.cornerRadius, 3f) }
             val surfaceModifier = if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 backdrop != null &&
                 renderer != null &&
                 CouiDialogDefaults.isMaterialSupported()
             ) {
-                Modifier.couiGlassPanel(
-                    backdrop = backdrop,
-                    renderer = renderer,
-                    dark = dark,
-                    shape = CouiGlassPanelDefaults.shape,
-                    material = CouiGlassPanelDefaults.material(
+                Modifier
+                    .couiGlassPanel(
+                        backdrop = backdrop,
+                        renderer = renderer,
                         dark = dark,
-                        themeTint = CouiTheme.materialTintFor(dark)
-                    ),
-                    shadow = CouiGlassPanelDefaults.shadow(
-                        dark = dark,
-                        density = density,
-                        contourGlowEnabled = contourGlow
-                    ),
-                    contourGlowEnabled = contourGlow,
-                    // 透明度由外层 graphicsLayer 统一驱动，避免 progress² 双重衰减。
-                    alpha = 1f
-                )
+                        shape = dialogShape,
+                        material = CouiGlassPanelDefaults.material(dark = dark),
+                        shadow = CouiGlassPanelDefaults.shadow(
+                            dark = dark,
+                            density = density,
+                            contourGlowEnabled = contourGlow
+                        ),
+                        contourGlowEnabled = contourGlow,
+                        // 透明度由外层 graphicsLayer 统一驱动，避免 progress² 双重衰减。
+                        alpha = 1f
+                    )
             } else {
                 // API 31–33 或 GL 渲染器创建失败：使用 COUI 纯色卡片 + 轻投影/细轮廓保证浅暗模式边界清晰。
                 Modifier
@@ -354,7 +379,7 @@ fun CouiWindowDialogHost(
                     .background(colors.surface)
                     .border(
                         width = 0.5.dp,
-                        color = CouiTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.45f else 0.25f),
+                        color = CouiTheme.colorScheme.outlineVariant,
                         shape = CouiDialogDefaults.shape
                     )
             }
@@ -380,7 +405,7 @@ fun CouiWindowDialogHost(
                 modifier = Modifier
                     .align(cardAlignment)
                     .navigationBarsPadding()
-                    .imePadding()
+                    .then(if (LocalWindowInfo.current.isWindowFocused) Modifier.imePadding() else Modifier)
                     .padding(horizontal = CouiDialogDefaults.horizontalMargin, vertical = verticalMargin)
                     .widthIn(max = CouiDialogDefaults.maxWidth)
                     .heightIn(max = maxHeight)
@@ -402,8 +427,10 @@ fun CouiWindowDialogHost(
                     )
             ) {
                 CompositionLocalProvider(
+                    LocalBookaInCouiDialog provides true,
                     LocalCouiContentColor provides colors.title,
-                    LocalBookaContentColor provides colors.title
+                    // 不锁死 LocalBookaContentColor，让弹窗内主按钮等槽位正确继承 LocalCouiContentColor（如蓝底白字）。
+                    LocalBookaContentColor provides Color.Unspecified
                 ) {
                     if (!title.isNullOrEmpty()) {
                         BasicText(
@@ -413,7 +440,8 @@ fun CouiWindowDialogHost(
                                 fontFamily = CouiTheme.typography.dialogTitleFontFamily,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Medium,
-                                lineHeight = 25.sp
+                                lineHeight = 25.sp,
+                                textAlign = TextAlign.Center
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -427,7 +455,7 @@ fun CouiWindowDialogHost(
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
+                            .couiVerticalScroll(rememberScrollState())
                     ) {
                         if (!summary.isNullOrEmpty()) {
                             BasicText(
@@ -437,7 +465,8 @@ fun CouiWindowDialogHost(
                                     fontFamily = CouiTheme.typography.dialogMessageFontFamily,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Normal,
-                                    lineHeight = 22.sp
+                                    lineHeight = 22.sp,
+                                    textAlign = TextAlign.Center
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()

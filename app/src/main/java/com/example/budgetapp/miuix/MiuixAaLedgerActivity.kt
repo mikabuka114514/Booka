@@ -262,6 +262,7 @@ internal fun MiuixAaLedgerScreen(
             }
         ) { paddingValues, listState ->
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -961,7 +962,7 @@ private fun AaMembersDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .bookaVerticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 members.forEach { m ->
@@ -1200,7 +1201,7 @@ private fun AaSettlementDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
+                .bookaVerticalScroll(rememberScrollState())
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1537,7 +1538,7 @@ private fun AaBatchImportSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .bookaVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items.forEach { item ->
@@ -1728,7 +1729,7 @@ private fun AaBatchImportSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 380.dp)
-                .verticalScroll(rememberScrollState()),
+                .bookaVerticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(

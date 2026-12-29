@@ -71,7 +71,10 @@ import com.example.budgetapp.util.ExchangeRateManager
 import com.example.budgetapp.util.KeywordManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.IconButton
 import com.example.budgetapp.design.Text
@@ -803,67 +806,90 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            if (showPicker) {
-                var query by remember { mutableStateOf("") }
-                val filtered = remember(query) {
-                    val q = query.trim().lowercase()
-                    if (q.isEmpty()) AllCurrencies else AllCurrencies.filter {
-                        it.code.lowercase().contains(q) || it.name.lowercase().contains(q) || it.symbol.lowercase().contains(q)
+            var query by remember { mutableStateOf("") }
+            LaunchedEffect(showPicker) {
+                if (showPicker) query = ""
+            }
+            val filtered = remember(query) {
+                val q = query.trim().lowercase()
+                if (q.isEmpty()) AllCurrencies else AllCurrencies.filter {
+                    it.code.lowercase().contains(q) || it.name.lowercase().contains(q) || it.symbol.lowercase().contains(q)
+                }
+            }
+            val currencyPickerBody: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = "搜索币种名称或代码",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .bookaVerticalScroll(rememberScrollState())
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            filtered.forEach { item ->
+                                val selected = item.code == defaultCode
+                                MiuixSelectableChip(
+                                    text = "${item.symbol} ${item.name}",
+                                    selected = selected,
+                                    onClick = {
+                                        defaultCode = item.code
+                                        defaultSymbol = item.symbol
+                                        prefs.edit()
+                                            .putString("default_currency_code", item.code)
+                                            .putString("default_currency_symbol", item.symbol)
+                                            .apply()
+                                        MiuixToastHelper.showShort(context, "默认货币已设置为: ${item.name}")
+                                        showPicker = false
+                                    },
+                                    selectedContainerColor = MiuixTheme.colorScheme.primary,
+                                    unselectedContainerColor = MiuixTheme.colorScheme.secondaryContainer,
+                                    selectedContentColor = MiuixTheme.colorScheme.onPrimary,
+                                    unselectedContentColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                                    selectedFontWeight = FontWeight.Medium,
+                                    unselectedFontWeight = FontWeight.Normal,
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                                    cornerRadius = 10.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
+            }
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showPicker,
+                    title = "选择默认货币",
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(
+                                text = "关闭",
+                                onClick = { showPicker = false },
+                                style = CouiButtonStyle.Secondary
+                            )
+                        )
+                    ),
+                    onDismissRequest = { showPicker = false }
+                ) {
+                    currencyPickerBody()
+                }
+            } else if (showPicker) {
                 WindowDialog(
                     show = showPicker,
                     title = "选择默认货币",
                     onDismissRequest = { showPicker = false }
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            label = "搜索币种名称或代码",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                filtered.forEach { item ->
-                                    val selected = item.code == defaultCode
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (selected) MiuixTheme.colorScheme.primary
-                                                else MiuixTheme.colorScheme.secondaryContainer
-                                            )
-                                            .clickable {
-                                                defaultCode = item.code
-                                                defaultSymbol = item.symbol
-                                                prefs.edit()
-                                                    .putString("default_currency_code", item.code)
-                                                    .putString("default_currency_symbol", item.symbol)
-                                                    .apply()
-                                                MiuixToastHelper.showShort(context, "默认货币已设置为: ${item.name}")
-                                                showPicker = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = "${item.symbol} ${item.name}",
-                                            fontSize = 13.sp,
-                                            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        currencyPickerBody()
                         TextButton(text = "关闭", onClick = { showPicker = false }, modifier = Modifier.fillMaxWidth())
                     }
                 }

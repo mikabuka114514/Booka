@@ -384,12 +384,19 @@ fun HorizontalDivider(
         MiuixHorizontalDivider(modifier = modifier, thickness = thickness, color = color)
     } else if (thickness <= 1.dp) {
         if (color == Color.Unspecified) {
-            CouiDivider(modifier = modifier)
+            CouiDivider(
+                modifier = modifier,
+                color = CouiTheme.colorScheme.outlineVariant
+            )
         } else {
             CouiDivider(modifier = modifier, color = color)
         }
     } else {
-        val resolvedColor = if (color == Color.Unspecified) CouiTheme.colorScheme.outlineVariant else color
+        val resolvedColor = if (color == Color.Unspecified) {
+            CouiTheme.colorScheme.outlineVariant
+        } else {
+            color
+        }
         Box(
             modifier = modifier
                 .fillMaxWidth()

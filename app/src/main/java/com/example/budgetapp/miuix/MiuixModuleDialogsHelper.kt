@@ -283,7 +283,7 @@ object MiuixModuleDialogsHelper {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 540.dp)
-                    .verticalScroll(rememberScrollState())
+                    .bookaVerticalScroll(rememberScrollState())
                     .padding(bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -845,7 +845,7 @@ object MiuixModuleDialogsHelper {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .bookaVerticalScroll(rememberScrollState())
                                 .padding(bottom = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {

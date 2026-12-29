@@ -393,10 +393,11 @@ private fun MiuixAaExpenseEditorScreen(
             }
         ) { paddingValues, listState ->
             LazyColumn(
+                overscrollEffect = rememberBookaOverscrollEffect(),
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .imePadding(),
+                    .bookaImePadding(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,

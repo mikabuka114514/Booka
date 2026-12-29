@@ -23,9 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.ai.AiThinkingStore
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.Surface
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 /**
  * 可复用的 Miuix「思考过程」按钮与弹窗，用于放在各 AI 调用点旁边。
@@ -62,26 +66,36 @@ fun AiThinkingProcessButton(
         )
     }
 
-    if (showDialog) {
-        WindowDialog(
-            show = true,
-            title = "思考过程",
-            onDismissRequest = { showDialog = false }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (latest == null) {
-                    Text(
-                        text = "暂无思考过程记录。\n\n请确认已在「AI 记账配置」中开启「允许模型思考」，且当前模型支持返回 reasoning_content 或 <think> 内容。",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    if (MiuixTheme.isCoui) {
+        val emptyMsg = "暂无思考过程记录。\n\n请确认已在「AI 记账配置」中开启「允许模型思考」，且当前模型支持返回 reasoning_content 或 <think> 内容。"
+        if (latest == null) {
+            CouiConfirmDialog(
+                visible = showDialog,
+                title = "思考过程",
+                message = emptyMsg,
+                confirmText = "关闭",
+                onConfirm = { showDialog = false },
+                onDismissRequest = { showDialog = false }
+            )
+        } else {
+            CouiActionDialogHost(
+                visible = showDialog,
+                title = "思考过程",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "关闭",
+                            onClick = { showDialog = false },
+                            style = CouiButtonStyle.Primary
+                        )
                     )
-                } else {
+                ),
+                onDismissRequest = { showDialog = false }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (latest.model.isNotEmpty()) {
                         Text(
                             text = "模型：${latest.model}",
@@ -96,16 +110,53 @@ fun AiThinkingProcessButton(
                         color = MiuixTheme.colorScheme.onSurface
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        text = "关闭",
-                        onClick = { showDialog = false }
+            }
+        }
+        return
+    }
+
+    WindowDialog(
+        show = showDialog,
+        title = "思考过程",
+        onDismissRequest = { showDialog = false }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .bookaVerticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (latest == null) {
+                Text(
+                    text = "暂无思考过程记录。\n\n请确认已在「AI 记账配置」中开启「允许模型思考」，且当前模型支持返回 reasoning_content 或 <think> 内容。",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            } else {
+                if (latest.model.isNotEmpty()) {
+                    Text(
+                        text = "模型：${latest.model}",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
+                Text(
+                    text = latest.thinking,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    text = "关闭",
+                    onClick = { showDialog = false }
+                )
             }
         }
     }

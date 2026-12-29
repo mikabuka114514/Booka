@@ -160,6 +160,9 @@ import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassIconButton
 import com.example.budgetapp.design.GlassTopAppBar
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.motion.couiPressMotion
+import com.itos.coui.motion.rememberCouiPressMotion
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -460,8 +463,10 @@ private fun QuickRecordSheetBody(
         val allTransactions by viewModel.allTransactions.observeAsState(emptyList())
         remember(editTxId, allTransactions) { allTransactions.firstOrNull { it.id == editTxId } }
     } else null
-    val allAssets by viewModel.allAssets.observeAsState(emptyList())
-    val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
+    val allAssetsOrNull by viewModel.allAssets.observeAsState()
+    val allAssets = allAssetsOrNull.orEmpty()
+    val allLedgersOrNull by viewModel.allLedgers.observeAsState()
+    val allLedgers = allLedgersOrNull.orEmpty()
 
     val isAssetEnabled = remember { assistantConfig.isAssetsEnabled }
     val isBudgetFeatureEnabled = remember { prefs.getBoolean("is_budget_enabled", false) }
@@ -627,9 +632,10 @@ private fun QuickRecordSheetBody(
         selectedAssetIndex = resolveAssetIndex(typeTabIndex, selectedCategory)
         assetMemoryInitialized = true
     }
-    // 编辑模式：回填已有账单（仅执行一次，资产列表晚到时再补同步账户下标）
-    LaunchedEffect(existingTx, selectableAssets) {
+    // 编辑模式：回填已有账单（等待真实账单与资产/账本均就绪后再解除首帧占位）
+    LaunchedEffect(existingTx, selectableAssets, allAssetsOrNull, allLedgersOrNull) {
         val tx = existingTx ?: return@LaunchedEffect
+        if (allAssetsOrNull == null || allLedgersOrNull == null) return@LaunchedEffect
         if (!assetSyncedFromExisting && selectableAssets.size > 1) {
             if (tx.assetId != 0) {
                 val idx = selectableAssets.indexOfFirst { it.id == tx.assetId }
@@ -979,6 +985,16 @@ private fun QuickRecordSheetBody(
     val resultPreview = if (hasOperator) {
         QuickAmountExpression.evaluate(amountText)?.let { QuickAmountExpression.formatPreview(it) }
     } else null
+
+    // 编辑模式首帧等待真实账单与资产/账本回填完成再挂载内容，避免切换动画与 FlowRow/居中容器跳动。
+    if (isEditMode && !initializedFromExisting) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (expandVertically) Modifier.fillMaxHeight() else Modifier.height(360.dp))
+        )
+        return
+    }
 
     // 底部加系统导航栏（小白条）避让，避免键盘被手势条挡住；页内玻璃弹窗本身已避让安全区，无需重复叠加
     Column(
@@ -2274,11 +2290,31 @@ private fun QuickCategoryCell(
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
+    val isCoui = MiuixTheme.isCoui
+    val isDark = MiuixTheme.isDark
     val visual = remember(name, index) { QuickRecordVisuals.visualFor(name, index) }
+    val couiPress = if (isCoui) rememberCouiPressMotion() else null
+    val source = if (isCoui) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onClick() }
+            .then(
+                if (couiPress != null && source != null) {
+                    Modifier
+                        .graphicsLayer {
+                            val s = couiPress.scale.value
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clip(RoundedCornerShape(14.dp))
+                        .couiButtonFeedback(isDark, source, true, list = false)
+                        .couiPressMotion(couiPress, enabled = true, cancelOnConsumedMove = true)
+                        .clickable(interactionSource = source, indication = null) { onClick() }
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onClick() }
+                }
+            )
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -2286,8 +2322,14 @@ private fun QuickCategoryCell(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .background(visual.background)
-                .then(if (selected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+                .then(
+                    if (selected) {
+                        Modifier
+                            .background(colors.primary, CircleShape)
+                            .padding(2.dp)
+                    } else Modifier
+                )
+                .background(visual.background, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -2398,12 +2440,16 @@ private fun QuickChip(
     onClick: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
+    val isCoui = MiuixTheme.isCoui
+    val isDark = MiuixTheme.isDark
     MiuixSelectableChip(
         text = text,
         selected = active,
         onClick = onClick,
-        selectedContainerColor = colors.primary.copy(alpha = 0.18f),
-        unselectedContainerColor = colors.surfaceContainer,
+        selectedContainerColor = colors.primary.copy(alpha = if (isCoui) 0.14f else 0.18f),
+        unselectedContainerColor = if (isCoui) {
+            colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.055f)
+        } else colors.surfaceContainer,
         selectedContentColor = colors.primary,
         unselectedContentColor = colors.onSurface,
         selectedFontWeight = FontWeight.SemiBold,
@@ -2411,8 +2457,17 @@ private fun QuickChip(
         textStyle = TextStyle(fontSize = 12.sp),
         cornerRadius = 999.dp,
         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.5.dp),
-        borderColor = if (active) colors.primary.copy(alpha = 0.60f) else colors.outline.copy(alpha = 0.65f),
-        borderWidth = 0.85.dp,
+        borderColor = when {
+            isCoui && active -> colors.primary.copy(alpha = 0.28f)
+            isCoui -> null
+            active -> colors.primary.copy(alpha = 0.60f)
+            else -> colors.outline.copy(alpha = 0.65f)
+        },
+        borderWidth = when {
+            isCoui && active -> 0.5.dp
+            isCoui -> 0.dp
+            else -> 0.85.dp
+        },
         leadingIcon = {
             Icon(
                 painter = painterResource(iconRes),

@@ -101,6 +101,7 @@ internal fun BudgetOverviewScreen(
 
     MiuixAdaptiveScaffold(title = "预算对比与年度", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

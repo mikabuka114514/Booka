@@ -163,6 +163,7 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
         onBack = onBack
     ) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -298,148 +299,159 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             }
         }
 
-        if (showCreateDialog) {
-            ClaimMetadataDialog(
-                initial = null,
-                submitting = metadataSubmitting,
-                onDismiss = { if (!metadataSubmitting) showCreateDialog = false },
-                onSubmit = { title, payer, currency, note ->
-                    metadataSubmitting = true
-                    manager.create(
-                        title,
-                        payer,
-                        currency,
-                        note,
-                        object : ReimbursementClaimManager.Callback {
-                            override fun onResult(result: ReimbursementClaimManager.Result) {
-                                metadataSubmitting = false
-                                if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                toastClaim(context, result.message)
-                                if (result.ok) {
-                                    showCreateDialog = false
-                                    selectedId = result.claimId
-                                }
+        ClaimMetadataDialog(
+            show = showCreateDialog,
+            initial = null,
+            submitting = metadataSubmitting,
+            onDismiss = { if (!metadataSubmitting) showCreateDialog = false },
+            onSubmit = { title, payer, currency, note ->
+                metadataSubmitting = true
+                manager.create(
+                    title,
+                    payer,
+                    currency,
+                    note,
+                    object : ReimbursementClaimManager.Callback {
+                        override fun onResult(result: ReimbursementClaimManager.Result) {
+                            metadataSubmitting = false
+                            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                            toastClaim(context, result.message)
+                            if (result.ok) {
+                                showCreateDialog = false
+                                selectedId = result.claimId
                             }
                         }
-                    )
-                }
-            )
-        }
+                    }
+                )
+            }
+        )
 
-        val editing = editTarget
-        if (editing != null) {
-            ClaimMetadataDialog(
-                initial = editing,
-                submitting = metadataSubmitting,
-                onDismiss = { if (!metadataSubmitting) editTarget = null },
-                onSubmit = { title, payer, currency, note ->
-                    metadataSubmitting = true
-                    manager.updateMetadata(
-                        editing.id,
-                        title,
-                        payer,
-                        currency,
-                        note,
-                        object : ReimbursementClaimManager.Callback {
-                            override fun onResult(result: ReimbursementClaimManager.Result) {
-                                metadataSubmitting = false
-                                if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                toastClaim(context, result.message)
-                                if (result.ok) editTarget = null
-                            }
+        var lastEditTarget by remember { mutableStateOf(editTarget) }
+        LaunchedEffect(editTarget) {
+            if (editTarget != null) lastEditTarget = editTarget
+        }
+        val activeEdit = editTarget ?: lastEditTarget
+        ClaimMetadataDialog(
+            show = editTarget != null,
+            initial = activeEdit,
+            submitting = metadataSubmitting,
+            onDismiss = { if (!metadataSubmitting) editTarget = null },
+            onSubmit = { title, payer, currency, note ->
+                val editing = activeEdit ?: return@ClaimMetadataDialog
+                metadataSubmitting = true
+                manager.updateMetadata(
+                    editing.id,
+                    title,
+                    payer,
+                    currency,
+                    note,
+                    object : ReimbursementClaimManager.Callback {
+                        override fun onResult(result: ReimbursementClaimManager.Result) {
+                            metadataSubmitting = false
+                            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                            toastClaim(context, result.message)
+                            if (result.ok) editTarget = null
                         }
-                    )
-                }
-            )
-        }
+                    }
+                )
+            }
+        )
 
-        val archiving = archiveTarget
-        if (archiving != null) {
-            WindowDialog(
-                show = true,
-                title = "归档报销单",
-                summary = "归档后「${archiving.title ?: ""}」将从列表隐藏，关联记录会保留。",
-                onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
+        var lastArchiveTarget by remember { mutableStateOf(archiveTarget) }
+        LaunchedEffect(archiveTarget) {
+            if (archiveTarget != null) lastArchiveTarget = archiveTarget
+        }
+        val archiving = archiveTarget ?: lastArchiveTarget
+        WindowDialog(
+            show = archiveTarget != null,
+            title = "归档报销单",
+            summary = "归档后「${archiving?.title ?: ""}」将从列表隐藏，关联记录会保留。",
+            onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { if (!archiveSubmitting) archiveTarget = null },
-                        enabled = !archiveSubmitting,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = if (archiveSubmitting) "归档中…" else "确认归档",
-                        onClick = {
-                            if (archiveSubmitting) return@TextButton
-                            archiveSubmitting = true
-                            val id = archiving.id
-                            manager.archiveClaim(
-                                id,
-                                object : ReimbursementClaimManager.Callback {
-                                    override fun onResult(result: ReimbursementClaimManager.Result) {
-                                        archiveSubmitting = false
-                                        if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                        toastClaim(context, result.message)
-                                        if (result.ok) {
-                                            archiveTarget = null
-                                            if (selectedId == id) selectedId = null
-                                        }
+                TextButton(
+                    text = "取消",
+                    onClick = { if (!archiveSubmitting) archiveTarget = null },
+                    enabled = !archiveSubmitting,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = if (archiveSubmitting) "归档中…" else "确认归档",
+                    onClick = {
+                        val current = archiving ?: return@TextButton
+                        if (archiveSubmitting) return@TextButton
+                        archiveSubmitting = true
+                        val id = current.id
+                        manager.archiveClaim(
+                            id,
+                            object : ReimbursementClaimManager.Callback {
+                                override fun onResult(result: ReimbursementClaimManager.Result) {
+                                    archiveSubmitting = false
+                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                                    toastClaim(context, result.message)
+                                    if (result.ok) {
+                                        archiveTarget = null
+                                        if (selectedId == id) selectedId = null
                                     }
                                 }
-                            )
-                        },
-                        enabled = !archiveSubmitting,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                            }
+                        )
+                    },
+                    enabled = !archiveSubmitting,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        val revoke = revokeRequest
-        if (revoke != null) {
-            WindowDialog(
-                show = true,
-                title = "撤销此到账",
-                summary = "回滚本次到账 ${formatClaimMoneyFromCents(revoke.payout.amountCents, revoke.summary.currencySymbol)} 的分摊与余额，不影响其他记录。",
-                onDismissRequest = { if (!revoking) revokeRequest = null }
+        var lastRevokeRequest by remember { mutableStateOf(revokeRequest) }
+        LaunchedEffect(revokeRequest) {
+            if (revokeRequest != null) lastRevokeRequest = revokeRequest
+        }
+        val revoke = revokeRequest ?: lastRevokeRequest
+        WindowDialog(
+            show = revokeRequest != null,
+            title = "撤销此到账",
+            summary = revoke?.let {
+                "回滚本次到账 ${formatClaimMoneyFromCents(it.payout.amountCents, it.summary.currencySymbol)} 的分摊与余额，不影响其他记录。"
+            },
+            onDismissRequest = { if (!revoking) revokeRequest = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { if (!revoking) revokeRequest = null },
-                        enabled = !revoking,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = if (revoking) "撤销中…" else "确认撤销",
-                        onClick = {
-                            if (revoking) return@TextButton
-                            revoking = true
-                            manager.revokePayout(
-                                revoke.payout.id,
-                                object : ReimbursementClaimManager.Callback {
-                                    override fun onResult(result: ReimbursementClaimManager.Result) {
-                                        revoking = false
-                                        if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                        toastClaim(context, result.message)
-                                        if (result.ok) revokeRequest = null
-                                    }
+                TextButton(
+                    text = "取消",
+                    onClick = { if (!revoking) revokeRequest = null },
+                    enabled = !revoking,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = if (revoking) "撤销中…" else "确认撤销",
+                    onClick = {
+                        val current = revoke ?: return@TextButton
+                        if (revoking) return@TextButton
+                        revoking = true
+                        manager.revokePayout(
+                            current.payout.id,
+                            object : ReimbursementClaimManager.Callback {
+                                override fun onResult(result: ReimbursementClaimManager.Result) {
+                                    revoking = false
+                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                                    toastClaim(context, result.message)
+                                    if (result.ok) revokeRequest = null
                                 }
-                            )
-                        },
-                        enabled = !revoking,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                            }
+                        )
+                    },
+                    enabled = !revoking,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -1195,24 +1207,25 @@ private fun ClaimCandidateBillRow(
 
 @Composable
 private fun ClaimMetadataDialog(
+    show: Boolean,
     initial: ReimbursementClaimSummary?,
     submitting: Boolean,
     onDismiss: () -> Unit,
     onSubmit: (title: String, payer: String, currencySymbol: String, note: String) -> Unit
 ) {
     val context = LocalContext.current
-    var title by remember(initial?.id) { mutableStateOf(initial?.title ?: "") }
-    var payer by remember(initial?.id) { mutableStateOf(initial?.payer ?: "") }
-    var currency by remember(initial?.id) {
+    var title by remember(initial?.id, show) { mutableStateOf(initial?.title ?: "") }
+    var payer by remember(initial?.id, show) { mutableStateOf(initial?.payer ?: "") }
+    var currency by remember(initial?.id, show) {
         mutableStateOf(
             initial?.currencySymbol?.takeIf { it.isNotBlank() } ?: "¥"
         )
     }
-    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
+    var note by remember(initial?.id, show) { mutableStateOf(initial?.note ?: "") }
     val isCreate = initial == null
 
     WindowDialog(
-        show = true,
+        show = show,
         title = if (isCreate) "新建报销单" else "编辑报销单",
         summary = if (isCreate) {
             "报销单把同一笔报销的支出归集在一起，后续可整单登记到账并按账单依次分摊。"
@@ -1222,28 +1235,28 @@ private fun ClaimMetadataDialog(
         onDismissRequest = { if (!submitting) onDismiss() }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiuixGlassTextField(
+            TextField(
                 value = title,
                 onValueChange = { if (!submitting) title = it.replace("\n", "").take(60) },
                 label = "标题（必填，最多30字）",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            MiuixGlassTextField(
+            TextField(
                 value = payer,
                 onValueChange = { if (!submitting) payer = it.replace("\n", "").take(60) },
                 label = "报销对象（选填，如公司）",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            MiuixGlassTextField(
+            TextField(
                 value = currency,
                 onValueChange = { if (!submitting) currency = it.replace("\n", "").take(8) },
                 label = "币种符号（默认 ¥）",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            MiuixGlassTextField(
+            TextField(
                 value = note,
                 onValueChange = { if (!submitting) note = it.replace("\n", " ").take(200) },
                 label = "备注（选填）",

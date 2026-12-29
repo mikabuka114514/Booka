@@ -244,6 +244,7 @@ fun MiuixUserNoticeScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "用户须知", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -485,6 +486,7 @@ object MiuixPrivacyPolicyEntry {
 fun MiuixPrivacyPolicyScreen(onBack: () -> Unit) {
     MiuixAdaptiveScaffold(title = "隐私政策", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -715,6 +717,7 @@ fun MiuixOpenSourceLicenseScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "开源许可", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -803,6 +806,7 @@ fun MiuixAiGuideScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "AI 记账配置指南", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

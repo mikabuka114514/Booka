@@ -104,6 +104,7 @@ private fun MiuixFixedDepositsScreen(onBack: () -> Unit, onSettle: (AssetAccount
 
     MiuixAdaptiveScaffold(title = "定期存款", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

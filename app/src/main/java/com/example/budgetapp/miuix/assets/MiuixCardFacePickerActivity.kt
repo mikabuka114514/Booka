@@ -605,6 +605,7 @@ private fun CardFacePickerScreen(
                 insideMargin = PaddingValues(vertical = 4.dp)
             ) {
                 LazyColumn(
+                    overscrollEffect = com.example.budgetapp.miuix.rememberBookaOverscrollEffect(),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)
                 ) {
                     item(key = "bank_all") {

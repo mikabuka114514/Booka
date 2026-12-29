@@ -55,21 +55,24 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorColors as MiuixProgressIndic
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 
-class ButtonColors internal constructor(
+@ConsistentCopyVisibility
+data class ButtonColors internal constructor(
     internal val containerColor: Color,
     internal val contentColor: Color,
     internal val disabledContainerColor: Color,
     internal val disabledContentColor: Color
 )
 
-class TextButtonColors internal constructor(
+@ConsistentCopyVisibility
+data class TextButtonColors internal constructor(
     internal val containerColor: Color,
     internal val contentColor: Color,
     internal val disabledContainerColor: Color,
     internal val disabledContentColor: Color
 )
 
-class ProgressIndicatorColors internal constructor(
+@ConsistentCopyVisibility
+data class ProgressIndicatorColors internal constructor(
     internal val foregroundColor: Color,
     internal val backgroundColor: Color
 )
@@ -319,12 +322,19 @@ fun Button(
                 content = colors.contentColor,
                 disabledContent = colors.disabledContentColor
             )
-            CouiButtonStyle.Secondary -> CouiButtonDefaults.secondaryColors().copy(
-                surface = colors.containerColor,
-                content = colors.contentColor,
-                disabledSurface = colors.disabledContainerColor,
-                disabledContent = colors.disabledContentColor
-            )
+            CouiButtonStyle.Secondary -> if (colors.containerColor == couiScheme.container) {
+                CouiButtonDefaults.secondaryColors().copy(
+                    content = colors.contentColor,
+                    disabledContent = colors.disabledContentColor
+                )
+            } else {
+                CouiButtonDefaults.secondaryColors().copy(
+                    surface = colors.containerColor,
+                    content = colors.contentColor,
+                    disabledSurface = colors.disabledContainerColor,
+                    disabledContent = colors.disabledContentColor
+                )
+            }
         }
         CouiButton(
             modifier = modifier.defaultMinSize(minWidth = minWidth, minHeight = minHeight),

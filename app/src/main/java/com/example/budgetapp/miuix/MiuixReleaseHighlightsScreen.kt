@@ -83,6 +83,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "版本更新", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -160,23 +161,42 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
                             }
-                            currentHighlight.items.forEach { item ->
+                            currentHighlight.resolvedSections().forEach { section ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "•",
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp,
+                                        text = section.title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MiuixTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = item,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 21.sp,
-                                        color = MiuixTheme.colorScheme.onSurface
+                                        text = "${section.items.size} 条",
+                                        fontSize = 11.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
+                                }
+                                section.items.forEach { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "•",
+                                            fontSize = 14.sp,
+                                            lineHeight = 21.sp,
+                                            color = MiuixTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = item,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 21.sp,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -226,23 +246,42 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
-                                    historyItem.items.forEach { line ->
+                                    historyItem.resolvedSections().forEach { section ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "•",
-                                                fontSize = 13.5.sp,
-                                                lineHeight = 20.sp,
+                                                text = section.title,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MiuixTheme.colorScheme.primary
                                             )
                                             Text(
-                                                text = line,
-                                                fontSize = 13.5.sp,
-                                                lineHeight = 20.sp,
-                                                color = MiuixTheme.colorScheme.onSurface
+                                                text = "${section.items.size} 条",
+                                                fontSize = 10.5.sp,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
+                                        }
+                                        section.items.forEach { line ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "•",
+                                                    fontSize = 13.5.sp,
+                                                    lineHeight = 20.sp,
+                                                    color = MiuixTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = line,
+                                                    fontSize = 13.5.sp,
+                                                    lineHeight = 20.sp,
+                                                    color = MiuixTheme.colorScheme.onSurface
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -329,34 +368,38 @@ internal fun ReleaseHighlightsDialog(
     highlight: ReleaseHighlight?,
     onDismiss: () -> Unit
 ) {
-    if (!show || highlight == null) return
+    var lastHighlight by remember { mutableStateOf(highlight) }
+    LaunchedEffect(highlight) {
+        if (highlight != null) lastHighlight = highlight
+    }
+    val displayHighlight = highlight ?: lastHighlight
     WindowDialog(
-        show = show,
-        title = highlight.title.ifBlank { "版本亮点" },
+        show = show && highlight != null,
+        title = displayHighlight?.title?.ifBlank { "版本亮点" } ?: "版本亮点",
         onDismissRequest = onDismiss
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (highlight.summary.isNotBlank()) {
+            if (displayHighlight != null && displayHighlight.summary.isNotBlank()) {
                 Text(
-                    text = highlight.summary,
+                    text = displayHighlight.summary,
                     fontSize = 14.sp,
                     lineHeight = 21.sp,
                     color = MiuixTheme.colorScheme.onSurface
                 )
             }
-            val hasItems = highlight.items.isNotEmpty()
-            if (hasItems) {
+            val highlightItems = displayHighlight?.items.orEmpty()
+            if (highlightItems.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .bookaVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    highlight.items.forEach { item ->
+                    highlightItems.forEach { item ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -376,7 +419,7 @@ internal fun ReleaseHighlightsDialog(
                         }
                     }
                 }
-            } else if (highlight.summary.isBlank()) {
+            } else if (displayHighlight?.summary.isNullOrBlank()) {
                 Text(
                     text = "暂无更新日志",
                     fontSize = 13.5.sp,

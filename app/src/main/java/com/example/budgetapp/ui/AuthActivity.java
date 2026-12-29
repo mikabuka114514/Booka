@@ -116,6 +116,7 @@ public class AuthActivity extends AppCompatActivity {
         // 清空失败计数后更新全局状态为已解锁
         com.example.budgetapp.util.AppLock.recordSuccess(this);
         MyApplication.isUnlocked = true;
+        com.example.budgetapp.miuix.AppLockPrivacyState.hide();
         finish();
         overridePendingTransition(0, 0); // 取消关闭动画，体验更好
     }

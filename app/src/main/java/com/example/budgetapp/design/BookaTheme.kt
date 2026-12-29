@@ -62,7 +62,9 @@ class BookaColors internal constructor(
         get() = miuixColors?.secondary ?: resolvedCoui.container
     val onSecondary: Color get() = miuixColors?.onSecondary ?: resolvedCoui.onSurface
     val secondaryContainer: Color
-        get() = miuixColors?.secondaryContainer ?: resolvedCoui.container
+        get() = miuixColors?.secondaryContainer ?: resolvedCoui.onSurface
+            .copy(alpha = if (isDark) 0.10f else 0.055f)
+            .compositeOver(resolvedCoui.card)
     val onSecondaryContainer: Color get() = miuixColors?.onSecondaryContainer ?: resolvedCoui.onSurface
     val secondaryVariant: Color
         get() = miuixColors?.secondaryVariant ?: resolvedCoui.surface
@@ -96,9 +98,12 @@ class BookaColors internal constructor(
     val surfaceContainerHighest: Color
         get() = miuixColors?.surfaceContainerHighest ?: resolvedCoui.container
     val onSurfaceContainerHighest: Color get() = miuixColors?.onSurfaceContainerHighest ?: resolvedCoui.onSurface
+    // COUI 的 outlineVariant 本身是低透明黑/白，若直接透出，业务代码再 .copy(alpha = 0.65f) 会变成突兀黑边；
+    // 预合成为不透明柔和中性灰后，任意局部 alpha 缩放都保持细腻。
     val outline: Color
-        get() = miuixColors?.outline ?: resolvedCoui.outlineVariant
-    val dividerLine: Color get() = miuixColors?.dividerLine ?: resolvedCoui.outlineVariant
+        get() = miuixColors?.outline ?: resolvedCoui.outlineVariant.compositeOver(resolvedCoui.surface)
+    val dividerLine: Color
+        get() = miuixColors?.dividerLine ?: resolvedCoui.outlineVariant.compositeOver(resolvedCoui.surface)
     val windowDimming: Color get() = miuixColors?.windowDimming ?: Color.Black.copy(alpha = 0.32f)
     val sliderKeyPoint: Color get() = miuixColors?.sliderKeyPoint ?: resolvedCoui.controlAccent
     val sliderKeyPointForeground: Color get() = miuixColors?.sliderKeyPointForeground ?: Color.White

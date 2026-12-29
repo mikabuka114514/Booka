@@ -83,6 +83,7 @@ internal fun MiuixStatsSectionsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "统计模块显示", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -176,6 +177,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "AI 记账质量", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -355,6 +357,7 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "无障碍诊断", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -636,6 +639,7 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
     val scopeLedgerIdForList = LedgerItemScope.activeScopeLedgerId(context)
     MiuixAdaptiveScaffold(title = "标签管理", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

@@ -3,7 +3,10 @@ package com.example.budgetapp.miuix
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -12,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -23,11 +27,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.budgetapp.design.BookaNativeCouiMenu
 import com.example.budgetapp.design.BookaTheme
 import com.example.budgetapp.design.HorizontalDivider
 import com.itos.coui.menu.CouiMenuItem
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -37,7 +43,37 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassSecondaryPopup
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
+import java.util.WeakHashMap
+
+/** 跨引擎记录菜单锚点按钮的窗口坐标，避免在 COUI 模式下读取 miuix-glass 内部属性。 */
+private val popupAnchorBounds = WeakHashMap<GlassPopupAnchor, Rect>()
+
+private fun registerPopupAnchorBounds(anchor: GlassPopupAnchor, bounds: Rect) {
+    if (bounds.width > 0f && bounds.height > 0f) {
+        popupAnchorBounds[anchor] = bounds
+    }
+}
+
+private fun lookupPopupAnchorBounds(anchor: GlassPopupAnchor): Rect? = popupAnchorBounds[anchor]
+
+/** 同步记录窗口坐标并挂载原版 [glassPopupAnchor]，使 COUI / MIUIX 双引擎菜单都精确锚定到触发按钮。 */
+@Composable
+internal fun Modifier.trackPopupAnchor(
+    anchor: GlassPopupAnchor,
+    cornerRadius: Dp = 21.dp,
+    floating: Boolean = false
+): Modifier = this
+    .onGloballyPositioned { coords ->
+        if (coords.isAttached) {
+            registerPopupAnchorBounds(anchor, coords.boundsInWindow())
+        }
+    }
+    .then(
+        if (BookaTheme.isCoui) Modifier
+        else Modifier.glassPopupAnchor(anchor, cornerRadius = cornerRadius, floating = floating)
+    )
 
 /**
  * 下拉菜单条目：默认点击后关闭菜单并执行 [onClick]；带 [submenu] 的条目点击后以官方二级菜单展开。
@@ -76,6 +112,7 @@ fun BoxScope.MiuixAnchorDropdownMenu(
         CouiAnchorDropdownMenu(
             show = show,
             onDismissRequest = onDismissRequest,
+            anchor = anchor,
             entries = entries,
             maxHeight = maxHeight
         )
@@ -233,13 +270,17 @@ fun BoxScope.MiuixAnchorDropdownMenu(
     }
 }
 @Composable
-private fun CouiAnchorDropdownMenu(
+private fun BoxScope.CouiAnchorDropdownMenu(
     show: Boolean,
     onDismissRequest: () -> Unit,
+    anchor: GlassPopupAnchor,
     entries: List<MiuixMenuEntry>,
     maxHeight: Dp
 ) {
-    // 映射为 COUI 官方 Menu + CouiMenuItem（原生两级子菜单、背景模糊、投影与退场动画）。
+    // 映射为 COUI 官方 Menu + CouiMenuItem（原生两级子菜单、背景模糊、投影与退场动画），
+    // 按官方「按钮菜单」契约省略 anchor，并用与触发按钮窗口坐标一致的 Box 包裹 Menu 使其精确对齐按钮。
+    val density = LocalDensity.current
+    var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
     val actionMap = remember(entries) {
         val map = LinkedHashMap<String, MiuixMenuEntry>()
         entries.forEachIndexed { idx, entry ->
@@ -271,17 +312,45 @@ private fun CouiAnchorDropdownMenu(
             )
         }
     }
-    BookaNativeCouiMenu(
-        expanded = show,
-        onDismissRequest = onDismissRequest,
-        items = couiItems,
-        showSelectionCheckmark = true,
-        onItemClick = { clicked ->
-            val entry = actionMap[clicked.value] ?: return@BookaNativeCouiMenu
-            entry.onClick()
-            if (entry.closeOnClick) {
-                onDismissRequest()
-            }
+    val anchorRect = remember(show, anchor) { lookupPopupAnchorBounds(anchor) } ?: lookupPopupAnchorBounds(anchor)
+    val hasValidAnchor = anchorRect != null && anchorRect.width > 0f && anchorRect.height > 0f
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .onGloballyPositioned { rootTopLeft = it.boundsInWindow().topLeft }
+    ) {
+        val anchorBoxModifier = if (hasValidAnchor && anchorRect != null) {
+            val wDp = with(density) { anchorRect.width.toDp() }
+            val hDp = with(density) { anchorRect.height.toDp() }
+            Modifier
+                .offset {
+                    IntOffset(
+                        (anchorRect.left - rootTopLeft.x).roundToInt(),
+                        (anchorRect.top - rootTopLeft.y).roundToInt()
+                    )
+                }
+                .size(wDp, hDp)
+        } else {
+            Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 56.dp, end = 12.dp)
+                .size(42.dp)
         }
-    )
+        Box(modifier = anchorBoxModifier) {
+            BookaNativeCouiMenu(
+                expanded = show,
+                onDismissRequest = onDismissRequest,
+                items = couiItems,
+                showSelectionCheckmark = true,
+                onItemClick = { clicked ->
+                    val entry = actionMap[clicked.value] ?: return@BookaNativeCouiMenu
+                    entry.onClick()
+                    if (entry.closeOnClick) {
+                        onDismissRequest()
+                    }
+                }
+            )
+        }
+    }
 }

@@ -60,7 +60,11 @@ import com.example.budgetapp.util.RuleValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.Icon
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import com.example.budgetapp.design.IconButton
 import com.example.budgetapp.design.TabRowDefaults
 import com.example.budgetapp.design.Text
@@ -97,7 +101,10 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
     var inputText by remember { mutableStateOf("") }
 
     MiuixAdaptiveScaffold(title = "资产分类设置", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -349,7 +356,10 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
     }
 
     MiuixAdaptiveScaffold(title = "关键字设置", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -566,7 +576,10 @@ fun MiuixAiModelManagerScreen(modelType: String, onBack: () -> Unit) {
             )
         }
     ) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -628,17 +641,23 @@ fun MiuixAiModelManagerScreen(modelType: String, onBack: () -> Unit) {
                                     text = p.name.orEmpty(),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     color = MiuixTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "模型：${p.modelName.orEmpty()}",
                                     fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     color = MiuixTheme.colorScheme.primary
                                 )
                                 if (!p.baseUrl.isNullOrBlank()) {
                                     Text(
                                         text = p.baseUrl,
                                         fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
@@ -672,75 +691,125 @@ fun MiuixAiModelManagerScreen(modelType: String, onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showEditDialog,
-        title = if (editingProfile == null) "添加${activeTypeLabel}配置" else "编辑${activeTypeLabel}配置",
-        onDismissRequest = { showEditDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(value = fName, onValueChange = { fName = it }, label = "配置名称", singleLine = true)
-            TextField(value = fModel, onValueChange = { fModel = it }, label = "模型名称", singleLine = true)
-            TextField(value = fUrl, onValueChange = { fUrl = it }, label = "接口地址 (可选)", singleLine = true)
-            TextField(value = fKey, onValueChange = { fKey = it }, label = "API Key (可选)", singleLine = true)
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(text = "取消", onClick = { showEditDialog = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "保存",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val name = fName.trim()
-                        val modelName = fModel.trim()
-                        val baseUrl = fUrl.trim()
-                        val apiKey = fKey.trim()
-                        if (name.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "请输入配置名称")
-                            return@TextButton
-                        }
-                        if (modelName.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "请输入模型名称")
-                            return@TextButton
-                        }
-                        val target = editingProfile
-                        if (target == null) {
-                            AiModelProfile.addProfile(context, AiModelProfile(name, modelName, baseUrl, apiKey, activeModelType))
-                            MiuixToastHelper.showShort(context, "添加成功")
-                        } else {
-                            target.name = name
-                            target.modelName = modelName
-                            target.baseUrl = baseUrl
-                            target.apiKey = apiKey
-                            AiModelProfile.updateProfile(context, target)
-                            MiuixToastHelper.showShort(context, "保存成功")
-                        }
-                        refreshTick++
-                        showEditDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
+    val saveModelProfile: () -> Unit = {
+        val name = fName.trim()
+        val modelName = fModel.trim()
+        val baseUrl = fUrl.trim()
+        val apiKey = fKey.trim()
+        if (name.isEmpty()) {
+            MiuixToastHelper.showShort(context, "请输入配置名称")
+        } else if (modelName.isEmpty()) {
+            MiuixToastHelper.showShort(context, "请输入模型名称")
+        } else {
+            val target = editingProfile
+            if (target == null) {
+                AiModelProfile.addProfile(context, AiModelProfile(name, modelName, baseUrl, apiKey, activeModelType))
+                MiuixToastHelper.showShort(context, "添加成功")
+            } else {
+                target.name = name
+                target.modelName = modelName
+                target.baseUrl = baseUrl
+                target.apiKey = apiKey
+                AiModelProfile.updateProfile(context, target)
+                MiuixToastHelper.showShort(context, "保存成功")
+            }
+            refreshTick++
+            showEditDialog = false
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showEditDialog,
+            title = if (editingProfile == null) "添加${activeTypeLabel}配置" else "编辑${activeTypeLabel}配置",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showEditDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = saveModelProfile,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
+            ),
+            onDismissRequest = { showEditDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextField(value = fName, onValueChange = { fName = it }, label = "配置名称", singleLine = true)
+                TextField(value = fModel, onValueChange = { fModel = it }, label = "模型名称", singleLine = true)
+                TextField(value = fUrl, onValueChange = { fUrl = it }, label = "接口地址 (可选)", singleLine = true)
+                TextField(value = fKey, onValueChange = { fKey = it }, label = "API Key (可选)", singleLine = true)
+            }
+        }
+    } else {
+        WindowDialog(
+            show = showEditDialog,
+            title = if (editingProfile == null) "添加${activeTypeLabel}配置" else "编辑${activeTypeLabel}配置",
+            onDismissRequest = { showEditDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextField(value = fName, onValueChange = { fName = it }, label = "配置名称", singleLine = true)
+                TextField(value = fModel, onValueChange = { fModel = it }, label = "模型名称", singleLine = true)
+                TextField(value = fUrl, onValueChange = { fUrl = it }, label = "接口地址 (可选)", singleLine = true)
+                TextField(value = fKey, onValueChange = { fKey = it }, label = "API Key (可选)", singleLine = true)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(text = "取消", onClick = { showEditDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "保存",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = saveModelProfile,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
-    WindowDialog(
-        show = deletingProfile != null,
-        title = "删除配置",
-        summary = "确定要删除配置 \"${deletingProfile?.name.orEmpty()}\" 吗？删除后将无法恢复。",
-        onDismissRequest = { deletingProfile = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { deletingProfile = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = deletingProfile ?: return@TextButton
-                    AiModelProfile.deleteProfile(context, target.id)
-                    MiuixToastHelper.showShort(context, "已删除")
-                    refreshTick++
-                    deletingProfile = null
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = deletingProfile != null,
+            title = "删除配置",
+            message = "确定要删除配置 \"${deletingProfile?.name.orEmpty()}\" 吗？删除后将无法恢复。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deletingProfile ?: return@CouiConfirmDialog
+                AiModelProfile.deleteProfile(context, target.id)
+                MiuixToastHelper.showShort(context, "已删除")
+                refreshTick++
+                deletingProfile = null
+            },
+            onDismissRequest = { deletingProfile = null }
+        )
+    } else {
+        WindowDialog(
+            show = deletingProfile != null,
+            title = "删除配置",
+            summary = "确定要删除配置 \"${deletingProfile?.name.orEmpty()}\" 吗？删除后将无法恢复。",
+            onDismissRequest = { deletingProfile = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { deletingProfile = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = deletingProfile ?: return@TextButton
+                        AiModelProfile.deleteProfile(context, target.id)
+                        MiuixToastHelper.showShort(context, "已删除")
+                        refreshTick++
+                        deletingProfile = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -821,7 +890,10 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
             )
         }
     ) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -962,7 +1034,7 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState())
+                    .bookaVerticalScroll(rememberScrollState())
             ) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1182,7 +1254,10 @@ fun MiuixAiPromptEditorScreen(
     val isCustom = bridge.isCustomState.value
 
     MiuixAdaptiveScaffold(title = "AI 提示词编辑器", onBack = onBack) { paddingValues, listState ->
+        val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
+            overscrollEffect = overscroll,
+            flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -1338,7 +1413,7 @@ fun MiuixAiPromptEditorScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState())
+                .bookaVerticalScroll(rememberScrollState())
         ) {
             Text(
                 text = "编辑器中显示的是可自由编辑的静态规则模板。\n\n" +

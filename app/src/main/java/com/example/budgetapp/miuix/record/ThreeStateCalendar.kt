@@ -221,14 +221,43 @@ private fun RecordDayBillRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = catLabel,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val relationBadge = when {
+                    bill.type == 0 && bill.reimburseStatus == Transaction.REIMBURSE_PENDING -> "待报销"
+                    bill.type == 0 && (bill.reimbursedAmount > 0.004
+                            || bill.reimburseStatus == Transaction.REIMBURSE_DONE) -> "关联·1笔"
+                    bill.type == 1 && bill.excludeFromStats
+                            && ((bill.category ?: "").contains("退款")
+                            || (bill.note ?: "").contains("退款")
+                            || (bill.remark ?: "").contains("退款")) -> "关联·1笔"
+                    else -> ""
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = catLabel,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (relationBadge.isNotEmpty()) {
+                        Text(
+                            text = relationBadge,
+                            fontSize = 10.5.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
                 val subLine = buildString {
                     append(timeStr)
                     if (asset != null) append(" · ${asset.name}")
@@ -250,9 +279,13 @@ private fun RecordDayBillRow(
             )
         }
         if (!isLast) {
-            top.yukonga.miuix.kmp.basic.HorizontalDivider(
+            com.example.budgetapp.design.HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.45f)
+                color = if (MiuixTheme.isCoui) {
+                    MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.28f)
+                } else {
+                    MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.45f)
+                }
             )
         }
     }
@@ -584,7 +617,10 @@ internal fun ThreeStateCalendar(
                         }
                     }
                 }
+                val calendarOverscroll = com.example.budgetapp.miuix.rememberBookaOverscrollEffect()
                 LazyColumn(
+                    overscrollEffect = calendarOverscroll,
+                    flingBehavior = com.example.budgetapp.miuix.rememberBookaScrollFlingBehavior(calendarOverscroll),
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer { alpha = yearTransition.drawerAlpha }
                         .background(drawerBackground)

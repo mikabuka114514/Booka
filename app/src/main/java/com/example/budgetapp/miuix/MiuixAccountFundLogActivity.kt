@@ -230,6 +230,7 @@ private fun MiuixAccountFundLogScreen(accountId: Int, onBack: () -> Unit) {
         }
 
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

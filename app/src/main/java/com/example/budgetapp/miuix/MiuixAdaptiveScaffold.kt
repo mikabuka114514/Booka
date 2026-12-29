@@ -1,6 +1,7 @@
 package com.example.budgetapp.miuix
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -12,11 +13,17 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,8 +57,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import com.example.budgetapp.design.BookaTheme
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiLargeTopAppBarHost
 import com.example.budgetapp.design.CouiWindowBottomSheetHost
 import com.example.budgetapp.design.CouiWindowDialogHost
 import com.example.budgetapp.design.GlassDialogButton
@@ -59,6 +68,7 @@ import com.example.budgetapp.design.GlassDialogButtonRole
 import com.example.budgetapp.design.GlassIconButton
 import com.example.budgetapp.design.GlassTopAppBar
 import com.example.budgetapp.design.Icon
+import com.example.budgetapp.design.LocalBookaInCouiDialog
 import com.example.budgetapp.design.Scaffold as BookaScaffold
 import com.example.budgetapp.design.Symbol
 import com.example.budgetapp.design.TabRowColors
@@ -72,11 +82,19 @@ import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.rememberCouiImeInsets
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import com.itos.coui.scroll.couiVerticalScroll
+import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.itos.coui.textfield.TextField as CouiTextField
+import com.itos.coui.textfield.UnderlinedTextField as CouiUnderlinedTextField
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
+import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -103,6 +121,39 @@ internal val LocalMiuixInRootScaffold = compositionLocalOf { false }
 
 /** 是否位于应用自己的玻璃弹窗/底部面板内容中（用于把内嵌 TextButton 自动换成官方 GlassDialogButton）。 */
 internal val LocalMiuixInGlassSurface = compositionLocalOf { false }
+
+/**
+ * 双主题 IME 避让：COUI 走官方 [rememberCouiImeInsets]（防 ADJUST_PAN 叠加与弹窗夺焦跳动），
+ * MIUIX 保持原 [imePadding]。
+ */
+@Composable
+internal fun Modifier.bookaImePadding(): Modifier =
+    if (BookaTheme.isCoui) this.windowInsetsPadding(rememberCouiImeInsets())
+    else this.imePadding()
+
+/**
+ * 双主题纵向滚动与回弹：COUI 走官方 [couiVerticalScroll]，MIUIX 保持原 [verticalScroll]。
+ */
+@Composable
+internal fun Modifier.bookaVerticalScroll(state: ScrollState): Modifier =
+    if (BookaTheme.isCoui) this.couiVerticalScroll(state)
+    else this.verticalScroll(state)
+
+/**
+ * 双主题列表越界回弹：每次调用在所属 LazyColumn 内独立创建，严禁跨列表共享。
+ */
+@Composable
+internal fun rememberBookaOverscrollEffect(): OverscrollEffect? =
+    if (BookaTheme.isCoui) rememberCouiOverscrollEffect()
+    else rememberOverscrollEffect()
+
+/**
+ * 双主题列表惯性行为扩展点：COUI-Kit 17.0.3-alpha2 的 `rememberCouiScrollFlingBehavior` 为 internal，
+ * 暂回落默认惯性曲线，待官方公开后在此单点接入（避免 internal 抑制）。
+ */
+@Composable
+internal fun rememberBookaScrollFlingBehavior(@Suppress("UNUSED_PARAMETER") overscrollEffect: OverscrollEffect?): FlingBehavior =
+    ScrollableDefaults.flingBehavior()
 
 /**
  * 在 miuix 越界回弹基础上，滑到页面顶部或底部边界时触发一次轻震（HyperOS/MIUIX 风格）。
@@ -182,12 +233,19 @@ fun TextButton(
                 content = colors.contentColor,
                 disabledContent = colors.disabledContentColor
             )
-            CouiButtonStyle.Secondary -> CouiButtonDefaults.secondaryColors().copy(
-                surface = colors.containerColor,
-                content = colors.contentColor,
-                disabledSurface = colors.disabledContainerColor,
-                disabledContent = colors.disabledContentColor
-            )
+            CouiButtonStyle.Secondary -> if (colors.containerColor == couiScheme.container) {
+                CouiButtonDefaults.secondaryColors().copy(
+                    content = colors.contentColor,
+                    disabledContent = colors.disabledContentColor
+                )
+            } else {
+                CouiButtonDefaults.secondaryColors().copy(
+                    surface = colors.containerColor,
+                    content = colors.contentColor,
+                    disabledSurface = colors.disabledContainerColor,
+                    disabledContent = colors.disabledContentColor
+                )
+            }
         }
         CouiButton(
             modifier = modifier.defaultMinSize(minWidth = minWidth, minHeight = minHeight),
@@ -197,7 +255,12 @@ fun TextButton(
             colors = couiColors,
             contentPadding = insideMargin
         ) {
-            CouiText(text = text, kind = CouiTextKind.Button, maxLines = 1)
+            CouiText(
+                text = text,
+                kind = CouiTextKind.Button,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         return
     }
@@ -237,13 +300,44 @@ fun TextField(
     cornerRadius: Dp = BookaTextFieldDefaults.CornerRadius
 ) {
     if (BookaTheme.isCoui) {
+        val resolvedPlaceholder = label.ifBlank { null }
+        val resolvedMaxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines.coerceAtLeast(1))
+        if (LocalBookaInCouiDialog.current && singleLine) {
+            // ColorOS 弹窗单行输入：使用官方 UnderlinedTextField（水平 0.dp 对齐 Dialog contentPadding），label 作为 placeholder。
+            CouiUnderlinedTextField(
+                modifier = modifier.fillMaxWidth(),
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                readOnly = readOnly,
+                title = null,
+                placeholder = resolvedPlaceholder,
+                clearable = true,
+                clearContentDescription = "清除",
+                contentPadding = PaddingValues(vertical = 15.dp),
+                minLines = 1,
+                maxLines = 1,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                visualTransformation = visualTransformation
+            )
+            return
+        }
         val couiColors = CouiTheme.colorScheme
-        val fieldShape = if (cornerRadius == BookaTextFieldDefaults.CornerRadius) CouiPageDefaults.shape else RoundedCornerShape(cornerRadius)
+        val isDark = CouiTheme.isDark
+        val fieldShape = if (cornerRadius == BookaTextFieldDefaults.CornerRadius) {
+            RoundedCornerShape(14.dp)
+        } else {
+            RoundedCornerShape(cornerRadius)
+        }
+        val fieldBg = couiColors.onSurface.copy(alpha = if (isDark) 0.09f else 0.05f)
+        val fieldBorder = couiColors.outlineVariant
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .clip(fieldShape)
-                .background(couiColors.container)
+                .background(fieldBg)
+                .border(0.5.dp, fieldBorder, fieldShape)
         ) {
             CouiTextField(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -251,9 +345,10 @@ fun TextField(
                 onValueChange = onValueChange,
                 enabled = enabled,
                 readOnly = readOnly,
-                placeholder = label,
+                title = null,
+                placeholder = resolvedPlaceholder,
                 minLines = minLines.coerceAtLeast(1),
-                maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines.coerceAtLeast(1)),
+                maxLines = resolvedMaxLines,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
                 visualTransformation = visualTransformation
@@ -495,31 +590,57 @@ fun MiuixAdaptiveScaffold(
     listState: LazyListState = rememberLazyListState(),
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    useLargeTitle: Boolean = false,
+    couiScrollBehavior: CouiTopAppBarScrollBehavior? = null,
     content: @Composable (PaddingValues, LazyListState) -> Unit
 ) {
     if (BookaTheme.isCoui) {
         val couiBody: @Composable () -> Unit = {
             val bgColor = BookaTheme.colorScheme.background
+            val density = LocalDensity.current
+            val largeScrollBehavior = if (useLargeTitle) {
+                couiScrollBehavior ?: CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
+            } else null
             BookaScaffold(
+                modifier = if (largeScrollBehavior != null) {
+                    Modifier.nestedScroll(largeScrollBehavior.nestedScrollConnection)
+                } else Modifier,
                 containerColor = bgColor,
                 topBar = {
-                    GlassTopAppBar(
-                        title = title,
-                        navigationIcon = {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.ChevronBackward,
-                                contentDescription = "返回",
-                                onClick = onBack,
-                                modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
-                            )
-                        },
-                        actions = actions
-                    )
+                    val navIcon: @Composable () -> Unit = {
+                        MiuixTopBarCircleButton(
+                            symbol = MiuixIcons.Symbol.ChevronBackward,
+                            contentDescription = "返回",
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = MiuixTopBarActionEdgePadding)
+                        )
+                    }
+                    if (largeScrollBehavior != null) {
+                        CouiLargeTopAppBarHost(
+                            title = title,
+                            scrollBehavior = largeScrollBehavior,
+                            navigationIcon = navIcon,
+                            actions = actions
+                        )
+                    } else {
+                        GlassTopAppBar(
+                            title = title,
+                            navigationIcon = navIcon,
+                            actions = actions
+                        )
+                    }
                 },
+                bottomBar = bottomBar,
                 floatingActionButton = floatingActionButton
             ) { innerPadding ->
+                val resolvedPadding = if (largeScrollBehavior != null) {
+                    remember(largeScrollBehavior.state, innerPadding, density) {
+                        largeScrollBehavior.state.contentPadding(innerPadding, density)
+                    }
+                } else innerPadding
                 Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
-                    content(innerPadding, listState)
+                    content(resolvedPadding, listState)
                 }
             }
         }
@@ -621,7 +742,8 @@ fun SmallTitle(
             text = text,
             modifier = modifier.padding(insideMargin),
             kind = CouiTextKind.GroupTitle,
-            color = couiColor
+            color = couiColor,
+            textAlign = TextAlign.Start
         )
     } else {
         MiuixBaseSmallTitle(

@@ -57,7 +57,8 @@ fun MiuixArrowPreference(
     summary: String? = null,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
-    startAction: (@Composable () -> Unit)? = null
+    startAction: (@Composable () -> Unit)? = null,
+    groupEdge: com.example.budgetapp.design.BookaGroupEdge = com.example.budgetapp.design.BookaGroupEdge.Single
 ) {
     val hostView = LocalView.current
     ArrowPreference(
@@ -69,7 +70,8 @@ fun MiuixArrowPreference(
             HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
             onClick()
         },
-        enabled = enabled
+        enabled = enabled,
+        groupEdge = groupEdge
     )
 }
 

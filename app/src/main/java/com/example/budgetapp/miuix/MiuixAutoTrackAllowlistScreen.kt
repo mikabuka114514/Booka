@@ -161,6 +161,7 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
 
     MiuixAdaptiveScaffold(title = "监听范围", onBack = onBack) { paddingValues, listState ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -342,51 +343,49 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
         }
     }
 
-    if (showManualAddDialog) {
-        WindowDialog(
-            show = true,
-            title = "手动添加包名",
-            summary = "输入要纳入白名单的应用包名（如 com.example.bank）",
-            onDismissRequest = { showManualAddDialog = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextField(
-                    value = manualPackageInput,
-                    onValueChange = { manualPackageInput = it },
-                    label = "应用包名",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    WindowDialog(
+        show = showManualAddDialog,
+        title = "手动添加包名",
+        summary = "输入要纳入白名单的应用包名（如 com.example.bank）",
+        onDismissRequest = { showManualAddDialog = false }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextField(
+                value = manualPackageInput,
+                onValueChange = { manualPackageInput = it },
+                label = "应用包名",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showManualAddDialog = false },
+                    modifier = Modifier.weight(1f)
                 )
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showManualAddDialog = false },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "添加",
-                        onClick = {
-                            val pkg = manualPackageInput.trim()
-                            if (pkg.isEmpty() || !pkg.contains('.')) {
-                                MiuixToastHelper.showShort(context, "请输入有效的包名")
-                                return@TextButton
-                            }
-                            if (pkg == context.packageName) {
-                                MiuixToastHelper.showShort(context, "不能添加本应用自身")
-                                return@TextButton
-                            }
-                            toggleUserPackage(pkg, true)
-                            showManualAddDialog = false
-                            MiuixToastHelper.showShort(context, "已加入白名单：$pkg")
-                        },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                TextButton(
+                    text = "添加",
+                    onClick = {
+                        val pkg = manualPackageInput.trim()
+                        if (pkg.isEmpty() || !pkg.contains('.')) {
+                            MiuixToastHelper.showShort(context, "请输入有效的包名")
+                            return@TextButton
+                        }
+                        if (pkg == context.packageName) {
+                            MiuixToastHelper.showShort(context, "不能添加本应用自身")
+                            return@TextButton
+                        }
+                        toggleUserPackage(pkg, true)
+                        showManualAddDialog = false
+                        MiuixToastHelper.showShort(context, "已加入白名单：$pkg")
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

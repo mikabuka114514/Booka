@@ -322,7 +322,7 @@ private fun MiuixDropdownListContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .bookaVerticalScroll(scrollState)
             ) {
                 rows.forEachIndexed { index, row ->
                     DropdownRowItem(

@@ -28,6 +28,7 @@ public final class AppLock {
     private static final String KEY_FAIL_COUNT = "app_lock_fail_count";
     private static final String KEY_LOCK_UNTIL = "app_lock_lockout_until";
     private static final String KEY_BIOMETRIC = "biometric_enabled";
+    private static final String KEY_PRIVACY_MASK = "app_lock_privacy_mask_enabled";
 
     private static final int ITERATIONS = 100_000;
     private static final int SALT_BYTES = 16;
@@ -46,6 +47,17 @@ public final class AppLock {
         if (context == null) return false;
         SharedPreferences p = prefs(context);
         return !isBlank(p.getString(KEY_HASH, "")) || !isBlank(p.getString(KEY_LEGACY, ""));
+    }
+
+    /** 应用进入后台或息屏时是否展示隐私遮罩，默认开启。 */
+    public static boolean isPrivacyMaskEnabled(Context context) {
+        if (context == null) return true;
+        return prefs(context).getBoolean(KEY_PRIVACY_MASK, true);
+    }
+
+    public static void setPrivacyMaskEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        prefs(context).edit().putBoolean(KEY_PRIVACY_MASK, enabled).apply();
     }
 
     /** 设置或清除应用锁密码（空串/null 表示清除并同时关闭生物识别）。 */

@@ -225,6 +225,7 @@ internal fun WidgetPickerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     MiuixAdaptiveScaffold(title = "桌面小部件", onBack = onBack) { paddingValues, _ ->
         LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -319,7 +320,7 @@ private fun WidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(if (MiuixTheme.isCoui) com.itos.coui.layout.CouiPageDefaults.shape else RoundedCornerShape(16.dp))
                     .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                     .padding(12.dp),
                 contentAlignment = Alignment.Center

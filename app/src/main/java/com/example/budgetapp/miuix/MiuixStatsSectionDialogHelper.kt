@@ -65,6 +65,7 @@ object MiuixStatsSectionDialogHelper {
 
     private val sections = listOf(
         SectionMeta("show_overview", "周期环比概览", "总收支、结余、日均与上周期环比涨跌"),
+        SectionMeta("show_total_bills", "总账单与多维排行", "总笔数、最大单笔、历年对比与分类/角色/标签/星期排行"),
         SectionMeta("show_trend", "收支趋势", "收入、支出与净收支趋势图（支持折线 / 柱状切换）"),
         SectionMeta("show_expense_pie", "支出构成", "各消费分类占比环形图"),
         SectionMeta("show_income_pie", "收入构成", "各收入来源占比环形图"),
@@ -169,7 +170,7 @@ object MiuixStatsSectionDialogHelper {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 18.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -182,7 +183,7 @@ object MiuixStatsSectionDialogHelper {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .bookaVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     sections.forEach { item ->

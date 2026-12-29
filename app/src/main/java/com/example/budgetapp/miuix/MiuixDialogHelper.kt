@@ -214,7 +214,7 @@ object MiuixDialogHelper {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 320.dp)
-                                    .verticalScroll(rememberScrollState())
+                                    .bookaVerticalScroll(rememberScrollState())
                                     .padding(bottom = 16.dp)
                             ) {
                                 Text(

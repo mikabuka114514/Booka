@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -347,6 +349,7 @@ fun MiuixSettingsScreen(
                         title = "设置",
                         onBack = onBack,
                         colorMode = colorMode,
+                        useLargeTitle = true,
                         actions = {
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.Search,
@@ -356,7 +359,10 @@ fun MiuixSettingsScreen(
                             )
                         }
                     ) { paddingValues, listState ->
+                        val rootOverscroll = rememberBookaOverscrollEffect()
                         LazyColumn(
+                            overscrollEffect = rootOverscroll,
+                            flingBehavior = rememberBookaScrollFlingBehavior(rootOverscroll),
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
@@ -1311,51 +1317,40 @@ private fun CouiSettingsSearchOverlay(
     onDismissRequest: () -> Unit,
     onOpenRoute: (MiuixSettingsRoute) -> Unit
 ) {
-    val searchState = key(expanded) {
-        com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
-    }
+    val searchState = com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
     var query by remember { mutableStateOf("") }
     val resultsListState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pageColors = com.itos.coui.layout.CouiPageDefaults.themeColors()
+    val searchBackdrop = rememberCouiBackdrop()
     val searchActive = searchState.active || expanded
     if (!searchActive) return
     androidx.activity.compose.BackHandler(enabled = expanded) {
         query = ""
         onDismissRequest()
     }
+    val keyword = query.trim()
+    // API 34+ SearchBar 必须读取不含自身的兄弟节点背景源，避免抛出 "搜索需要显式 backdrop 或独立的顶栏作用域"。
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(pageColors.background)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = statusBarTop + 4.dp)
+                .couiBackdrop(searchBackdrop)
+                .background(pageColors.background)
         ) {
-            com.itos.coui.search.SearchBar(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                state = searchState,
-                query = query,
-                onQueryChange = { query = it },
-                onExpandedChange = { open ->
-                    if (!open) {
-                        query = ""
-                        onDismissRequest()
-                    }
-                },
-                placeholder = "搜索设置",
-                cancelText = "取消",
-                clearDescription = "清除"
-            )
-            val keyword = query.trim()
+            val searchOverscroll = rememberBookaOverscrollEffect()
             LazyColumn(
                 state = resultsListState,
+                overscrollEffect = searchOverscroll,
+                flingBehavior = rememberBookaScrollFlingBehavior(searchOverscroll),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = 8.dp,
+                    top = statusBarTop + 72.dp,
                     bottom = navigationBarBottom + 16.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1386,7 +1381,7 @@ private fun CouiSettingsSearchOverlay(
                                 )
                             } else {
                                 results.forEachIndexed { idx, entry ->
-                                    if (idx > 0) com.itos.coui.layout.Divider()
+                                    if (idx > 0) com.example.budgetapp.design.HorizontalDivider()
                                     ArrowPreference(
                                         title = entry.title,
                                         summary = entry.path,
@@ -1412,5 +1407,24 @@ private fun CouiSettingsSearchOverlay(
                 }
             }
         }
+        com.itos.coui.search.SearchBar(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(top = statusBarTop + 4.dp, start = 12.dp, end = 12.dp, bottom = 6.dp),
+            state = searchState,
+            query = query,
+            onQueryChange = { query = it },
+            onExpandedChange = { open ->
+                if (!open) {
+                    query = ""
+                    onDismissRequest()
+                }
+            },
+            placeholder = "搜索设置",
+            cancelText = "取消",
+            clearDescription = "清除",
+            backdrop = searchBackdrop
+        )
     }
 }
