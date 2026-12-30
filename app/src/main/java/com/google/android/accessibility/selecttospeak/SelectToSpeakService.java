@@ -6683,106 +6683,47 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     /**
-     * 【专版专杀】专门适配拼多多“订单详情 / 支付完成”页面
-     * 从长段落中精准剥离商品名称和最终实付金额，避开优惠券干扰
+     * 适配拼多多「订单详情 / 已签收 / 待收货 / 待发货」页面，复用 PageSnapshot 并走确认窗。
+     * 若识别为单笔拼多多订单详情页但缺少允许状态、处于待付款/已取消/退款或存在金额冲突，
+     * 直接返回 true 阻止兜底误抓优惠价或底部推荐流价格。
      */
     private boolean handlePinduoduoOrderDetailPage(AccessibilityNodeInfo root) {
         if (root == null) return false;
-
-        List<com.example.budgetapp.util.autotrack.PageSnapshot.Node> allNodes = new ArrayList<>();
-        allNodes.addAll(flattenSnapshotNodes(root)); // 展平节点树
-
-        boolean isPddOrderPage = false;
-        String merchant = "";
-        double amount = -1;
-        StringBuilder statusEvidence = new StringBuilder();
-        List<String> amountLines = new ArrayList<>();
-
-        for (int i = 0; i < allNodes.size(); i++) {
-            com.example.budgetapp.util.autotrack.PageSnapshot.Node node = allNodes.get(i);
-            String text = node.getText() != null ? node.getText().toString().trim() : "";
-            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
-            String content = !text.isEmpty() ? text : desc;
-            if (!content.isEmpty()) {
-                if (statusEvidence.length() > 0) statusEvidence.append('\n');
-                statusEvidence.append(content);
-                amountLines.add(content);
-            }
-
-            // 1. 页面特征锁：包含订单编号
-            if (content.contains("订单编号")) {
-                isPddOrderPage = true;
-            }
-
-            // 金额统一在整页扫描结束后按字段语义解析，当前循环只收集证据。
-
-            // 商品名称保留在原始文本中供摘要字段使用，不作为商户名称。
-        }
-
-        // 商户只取明确的交易对手/店铺字段；缺失时保留空值，不把商品名或“拼多多”冒充商户。
-        merchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
-                .extractMerchantIdentity(amountLines);
-        if (merchant.isEmpty()) {
-            merchant = com.example.budgetapp.util.autotrack.LabelValueExtractor
-                    .extractStoreName(amountLines);
-        }
-
-        // 4. 订单页只有出现明确终态成功才允许产生已付款候选。
-        if (isPddOrderPage) {
-            com.example.budgetapp.util.autotrack.NormalizedTransaction.Status status =
-                    com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve(statusEvidence.toString());
-            if (status != com.example.budgetapp.util.autotrack.NormalizedTransaction.Status.SUCCESS) {
-                Log.i(TAG, "拼多多订单详情未确认交易成功（状态=" + status + "），跳过记账候选");
+        java.util.List<String> lines = new ArrayList<>();
+        collectVisibleSnapshotLines(root, lines);
+        com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.Result parsed =
+                com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.parse(lines);
+        if (parsed == null) {
+            if (com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.looksLikeOrderDetailPage(lines)) {
+                Log.i(TAG, "拼多多订单详情未满足状态或唯一实付金额条件，跳过记账候选");
                 return true;
             }
-
-            com.example.budgetapp.util.autotrack.NormalizedTransaction.AmountBreakdown amounts =
-                    com.example.budgetapp.util.autotrack.TransactionAmountResolver.resolve(
-                            amountLines,
-                            status,
-                            com.example.budgetapp.util.autotrack.NormalizedTransaction.Direction.EXPENSE,
-                            "CNY",
-                            "pinduoduo_order_detail");
-            if (amounts.conflict || !amounts.hasActualPaid()) {
-                Log.i(TAG, "拼多多订单详情没有唯一明确实付金额，跳过记账候选");
-                return true;
-            }
-            amount = Double.parseDouble(amounts.actualPaid.toMajorString());
+            return false;
         }
-
-        if (isPddOrderPage && amount > 0) {
-            long now = System.currentTimeMillis();
-            if (now - lastWindowDismissTime < 2500) return true;
-
-            // 不用商品名称或支付应用名回填商户。
-
-            // 防抖签名 (使用最新的 5分钟/300000ms 防重复)
-            String signature = "pdd_order-" + amount + "-" + merchant;
-            if (now - lastRecordTime < 300000 && signature.equals(lastContentSignature)) return true;
-
-            lastRecordTime = now;
-            lastContentSignature = signature;
-
-            // 构造记录标识：时间 + 已识别商户（不使用商品标题作为商户）
-            SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-            final String recordIdentifier = merchant.isEmpty()
-                    ? sdf.format(new Date(now))
-                    : sdf.format(new Date(now)) + " " + merchant;
-
-            final double finalAmount = amount;
-            final long finalTimestamp = now;
-            final String finalCategory = "购物";
-
-            // 订单页通常不显示具体的银行卡，默认用 "拼多多" 传递给底层去挂载资产
-            int autoAssetId = AutoAssetManager.matchAsset(this, "com.xunmeng.pinduoduo", "拼多多");
-
-            // 触发弹窗
-            postConfirmWindow(finalAmount, 0, finalCategory, recordIdentifier, autoAssetId, "¥", finalTimestamp, root);
-
-            return true;
+        String remark = parsed.merchant.isEmpty() ? "拼多多购物" : parsed.merchant;
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
+        item.amount = parsed.amount;
+        item.type = 0;
+        item.category = "购物";
+        item.merchant = parsed.merchant;
+        item.summary = remark;
+        item.remark = remark;
+        item.appName = "拼多多";
+        item.note = "";
+        item.payMethodRaw = parsed.paymentMethod;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(
+                    this, com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.PKG_PINDUODUO, item.payMethodRaw);
         }
-
-        return false;
+        item.fingerprintOrderId = parsed.orderId;
+        item.transactionTime = parsed.transactionTime > 0L ? parsed.transactionTime : System.currentTimeMillis();
+        item.fingerprintTimePrecision = parsed.timePrecision;
+        item.packageName = com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.PKG_PINDUODUO;
+        item.sourceText = String.join("\n", lines);
+        item.confidence = parsed.confidence;
+        openConfirmPopup(this, item);
+        return true;
     }
 
     /**

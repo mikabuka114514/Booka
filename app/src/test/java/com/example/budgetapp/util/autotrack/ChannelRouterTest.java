@@ -119,6 +119,22 @@ public class ChannelRouterTest {
     }
 
     @Test
+    public void pinduoduo_containsOrderDetailKeywordsAndStatuses() {
+        ChannelRule pdd = ChannelRouter.route("com.xunmeng.pinduoduo", null);
+        assertNotNull(pdd);
+        assertEquals("pinduoduo", pdd.id);
+        assertTrue(pdd.isExpenseState("已签收"));
+        assertTrue(pdd.isExpenseState("待收货"));
+        assertTrue(pdd.isExpenseState("待发货"));
+        assertTrue(pdd.isExpenseState("已发货"));
+        assertTrue(pdd.isExpenseState("已付款"));
+        assertTrue(pdd.isExpenseState("交易完成"));
+        assertTrue(pdd.hasBillSignal("已签收\n共优惠¥45\n实付：¥0.01 (免运费)\n订单编号： 261227-100000000000001"));
+        assertFalse("预优惠价格标签不应作为强账单字段",
+                pdd.hasBillSignal("合计拼单价\n¥45.01\n支付方式\n支付宝"));
+    }
+
+    @Test
     public void route_multipleCandidatesFallBackToFirst() {
         // 同一包名注册多个渠道且 Activity 不匹配时，退化为第一个候选
         ChannelRule r = ChannelRouter.route("com.jingdong.app.mall",
