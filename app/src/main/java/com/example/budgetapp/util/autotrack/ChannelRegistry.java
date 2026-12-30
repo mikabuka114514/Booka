@@ -22,6 +22,7 @@ public final class ChannelRegistry {
     public static final String PKG_JD = "com.jingdong.app.mall";
     public static final String PKG_JD_FINANCE = "com.jd.jrapp";
     public static final String PKG_MEITUAN = "com.sankuai.meituan";
+    public static final String PKG_MEITUAN_WAIMAI = "com.sankuai.meituan.takeoutnew";
     public static final String PKG_DIANPING = "com.dianping.v1";
     public static final String PKG_PINDUODUO = "com.xunmeng.pinduoduo";
     public static final String PKG_DOUYIN = "com.ss.android.ugc.aweme";
@@ -228,12 +229,14 @@ public final class ChannelRegistry {
                 .income("退款成功", "已全额退款", "已退款", "退款处理完成，微信已入账",
                         "退款处理完成，支付宝已入账")
                 .expense("支付成功", "先用后付自动扣款成功", "极速支付成功", "自动扣款成功",
-                        "已使用", "已核销")
+                        "已使用", "已核销", "订单已完成", "已完成", "已送达", "订单已送达",
+                        "已取餐", "商家已接单", "骑手已接单", "配送中")
                 .labels(
                         "已优惠¥", "已优惠", "合计", "一口价", "支付渠道", "商家赠送", "准时宝",
                         "美团红包", "优享送", "外卖券", "支付优惠", "提交月付订单", "极速支付",
                         "提交订单", "交易详情", "交易时间", "支付时间", "支付方式", "创建时间",
-                        "退款受理时间", "下单时间", "订单编号", "实付", "实付款",
+                        "退款受理时间", "下单时间", "订单编号", "订单号码", "实付", "实付款",
+                        "配送费", "打包费", "餐盒费", "配送地址", "配送信息",
                         "团购详情", "使用须知", "适用门店", "退款至", "退款", "退款-")
                 .accounts("美团月付", "月付")
                 .activities(
@@ -260,6 +263,7 @@ public final class ChannelRegistry {
                         "com.meituan.android.hotel.reuse.detail.HotelPoiDetailActivity")
                 .build();
         add(PKG_MEITUAN, rule);
+        add(PKG_MEITUAN_WAIMAI, rule);
         add(PKG_DIANPING, rule);
     }
 

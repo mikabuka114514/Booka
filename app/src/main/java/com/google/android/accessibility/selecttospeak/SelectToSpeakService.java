@@ -245,11 +245,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 null,
                 this::handleDouyinPaymentPage);
 
-        // 美团：支付成功页 → 团购订单详情页（精确包名或受控子包前缀）
+        // 美团：支付成功页 → 外卖订单详情页 → 团购订单详情页（精确包名或受控子包前缀）
         registry.register("meituan",
-                com.example.budgetapp.util.autotrack.MeituanOrderDetailParser::isMeituanPackage,
+                com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser::isMeituanPackage,
                 null,
                 this::handleMeituanPaySuccessPage,
+                this::handleMeituanTakeoutOrderDetailPage,
                 this::handleMeituanOrderDetailPage);
 
         // 京东：支付成功页 → 订单详情页
@@ -477,6 +478,38 @@ public class SelectToSpeakService extends AccessibilityService {
                 : root.getPackageName().toString();
         com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
                 com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.buildConfirmItem(
+                        parsed, lines, pkg, System.currentTimeMillis());
+        if (item == null) return false;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(this, pkg, item.payMethodRaw);
+        }
+        openConfirmPopup(this, item);
+        return true;
+    }
+
+    /**
+     * 适配美团外卖「订单详情」页（已完成 / 已送达 / 已取餐 / 商家已接单 / 骑手已接单 / 配送中），
+     * 复用 PageSnapshot 并走确认窗。若命中退款 / 实付 ¥0 / 金额冲突 / 待付款 / 已取消等非目标态，
+     * 直接返回 true 阻止团购解析器或通用兜底误抓。
+     */
+    private boolean handleMeituanTakeoutOrderDetailPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleSnapshotLines(root, lines);
+        com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser.Result parsed =
+                com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser.parse(lines);
+        if (parsed == null) {
+            if (com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser.looksLikeOrderDetailPage(lines)) {
+                Log.i(TAG, "美团外卖订单详情未满足状态或唯一实付金额条件，跳过记账候选");
+                return true;
+            }
+            return false;
+        }
+        String pkg = root.getPackageName() == null
+                ? com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser.PKG_MEITUAN_WAIMAI
+                : root.getPackageName().toString();
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                com.example.budgetapp.util.autotrack.MeituanTakeoutOrderDetailParser.buildConfirmItem(
                         parsed, lines, pkg, System.currentTimeMillis());
         if (item == null) return false;
         if (!item.payMethodRaw.isEmpty()) {
@@ -2534,6 +2567,7 @@ public class SelectToSpeakService extends AccessibilityService {
         if (pkg.contains("pinduoduo")) return "拼多多";
         if (pkg.equals("com.ss.android.ugc.aweme.lite")) return "抖音极速版";
         if (pkg.equals("com.ss.android.ugc.aweme")) return "抖音";
+        if (pkg.equals("com.sankuai.meituan.takeoutnew")) return "美团外卖";
         if (pkg.startsWith("com.sankuai.meituan")) return "美团";
         if (pkg.equals("com.taobao.taobao")) return "淘宝";
         if (pkg.equals("me.ele")) return "饿了么";

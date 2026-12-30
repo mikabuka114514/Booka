@@ -178,6 +178,16 @@ public class ChannelRouterTest {
         assertTrue(meituan.hasBillSignal("已使用\n实付 ¥4.33>\n团购详情\n1190 家适用门店>"));
         assertFalse("我的/个人页不含团购详情账单字段不应命中强账单信号",
                 meituan.hasBillSignal("我的\n待付款\n待使用\n待评价\n退款/售后"));
+
+        ChannelRule waimai = ChannelRouter.route("com.sankuai.meituan.takeoutnew", null);
+        assertNotNull(waimai);
+        assertEquals("meituan", waimai.id);
+        assertTrue(waimai.isExpenseState("订单已完成"));
+        assertTrue(waimai.isExpenseState("已送达"));
+        assertTrue(waimai.isExpenseState("配送中"));
+        assertTrue(waimai.hasBillSignal("订单已完成\n实付 ¥29.00\n配送费 ¥4.00\n打包费 ¥2.00\n订单号码 4012345678901234"));
+        assertFalse("美团外卖我的页不应命中强账单信号",
+                waimai.hasBillSignal("我的\n待付款\n待使用\n待评价\n退款/售后"));
     }
 
     @Test
