@@ -119,6 +119,17 @@ public class ChannelRouterTest {
     }
 
     @Test
+    public void jdMall_containsOrderDetailKeywordsAndTerminalStates() {
+        ChannelRule mall = ChannelRouter.route("com.jingdong.app.mall", null);
+        assertNotNull(mall);
+        assertEquals("jd_mall", mall.id);
+        assertTrue(mall.isExpenseState("已完成"));
+        assertTrue(mall.isExpenseState("交易完成"));
+        assertTrue(mall.hasBillSignal("已完成\n实付款\n共减¥17.96\n合计 ¥15.04\n订单编号\n3701484012082585"));
+        assertTrue(mall.hasBillSignal("交易完成\n先享后付\n合计 ¥0.01\n支付方式\n临近还款 京东白条\n支付时间\n下单时间"));
+    }
+
+    @Test
     public void pinduoduo_containsOrderDetailKeywordsAndStatuses() {
         ChannelRule pdd = ChannelRouter.route("com.xunmeng.pinduoduo", null);
         assertNotNull(pdd);

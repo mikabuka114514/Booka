@@ -38,7 +38,16 @@ public class AssetAccountRulesTest {
         assertEquals("微信零钱", canonical("零钱&红包", "wechat"));
         assertEquals("花呗", canonical("花呗分期", "alipay"));
         assertEquals("花呗", canonical("花呗分期免息", "alipay"));
+        assertEquals("花呗", canonical("花呗(分12期免息)", "alipay"));
         assertEquals("京东白条", canonical("白条", ""));
+        assertEquals("京东白条", canonical("临近还款 京东白条", "jd_mall"));
+        assertEquals("京东白条", canonical("临近还款京东白条", "jd_mall"));
+        assertEquals("京东白条", canonical("临近还款 京东白条(分6期免息)", "jd_mall"));
+        assertEquals("京东白条", canonical("临近还款 京东白条（分12期）", "jd_mall"));
+        assertEquals("京东白条", canonical("京东白条(分3期免息)", "jd_mall"));
+        assertEquals("京东白条", canonical("京东白条(6期)", "jd_mall"));
+        assertEquals("京东白条", canonical("京东白条分6期免息", "jd_mall"));
+        assertEquals("京东白条", canonical("京东白条分6期", "jd_mall"));
         assertEquals("支付宝余额", canonical("支付宝", "alipay"));
     }
 
@@ -47,6 +56,7 @@ public class AssetAccountRulesTest {
         assertEquals("招商银行信用卡(1234)", canonical("招商银行信用卡(1234)&红包", "wechat"));
         assertEquals("招商银行信用卡(1234)", canonical("招商银行信用卡（尾号1234）", "wechat"));
         assertEquals("招商银行信用卡(1234)", canonical("招商银行信用卡(1234)", "wechat"));
+        assertEquals("招商银行信用卡(1234)", canonical("招商银行信用卡(1234)(分6期免息)", "jd_mall"));
         assertEquals("中国农业银行储蓄卡(4085)", canonical("农业银行储蓄卡(4085)", "wechat"));
     }
 
@@ -72,6 +82,9 @@ public class AssetAccountRulesTest {
         // 已有微信「零钱」账户能对上「零钱&红包」
         assertEquals(0, index("零钱&红包", "wechat", "微信零钱", "余额宝"));
         assertEquals(0, index("零钱", "wechat", "微信零钱"));
+        // 京东白条去除「临近还款」标签与分期后缀后应命中已有账户
+        assertEquals(0, index("临近还款 京东白条(分6期免息)", "jd_mall", "京东白条", "微信零钱"));
+        assertEquals(0, index("临近还款 京东白条", "jd_mall", "京东白条", "现金"));
         // 旧版导入留下的脏账户不参与匹配，避免新账单继续挂在脏账户上
         assertEquals(-1, index("账户余额&碰友日立减", "alipay", "账户余额&碰友日立减"));
         assertEquals(-1, index("数字人民币立减", "alipay", "数字人民币立减"));
@@ -100,6 +113,8 @@ public class AssetAccountRulesTest {
         assertEquals("账户余额", AssetAccountRules.normalizeText("账户余额（个人余额）"));
         assertEquals("招商银行信用卡(1234)", AssetAccountRules.normalizeText("招商银行信用卡(尾号1234)"));
         assertEquals("零钱通", AssetAccountRules.normalizeText("零钱通(推荐)"));
+        assertEquals("京东白条", AssetAccountRules.normalizeText("临近还款 京东白条(分6期免息)"));
+        assertEquals("招商银行信用卡(1234)", AssetAccountRules.normalizeText("招商银行信用卡（尾号1234）(分6期免息)"));
         assertTrue(AssetAccountRules.normalizeText("余额宝&红包").contains("&"));
     }
 

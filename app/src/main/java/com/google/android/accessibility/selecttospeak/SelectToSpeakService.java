@@ -251,11 +251,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 null,
                 this::handleMeituanPaySuccessPage);
 
-        // 京东
+        // 京东：支付成功页 → 订单详情页
         registry.register("jd",
                 pkg -> "com.jingdong.app.mall".equals(pkg),
                 null,
-                this::handleJDPaySuccessPage);
+                this::handleJDPaySuccessPage,
+                this::handleJdOrderDetailPage);
 
         // 通义千问：代下单「确认付款」页
         registry.register("qwen",
@@ -6506,6 +6507,50 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         return false;
+    }
+
+    /**
+     * 适配京东「订单详情」页（已完成 / 先享后付已完成 / 白条分期），复用 PageSnapshot 并走确认窗。
+     * 若识别为单笔京东订单详情页但缺少终态、处于待付款/已取消或存在金额冲突，直接返回 true 阻止兜底误抓。
+     */
+    private boolean handleJdOrderDetailPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new ArrayList<>();
+        collectVisibleSnapshotLines(root, lines);
+        com.example.budgetapp.util.autotrack.JdOrderDetailParser.Result parsed =
+                com.example.budgetapp.util.autotrack.JdOrderDetailParser.parse(lines);
+        if (parsed == null) {
+            if (com.example.budgetapp.util.autotrack.JdOrderDetailParser.looksLikeOrderDetailPage(lines)
+                    || com.example.budgetapp.util.autotrack.JdOrderDetailParser.isOrderListPage(lines)) {
+                Log.i(TAG, "京东订单页/订单列表未满足终态或唯一实付金额条件，跳过记账候选");
+                return true;
+            }
+            return false;
+        }
+        String remark = parsed.merchant.isEmpty() ? "京东购物" : parsed.merchant;
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                new com.example.budgetapp.util.autotrack.AutoTrackConfirmItem();
+        item.amount = parsed.amount;
+        item.type = 0;
+        item.category = "购物";
+        item.merchant = parsed.merchant;
+        item.summary = remark;
+        item.remark = remark;
+        item.appName = "京东";
+        item.note = "";
+        item.payMethodRaw = parsed.paymentMethod;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(
+                    this, com.example.budgetapp.util.autotrack.JdOrderDetailParser.PKG_JD, item.payMethodRaw);
+        }
+        item.fingerprintOrderId = parsed.orderId;
+        item.transactionTime = parsed.transactionTime > 0L ? parsed.transactionTime : System.currentTimeMillis();
+        item.fingerprintTimePrecision = parsed.timePrecision;
+        item.packageName = com.example.budgetapp.util.autotrack.JdOrderDetailParser.PKG_JD;
+        item.sourceText = com.example.budgetapp.util.autotrack.JdOrderDetailParser.sanitizeSourceText(lines);
+        item.confidence = parsed.confidence;
+        openConfirmPopup(this, item);
+        return true;
     }
 
     /**

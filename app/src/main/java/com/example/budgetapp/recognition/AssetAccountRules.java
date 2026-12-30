@@ -29,6 +29,12 @@ public final class AssetAccountRules {
     public static final String CHANNEL_ALIPAY = "alipay";
 
     private static final Pattern NO_DIGIT_PAREN = Pattern.compile("[(（][^()（）0-9０-９]{1,12}[)）]");
+    private static final Pattern INSTALLMENT_PAREN = Pattern.compile(
+            "\\((?:分)?\\d{1,2}期[^()]{0,10}\\)");
+    private static final Pattern STATUS_BADGE_PREFIX = Pattern.compile(
+            "^(?:临近还款|即将还款)+");
+    private static final Pattern TRAILING_INSTALLMENT_SUFFIX = Pattern.compile(
+            "(?<=.)(?:分\\d{1,2}期|\\d{1,2}期)(?:免息|无息|贴息)?(?=&|$)");
     private static final Pattern TAIL_LABEL = Pattern.compile(
             "[(（]\\s*(?:尾号|尾數|尾数|末四位|后四位|后4位)?\\s*[:：]?\\s*([0-9０-９]{4})\\s*[)）]");
     private static final Pattern TAIL_ONLY = Pattern.compile("\\((\\d{4})\\)");
@@ -276,6 +282,10 @@ public final class AssetAccountRules {
         String s = sb.toString().trim().replaceAll("\\s+", "");
         // 「账户余额(个人余额)」「微信零钱(推荐)」这类说明性括号不影响账户归属；带数字的尾号括号保留。
         s = NO_DIGIT_PAREN.matcher(s).replaceAll("");
+        // 去掉「临近还款」等账单状态角标前缀（如「临近还款 京东白条(分6期免息)」）
+        s = STATUS_BADGE_PREFIX.matcher(s).replaceAll("");
+        // 去掉分期括号说明（如「(分6期免息)」「(12期)」），保留4位银行卡尾号括号
+        s = INSTALLMENT_PAREN.matcher(s).replaceAll("");
         Matcher tailMatcher = TAIL_LABEL.matcher(s);
         StringBuffer tailBuf = new StringBuffer();
         while (tailMatcher.find()) {
@@ -284,7 +294,9 @@ public final class AssetAccountRules {
             tailMatcher.appendReplacement(tailBuf, Matcher.quoteReplacement("(" + digits + ")"));
         }
         tailMatcher.appendTail(tailBuf);
-        return tailBuf.toString().trim();
+        s = tailBuf.toString().trim();
+        // 去掉无括号的分期尾缀（如「京东白条分6期免息」「花呗12期」）
+        return TRAILING_INSTALLMENT_SUFFIX.matcher(s).replaceAll("").trim();
     }
 
     private static String toAsciiDigits(String s) {
