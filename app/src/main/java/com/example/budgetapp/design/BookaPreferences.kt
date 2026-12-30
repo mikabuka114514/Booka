@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu as CouiMenu
 import com.itos.coui.menu.couiMenuAnchor
 import com.itos.coui.menu.rememberCouiMenuAnchor
+import com.itos.coui.radiobutton.RadioButton as CouiRadioButton
 import com.itos.coui.switch.Switch as CouiSwitch
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
@@ -40,6 +42,8 @@ import com.itos.coui.theme.CouiTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference as MiuixGlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference as MiuixArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonLocation as MiuixRadioButtonLocation
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference as MiuixRadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference as MiuixSwitchPreference
 
 /** COUI 多项 Group 首尾 2.dp 内边距规则标记（Single 表示单项分组，不额外加 2.dp）。 */
@@ -204,6 +208,78 @@ fun SwitchPreference(
                     enabled = enabled,
                     loading = loading,
                     loadingDescription = loadingDescription
+                )
+            }
+        )
+    }
+}
+
+@Composable
+fun RadioButtonPreference(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single
+) {
+    if (!BookaTheme.isCoui) {
+        MiuixRadioButtonPreference(
+            title = title,
+            selected = selected,
+            onClick = onClick,
+            modifier = modifier,
+            summary = summary,
+            startAction = startAction,
+            radioButtonLocation = MiuixRadioButtonLocation.End,
+            enabled = enabled
+        )
+    } else {
+        val colors = CouiPageDefaults.themeColors()
+        val source = remember { MutableInteractionSource() }
+        // 官方 COUI 整行单选写法：Item 省略 onClick，共享 interactionSource，尾随纯绘制 RadioButton。
+        CouiItem(
+            modifier = modifier
+                .applyGroupEdgeMinHeight(groupEdge)
+                .couiButtonFeedback(CouiTheme.isDark, source, enabled, list = true)
+                .selectable(
+                    selected = selected,
+                    interactionSource = source,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onClick
+                ),
+            enabled = enabled,
+            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
+                groupEdgePadding(groupEdge)
+            } else {
+                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
+            },
+            icon = startAction,
+            title = {
+                CouiText(
+                    text = title,
+                    kind = CouiTextKind.ItemTitle,
+                    color = if (enabled) colors.title else colors.disabled
+                )
+            },
+            summary = if (!summary.isNullOrBlank()) {
+                {
+                    CouiText(
+                        text = summary,
+                        kind = CouiTextKind.ItemSummary,
+                        color = if (enabled) colors.summary else colors.disabled
+                    )
+                }
+            } else null,
+            trailing = {
+                CouiRadioButton(
+                    modifier = Modifier.size(24.dp),
+                    selected = selected,
+                    enabled = enabled
                 )
             }
         )

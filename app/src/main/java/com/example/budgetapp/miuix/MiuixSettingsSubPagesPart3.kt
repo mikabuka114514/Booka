@@ -24,13 +24,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.AiWriting
+import top.yukonga.miuix.kmp.icon.symbol.Cycle
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Help
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.MindMap
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +106,10 @@ import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.IconButton
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.ArrowPreference
+import com.example.budgetapp.design.BasicComponent
+import com.example.budgetapp.design.BookaGroupEdge
 import com.example.budgetapp.design.GlassDropdownPreference
+import com.example.budgetapp.design.RadioButtonPreference
 import com.example.budgetapp.design.SwitchPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.itos.coui.button.CouiButtonStyle
@@ -347,12 +366,14 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "启用 AI 记账",
                             summary = "通过文本、图片或语音智能解析账单",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Ai, Color(0xFF7B61FF)) },
                             checked = enabled,
                             onCheckedChange = { enabled = it }
                         )
                         SwitchPreference(
                             title = "截图自动保存为照片备注",
                             summary = "AI 识图记账时自动保存原截图到照片备注目录",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Photos, Color(0xFF24B54B)) },
                             checked = screenshotAutoSave,
                             onCheckedChange = {
                                 screenshotAutoSave = it
@@ -362,6 +383,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "保存对话历史记录",
                             summary = "开启后自动保存 AI 记账助手对话，默认不保存",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF2F7BFF)) },
                             checked = saveChatHistory,
                             onCheckedChange = {
                                 saveChatHistory = it
@@ -371,6 +393,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "显示预设问题",
                             summary = "在 AI 记账助手显示快捷提问胶囊，关闭后更简洁",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Help, Color(0xFF14B8A6)) },
                             checked = showPresetQuestions,
                             onCheckedChange = {
                                 showPresetQuestions = it
@@ -380,6 +403,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "允许模型思考",
                             summary = "开启后不再对混合推理模型（如 Qwen3/Qwen4）关闭思考，可能增加响应耗时",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.MindMap, Color(0xFF5B6DF6)) },
                             checked = allowModelThinking,
                             onCheckedChange = {
                                 allowModelThinking = it
@@ -389,6 +413,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "展示思考过程",
                             summary = "在 AI 调用点旁显示「思考过程」入口，点击可查看推理内容",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Show, Color(0xFFFF8F1F)) },
                             checked = showThinkingProcess,
                             onCheckedChange = {
                                 showThinkingProcess = it
@@ -441,6 +466,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                             backdrop = LocalMiuixBackdrop.current,
                             title = "快速填充预设",
                             summary = if (presetIndex == 0) "不覆盖已填写的 API Key" else presets[presetIndex].second,
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Tune, Color(0xFF2F7BFF)) },
                             items = presets.map { it.first },
                             selectedIndex = presetIndex,
                             headerText = "快速填充预设",
@@ -708,6 +734,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiModelManager()),
                             title = "模型预设管理",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFF14B8A6)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiModelManager())
                                     ?: context.startActivity(Intent(context, AiModelManagerActivity::class.java))
@@ -716,6 +743,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiCategoryRule),
                             title = "AI 分类关键字规则",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.AiWriting, Color(0xFF2F7BFF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiCategoryRule)
                                     ?: context.startActivity(Intent(context, AiCategoryRuleActivity::class.java))
@@ -724,6 +752,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiPromptEditor),
                             title = "AI 识别提示词编辑",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Edit, Color(0xFF7B61FF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiPromptEditor)
                                     ?: context.startActivity(Intent(context, AiPromptEditorActivity::class.java))
@@ -732,6 +761,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账配置指南",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFFFF8F1F)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiGuide)
                                     ?: context.startActivity(Intent(context, AiGuideActivity::class.java))
@@ -1138,436 +1168,164 @@ object MiuixAssistantManagerEntry {
     }
 }
 
+internal enum class AutoTrackPrimaryMode {
+    OFF,
+    ACCESSIBILITY,
+    HYPEROS_XIAOAI,
+    COLOROS_GLEANER
+}
+
+internal fun currentAutoTrackPrimaryMode(context: Context): AutoTrackPrimaryMode = when {
+    XiaoAiHookConfig.isColorOsGleanerEnabled(context) -> AutoTrackPrimaryMode.COLOROS_GLEANER
+    XiaoAiHookConfig.isEnabled(context) && XiaoAiHookConfig.isAutoBookkeepingEnabled(context) ->
+        AutoTrackPrimaryMode.HYPEROS_XIAOAI
+    AssistantConfig(context).isEnabled -> AutoTrackPrimaryMode.ACCESSIBILITY
+    else -> AutoTrackPrimaryMode.OFF
+}
+
+internal fun applyAutoTrackPrimaryMode(context: Context, mode: AutoTrackPrimaryMode) {
+    val config = AssistantConfig(context)
+    when (mode) {
+        AutoTrackPrimaryMode.OFF -> {
+            config.isEnabled = false
+            XiaoAiHookConfig.setAutoBookkeepingEnabled(context, false)
+            XiaoAiHookConfig.setColorOsGleanerEnabled(context, false)
+        }
+        AutoTrackPrimaryMode.ACCESSIBILITY -> {
+            config.isEnabled = true
+            XiaoAiHookConfig.setAutoBookkeepingEnabled(context, false)
+            XiaoAiHookConfig.setColorOsGleanerEnabled(context, false)
+        }
+        AutoTrackPrimaryMode.HYPEROS_XIAOAI -> {
+            config.isEnabled = false
+            XiaoAiHookConfig.setEnabled(context, true)
+            XiaoAiHookConfig.setAutoBookkeepingEnabled(context, true)
+            XiaoAiHookConfig.setColorOsGleanerEnabled(context, false)
+        }
+        AutoTrackPrimaryMode.COLOROS_GLEANER -> {
+            config.isEnabled = false
+            XiaoAiHookConfig.setAutoBookkeepingEnabled(context, false)
+            XiaoAiHookConfig.setColorOsGleanerEnabled(context, true)
+        }
+    }
+}
+
+internal fun autoTrackPrimaryModeLabel(mode: AutoTrackPrimaryMode): String = when (mode) {
+    AutoTrackPrimaryMode.OFF -> "已关闭"
+    AutoTrackPrimaryMode.ACCESSIBILITY -> "通用无障碍"
+    AutoTrackPrimaryMode.HYPEROS_XIAOAI -> "HyperOS 小爱接管"
+    AutoTrackPrimaryMode.COLOROS_GLEANER -> "ColorOS 智慧数据感知"
+}
+
+internal fun isPaymentNotificationListenerGranted(context: Context): Boolean = try {
+    androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context)
+        .contains(context.packageName)
+} catch (_: Throwable) {
+    false
+}
+
+internal fun autoTrackSupplementLabels(context: Context): List<String> = buildList {
+    if (SmsBillParser.isEnabled(context)) add("银行短信")
+    if (SmsBillParser.isClipboardIntakeEnabled(context)) add("复制短信")
+    if (currentAutoTrackPrimaryMode(context) != AutoTrackPrimaryMode.OFF &&
+        isPaymentNotificationListenerGranted(context)
+    ) {
+        add("支付通知")
+    }
+}
+
+internal fun autoTrackEntrySummary(context: Context): String {
+    val modeLabel = autoTrackPrimaryModeLabel(currentAutoTrackPrimaryMode(context))
+    val extras = autoTrackSupplementLabels(context)
+    return if (extras.isEmpty()) modeLabel else "$modeLabel · ${extras.joinToString("、")}"
+}
+
+@Composable
+internal fun SettingsGroupHeader(title: String, @Suppress("UNUSED_PARAMETER") subtitle: String? = null) {
+    SmallTitle(text = title)
+}
+
+internal fun readSystemProp(key: String): String = runCatching {
+    val cls = Class.forName("android.os.SystemProperties")
+    val get = cls.getMethod("get", String::class.java)
+    (get.invoke(null, key) as? String).orEmpty().trim()
+}.getOrDefault("")
+
+internal fun detectCurrentRomPlatform(): String {
+    val oplusRom = readSystemProp("ro.build.version.oplusrom")
+    val hyperOs = readSystemProp("ro.mi.os.version.name")
+    val manufacturer = android.os.Build.MANUFACTURER.lowercase(Locale.ROOT)
+    return when {
+        oplusRom.isNotEmpty() || manufacturer.contains("oppo") || manufacturer.contains("oneplus") || manufacturer.contains("realme") -> "ColorOS"
+        hyperOs.isNotEmpty() -> "HyperOS"
+        else -> "其他 Android"
+    }
+}
+
+internal fun installedPackageVersion(context: Context, packageName: String): String? = runCatching {
+    @Suppress("DEPRECATION")
+    context.packageManager.getPackageInfo(packageName, 0).versionName
+}.getOrNull()
+
+internal fun isVersionAtLeast(version: String?, minVersion: String): Boolean {
+    if (version.isNullOrBlank()) return false
+    val curParts = version.split('.').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+    val minParts = minVersion.split('.').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
+    val len = maxOf(curParts.size, minParts.size)
+    for (i in 0 until len) {
+        val c = curParts.getOrElse(i) { 0 }
+        val m = minParts.getOrElse(i) { 0 }
+        if (c != m) return c > m
+    }
+    return true
+}
+
+internal fun handleShizukuKeepAliveToggle(
+    context: Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    checked: Boolean
+) {
+    if (!checked) return
+    if (ShizukuManager.hasShizukuPermission()) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                com.example.budgetapp.keepalive.PrivilegedKeepAliveHelper.grantViaShizuku(
+                    context.applicationContext
+                )
+            }
+            if (result.ok) {
+                context.getSharedPreferences("assistant_settings", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("shizuku_keep_alive_enabled", true)
+                    .apply()
+                if (!XiaoAiHookConfig.isColorOsGleanerEnabled(context) &&
+                    !(XiaoAiHookConfig.isEnabled(context) && XiaoAiHookConfig.isAutoBookkeepingEnabled(context))
+                ) {
+                    AssistantConfig(context).isEnabled = true
+                }
+                MiuixToastHelper.showShort(context.applicationContext, "后台保护与无障碍权限已静默激活！")
+            } else {
+                MiuixToastHelper.showShort(
+                    context.applicationContext,
+                    result.message.ifBlank { "激活失败，请检查 Shizuku 权限及 ADB 权限" }
+                )
+            }
+        }
+    } else if (ShizukuManager.isShizukuAvailable()) {
+        ShizukuManager.requestPermission(1001)
+        MiuixToastHelper.showShort(context, "请在 Shizuku 弹窗中允许授权")
+    } else {
+        MiuixToastHelper.showShort(context, "请先启动 Shizuku 服务")
+    }
+}
+
 @Composable
 internal fun MiuixAssistantManagerScreen(
     onToggleShizuku: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    val navigator = LocalMiuixSettingsNavigator.current
-    val config = remember { AssistantConfig(context) }
-    val assistantSp = remember { context.getSharedPreferences("assistant_settings", Context.MODE_PRIVATE) }
-
-    var autoTrack by remember { mutableStateOf(config.isEnabled) }
-    var smsBillEnabled by remember { mutableStateOf(SmsBillParser.isEnabled(context)) }
-    var smsDeliveryMode by remember { mutableIntStateOf(SmsBillParser.getDeliveryMode(context)) }
-    var clipboardSmsEnabled by remember { mutableStateOf(SmsBillParser.isClipboardIntakeEnabled(context)) }
-    var assetsEnabled by remember { mutableStateOf(config.isAssetsEnabled) }
-    var detailsEnabled by remember { mutableStateOf(config.isDetailsEnabled) }
-    var vectorEnabled by remember { mutableStateOf(VectorConfig.isEnabled(context)) }
-    var pendingVectorEnable by remember { mutableStateOf(false) }
-    var packTick by remember { mutableIntStateOf(0) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                packTick++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val vectorPackReady = remember(packTick) {
-        FeaturePackManager.isInstalled(context, FeaturePackManager.Pack.VECTOR)
-    }
-    val ocrPackUpdateAvailable = remember(packTick) {
-        FeaturePackManager.isUpdateAvailable(context, FeaturePackManager.Pack.OCR)
-    }
-    val ocrInstalledVersion = remember(packTick) {
-        FeaturePackManager.getInstalledVersion(context, FeaturePackManager.Pack.OCR)
-    }
-    LaunchedEffect(packTick, vectorPackReady, pendingVectorEnable) {
-        if (pendingVectorEnable && vectorPackReady) {
-            pendingVectorEnable = false
-            vectorEnabled = true
-            VectorConfig.setEnabled(context, true)
-            com.example.budgetapp.vector.BgeEmbedder.get(context).warmUpAsync()
-            MiuixToastHelper.showShort(context, "向量模型组件已就绪，已开启本地向量智能分类")
-        }
-    }
-    var xiaoAiEnabled by remember { mutableStateOf(XiaoAiHookConfig.isEnabled(context)) }
-    var xiaoAiAutoBk by remember { mutableStateOf(XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) }
-    var xiaoAiFallbackAi by remember { mutableStateOf(XiaoAiHookConfig.isFallbackAiEnabled(context)) }
-    var xiaoAiRedirectThreeFinger by remember { mutableStateOf(XiaoAiHookConfig.isRedirectThreeFingerEnabled(context)) }
-    var hyperAiEnabled by remember { mutableStateOf(HyperAiConfig.isEnabled(context)) }
-    val hyperAiStatus = remember(hyperAiEnabled, packTick) {
-        when {
-            !hyperAiEnabled -> "已关闭，识图走 PP-OCRv6 / ML Kit"
-            HyperAiOcrEngine.isAvailable() ->
-                "系统 OCR 桥接已就绪 · " + HyperAiConfig.getOcrSummary(context)
-            else -> "未检测到桥接：需在 LSPosed 勾选 com.xiaomi.aicr 并重启该应用 · " +
-                HyperAiConfig.getOcrSummary(context)
-        }
-    }
-    var shizukuEnabled by remember { mutableStateOf(assistantSp.getBoolean("shizuku_keep_alive_enabled", false)) }
-    val shizukuStatus = remember(shizukuEnabled, packTick) {
-        when {
-            ShizukuManager.hasShizukuPermission() -> "Shizuku 已授权"
-            else -> "未授权或未运行"
-        }
-    }
-    val smsPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val granted = grants[Manifest.permission.RECEIVE_SMS] == true
-        if (granted) {
-            SmsBillParser.setEnabled(context, true)
-            smsBillEnabled = true
-            MiuixToastHelper.showShort(context, "已开启银行短信自动记账")
-        } else {
-            SmsBillParser.setEnabled(context, false)
-            smsBillEnabled = false
-            MiuixToastHelper.showLong(context, "未授予短信权限，无法开启短信记账")
-        }
-    }
-
-    MiuixAdaptiveScaffold(
-        title = "记账助手设置",
-        onBack = onBack
-    ) { paddingValues, listState ->
-        LazyColumn(
-            overscrollEffect = rememberBookaOverscrollEffect(),
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = paddingValues.calculateTopPadding() + 12.dp,
-                bottom = paddingValues.calculateBottomPadding() + 16.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-                item {
-                    SmallTitle(text = "核心模块")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        SwitchPreference(
-                            title = "无障碍自动记账",
-                            summary = if (xiaoAiEnabled && xiaoAiAutoBk) {
-                                "已由小爱自动记账接管（开启本项将自动停用小爱自动记账接管）"
-                            } else {
-                                "监听微信/支付宝等支付页面自动弹出记账"
-                            },
-                            checked = autoTrack,
-                            onCheckedChange = {
-                                autoTrack = it
-                                config.isEnabled = it
-                                if (it && xiaoAiAutoBk) {
-                                    xiaoAiAutoBk = false
-                                    XiaoAiHookConfig.setAutoBookkeepingEnabled(context, false)
-                                    MiuixToastHelper.showShort(context, "已开启无障碍自动记账，并自动停用小爱自动记账接管")
-                                }
-                            }
-                        )
-                        SwitchPreference(
-                            title = "银行短信自动记账",
-                            summary = "读取银行动账短信并提示核对记账，需授予短信权限；可选通知栏、弹出式、实况通知或弹窗核对",
-                            checked = smsBillEnabled,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.RECEIVE_SMS
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        SmsBillParser.setEnabled(context, true)
-                                        smsBillEnabled = true
-                                        MiuixToastHelper.showShort(context, "已开启银行短信自动记账")
-                                    } else {
-                                        smsBillEnabled = false
-                                        val permissions = mutableListOf(
-                                            Manifest.permission.RECEIVE_SMS,
-                                            Manifest.permission.READ_SMS
-                                        )
-                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                        smsPermissionLauncher.launch(permissions.toTypedArray())
-                                    }
-                                } else {
-                                    SmsBillParser.setEnabled(context, false)
-                                    smsBillEnabled = false
-                                    MiuixToastHelper.showShort(context, "已关闭银行短信自动记账")
-                                }
-                            }
-                        )
-                        SwitchPreference(
-                            title = "复制短信自动识别",
-                            summary = "复制银行/支付动账短信后打开或切回软件，纯本地自动识别并按所选核对方式提示（无需短信权限）",
-                            checked = clipboardSmsEnabled,
-                            onCheckedChange = { checked ->
-                                SmsBillParser.setClipboardIntakeEnabled(context, checked)
-                                clipboardSmsEnabled = checked
-                                MiuixToastHelper.showShort(
-                                    context,
-                                    if (checked) "已开启复制短信自动识别" else "已关闭复制短信自动识别"
-                                )
-                            }
-                        )
-                        if (smsBillEnabled || clipboardSmsEnabled) {
-                            val smsModeOrder = listOf(
-                                SmsBillParser.DELIVERY_NOTIFICATION,
-                                SmsBillParser.DELIVERY_HEADS_UP,
-                                SmsBillParser.DELIVERY_LIVE,
-                                SmsBillParser.DELIVERY_POPUP
-                            )
-                            val liveIslandAvailable = remember { SuperIslandNotifier.isIslandAvailable(context) }
-                            GlassDropdownPreference(
-                                backdrop = LocalMiuixBackdrop.current,
-                                title = "短信核对方式",
-                                summary = when (smsDeliveryMode) {
-                                    SmsBillParser.DELIVERY_POPUP ->
-                                        "识别到动账短信后直接弹出记账确认窗"
-                                    SmsBillParser.DELIVERY_HEADS_UP ->
-                                        "以横幅弹出「待记账 · 金额」，稍后自动收起，不打断当前操作"
-                                    SmsBillParser.DELIVERY_LIVE ->
-                                        if (liveIslandAvailable) {
-                                            "以实况通知（超级岛 / 流体云）常驻展示，点击即可核对入账"
-                                        } else {
-                                            "当前设备不支持实况通知，将以弹出式通知展示"
-                                        }
-                                    else ->
-                                        "通知栏提示「待记账 · 点击核对入账」，可一键忽略，不打断当前操作"
-                                },
-                                items = listOf("通知栏核对", "弹出式通知", "实况通知", "直接弹窗核对"),
-                                selectedIndex = smsModeOrder.indexOf(smsDeliveryMode).coerceAtLeast(0),
-                                onSelectedIndexChange = { idx ->
-                                    val normalized = smsModeOrder.getOrElse(idx) {
-                                        SmsBillParser.DELIVERY_NOTIFICATION
-                                    }
-                                    SmsBillParser.setDeliveryMode(context, normalized)
-                                    smsDeliveryMode = normalized
-                                    if (normalized != SmsBillParser.DELIVERY_POPUP
-                                        && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
-                                        && ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        MiuixToastHelper.showShort(context, "尚未授予通知权限，核对时将退回直接弹窗")
-                                    } else if (normalized == SmsBillParser.DELIVERY_LIVE
-                                        && !SuperIslandNotifier.isIslandAvailable(context)
-                                    ) {
-                                        MiuixToastHelper.showShort(context, "当前设备不支持实况通知，将以弹出式通知展示")
-                                    }
-                                }
-                            )
-                        }
-                        SwitchPreference(
-                            title = "显示资产模块",
-                            summary = "在底部导航栏显示资产管理页",
-                            checked = assetsEnabled,
-                            onCheckedChange = {
-                                assetsEnabled = it
-                                config.isAssetsEnabled = it
-                            }
-                        )
-                        SwitchPreference(
-                            title = "显示明细模块",
-                            summary = "在底部导航栏显示账单明细页",
-                            checked = detailsEnabled,
-                            onCheckedChange = {
-                                detailsEnabled = it
-                                config.isDetailsEnabled = it
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    SmallTitle(text = "智能增强与保活")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        SwitchPreference(
-                            title = "本地向量智能分类",
-                            summary = if (vectorPackReady) {
-                                "离线语义模型自动预测账单分类"
-                            } else {
-                                "需先下载约 ${FeaturePackManager.Pack.VECTOR.approximateSize()} 向量模型组件，点击开启后前往下载"
-                            },
-                            checked = vectorEnabled && vectorPackReady,
-                            onCheckedChange = {
-                                if (it && !vectorPackReady) {
-                                    pendingVectorEnable = true
-                                    vectorEnabled = false
-                                    MiuixToastHelper.showShort(context, "向量模型组件未下载，正在打开下载页面…")
-                                    navigator?.invoke(MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, true))
-                                        ?: FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, true)
-                                } else {
-                                    pendingVectorEnable = false
-                                    vectorEnabled = it
-                                    VectorConfig.setEnabled(context, it)
-                                    if (it) {
-                                        com.example.budgetapp.vector.BgeEmbedder.get(context).warmUpAsync()
-                                    }
-                                }
-                            }
-                        )
-                        ArrowPreference(
-                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.VectorLearning),
-                            title = "向量学习与样本管理",
-                            summary = if (vectorPackReady) null else "向量模型组件未下载，进入后可查看下载状态",
-                            onClick = {
-                                navigator?.invoke(MiuixSettingsRoute.VectorLearning)
-                                    ?: context.startActivity(Intent(context, VectorLearningActivity::class.java))
-                            }
-                        )
-                        ArrowPreference(
-                            modifier = Modifier.navTransitionSource(
-                                MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, false)
-                            ),
-                            title = "离线识别组件",
-                            summary = if (ocrPackUpdateAvailable) {
-                                "OCR 组件有新版本 v${FeaturePackManager.Pack.OCR.version} 可更新" +
-                                    "（已安装 v$ocrInstalledVersion），点击查看，不会自动下载"
-                            } else {
-                                "向量模型 / OCR 组件按需下载与离线包导入"
-                            },
-                            onClick = {
-                                navigator?.invoke(
-                                    MiuixSettingsRoute.FeaturePack(FeaturePackManager.Pack.VECTOR.id, false)
-                                ) ?: FeaturePackActivity.start(context, FeaturePackManager.Pack.VECTOR, false)
-                            }
-                        )
-                        SwitchPreference(
-                            title = "澎湃 OS 小爱 AI 记账劫持",
-                            summary = "需在 LSPosed 中启用本模块并勾选小爱/钱包",
-                            checked = xiaoAiEnabled,
-                            onCheckedChange = {
-                                xiaoAiEnabled = it
-                                XiaoAiHookConfig.setEnabled(context, it)
-                            }
-                        )
-                        if (xiaoAiEnabled) {
-                            SwitchPreference(
-                                title = "接管小爱自动记账",
-                                summary = "同步微信/支付宝/短信/美团等自动记账；开启后停用无障碍自动记账以防重复",
-                                checked = xiaoAiAutoBk,
-                                onCheckedChange = {
-                                    xiaoAiAutoBk = it
-                                    XiaoAiHookConfig.setAutoBookkeepingEnabled(context, it)
-                                    if (it && autoTrack) {
-                                        autoTrack = false
-                                        config.isEnabled = false
-                                        MiuixToastHelper.showShort(context, "已开启小爱自动记账接管，并自动停用本应用无障碍自动记账")
-                                    }
-                                }
-                            )
-                            SwitchPreference(
-                                title = "未触发小爱记账时转内置 AI",
-                                summary = "三指上滑未命中原生记账时，改用 AI 识别截图并弹出确认窗",
-                                checked = xiaoAiFallbackAi,
-                                onCheckedChange = {
-                                    xiaoAiFallbackAi = it
-                                    XiaoAiHookConfig.setFallbackAiEnabled(context, it)
-                                    if (it && xiaoAiRedirectThreeFinger) {
-                                        xiaoAiRedirectThreeFinger = false
-                                        XiaoAiHookConfig.setRedirectThreeFingerEnabled(context, false)
-                                        MiuixToastHelper.showShort(context, "已开启 AI 兜底，并自动关闭三指直接跳转")
-                                    }
-                                }
-                            )
-                            SwitchPreference(
-                                title = "三指上滑直接跳截图识账",
-                                summary = "拦截三指上滑的小爱记忆入口，直接打开 booka://ai-scan；需在 LSPosed 勾选「系统框架」并重启",
-                                checked = xiaoAiRedirectThreeFinger,
-                                onCheckedChange = {
-                                    xiaoAiRedirectThreeFinger = it
-                                    XiaoAiHookConfig.setRedirectThreeFingerEnabled(context, it)
-                                    if (it && xiaoAiFallbackAi) {
-                                        xiaoAiFallbackAi = false
-                                        XiaoAiHookConfig.setFallbackAiEnabled(context, false)
-                                        MiuixToastHelper.showShort(context, "已开启三指直接跳转，并自动关闭 AI 兜底")
-                                    }
-                                }
-                            )
-                        }
-                        SwitchPreference(
-                            title = "澎湃 AI 系统识图",
-                            summary = hyperAiStatus,
-                            checked = hyperAiEnabled,
-                            onCheckedChange = {
-                                hyperAiEnabled = it
-                                HyperAiConfig.setEnabled(context, it)
-                            }
-                        )
-                        SwitchPreference(
-                            title = "Shizuku 无障碍保活",
-                            summary = shizukuStatus,
-                            checked = shizukuEnabled,
-                            onCheckedChange = {
-                                shizukuEnabled = it
-                                assistantSp.edit().putBoolean("shizuku_keep_alive_enabled", it).apply()
-                                onToggleShizuku(it)
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    SmallTitle(text = "自动记账规则")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTagSettings),
-                            title = "分类规则",
-                            summary = "按关键词与金额区间自动归类",
-                            onClick = {
-                                navigator?.invoke(MiuixSettingsRoute.AutoTagSettings)
-                                    ?: context.startActivity(Intent(context, AutoTagSettingsActivity::class.java))
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    SmallTitle(text = "关键字与系统权限")
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            modifier = Modifier.navTransitionSource(MiuixSettingsRoute.KeywordSetting),
-                            title = "收支关键字管理",
-                            onClick = {
-                                navigator?.invoke(MiuixSettingsRoute.KeywordSetting)
-                                    ?: context.startActivity(Intent(context, KeywordSettingActivity::class.java))
-                            }
-                        )
-                        ArrowPreference(
-                            title = "系统无障碍服务设置",
-                            onClick = {
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                } catch (_: Exception) {
-                                    MiuixToastHelper.showShort(context, "无法打开无障碍设置")
-                                }
-                            }
-                        )
-                        ArrowPreference(
-                            title = "支付通知监听授权",
-                            summary = "收到支付宝/微信/闲鱼到账通知时弹出记账确认",
-                            onClick = {
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                                } catch (_: Exception) {
-                                    MiuixToastHelper.showShort(context, "无法打开通知使用权设置")
-                                }
-                            }
-                        )
-                        ArrowPreference(
-                            title = "系统悬浮窗权限设置",
-                            onClick = {
-                                try {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                    )
-                                } catch (_: Exception) {
-                                    MiuixToastHelper.showShort(context, "无法打开悬浮窗设置")
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
+    // 兼容保留原有入口与路由，统一委托到合并后的「自动记账」单页
+    MiuixAutoTrackScreen(onBack = onBack, onToggleShizuku = onToggleShizuku)
 }
 
 // =====================================================================
@@ -1899,6 +1657,7 @@ internal fun MiuixRecurringTransactionScreen(
                                 SwitchPreference(
                                     title = "${rule.category ?: "未分类"}  $sign$sym${String.format(Locale.US, "%.2f", rule.amount)}",
                                     summary = summary,
+                                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.Timer, Color(0xFF14B8A6)) },
                                     checked = rule.isEnabled,
                                     onCheckedChange = { checked ->
                                         AppDatabase.databaseWriteExecutor.execute {
@@ -2017,6 +1776,7 @@ internal fun MiuixRecurringTransactionScreen(
                             GlassDropdownPreference(
                                 backdrop = LocalMiuixBackdrop.current,
                                 title = "分类",
+                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFFFF8F1F)) },
                                 items = cats,
                                 selectedIndex = catIdx.coerceIn(0, cats.lastIndex),
                                 onSelectedIndexChange = { catIdx = it }
@@ -2025,6 +1785,7 @@ internal fun MiuixRecurringTransactionScreen(
                         GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "关联资产",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFF24B54B)) },
                             items = assetLabels,
                             selectedIndex = assetIdx.coerceIn(0, assetLabels.lastIndex),
                             onSelectedIndexChange = { assetIdx = it }
@@ -2032,6 +1793,7 @@ internal fun MiuixRecurringTransactionScreen(
                         GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "周期单位",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Cycle, Color(0xFF2F7BFF)) },
                             items = unitLabels,
                             selectedIndex = unitIdx,
                             onSelectedIndexChange = { unitIdx = it }

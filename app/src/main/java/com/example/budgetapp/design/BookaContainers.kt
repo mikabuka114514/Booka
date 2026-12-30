@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -167,12 +171,14 @@ fun Surface(
 fun BasicComponent(
     title: String,
     summary: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startAction: (@Composable () -> Unit)? = null
 ) {
     if (BookaTheme.isCoui) {
         val colors = CouiPageDefaults.themeColors()
         CouiItem(
             modifier = modifier,
+            icon = startAction,
             title = { CouiText(text = title, kind = CouiTextKind.ItemTitle, color = colors.title) },
             summary = if (!summary.isNullOrBlank()) {
                 { CouiText(text = summary, kind = CouiTextKind.ItemSummary, color = colors.summary) }
@@ -181,19 +187,26 @@ fun BasicComponent(
         return
     }
     val scheme = BookaTheme.colorScheme
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = title, style = BookaTheme.textStyles.headline2, color = scheme.onSurface)
-        if (!summary.isNullOrBlank()) {
-            Text(
-                text = summary,
-                style = BookaTheme.textStyles.footnote1,
-                color = scheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+        if (startAction != null) {
+            startAction()
+            Spacer(modifier = Modifier.width(16.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = BookaTheme.textStyles.headline2, color = scheme.onSurface)
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = BookaTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
         }
     }
 }

@@ -129,6 +129,21 @@ internal fun <T : NavKey> MiuixNavStackHost(
                 entry<MiuixSettingsRoute.TagManager> { content(it as T) }
         entry<MiuixSettingsRoute.RecordManagement> { content(it as T) }
         entry<MiuixSettingsRoute.AutoTrack> { content(it as T) }
+        entry<MiuixSettingsRoute.AiHub> { content(it as T) }
+        entry<MiuixSettingsRoute.CategoryTagGroup> { content(it as T) }
+        entry<MiuixSettingsRoute.AssetTransferGroup> { content(it as T) }
+        entry<MiuixSettingsRoute.ScheduleReconcileGroup> { content(it as T) }
+        entry<MiuixSettingsRoute.BookkeepingPrefs> { content(it as T) }
+        entry<MiuixSettingsRoute.AppearanceDisplay> { content(it as T) }
+        entry<MiuixSettingsRoute.NotificationReminder> { content(it as T) }
+        entry<MiuixSettingsRoute.DataBackupGroup> { content(it as T) }
+        entry<MiuixSettingsRoute.BackgroundServiceGroup> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackColorOs> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackHyperOs> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackRecognition> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackFillConfirm> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackRules> { content(it as T) }
+        entry<MiuixSettingsRoute.AutoTrackPermissions> { content(it as T) }
         entry<MiuixSettingsRoute.WidgetPicker> { content(it as T) }
         entry<MiuixSettingsRoute.FeatureCenter> { content(it as T) }
         entry<MiuixSettingsRoute.AiFeatureCenter> { content(it as T) }
@@ -252,6 +267,21 @@ sealed interface MiuixSettingsRoute : NavKey {
         data object TagManager : MiuixSettingsRoute
     data object RecordManagement : MiuixSettingsRoute
     data object AutoTrack : MiuixSettingsRoute
+    data object AiHub : MiuixSettingsRoute
+    data object CategoryTagGroup : MiuixSettingsRoute
+    data object AssetTransferGroup : MiuixSettingsRoute
+    data object ScheduleReconcileGroup : MiuixSettingsRoute
+    data object BookkeepingPrefs : MiuixSettingsRoute
+    data object AppearanceDisplay : MiuixSettingsRoute
+    data object NotificationReminder : MiuixSettingsRoute
+    data object DataBackupGroup : MiuixSettingsRoute
+    data object BackgroundServiceGroup : MiuixSettingsRoute
+    data object AutoTrackColorOs : MiuixSettingsRoute
+    data object AutoTrackHyperOs : MiuixSettingsRoute
+    data object AutoTrackRecognition : MiuixSettingsRoute
+    data object AutoTrackFillConfirm : MiuixSettingsRoute
+    data object AutoTrackRules : MiuixSettingsRoute
+    data object AutoTrackPermissions : MiuixSettingsRoute
     data object WidgetPicker : MiuixSettingsRoute
     data object FeatureCenter : MiuixSettingsRoute
     data object AiFeatureCenter : MiuixSettingsRoute
