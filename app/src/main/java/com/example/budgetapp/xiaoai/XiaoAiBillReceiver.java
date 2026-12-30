@@ -36,7 +36,8 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         if (!XiaoAiHookConfig.ACTION_XIAOAI_BILL_BASIC.equals(action)
                 && !XiaoAiHookConfig.ACTION_XIAOAI_BILL_DETAIL.equals(action)
-                && !XiaoAiHookConfig.ACTION_XIAOAI_SCREENSHOT_FALLBACK.equals(action)) {
+                && !XiaoAiHookConfig.ACTION_XIAOAI_SCREENSHOT_FALLBACK.equals(action)
+                && !XiaoAiHookConfig.ACTION_COLOROS_GLEANER_BILL.equals(action)) {
             return;
         }
 
@@ -47,14 +48,21 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             return;
         }
 
-        if (!XiaoAiHookConfig.isEnabled(context)) {
-            Log.d(TAG, "XiaoAi hijack disabled in settings, ignoring action=" + action);
-            return;
-        }
-        boolean fromAutoBookkeeping = intent.getBooleanExtra(XiaoAiHookConfig.EXTRA_SOURCE_AUTO_BOOKKEEPING, false);
-        if (fromAutoBookkeeping && !XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) {
-            Log.d(TAG, "XiaoAi auto-bookkeeping hijack disabled in settings, ignoring");
-            return;
+        if (XiaoAiHookConfig.ACTION_COLOROS_GLEANER_BILL.equals(action)) {
+            if (!XiaoAiHookConfig.isColorOsGleanerEnabled(context)) {
+                Log.d(TAG, "ColorOS gleaner hijack disabled in settings, ignoring");
+                return;
+            }
+        } else {
+            if (!XiaoAiHookConfig.isEnabled(context)) {
+                Log.d(TAG, "XiaoAi hijack disabled in settings, ignoring action=" + action);
+                return;
+            }
+            boolean fromAutoBookkeeping = intent.getBooleanExtra(XiaoAiHookConfig.EXTRA_SOURCE_AUTO_BOOKKEEPING, false);
+            if (fromAutoBookkeeping && !XiaoAiHookConfig.isAutoBookkeepingEnabled(context)) {
+                Log.d(TAG, "XiaoAi auto-bookkeeping hijack disabled in settings, ignoring");
+                return;
+            }
         }
 
         final Context appContext = context.getApplicationContext();
@@ -82,6 +90,11 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         req.realtime = true;
         req.receivedAt = System.currentTimeMillis();
         String billId = "";
+        String coordPkg = "";
+        String coordChannelHint = "";
+        double coordAmount = 0d;
+        int coordTxType = -1;
+        long coordNow = req.receivedAt;
 
         if (XiaoAiHookConfig.ACTION_XIAOAI_SCREENSHOT_FALLBACK.equals(action)) {
             if (!XiaoAiHookConfig.isFallbackAiEnabled(context)) return;
@@ -137,11 +150,17 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
             long timestamp = parseSubTitleTime(subTitle);
             long now = System.currentTimeMillis();
             boolean subtitleHasTime = subTitle != null && subTitle.matches(".*\\d.*");
-            String raw = (title + "\n" + (subTitle == null ? "" : subTitle) + "\n"
-                    + (appName == null ? "" : appName) + (TextUtils.isEmpty(billId) ? "" : "\n订单号：" + billId)).trim();
             String channel = detectChannel(fromApp, appName, rawPayload, title);
             String pkg = channelToPackage(channel, fromApp);
             String accountHint = channelToDisplayName(channel);
+            String trimmedAppName = appName == null ? "" : appName.trim();
+            String displayAppName = !TextUtils.isEmpty(accountHint)
+                    ? accountHint
+                    : (com.example.budgetapp.util.autotrack.MerchantNameFilter.isPackageName(trimmedAppName)
+                            ? "" : trimmedAppName);
+            String raw = (title
+                    + (TextUtils.isEmpty(subTitle) ? "" : "\n" + subTitle)
+                    + (TextUtils.isEmpty(displayAppName) ? "" : "\n" + displayAppName)).trim();
             req.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
                     .fromRecognizedFields(
                             amount,
@@ -174,6 +193,11 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                     ? accountHint
                     : (TextUtils.isEmpty(appName) ? "小爱" : appName);
             req.sourceName = "小爱基础卡片";
+            coordPkg = pkg;
+            coordChannelHint = !TextUtils.isEmpty(accountHint) ? accountHint : channel;
+            coordAmount = amount;
+            coordTxType = txType;
+            coordNow = now;
             if (txType == 0) req.ledgerId = com.example.budgetapp.aa.AaQuickRecordHelper.resolveActiveTakeoverLedgerIdSync(context);
         } else if (XiaoAiHookConfig.ACTION_XIAOAI_BILL_DETAIL.equals(action)) {
             String detailJsonStr = intent.getStringExtra(XiaoAiHookConfig.EXTRA_DETAIL_JSON);
@@ -194,7 +218,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 String rawNote = item.optString("note", "").trim();
                 String categoryName = item.optString("categoryName", "").trim();
                 int fromApp = item.optInt("fromApp", 0);
-                String raw = (rawNote + "\n" + categoryName + (TextUtils.isEmpty(billId) ? "" : "\n订单号：" + billId)).trim();
+                String raw = (rawNote + (TextUtils.isEmpty(categoryName) ? "" : "\n" + categoryName)).trim();
                 String channel = detectChannel(fromApp, "", detailJsonStr, rawNote);
                 String pkg = channelToPackage(channel, fromApp);
                 String accountHint = channelToDisplayName(channel);
@@ -228,18 +252,91 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 req.packageName = pkg;
                 req.appName = !TextUtils.isEmpty(accountHint) ? accountHint : "小米钱包";
                 req.sourceName = "小爱账单详情";
+                coordPkg = pkg;
+                coordChannelHint = !TextUtils.isEmpty(accountHint) ? accountHint : channel;
+                coordAmount = amountCents / 100.0;
+                coordTxType = txType;
+                coordNow = System.currentTimeMillis();
                 if (txType == 0) req.ledgerId = com.example.budgetapp.aa.AaQuickRecordHelper.resolveActiveTakeoverLedgerIdSync(context);
             } catch (Throwable t) {
                 Log.w(TAG, "parse XiaoAi detail json failed", t);
                 return;
             }
+        } else if (XiaoAiHookConfig.ACTION_COLOROS_GLEANER_BILL.equals(action)) {
+            String indexData = intent.getStringExtra(XiaoAiHookConfig.EXTRA_INDEX_DATA);
+            String sceneData = intent.getStringExtra(XiaoAiHookConfig.EXTRA_SCENE_DATA);
+            long now = System.currentTimeMillis();
+            GleanerBillParser.ParsedGleanerBill parsed = GleanerBillParser.parse(indexData, sceneData, now);
+            if (parsed == null) {
+                return;
+            }
+            String channel = detectChannel(0, parsed.appName, parsed.packageName, parsed.paymentSource);
+            String pkg = !TextUtils.isEmpty(parsed.packageName) ? parsed.packageName : channelToPackage(channel, 0);
+            String accountHint = !TextUtils.isEmpty(parsed.paymentMethod)
+                    ? parsed.paymentMethod
+                    : channelToDisplayName(channel);
+            req.normalizedTransaction = com.example.budgetapp.util.autotrack.NormalizedTransactionAdapter
+                    .fromRecognizedFields(
+                            parsed.amount,
+                            parsed.txType,
+                            parsed.merchant,
+                            parsed.product,
+                            parsed.timestampMs > 0L ? parsed.timestampMs : now,
+                            parsed.timePrecision,
+                            parsed.rawText,
+                            req.sourceKind,
+                            pkg,
+                            "智慧数据感知",
+                            now,
+                            parsed.billId,
+                            "",
+                            accountHint,
+                            "",
+                            parsed.paymentSource,
+                            parsed.status);
+            if (!TextUtils.isEmpty(parsed.category)) {
+                req.fixedCategoryHint = parsed.category;
+                req.fixedCategorySource = "智慧数据感知";
+            }
+            int uniqueAssetId = resolveUniqueChannelAssetId(context, channel);
+            if (uniqueAssetId > 0) {
+                req.assetIdHint = uniqueAssetId;
+            }
+            req.rawText = parsed.rawText;
+            req.packageName = pkg;
+            req.appName = !TextUtils.isEmpty(parsed.appName) ? parsed.appName : "智慧数据感知";
+            req.sourceName = "智慧数据感知";
+            coordPkg = pkg;
+            String resolvedSourceChannel = com.example.budgetapp.util.autotrack.NotificationPaymentRules
+                    .resolvePaymentChannel(parsed.paymentSource);
+            if (!resolvedSourceChannel.isEmpty()) {
+                coordChannelHint = resolvedSourceChannel;
+            } else {
+                String resolvedMethodChannel = com.example.budgetapp.util.autotrack.NotificationPaymentRules
+                        .resolvePaymentChannel(parsed.paymentMethod);
+                coordChannelHint = !resolvedMethodChannel.isEmpty() ? resolvedMethodChannel : channel;
+            }
+            coordAmount = parsed.amount;
+            coordTxType = parsed.txType;
+            coordNow = now;
+            if (parsed.txType == 0) {
+                req.ledgerId = com.example.budgetapp.aa.AaQuickRecordHelper.resolveActiveTakeoverLedgerIdSync(context);
+            }
         } else {
             return;
         }
 
+        boolean isColorOsGleaner = XiaoAiHookConfig.ACTION_COLOROS_GLEANER_BILL.equals(action);
+        String logPkg = isColorOsGleaner ? XiaoAiHookConfig.TARGET_GLEANER_PKG : XiaoAiHookConfig.TARGET_VOICEASSIST_PKG;
+        String logPrefix = isColorOsGleaner ? "智慧数据感知 → " : "小爱 → ";
+        // 在提交引擎前先登记协同键（包名 + 支付渠道），避免 AI 耗时超 3s 或跨通道时通知兜底失配
+        if (coordAmount > 0d && coordTxType >= 0) {
+            com.example.budgetapp.util.autotrack.NotificationPaymentRules
+                    .recordNonNotificationConfirm(coordPkg, coordChannelHint, coordAmount, coordTxType, coordNow);
+        }
         java.util.List<com.example.budgetapp.automation.AutoAccountingEngine.Result> results =
                 com.example.budgetapp.automation.AutoAccountingEngine.process(context, req);
-        if (!TextUtils.isEmpty(billId) && results != null) {
+        if (!isColorOsGleaner && !TextUtils.isEmpty(billId) && results != null) {
             for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
                 if (r != null && r.isPosted() && r.transaction != null && r.transaction.id > 0) {
                     XiaoAiBillStore.bindBillId(context, billId, r.transaction.id);
@@ -250,7 +347,7 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         if (results != null) {
             for (com.example.budgetapp.automation.AutoAccountingEngine.Result r : results) {
                 if (r != null) {
-                    logTrack(context, "小爱 → " + r.action + " / " + r.reason);
+                    logTrack(context, logPkg, logPrefix + r.action + " / " + r.reason);
                     final com.example.budgetapp.util.autotrack.AutoTrackConfirmItem confirmItem = r.confirmItem;
                     if (confirmItem != null) {
                         new Handler(Looper.getMainLooper()).post(
@@ -314,9 +411,13 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
                 + (rawPayload == null ? "" : rawPayload));
         if (combined.contains("微信") || combined.contains("com.tencent.mm")) return "wechat";
         if (combined.contains("支付宝") || combined.contains("com.eg.android.AlipayGphone")) return "alipay";
-        if (combined.contains("云闪付")) return "unionpay";
-        if (combined.contains("美团")) return "meituan";
-        if (combined.contains("抖音")) return "douyin";
+        if (combined.contains("云闪付") || combined.contains("com.unionpay")) return "unionpay";
+        if (combined.contains("美团外卖") || combined.contains("com.sankuai.meituan.takeoutnew")) return "meituan";
+        if (combined.contains("美团") || combined.contains("com.sankuai.meituan")) return "meituan";
+        if (combined.contains("大众点评") || combined.contains("com.dianping.v1")) return "dianping";
+        if (combined.contains("拼多多") || combined.contains("com.xunmeng.pinduoduo")) return "pinduoduo";
+        if (combined.contains("京东") || combined.contains("com.jingdong.app.mall")) return "jd";
+        if (combined.contains("抖音") || combined.contains("com.ss.android.ugc.aweme")) return "douyin";
         return "";
     }
 
@@ -324,6 +425,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         if ("alipay".equals(channel)) return "com.eg.android.AlipayGphone";
         if ("wechat".equals(channel)) return "com.tencent.mm";
         if ("meituan".equals(channel)) return "com.sankuai.meituan";
+        if ("dianping".equals(channel)) return "com.dianping.v1";
+        if ("pinduoduo".equals(channel)) return "com.xunmeng.pinduoduo";
+        if ("jd".equals(channel)) return "com.jingdong.app.mall";
         if ("taobao".equals(channel)) return "com.taobao.taobao";
         if ("unionpay".equals(channel)) return "com.unionpay";
         if ("douyin".equals(channel)) return "com.ss.android.ugc.aweme";
@@ -335,6 +439,9 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
         if ("alipay".equals(channel)) return "支付宝";
         if ("unionpay".equals(channel)) return "云闪付";
         if ("meituan".equals(channel)) return "美团";
+        if ("dianping".equals(channel)) return "大众点评";
+        if ("pinduoduo".equals(channel)) return "拼多多";
+        if ("jd".equals(channel)) return "京东";
         if ("douyin".equals(channel)) return "抖音";
         return "";
     }
@@ -439,8 +546,12 @@ public class XiaoAiBillReceiver extends BroadcastReceiver {
     }
 
     private void logTrack(Context context, String msg) {
+        logTrack(context, XiaoAiHookConfig.TARGET_VOICEASSIST_PKG, msg);
+    }
+
+    private void logTrack(Context context, String pkg, String msg) {
         Log.i(TAG, msg);
-        AutoTrackLogManager.addLog(XiaoAiHookConfig.TARGET_VOICEASSIST_PKG, msg);
+        AutoTrackLogManager.addLog(pkg, msg);
         AutoTrackLogManager.saveLogsToDisk(context);
     }
 }

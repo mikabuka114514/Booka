@@ -147,7 +147,8 @@ public final class LabelValueExtractor {
 
     /** 只提取明确的商户/交易对手字段，不读取商品标题或商品说明。 */
     public static String extractMerchantIdentity(List<String> lines) {
-        return extractByLabels(lines, EXPLICIT_MERCHANT_LABELS);
+        String merchant = extractByLabels(lines, EXPLICIT_MERCHANT_LABELS);
+        return NotificationPaymentRules.isIgnoredRecipient(merchant) ? "" : merchant;
     }
 
     /** 单独提取门店/店铺名称，供 MerchantIdentity.storeName 使用。 */
@@ -162,7 +163,9 @@ public final class LabelValueExtractor {
 
     /** 单独提取付款工具/银行卡标签，保留“零钱/余额”等正常账户名称。 */
     public static String extractPaymentInstrument(List<String> lines) {
-        return extractRawFieldByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+        String raw = extractRawFieldByLabels(lines, PAYMENT_INSTRUMENT_LABELS);
+        if (NotificationPaymentRules.isIgnoredPaymentInstrument(raw)) return "";
+        return NotificationPaymentRules.stripBalanceSuffix(raw);
     }
 
     private static final int MAX_RAW_VALUE_LEN = 80;

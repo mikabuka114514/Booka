@@ -25,12 +25,12 @@ public final class TransactionStatusResolver {
     };
 
     private static final String[] FAILED = {
-            "支付失败", "付款失败", "交易失败", "扣款失败",
+            "支付失败", "付款失败", "交易失败", "扣款失败", "还款失败",
             "交易关闭", "订单关闭", "已关闭"
     };
 
     private static final String[] CANCELLED = {
-            "支付已取消", "订单已取消", "已取消", "交易撤销", "已撤销", "扣款撤销"
+            "支付已取消", "订单已取消", "已取消", "交易撤销", "已撤销", "扣款撤销", "已解冻"
     };
 
     private static final String[] REFUND_PENDING = {
@@ -54,6 +54,7 @@ public final class TransactionStatusResolver {
     private static final String[] PRE_PAYMENT_OR_PENDING = {
             "待付款", "待支付", "未付款", "未支付", "立即支付", "确认支付",
             "确认付款", "去支付", "等待支付", "请完成支付",
+            "等待付款", "等待对方付款", "收款中", "冻结成功",
             "待对方收款", "等待对方收款", "待扣款", "等待扣款"
     };
 

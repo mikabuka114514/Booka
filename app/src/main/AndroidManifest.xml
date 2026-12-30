@@ -1082,6 +1082,7 @@
                 <action android:name="${applicationId}.ACTION_XIAOAI_BILL_BASIC" />
                 <action android:name="${applicationId}.ACTION_XIAOAI_BILL_DETAIL" />
                 <action android:name="${applicationId}.ACTION_XIAOAI_SCREENSHOT_FALLBACK" />
+                <action android:name="${applicationId}.ACTION_COLOROS_GLEANER_BILL" />
             </intent-filter>
         </receiver>
 

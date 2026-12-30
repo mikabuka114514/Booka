@@ -647,6 +647,8 @@ public class SelectToSpeakService extends AccessibilityService {
                         SelectToSpeakService.this, packageName, config, getPackageName(), SKIP_SYSTEM_PACKAGES)) {
                     return;
                 }
+                com.example.budgetapp.util.autotrack.PaymentSourceAppTracker
+                        .markForegroundPackage(packageName, System.currentTimeMillis());
 
                 // ======= 敏感页硬中止（必须先于节点树日志捕获，防止密码/验证码落盘）=======
                 // 明确密码 / 验证码 / 安全键盘等敏感页与读取异常跳过：均不进入任何页面处理器，不抓取节点日志，也不触发 OCR；后者不标入口页冷却。
@@ -691,6 +693,10 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.autotrack.PageSnapshot scanSnapshot =
                         com.example.budgetapp.util.autotrack.PageSnapshot.capture(rootNode);
                 activeScanSnapshot = scanSnapshot;
+                if (com.example.budgetapp.util.autotrack.PaymentSourceAppTracker.isTrackedSourcePackage(packageName)) {
+                    com.example.budgetapp.util.autotrack.PaymentSourceAppTracker
+                            .capturePreludeFromLines(packageName, scanSnapshot.collectVisibleLines(), System.currentTimeMillis());
+                }
 
 //                // ==========================================
 //                // 【测试阶段临时添加】如果是微信，则打印整棵节点树
@@ -3184,6 +3190,12 @@ public class SelectToSpeakService extends AccessibilityService {
     public static void openConfirmPopup(
             Context context, com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item) {
         if (context == null || item == null) return;
+        if (!"NOTIFICATION".equalsIgnoreCase(item.sourceKind)) {
+            String channelHint = ((item.payMethodRaw == null ? "" : item.payMethodRaw)
+                    + " " + (item.appName == null ? "" : item.appName)).trim();
+            com.example.budgetapp.util.autotrack.NotificationPaymentRules
+                    .recordNonNotificationConfirm(item.packageName, channelHint, item.amount, item.type, System.currentTimeMillis());
+        }
         applyHistoricalContextWarning(item);
         Context appContext = context.getApplicationContext();
         long nowElapsed = SystemClock.elapsedRealtime();

@@ -20,6 +20,8 @@ import com.example.budgetapp.util.autotrack.TransactionStatusResolver;
 import com.example.budgetapp.util.autotrack.LabelValueExtractor;
 import com.example.budgetapp.util.autotrack.MerchantRules;
 import com.example.budgetapp.util.autotrack.MerchantNameFilter;
+import com.example.budgetapp.util.autotrack.NotificationPaymentRules;
+import com.example.budgetapp.util.autotrack.PaymentSourceAppTracker;
 import com.example.budgetapp.util.autotrack.BankAppCatalog;
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService;
 
@@ -31,6 +33,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 支付/到账通知监听服务：实现“支付后 1–2 秒内触发记账确认”。
@@ -39,6 +44,8 @@ import java.util.Set;
  * {@code com.android.systemui} 文本送给云端 AI 造成超时、限流或误拒。</p>
  */
 public class PaymentNotificationListenerService extends NotificationListenerService {
+
+    private static final String TAG = "PaymentNotifyListener";
 
     /** 仅吸收同一条系统通知实例的极短重复回调（2 秒）；不同新通知按 sbn.getKey() 区分，不再用 60 秒文案键吞单。 */
     private static final long DEDUP_WINDOW_MS = 2_000L;
@@ -51,6 +58,7 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 RecognitionRulePack.PKG_WECHAT,
                 RecognitionRulePack.PKG_IDLEFISH,
                 RecognitionRulePack.PKG_UNIONPAY,
+                com.example.budgetapp.util.autotrack.ChannelRegistry.PKG_UNIONPAY_TSM,
                 RecognitionRulePack.PKG_JD,
                 RecognitionRulePack.PKG_PINDUODUO,
                 RecognitionRulePack.PKG_DOUYIN,
@@ -66,6 +74,13 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         ALLOWED_PACKAGES = Collections.unmodifiableSet(packages);
     }
 
+    private static final ScheduledExecutorService DELAYED_NOTIFY_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "booka-notify-delay");
+                t.setDaemon(true);
+                return t;
+            });
+
     private final Map<String, Long> recentMap = Collections.synchronizedMap(
             new LinkedHashMap<String, Long>(32, 0.75f, true) {
                 @Override
@@ -78,7 +93,11 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null) return;
-        if (!new com.example.budgetapp.util.AssistantConfig(this).isEnabled()) return;
+        boolean a11yEnabled = new com.example.budgetapp.util.AssistantConfig(this).isEnabled();
+        boolean gleanerEnabled = com.example.budgetapp.xiaoai.XiaoAiHookConfig.isColorOsGleanerEnabled(this);
+        boolean xiaoAiEnabled = com.example.budgetapp.xiaoai.XiaoAiHookConfig.isEnabled(this)
+                && com.example.budgetapp.xiaoai.XiaoAiHookConfig.isAutoBookkeepingEnabled(this);
+        if (!a11yEnabled && !gleanerEnabled && !xiaoAiEnabled) return;
         final String pkg = sbn.getPackageName();
         if (pkg == null || !ALLOWED_PACKAGES.contains(pkg)) return;
 
@@ -94,9 +113,14 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
 
         String combined = (title + "\n" + body).trim();
         if (combined.length() < 4) return;
+        // 余额宝内部转入/转出、余额充值、实时提现等资金搬砖噪音直接跳过
+        if (NotificationPaymentRules.isInternalBalanceTransfer(combined)) return;
 
         // 本地规则快速过滤：仅处理包含明确收支/到账语义的通知
         int direction = detectDirection(pkg, combined);
+        if (direction < 0) {
+            direction = NotificationPaymentRules.detectDirection(pkg, title, body);
+        }
         if (direction < 0) return;
 
         List<String> notificationLines = new ArrayList<>();
@@ -123,11 +147,17 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                 : NormalizedTransaction.Direction.EXPENSE;
         NormalizedTransaction.AmountBreakdown amounts = TransactionAmountResolver.resolve(
                 notificationLines, status, txDirection, "CNY", "payment_notification");
+        if (amounts.conflict) return;
         NormalizedTransaction.Money resolvedAmount = refundSuccess
                 ? amounts.refund
                 : (direction == 1 ? amounts.actualReceived : amounts.actualPaid);
-        if (amounts.conflict || resolvedAmount == null || resolvedAmount.getMinorUnits() <= 0L) return;
-        double amount = Double.parseDouble(resolvedAmount.toMajorString());
+        double amount;
+        if (resolvedAmount != null && resolvedAmount.getMinorUnits() > 0L) {
+            amount = Double.parseDouble(resolvedAmount.toMajorString());
+        } else {
+            amount = NotificationPaymentRules.extractAmount(pkg, title, body);
+            if (amount <= 0d) return;
+        }
 
         long now = System.currentTimeMillis();
         // 优先使用系统通知实例唯一 key：新来的一条同额同文案通知 key 不同，不会被误吞；
@@ -145,11 +175,58 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         int txType = refundSuccess ? 1 : direction;
         String bankName = BankAppCatalog.displayName(pkg);
         String merchant = extractMerchant(notificationLines, bankName);
+        if (merchant.isEmpty()) {
+            merchant = NotificationPaymentRules.extractMerchant(pkg, title, body);
+        }
+        String productTitle = LabelValueExtractor.extractProductTitle(notificationLines);
+        String categoryHint = "";
+        boolean usedGenericSourceFallback = false;
+        boolean isAlipayOrUnionPay = RecognitionRulePack.PKG_ALIPAY.equals(pkg)
+                || RecognitionRulePack.PKG_UNIONPAY.equals(pkg)
+                || com.example.budgetapp.util.autotrack.ChannelRegistry.PKG_UNIONPAY_TSM.equals(pkg);
+        if (merchant.isEmpty() && txType == 0 && isAlipayOrUnionPay) {
+            usedGenericSourceFallback = true;
+            String actualChannel = PaymentSourceAppTracker.channelFromPackage(pkg);
+            PaymentSourceAppTracker.SourceAttribution src =
+                    PaymentSourceAppTracker.resolveRecentSourceForChannel(actualChannel, now);
+            if (src != null) {
+                merchant = src.fallbackRecipient;
+                categoryHint = src.category;
+                if (productTitle.isEmpty()) {
+                    if (!src.productName.isEmpty() && !src.skuName.isEmpty()) {
+                        productTitle = src.productName + " " + src.skuName;
+                    } else if (!src.productName.isEmpty()) {
+                        productTitle = src.productName;
+                    } else if (!src.skuName.isEmpty()) {
+                        productTitle = src.skuName;
+                    }
+                }
+            }
+        }
+        if (categoryHint.isEmpty()) {
+            if (NotificationPaymentRules.shouldClassifyAsTransfer(
+                    matchedStateForHint(refundSuccess, statusNeedsReview, direction),
+                    merchant,
+                    productTitle,
+                    "")
+                    || NotificationPaymentRules.isWechatRedPacketOrGroupCollect(combined)) {
+                categoryHint = "转账";
+            }
+        }
         String acquirerName = LabelValueExtractor.extractAcquirerName(notificationLines);
         String sourceInstitutionName = bankName == null ? "" : bankName;
         String account = LabelValueExtractor.extractPaymentInstrument(notificationLines);
+        if (account.isEmpty()) {
+            account = NotificationPaymentRules.extractPaymentMethod(pkg, title, body);
+        }
         long[] parsedTime = com.example.budgetapp.util.autotrack.TimeRules
                 .parseBillTimeWithPrecision(notificationLines, now);
+        if (parsedTime[1] == com.example.budgetapp.util.autotrack.TimeRules.PRECISION_NONE) {
+            long fallbackTime = NotificationPaymentRules.extractTimeMs(pkg, title, body, now);
+            if (fallbackTime > 0L) {
+                parsedTime = new long[]{fallbackTime, com.example.budgetapp.util.autotrack.TimeRules.PRECISION_MINUTE};
+            }
+        }
         String matchedState = refundSuccess
                 ? "退款成功"
                 : (statusNeedsReview ? "" : (direction == 1 ? "通知到账/收款成功" : "通知支付成功"));
@@ -160,11 +237,15 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         req.packageName = pkg;
         req.appName = appLabel(pkg);
         req.rawText = combined;
+        if (!categoryHint.isEmpty()) {
+            req.fixedCategoryHint = categoryHint;
+            req.fixedCategorySource = usedGenericSourceFallback ? "来源应用归因" : "规则分类";
+        }
         req.normalizedTransaction = NormalizedTransactionAdapter.fromRecognizedFields(
                 amount,
                 txType,
                 merchant,
-                "",
+                productTitle,
                 parsedTime[0],
                 (int) parsedTime[1],
                 combined,
@@ -181,22 +262,57 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         req.realtime = true;
         req.receivedAt = now;
 
-        AutoAccountingEngine.processAsync(ctx, req, results -> {
-            if (results == null) return;
-            for (AutoAccountingEngine.Result r : results) {
-                if (r == null) continue;
-                final AutoTrackConfirmItem confirmItem = r.confirmItem;
-                if (confirmItem != null) {
-                    if (statusNeedsReview) {
-                        confirmItem.requiresAmountReview = true;
-                        confirmItem.amountReviewWarning =
-                                "通知中没有明确的交易成功状态，但方向与结算金额已通过校验。请确认该笔交易确实已完成后再保存。";
-                    }
-                    new Handler(Looper.getMainLooper()).post(
-                            () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
+        final boolean deferForPrimary = usedGenericSourceFallback
+                || ((gleanerEnabled || xiaoAiEnabled) && !BankAppCatalog.isBankApp(pkg));
+        final double checkAmount = amount;
+        final int checkTxType = txType;
+        Runnable dispatch = () -> {
+            if (deferForPrimary) {
+                long checkNow = System.currentTimeMillis();
+                NotificationPaymentRules.CoordinationHit hit =
+                        NotificationPaymentRules.matchRecentNonNotificationConfirm(
+                                pkg, checkAmount, checkTxType, checkNow);
+                if (hit != null) {
+                    long ageMs = checkNow - hit.seenMs;
+                    android.util.Log.i(TAG, "skip notification via 3s coord: notifyPkg=" + pkg
+                            + ", originPkg=" + hit.originPackage
+                            + ", crossChannel=" + hit.viaChannel
+                            + ", txType=" + checkTxType
+                            + ", ageMs=" + ageMs);
+                    log(ctx, pkg, hit.viaChannel
+                            ? "通知 3s 跨通道协同跳过：来源 " + hit.originPackage + " 已受理同通道同额确认"
+                            : "通知 3s 协同跳过：主模式已弹出同通道同额确认窗");
+                    return;
                 }
             }
-        });
+            AutoAccountingEngine.processAsync(ctx, req, results -> {
+                if (results == null) return;
+                for (AutoAccountingEngine.Result r : results) {
+                    if (r == null) continue;
+                    final AutoTrackConfirmItem confirmItem = r.confirmItem;
+                    if (confirmItem != null) {
+                        if (statusNeedsReview) {
+                            confirmItem.requiresAmountReview = true;
+                            confirmItem.amountReviewWarning =
+                                    "通知中没有明确的交易成功状态，但方向与结算金额已通过校验。请确认该笔交易确实已完成后再保存。";
+                        }
+                        new Handler(Looper.getMainLooper()).post(
+                                () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
+                    }
+                }
+            });
+        };
+        if (deferForPrimary) {
+            DELAYED_NOTIFY_EXECUTOR.schedule(dispatch, NotificationPaymentRules.DELAY_WAIT_MS, TimeUnit.MILLISECONDS);
+        } else {
+            dispatch.run();
+        }
+    }
+
+    private static String matchedStateForHint(boolean refundSuccess, boolean statusNeedsReview, int direction) {
+        if (refundSuccess) return "退款成功";
+        if (statusNeedsReview) return "";
+        return direction == 1 ? "通知到账/收款成功" : "通知支付成功";
     }
 
     private boolean isDuplicate(String sig, long now) {
@@ -277,7 +393,8 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         if (RecognitionRulePack.PKG_ALIPAY.equals(pkg)) return "支付宝";
         if (RecognitionRulePack.PKG_WECHAT.equals(pkg)) return "微信";
         if (RecognitionRulePack.PKG_IDLEFISH.equals(pkg)) return "闲鱼";
-        if (RecognitionRulePack.PKG_UNIONPAY.equals(pkg)) return "云闪付";
+        if (RecognitionRulePack.PKG_UNIONPAY.equals(pkg)
+                || com.example.budgetapp.util.autotrack.ChannelRegistry.PKG_UNIONPAY_TSM.equals(pkg)) return "云闪付";
         String bankName = BankAppCatalog.displayName(pkg);
         return bankName == null ? pkg : bankName;
     }

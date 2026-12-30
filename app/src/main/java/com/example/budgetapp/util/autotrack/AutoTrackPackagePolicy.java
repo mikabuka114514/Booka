@@ -114,7 +114,9 @@ public final class AutoTrackPackagePolicy {
                     "com.oppo.launcher",
                     "com.coloros.launcher",
                     "com.vivo.launcher",
-                    "com.sec.android.app.launcher"
+                    "com.sec.android.app.launcher",
+                    "com.oplus.camera",
+                    "com.android.camera"
             ))
     );
 

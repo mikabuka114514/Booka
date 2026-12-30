@@ -48,6 +48,11 @@ public class XposedEntry extends XposedModule {
             return;
         }
 
+        if (XiaoAiHookConfig.TARGET_GLEANER_PKG.equals(packageName)) {
+            GleanerHook.init(this, classLoader);
+            return;
+        }
+
         if (XiaoAiHookConfig.TARGET_ANDROID_PKG.equals(packageName)) {
             SystemFrameworkHook.init(this, classLoader);
         }

@@ -19,6 +19,7 @@ public final class ChannelRegistry {
     public static final String PKG_WECHAT = "com.tencent.mm";
     public static final String PKG_ALIPAY = "com.eg.android.AlipayGphone";
     public static final String PKG_UNIONPAY = "com.unionpay";
+    public static final String PKG_UNIONPAY_TSM = "com.unionpay.tsmservice";
     public static final String PKG_JD = "com.jingdong.app.mall";
     public static final String PKG_JD_FINANCE = "com.jd.jrapp";
     public static final String PKG_MEITUAN = "com.sankuai.meituan";
@@ -116,7 +117,17 @@ public final class ChannelRegistry {
                         "com.tencent.mm.plugin.lite.ui.WxaLiteAppTransparentLiteUI",
                         "com.tencent.mm.plugin.lite.ui.WxaLiteAppLiteUI",
                         "com.tencent.mm.plugin.aa.ui.PaylistAAUI",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI",
                         "com.tencent.mm.plugin.appbrand.ui.AppBrandUI00",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI01",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI02",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI03",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI04",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI1",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI2",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI3",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI4",
+                        "com.tencent.mm.plugin.appbrand.ui.AppBrandUI4MM",
                         "com.tencent.mm.plugin.appbrand.ui.AppBrandPluginUI",
                         "com.tencent.mm.plugin.scanner.ui.BaseScanUI")
                 .build();
@@ -146,6 +157,8 @@ public final class ChannelRegistry {
                         "com.eg.android.AlipayGphone.AlipayLogin",
                         "com.alipay.android.msp.ui.views.MspContainerActivity",
                         "com.alipay.android.msp.ui.views.MspUniRenderActivity",
+                        "com.alipay.android.phone.businesscommon.ucdp.nfc.activity.NResPageActivity",
+                        "com.alipay.mobile.nebulax.xriver.activity.XRiverActivity",
                         "com.alipay.android.phone.discovery.envelope.get.SnsCouponDetailActivity")
                 .build();
         add(PKG_ALIPAY, rule);
@@ -173,6 +186,7 @@ public final class ChannelRegistry {
                         "com.unionpay.activity.react.UPActivityReactNative")
                 .build();
         add(PKG_UNIONPAY, rule);
+        add(PKG_UNIONPAY_TSM, rule);
     }
 
     /** 京东系（商城 + 金融）。出处：附件4 base4_report.md R5（action/i、w）。 */

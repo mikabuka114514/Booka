@@ -313,4 +313,72 @@ public class ConfirmDedupPolicyTest {
         assertEquals(99, extraEnqueued);
         assertEquals(100, queue.size());
     }
+
+    @Test
+    public void latePrimaryBroadcastAfter3sWithoutOrderIdAndRapidRebounceBehavior() {
+        NotificationPaymentRules.resetCoordinationForTest();
+        long t0 = 1_800_000_000_000L; // 对齐分钟桶
+
+        // t0 收到支付宝通知；t0 + 3s 检查时主模式广播尚未到达，不会取消通知兜底
+        assertFalse(NotificationPaymentRules.hasRecentNonNotificationConfirm(
+                "com.eg.android.AlipayGphone", 38.00d, 0, t0 + NotificationPaymentRules.DELAY_WAIT_MS));
+
+        ConfirmDedupPolicy.Input notify = baseInput();
+        notify.packageName = "com.eg.android.AlipayGphone";
+        notify.amount = 38.00d;
+        notify.counterparty = "美团外卖";
+        notify.orderId = "";
+        notify.transactionId = "";
+        notify.transactionTime = t0;
+        notify.timePrecision = ConfirmDedupPolicy.TIME_PRECISION_MINUTE;
+        ConfirmDedupPolicy.Decision dNotify = ConfirmDedupPolicy.evaluate(notify);
+
+        AutoTrackConfirmQueue queue = new AutoTrackConfirmQueue(100);
+        PromptSuppressTable suppress = new PromptSuppressTable(32);
+        assertEquals(AutoTrackConfirmQueue.EnqueueResult.ENQUEUED,
+                queue.enqueue(dNotify.bizKey, queueItem(38.00d)));
+        suppress.remember(dNotify.bizKey, t0 + 3_000L, dNotify.suppressTtlMs);
+
+        // t0 + 4s 主模式广播晚到，此时才登记跨通道协同（美团 + 支付宝）
+        NotificationPaymentRules.recordNonNotificationConfirm(
+                "com.sankuai.meituan", "支付宝", 38.00d, 0, t0 + 4_000L);
+        NotificationPaymentRules.CoordinationHit hit =
+                NotificationPaymentRules.matchRecentNonNotificationConfirm(
+                        "com.eg.android.AlipayGphone", 38.00d, 0, t0 + 4_500L);
+        assertTrue(hit != null && hit.viaChannel && "com.sankuai.meituan".equals(hit.originPackage));
+
+        // 1) 同源/同包名缺订单号且同分钟：ConfirmDedupPolicy 合并为 DUPLICATE，队列仍为 1 槽
+        ConfirmDedupPolicy.Input samePkgLate = baseInput();
+        samePkgLate.packageName = "com.eg.android.AlipayGphone";
+        samePkgLate.amount = 38.00d;
+        samePkgLate.counterparty = "美团外卖";
+        samePkgLate.orderId = "";
+        samePkgLate.transactionId = "";
+        samePkgLate.transactionTime = t0 + 4_000L;
+        samePkgLate.timePrecision = ConfirmDedupPolicy.TIME_PRECISION_MINUTE;
+        ConfirmDedupPolicy.Decision dSamePkg = ConfirmDedupPolicy.evaluate(samePkgLate);
+        assertEquals(dNotify.bizKey, dSamePkg.bizKey);
+        assertEquals(AutoTrackConfirmQueue.EnqueueResult.DUPLICATE,
+                queue.enqueue(dSamePkg.bizKey, queueItem(38.00d)));
+        assertEquals(1, queue.size());
+
+        // 2) 跨包名（通知=支付宝、主模式=美团）缺订单号且仅分钟级时间：按设计不跨包模糊合并（队列出现 2 槽）
+        ConfirmDedupPolicy.Input crossPkgLate = baseInput();
+        crossPkgLate.packageName = "com.sankuai.meituan";
+        crossPkgLate.amount = 38.00d;
+        crossPkgLate.counterparty = "美团外卖";
+        crossPkgLate.orderId = "";
+        crossPkgLate.transactionId = "";
+        crossPkgLate.transactionTime = t0 + 4_000L;
+        crossPkgLate.timePrecision = ConfirmDedupPolicy.TIME_PRECISION_MINUTE;
+        ConfirmDedupPolicy.Decision dCrossPkg = ConfirmDedupPolicy.evaluate(crossPkgLate);
+        assertFalse(dNotify.bizKey.equals(dCrossPkg.bizKey));
+        assertEquals(AutoTrackConfirmQueue.EnqueueResult.ENQUEUED,
+                queue.enqueue(dCrossPkg.bizKey, queueItem(38.00d)));
+        assertEquals(2, queue.size());
+
+        // 3) 同一弹窗在弱 TTL (10s) 内连续触发/回弹被抑制，超过 10s 后放行真实新消费
+        assertTrue(suppress.isSuppressed(dNotify.bizKey, t0 + 4_000L));
+        assertFalse(suppress.isSuppressed(dNotify.bizKey, t0 + 3_000L + ConfirmDedupPolicy.WEAK_SUPPRESS_TTL_MS + 1L));
+    }
 }

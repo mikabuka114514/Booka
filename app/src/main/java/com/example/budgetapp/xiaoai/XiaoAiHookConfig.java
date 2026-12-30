@@ -20,6 +20,7 @@ public final class XiaoAiHookConfig {
     private static final String KEY_FORCE_BOOKKEEPING = "xiaoai_force_bookkeeping";
     private static final String KEY_FALLBACK_AI_ENABLED = "xiaoai_fallback_ai_enabled";
     private static final String KEY_REDIRECT_THREE_FINGER_ENABLED = "xiaoai_redirect_three_finger_enabled";
+    private static final String KEY_COLOROS_GLEANER_ENABLED = "coloros_gleaner_enabled";
     /** 跨进程广播校验令牌：随机生成，仅名单内的系统进程可经 Provider 读取，用于拒绝第三方伪造广播。 */
     private static final String KEY_BROADCAST_TOKEN = "xiaoai_broadcast_token";
 
@@ -32,6 +33,7 @@ public final class XiaoAiHookConfig {
     public static final String CONFIG_KEY_FORCE_BOOKKEEPING = "force_bookkeeping";
     public static final String CONFIG_KEY_FALLBACK_AI = "fallback_ai_enabled";
     public static final String CONFIG_KEY_REDIRECT_THREE_FINGER = "redirect_three_finger_enabled";
+    public static final String CONFIG_KEY_COLOROS_GLEANER = "coloros_gleaner_enabled";
     public static final String CONFIG_KEY_BROADCAST_TOKEN = "broadcast_token";
     public static final String EXTRA_BROADCAST_TOKEN = "broadcast_token";
 
@@ -40,6 +42,7 @@ public final class XiaoAiHookConfig {
     public static final String ACTION_XIAOAI_BILL_DETAIL = BuildConfig.APPLICATION_ID + ".ACTION_XIAOAI_BILL_DETAIL";
     public static final String ACTION_WALLET_FETCH_BILL = BuildConfig.APPLICATION_ID + ".ACTION_WALLET_FETCH_BILL";
     public static final String ACTION_XIAOAI_SCREENSHOT_FALLBACK = BuildConfig.APPLICATION_ID + ".ACTION_XIAOAI_SCREENSHOT_FALLBACK";
+    public static final String ACTION_COLOROS_GLEANER_BILL = BuildConfig.APPLICATION_ID + ".ACTION_COLOROS_GLEANER_BILL";
 
     // 广播 Extra Key
     public static final String EXTRA_BILL_ID = "bill_id";
@@ -52,10 +55,13 @@ public final class XiaoAiHookConfig {
     public static final String EXTRA_SCREENSHOT_BYTES = "screenshot_bytes";
     public static final String EXTRA_SCREENSHOT_PATH = "screenshot_path";
     public static final String EXTRA_SOURCE_AUTO_BOOKKEEPING = "is_auto_bookkeeping";
+    public static final String EXTRA_INDEX_DATA = "index_data";
+    public static final String EXTRA_SCENE_DATA = "scene_data";
 
     public static final String TARGET_BUDGET_PKG = BuildConfig.APPLICATION_ID;
     public static final String TARGET_VOICEASSIST_PKG = "com.miui.voiceassist";
     public static final String TARGET_WALLET_PKG = "com.mipay.wallet";
+    public static final String TARGET_GLEANER_PKG = "com.oplus.gleanerservice";
     public static final String TARGET_ANDROID_PKG = "android";
 
     private XiaoAiHookConfig() {}
@@ -133,12 +139,28 @@ public final class XiaoAiHookConfig {
                 .apply();
     }
 
+    /** 是否接管 ColorOS 智慧数据感知（com.oplus.gleanerservice）自动记账 */
+    public static boolean isColorOsGleanerEnabled(Context context) {
+        if (context == null) return false;
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_COLOROS_GLEANER_ENABLED, false);
+    }
+
+    public static void setColorOsGleanerEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_COLOROS_GLEANER_ENABLED, enabled)
+                .apply();
+    }
+
     /**
-     * 仅允许名单内的系统进程（小爱语音助手 / 小米钱包 / 系统框架，LSPosed Hook 以宿主身份运行）访问跨进程配置 Provider。
+     * 仅允许名单内的系统进程（小爱语音助手 / 小米钱包 / ColorOS 智慧数据感知 / 系统框架，LSPosed Hook 以宿主身份运行）访问跨进程配置 Provider。
      */
     public static boolean isTrustedConfigCaller(String callingPackage) {
         return TARGET_VOICEASSIST_PKG.equals(callingPackage)
                 || TARGET_WALLET_PKG.equals(callingPackage)
+                || TARGET_GLEANER_PKG.equals(callingPackage)
                 || TARGET_ANDROID_PKG.equals(callingPackage);
     }
 
