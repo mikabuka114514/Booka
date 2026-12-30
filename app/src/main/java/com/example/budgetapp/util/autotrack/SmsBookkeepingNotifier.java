@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat;
 import com.example.budgetapp.R;
 import com.example.budgetapp.service.SmsBillActionReceiver;
 import com.example.budgetapp.util.AppIconManager;
+import com.example.budgetapp.util.OemLiveNoticeAdapter;
+import com.example.budgetapp.util.OemLiveNoticeRouter;
 import com.example.budgetapp.util.SuperIslandNotifier;
 import com.google.gson.Gson;
 
@@ -86,8 +88,13 @@ public final class SmsBookkeepingNotifier {
 
         int mode = SmsBillParser.normalizeDeliveryMode(deliveryMode);
         if (mode == SmsBillParser.DELIVERY_POPUP) mode = SmsBillParser.DELIVERY_NOTIFICATION;
-        boolean useLive = mode == SmsBillParser.DELIVERY_LIVE
+        boolean useXiaomiIsland = mode == SmsBillParser.DELIVERY_LIVE
                 && SuperIslandNotifier.isIslandAvailable(appContext);
+        boolean useOppoFluid = !useXiaomiIsland
+                && mode == SmsBillParser.DELIVERY_LIVE
+                && OemLiveNoticeRouter.detectPlatform() == OemLiveNoticeAdapter.Platform.OPPO_COLOROS
+                && SuperIslandNotifier.canPostPromotedNotifications(appContext);
+        boolean useLive = useXiaomiIsland || useOppoFluid;
         String channelId;
         if (useLive) {
             channelId = CHANNEL_ID_LIVE;
@@ -148,7 +155,7 @@ public final class SmsBookkeepingNotifier {
                 .addAction(confirmAction)
                 .addAction(ignoreAction);
 
-        if (useLive) {
+        if (useXiaomiIsland) {
             SuperIslandNotifier.attachLiveIslandExtras(
                     appContext,
                     builder,
@@ -161,6 +168,19 @@ public final class SmsBookkeepingNotifier {
                     amountText,
                     30,
                     false);
+        } else if (useOppoFluid) {
+            builder.setOnlyAlertOnce(true)
+                    .setTimeoutAfter(5 * 60 * 1000L);
+            boolean promoted = OemLiveNoticeRouter.attachExtrasForPlatform(
+                    OemLiveNoticeAdapter.Platform.OPPO_COLOROS,
+                    builder,
+                    title,
+                    contentText,
+                    amountText,
+                    true);
+            if (!promoted) {
+                builder.setPriority(Notification.PRIORITY_HIGH);
+            }
         } else if (!CHANNEL_ID.equals(channelId)) {
             builder.setPriority(Notification.PRIORITY_HIGH);
         }

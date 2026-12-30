@@ -96,6 +96,22 @@ public final class SuperIslandNotifier {
         return context != null && canShowIsland(context);
     }
 
+    /** 是否支持任意实况通知通道（小米超级岛或 ColorOS 16+ 流体云）。 */
+    public static boolean isLiveNoticeAvailable(Context context) {
+        if (context == null) return false;
+        if (isIslandAvailable(context)) return true;
+        return OemLiveNoticeRouter.detectPlatform() == OemLiveNoticeAdapter.Platform.OPPO_COLOROS
+                && canPostPromotedNotifications(context);
+    }
+
+    /** 是否处于 ColorOS 16+ 且尚未开启系统「实况通知」权限。 */
+    public static boolean needsOppoLiveNoticePermission(Context context) {
+        return context != null
+                && Build.VERSION.SDK_INT >= 36
+                && OemLiveNoticeRouter.detectPlatform() == OemLiveNoticeAdapter.Platform.OPPO_COLOROS
+                && !canPostPromotedNotifications(context);
+    }
+
     /** 是否支持 Android 16+ 原生实况更新（ColorOS 16+ 流体云等）。 */
     public static boolean canPostPromotedNotifications(Context context) {
         if (context == null || Build.VERSION.SDK_INT < 36) {
