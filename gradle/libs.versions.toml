@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-miuix = "0.9.5-rc07"
+miuix = "0.9.5-rc08"
 coui = "17.0.3"
 junit = "4.13.2"
 junitVersion = "1.3.0"

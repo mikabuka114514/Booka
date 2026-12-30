@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.glass.GlassActionBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -679,7 +679,7 @@ internal fun MiuixBatchEditScreen(
         showAlternateButtons = selectedCount > 0,
         alternateNavigationIcon = {
             MiuixTopBarCircleButton(
-                symbol = MiuixIcons.Symbol.Close1,
+                symbol = MiuixIcons.Symbol.Close,
                 contentDescription = "清空选择",
                 onClick = {
                     if (!busy) {

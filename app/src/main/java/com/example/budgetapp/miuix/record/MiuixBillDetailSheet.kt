@@ -69,7 +69,7 @@ import com.example.budgetapp.design.GlassDialogButton
 import com.example.budgetapp.design.GlassDialogButtonRole
 import com.example.budgetapp.design.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -164,7 +164,7 @@ internal fun MiuixBillDetailSheet(
                 }
             ) {
                 MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Close1,
+                    symbol = MiuixIcons.Symbol.Close,
                     contentDescription = "关闭",
                     modifier = Modifier.size(MiuixTopBarActionIconSize),
                     tint = colors.onSurface

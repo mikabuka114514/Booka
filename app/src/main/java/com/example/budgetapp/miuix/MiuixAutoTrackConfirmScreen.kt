@@ -139,13 +139,13 @@ import top.yukonga.miuix.kmp.icon.symbol.BankCard
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Car
 import top.yukonga.miuix.kmp.icon.symbol.Child
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Cycle
 import top.yukonga.miuix.kmp.icon.symbol.Date
 import top.yukonga.miuix.kmp.icon.symbol.Device
-import top.yukonga.miuix.kmp.icon.symbol.Discount
+import top.yukonga.miuix.kmp.icon.symbol.TagsFill
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.ExpressDeliveryTakeout
@@ -156,7 +156,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GameConsole
 import top.yukonga.miuix.kmp.icon.symbol.Gift
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HealthyPhoneUsage
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.IndoorSports
 import top.yukonga.miuix.kmp.icon.symbol.InsuranceFinance
 import top.yukonga.miuix.kmp.icon.symbol.Item
@@ -169,7 +169,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Phone
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Schedule
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.Star
 import top.yukonga.miuix.kmp.icon.symbol.Store
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -1084,7 +1084,7 @@ private fun MiuixAutoTrackConfirmScreen(
                                 )
                             } else {
                                 MiuixSymbolIcon(
-                                    symbol = MiuixIcons.Symbol.Close1,
+                                    symbol = MiuixIcons.Symbol.Close,
                                     contentDescription = "关闭",
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)
@@ -2232,7 +2232,7 @@ private fun categorySymbolFor(name: String, isIncome: Boolean = false): Variable
         has("运动", "健身", "体育") -> MiuixIcons.Symbol.IndoorSports
         has("旅行", "旅游", "酒店", "景点", "度假") -> MiuixIcons.Symbol.Location
         has("居家", "家居", "房租", "物业", "水电", "燃气", "住宿", "生活用品", "日用", "维修", "家装", "住房") ->
-            MiuixIcons.Symbol.HomeScreen
+            MiuixIcons.Symbol.HomeFill
         has("保险") -> MiuixIcons.Symbol.InsuranceFinance
         has("金融", "理财", "投资", "基金", "股票", "利息", "分红", "收益", "贷款", "还贷", "房贷", "车贷", "手续费") ->
             MiuixIcons.Symbol.Financial
@@ -2252,7 +2252,7 @@ private fun categorySymbolFor(name: String, isIncome: Boolean = false): Variable
         has("健康", "医疗", "药", "医院", "体检", "看病", "门诊", "保健") -> MiuixIcons.Symbol.HealthyPhoneUsage
         has("宠物") -> MiuixIcons.Symbol.Pet
         has("工资", "薪水", "薪资") -> MiuixIcons.Symbol.BankCard
-        has("奖金", "年终奖", "绩效") -> MiuixIcons.Symbol.Starred
+        has("奖金", "年终奖", "绩效") -> MiuixIcons.Symbol.Star
         has("兼职", "副业", "外快") -> MiuixIcons.Symbol.Schedule
         has("礼金") -> MiuixIcons.Symbol.Gift
         has("报销") -> MiuixIcons.Symbol.Document
@@ -2262,7 +2262,7 @@ private fun categorySymbolFor(name: String, isIncome: Boolean = false): Variable
         has("回收", "循环") -> MiuixIcons.Symbol.Cycle
         has("闲置") -> MiuixIcons.Symbol.Item
         has("经营", "生意", "营业") -> MiuixIcons.Symbol.Store
-        has("补贴", "补助", "津贴") -> MiuixIcons.Symbol.Discount
+        has("补贴", "补助", "津贴") -> MiuixIcons.Symbol.TagsFill
         has("其他收入", "其它收入") -> MiuixIcons.Symbol.MoreCircle
         has("收入") -> MiuixIcons.Symbol.Wallet
         has("烂账", "欠款") -> MiuixIcons.Symbol.Notes
@@ -3111,7 +3111,7 @@ private fun AutoTrackMainPage(
                             }
                             if (currentType == 0) {
                                 QuickActionItem(
-                                    symbol = MiuixIcons.Symbol.Discount,
+                                    symbol = MiuixIcons.Symbol.TagsFill,
                                     label = if (isReimbursable) "可报销" else "不报销",
                                     active = isReimbursable,
                                     modifier = Modifier.weight(1f),

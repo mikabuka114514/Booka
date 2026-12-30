@@ -79,8 +79,8 @@ import com.example.budgetapp.design.CouiWindowBottomSheetHost
 import com.example.budgetapp.design.InfiniteProgressIndicator
 import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Close
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.icon.symbol.Ok
@@ -200,7 +200,7 @@ internal fun MiuixVoiceBookkeepingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 MiuixSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Close1,
+                    symbol = MiuixIcons.Symbol.Close,
                     contentDescription = "关闭",
                     tint = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
@@ -786,7 +786,7 @@ private fun VoiceErrorContent(
             contentAlignment = Alignment.Center
         ) {
             MiuixSymbolIcon(
-                symbol = MiuixIcons.Symbol.Error1,
+                symbol = MiuixIcons.Symbol.ErrorBold,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.error,
                 modifier = Modifier.size(30.dp)

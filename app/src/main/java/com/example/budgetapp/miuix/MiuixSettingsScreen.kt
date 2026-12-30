@@ -77,7 +77,7 @@ import com.itos.coui.topappbar.TopAppBarSearch as CouiTopAppBarSearch
 import com.itos.coui.topappbar.TopAppBarSearchButton as CouiTopAppBarSearchButton
 import com.itos.coui.topappbar.rememberCouiTopAppBarSearchState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.ContactsFill
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.AiScan
@@ -95,26 +95,26 @@ import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.HapticIntensity
 import top.yukonga.miuix.kmp.icon.symbol.Hide
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.InfoFill
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.Log1
-import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
+import top.yukonga.miuix.kmp.icon.symbol.Log
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircleFill
 import top.yukonga.miuix.kmp.icon.symbol.Notes
-import top.yukonga.miuix.kmp.icon.symbol.NotificationReminders
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsFill
 import top.yukonga.miuix.kmp.icon.symbol.Notifications
 import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Security1
+import top.yukonga.miuix.kmp.icon.symbol.SecurityBolt
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.SimilarFilter
 import top.yukonga.miuix.kmp.icon.symbol.SoundVibration
-import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoai
+import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoAi
 import top.yukonga.miuix.kmp.icon.symbol.Tags
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.icon.symbol.Timer
@@ -124,7 +124,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.icon.symbol.Widget
-import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.ClockFill
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -488,7 +488,7 @@ fun MiuixSettingsScreen(
                                     ArrowPreference(
                                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.SecuritySettings, corners = middleRowCorners, containerColor = cardSurfaceColor),
                                         title = "密码与生物识别",
-                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security1, Color(0xFF7B61FF)) },
+                                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityBolt, Color(0xFF7B61FF)) },
                                         onClick = { navState.push(MiuixSettingsRoute.SecuritySettings) },
                                         groupEdge = BookaGroupEdge.Middle
                                     )
@@ -1096,14 +1096,14 @@ private fun MiuixAiHubScreen(
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiFeatureCenter),
                         title = "AI 能力中心",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoai, Color(0xFF2F7BFF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoAi, Color(0xFF2F7BFF)) },
                         onClick = { onOpenRoute(MiuixSettingsRoute.AiFeatureCenter) },
                         groupEdge = BookaGroupEdge.Middle
                     )
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiModelManager()),
                         title = "模型预设管理",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreSettings, Color(0xFF14B8A6)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MoreCircleFill, Color(0xFF14B8A6)) },
                         onClick = { onOpenRoute(MiuixSettingsRoute.AiModelManager()) },
                         groupEdge = BookaGroupEdge.Middle
                     )
@@ -1219,7 +1219,7 @@ private fun MiuixAssetTransferGroupScreen(
                 ArrowPreference(
                     modifier = Modifier.navTransitionSource(MiuixSettingsRoute.TransferPresets),
                     title = "常用转账组合",
-                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF2F7BFF)) },
+                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.ContactsFill, Color(0xFF2F7BFF)) },
                     onClick = { onOpenRoute(MiuixSettingsRoute.TransferPresets) },
                     groupEdge = BookaGroupEdge.Middle
                 )
@@ -1275,7 +1275,7 @@ private fun MiuixScheduleReconcileGroupScreen(
                 ArrowPreference(
                     modifier = Modifier.navTransitionSource(MiuixSettingsRoute.ReimburseRefund),
                     title = "关联与对账",
-                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF14B8A6)) },
+                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.ContactsFill, Color(0xFF14B8A6)) },
                     onClick = { onOpenRoute(MiuixSettingsRoute.ReimburseRefund) },
                     groupEdge = BookaGroupEdge.Last
                 )
@@ -1368,7 +1368,7 @@ private fun MiuixBookkeepingPrefsScreen(
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OvertimeSettings),
                         title = "加班薪资标准",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.WorldClock, Color(0xFFFF8F1F)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ClockFill, Color(0xFFFF8F1F)) },
                         onClick = { onOpenRoute(MiuixSettingsRoute.OvertimeSettings) },
                         groupEdge = BookaGroupEdge.Last
                     )
@@ -1444,7 +1444,7 @@ private fun MiuixAppearanceDisplayScreen(
                 ArrowPreference(
                     modifier = Modifier.navTransitionSource(MiuixSettingsRoute.DefaultPage),
                     title = "应用默认页面设置",
-                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeScreen, Color(0xFF2F7BFF)) },
+                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeFill, Color(0xFF2F7BFF)) },
                     onClick = { onOpenRoute(MiuixSettingsRoute.DefaultPage) },
                     groupEdge = BookaGroupEdge.Middle
                 )
@@ -1614,7 +1614,7 @@ private fun MiuixNotificationReminderScreen(
                     MiuixDropdownPreference(
                         title = "提醒样式",
                         summary = remindModes[selectedRemindIndex].third,
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationReminders, Color(0xFFFF6B6B)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationsFill, Color(0xFFFF6B6B)) },
                         items = remindModes.map { it.second },
                         selectedIndex = selectedRemindIndex,
                         onSelectedIndexChange = { index ->
@@ -1744,7 +1744,7 @@ private fun MiuixBackgroundServiceGroupScreen(
                 ArrowPreference(
                     modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackLog),
                     title = "日志",
-                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log1, Color(0xFF6B7280)) },
+                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log, Color(0xFF6B7280)) },
                     onClick = { onOpenRoute(MiuixSettingsRoute.AutoTrackLog) },
                     groupEdge = BookaGroupEdge.Last
                 )

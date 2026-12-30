@@ -33,7 +33,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
-import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.HelpFill
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
@@ -1481,7 +1481,7 @@ fun MiuixAiPromptEditorScreen(
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
                         title = "查看规则说明",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF2F7BFF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HelpFill, Color(0xFF2F7BFF)) },
                         onClick = { showRulesDialog = true }
                     )
                     ArrowPreference(

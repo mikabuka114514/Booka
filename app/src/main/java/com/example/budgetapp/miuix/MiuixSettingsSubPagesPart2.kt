@@ -36,7 +36,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.ContactsFill
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.BankCard
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -50,7 +50,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.ListView
-import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.Log
 import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Scan
@@ -748,7 +748,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "统一货币汇总模式",
                             summary = "总资产与跨币种转账将按汇率自动换算",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF2F7BFF)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ContactsFill, Color(0xFF2F7BFF)) },
                             checked = singleCurrency,
                             onCheckedChange = {
                                 singleCurrency = it
@@ -1602,7 +1602,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     SwitchPreference(
                         title = "应用运行日志",
                         summary = "开启后记录项目自身运行日志与崩溃堆栈",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log1, Color(0xFF6B7280)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log, Color(0xFF6B7280)) },
                         checked = appLogEnabled,
                         onCheckedChange = {
                             com.example.budgetapp.util.HapticUtils.toggle(hostView, it)

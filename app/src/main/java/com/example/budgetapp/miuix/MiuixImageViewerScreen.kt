@@ -36,7 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 
 object MiuixImageViewerEntry {
     @JvmStatic
@@ -167,7 +167,7 @@ private fun MiuixImageViewerScreen(
         }
 
         MiuixTopBarCircleButton(
-            symbol = MiuixIcons.Symbol.Close1,
+            symbol = MiuixIcons.Symbol.Close,
             contentDescription = "关闭",
             onClick = onClose,
             modifier = Modifier

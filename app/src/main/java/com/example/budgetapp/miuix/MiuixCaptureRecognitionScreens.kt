@@ -71,14 +71,14 @@ import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.AiScan
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.icon.symbol.BatteryPowerSavingMode
 import top.yukonga.miuix.kmp.icon.symbol.Financial
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Key
 import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.Maintenance
-import top.yukonga.miuix.kmp.icon.symbol.NotificationReminders
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsFill
 import top.yukonga.miuix.kmp.icon.symbol.Notifications
 import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
 import top.yukonga.miuix.kmp.icon.symbol.Photos
@@ -86,8 +86,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCapture
-import top.yukonga.miuix.kmp.icon.symbol.Security2
-import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheck
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheckFill
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
@@ -713,7 +713,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "若无障碍开关置灰：点此进入应用信息 → 右上角 ⋮ → 允许受限设置"
                         },
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityStatus, Color(0xFFEF4444)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityCheckFill, Color(0xFFEF4444)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             AccessibilityStatusHelper.openAppDetails(context)
@@ -878,7 +878,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         title = "通知权限",
                         summary = if (notificationGranted) "已授予，可在后台显示保活与截图识别状态通知"
                         else "未授予；点击申请，Android 13 及以上需要此权限显示常驻通知",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationReminders, Color(0xFFEF4444)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationsFill, Color(0xFFEF4444)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
@@ -909,7 +909,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "系统应用设置",
                         summary = "打开应用详情，手动设置自启动与省电策略",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AppSettings, Color(0xFF6B7280)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SettingsFill, Color(0xFF6B7280)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             try {
@@ -985,7 +985,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             rootAvailable -> "检测到 Root 环境；点击授予 WRITE_SECURE_SETTINGS、保活白名单与 active 分组"
                             else -> "未检测到 Root 环境（可选，无需 Root 可改用 Shizuku）"
                         },
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security2, Color(0xFFFF8F1F)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityCheck, Color(0xFFFF8F1F)) },
                         onClick = {
                             if (privilegedBusy) return@MiuixArrowPreference
                             HapticUtils.tap(hostView)

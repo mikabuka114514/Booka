@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.ArrowUp
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import com.example.budgetapp.util.ReleaseHighlight
 import com.example.budgetapp.util.ReleaseHighlightsManager
@@ -317,7 +317,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                     )
                     ArrowPreference(
                         title = "检查更新",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ArrowUp, Color(0xFF2F7BFF)) },
                         summary = if (checkingUpdate) {
                             "正在检查更新…"
                         } else if (versionName.isBlank()) {

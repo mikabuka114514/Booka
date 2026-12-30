@@ -53,7 +53,7 @@ import top.yukonga.miuix.kmp.icon.symbol.BatteryPowerSavingMode
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
 import top.yukonga.miuix.kmp.icon.symbol.GridView
-import top.yukonga.miuix.kmp.icon.symbol.Repair1
+import top.yukonga.miuix.kmp.icon.symbol.RepairFill
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
@@ -437,7 +437,7 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                         MiuixSwitchPreference(
                             title = "记录诊断统计",
                             summary = "仅本机按应用包名计数，不记录金额/商户/页面原文；关闭后不再记录新数据",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Repair1, Color(0xFF6B7280)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.RepairFill, Color(0xFF6B7280)) },
                             checked = enabled,
                             onCheckedChange = { checked ->
                                 enabled = checked

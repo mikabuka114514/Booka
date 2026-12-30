@@ -47,9 +47,9 @@ import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.Star
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import kotlin.math.cos
@@ -428,7 +428,7 @@ internal fun SettingsWhatsNewCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Symbol(
-                        symbol = MiuixIcons.Symbol.Close1,
+                        symbol = MiuixIcons.Symbol.Close,
                         contentDescription = "关闭新功能提示",
                         tint = closeTint,
                         modifier = Modifier.size(15.dp)
@@ -461,7 +461,7 @@ internal fun SettingsWhatsNewCard(
                         modifier = rowModifier,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SettingsIconBadge(MiuixIcons.Symbol.Starred, if (isCoui) couiScheme.primary else feature.accent)
+                        SettingsIconBadge(MiuixIcons.Symbol.Star, if (isCoui) couiScheme.primary else feature.accent)
                         Column(
                             modifier = Modifier
                                 .weight(1f)

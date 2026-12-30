@@ -117,8 +117,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Financial
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
-import top.yukonga.miuix.kmp.icon.symbol.Sort2
+import top.yukonga.miuix.kmp.icon.symbol.Sort
+import top.yukonga.miuix.kmp.icon.symbol.SwapVertical
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.example.budgetapp.miuix.scrollEdgeHaptic
 import java.time.Instant

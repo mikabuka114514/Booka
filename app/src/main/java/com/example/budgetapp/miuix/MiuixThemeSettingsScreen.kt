@@ -59,7 +59,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Device
 import top.yukonga.miuix.kmp.icon.symbol.EyeProtection
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.MagicClone
-import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.Star
 import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.icon.symbol.ThemeCategories
@@ -413,7 +413,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "需要 Android 13 及以上系统支持"
                         },
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Starred, Color(0xFFFF8F1F)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Star, Color(0xFFFF8F1F)) },
                         checked = tiltLightEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         onCheckedChange = { checked ->
@@ -482,7 +482,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             } else {
                                 "需要 Android 13 (API 33) 及以上系统支持"
                             },
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Starred, Color(0xFF7B61FF)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Star, Color(0xFF7B61FF)) },
                             checked = couiContourGlow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                             enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                             onCheckedChange = { checked ->

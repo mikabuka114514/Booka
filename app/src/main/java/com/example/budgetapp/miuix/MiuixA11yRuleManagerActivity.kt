@@ -51,8 +51,8 @@ import com.example.budgetapp.a11y.A11yRuleEngine
 import top.yukonga.miuix.kmp.icon.symbol.AccessControl
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Reset
-import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
-import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheckFill
+import top.yukonga.miuix.kmp.icon.symbol.ArrowUp
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import com.example.budgetapp.a11y.A11yRuleRepository
 import com.example.budgetapp.a11y.A11ySnapshotStore
@@ -288,7 +288,7 @@ internal fun MiuixA11yRuleManagerRoot(
                     SwitchPreference(
                         title = "保留内置兜底引擎",
                         summary = "当规则集未命中时，自动回退至原有的微信/支付宝内置解析逻辑",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityStatus, Color(0xFF24B54B)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityCheckFill, Color(0xFF24B54B)) },
                         checked = legacyFallbackEnabled,
                         onCheckedChange = {
                             legacyFallbackEnabled = it
@@ -326,7 +326,7 @@ internal fun MiuixA11yRuleManagerRoot(
                         } else {
                             "从 JSON URL 拉取兜底规则，不影响自定义规则"
                         },
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF7B61FF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ArrowUp, Color(0xFF7B61FF)) },
                         onClick = {
                             hasRulePackOverride = com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)
                             showHotUpdateDialog = true

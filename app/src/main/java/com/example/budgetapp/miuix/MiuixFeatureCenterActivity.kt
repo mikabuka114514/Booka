@@ -20,7 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.ContactsFill
 import top.yukonga.miuix.kmp.icon.symbol.BankCard
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
 import top.yukonga.miuix.kmp.icon.symbol.Document
@@ -147,7 +147,7 @@ internal fun FeatureCenterScreen(onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSourceIf(hasNavigator, MiuixSettingsRoute.ReimburseRefund),
                             title = "关联与对账",
                             summary = "集中查看待报销、已抵扣与退款冲抵净额",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF14B8A6)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ContactsFill, Color(0xFF14B8A6)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.ReimburseRefund)
                                     ?: MiuixReimburseActivity.start(context)

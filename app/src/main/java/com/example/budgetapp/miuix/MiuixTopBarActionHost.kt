@@ -63,8 +63,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.Financial
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
-import top.yukonga.miuix.kmp.icon.symbol.Sort2
+import top.yukonga.miuix.kmp.icon.symbol.Sort
+import top.yukonga.miuix.kmp.icon.symbol.SwapVertical
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
@@ -450,10 +450,10 @@ fun rememberTopBarItemIcon(itemId: String): ImageVector {
         TopBarIconPrefs.BUDGET_SETTINGS -> rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
         TopBarIconPrefs.BUDGET_HISTORY -> rememberSymbolImageVector(MiuixIcons.Symbol.Timer)
         TopBarIconPrefs.BUDGET_ADD_GOAL -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)
-        TopBarIconPrefs.ASSETS_SORT -> rememberSymbolImageVector(MiuixIcons.Symbol.Sort2)
+        TopBarIconPrefs.ASSETS_SORT -> rememberSymbolImageVector(MiuixIcons.Symbol.SwapVertical)
         TopBarIconPrefs.ASSETS_SETTINGS -> rememberSymbolImageVector(MiuixIcons.Symbol.Settings)
         TopBarIconPrefs.ASSETS_DEPOSIT -> rememberSymbolImageVector(MiuixIcons.Symbol.Financial)
-        TopBarIconPrefs.ASSETS_TRANSFER -> rememberSymbolImageVector(MiuixIcons.Symbol.Sort1)
+        TopBarIconPrefs.ASSETS_TRANSFER -> rememberSymbolImageVector(MiuixIcons.Symbol.Sort)
         TopBarIconPrefs.ASSETS_ADD -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)
         TopBarIconPrefs.DETAILS_FILTER -> rememberSymbolImageVector(MiuixIcons.Symbol.Filter)
         TopBarIconPrefs.DETAILS_QUICK_RECORD -> rememberSymbolImageVector(MiuixIcons.Symbol.Add)

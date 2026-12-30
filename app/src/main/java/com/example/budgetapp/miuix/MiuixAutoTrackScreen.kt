@@ -91,7 +91,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Location
 import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.MindMap
-import top.yukonga.miuix.kmp.icon.symbol.NotificationReminders
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsFill
 import top.yukonga.miuix.kmp.icon.symbol.Notifications
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
@@ -99,13 +99,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Power
 import top.yukonga.miuix.kmp.icon.symbol.QuickNotes
-import top.yukonga.miuix.kmp.icon.symbol.Repair1
+import top.yukonga.miuix.kmp.icon.symbol.RepairFill
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCapture
-import top.yukonga.miuix.kmp.icon.symbol.Security1
+import top.yukonga.miuix.kmp.icon.symbol.SecurityBolt
 import top.yukonga.miuix.kmp.icon.symbol.SimilarFilter
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
-import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoai
+import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoAi
 import top.yukonga.miuix.kmp.icon.symbol.Tags
 import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
 import top.yukonga.miuix.kmp.icon.symbol.TimeLapse
@@ -380,7 +380,7 @@ internal fun MiuixAutoTrackScreen(
                             val (icon, iconColor) = when (mode) {
                                 AutoTrackPrimaryMode.OFF -> MiuixIcons.Symbol.Power to Color(0xFF6B7280)
                                 AutoTrackPrimaryMode.ACCESSIBILITY -> MiuixIcons.Symbol.AccessControl to Color(0xFF2F7BFF)
-                                AutoTrackPrimaryMode.HYPEROS_XIAOAI -> MiuixIcons.Symbol.SuperXiaoai to Color(0xFF7B61FF)
+                                AutoTrackPrimaryMode.HYPEROS_XIAOAI -> MiuixIcons.Symbol.SuperXiaoAi to Color(0xFF7B61FF)
                                 AutoTrackPrimaryMode.COLOROS_GLEANER -> MiuixIcons.Symbol.Data to Color(0xFF00B86B)
                             }
                             RadioButtonPreference(
@@ -473,7 +473,7 @@ internal fun MiuixAutoTrackScreen(
                         GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "短信核对方式",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationReminders, Color(0xFFFF8F1F)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationsFill, Color(0xFFFF8F1F)) },
                             summary = if (smsDeliveryMode == SmsBillParser.DELIVERY_LIVE && !liveNoticeAvailable) {
                                 if (needsOppoLivePermission) "需在「通知与提醒」开启实况通知权限"
                                 else "不支持实况通知，将改为横幅"
@@ -547,7 +547,7 @@ internal fun MiuixAutoTrackScreen(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackHyperOs),
                         title = "HyperOS 小爱与识图",
                         summary = if (primaryMode == AutoTrackPrimaryMode.HYPEROS_XIAOAI) "仅 HyperOS · 已开启" else "仅 HyperOS",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoai, Color(0xFF7B61FF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoAi, Color(0xFF7B61FF)) },
                         groupEdge = BookaGroupEdge.Middle,
                         onClick = { openSubRoute(MiuixSettingsRoute.AutoTrackHyperOs) }
                     )
@@ -575,7 +575,7 @@ internal fun MiuixAutoTrackScreen(
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackPermissions),
                         title = "权限与诊断",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security1, Color(0xFF14B8A6)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityBolt, Color(0xFF14B8A6)) },
                         groupEdge = BookaGroupEdge.Last,
                         onClick = { openSubRoute(MiuixSettingsRoute.AutoTrackPermissions) }
                     )
@@ -745,7 +745,7 @@ internal fun MiuixAutoTrackHyperOsScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "小爱 AI 记账劫持",
                         summary = matchSummary,
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoai, Color(0xFF7B61FF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SuperXiaoAi, Color(0xFF7B61FF)) },
                         checked = xiaoAiActive,
                         groupEdge = BookaGroupEdge.First,
                         onCheckedChange = { checked ->
@@ -1340,7 +1340,7 @@ internal fun MiuixAutoTrackPermissionsScreen(
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AutoTrackDiagnostics),
                         title = "无障碍诊断",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Repair1, Color(0xFF6B7280)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.RepairFill, Color(0xFF6B7280)) },
                         groupEdge = BookaGroupEdge.Last,
                         onClick = { navigator?.invoke(MiuixSettingsRoute.AutoTrackDiagnostics) }
                     )

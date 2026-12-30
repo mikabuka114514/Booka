@@ -44,7 +44,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.HelpFill
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
@@ -761,7 +761,7 @@ internal fun MiuixAiSettingScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账配置指南",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFFFF8F1F)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.HelpFill, Color(0xFFFF8F1F)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiGuide)
                                     ?: context.startActivity(Intent(context, AiGuideActivity::class.java))

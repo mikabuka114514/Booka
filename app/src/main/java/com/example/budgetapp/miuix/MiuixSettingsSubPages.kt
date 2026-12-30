@@ -67,18 +67,18 @@ import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Fingerprint
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.GridView
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.icon.symbol.Privacy
+import top.yukonga.miuix.kmp.icon.symbol.ShowFill
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
-import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.ArrowUp
 import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
-import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.HelpFill
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.icon.symbol.Widget
 import androidx.compose.ui.viewinterop.AndroidView
@@ -212,7 +212,7 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
                             backdrop = LocalMiuixBackdrop.current,
                             title = "打开应用时进入",
                         summary = pageLabels[selectedPage],
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeScreen, Color(0xFF2F7BFF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeFill, Color(0xFF2F7BFF)) },
                         items = pageLabels,
                         selectedIndex = selectedPage,
                         onSelectedIndexChange = { idx ->
@@ -763,7 +763,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账使用指南",
                             summary = "API 配置与使用技巧",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF7B61FF)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.HelpFill, Color(0xFF7B61FF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiGuide)
                                     ?: context.startActivity(Intent(context, AiGuideActivity::class.java))
@@ -816,7 +816,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         ArrowPreference(
                             title = "检查更新",
                             summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
-                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ArrowUp, Color(0xFF2F7BFF)) },
                             onClick = {
                                 if (!checkingUpdate) {
                                     checkingUpdate = true
@@ -1455,7 +1455,7 @@ internal fun MiuixSecurityScreen(
                     SwitchPreference(
                         title = "后台隐私遮罩",
                         summary = "应用进入后台或息屏时模糊遮挡内容，返回前台后恢复",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Privacy, Color(0xFF5B6DF6)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ShowFill, Color(0xFF5B6DF6)) },
                         checked = privacyMaskEnabled,
                         onCheckedChange = { checked ->
                             privacyMaskEnabled = checked
@@ -1683,7 +1683,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "AI 记账使用指南",
                         summary = "API 配置与使用技巧",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF7B61FF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HelpFill, Color(0xFF7B61FF)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.AiGuide)
@@ -1735,7 +1735,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "检查更新",
                         summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
-                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ArrowUp, Color(0xFF2F7BFF)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
                         onClick = onCheckUpdate
                     )

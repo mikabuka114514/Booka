@@ -80,7 +80,7 @@ import com.example.budgetapp.design.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
@@ -682,7 +682,7 @@ private fun TopBarFloatingRow(
 }
 
 private fun TopBarIconPage.badgeSymbol(): VariableSymbol = when (this) {
-    TopBarIconPage.RECORD -> MiuixIcons.Symbol.HomeScreen
+    TopBarIconPage.RECORD -> MiuixIcons.Symbol.HomeFill
     TopBarIconPage.BUDGET -> MiuixIcons.Symbol.Wallet
     TopBarIconPage.ASSETS -> MiuixIcons.Symbol.Layers
     TopBarIconPage.DETAILS -> MiuixIcons.Symbol.Notes

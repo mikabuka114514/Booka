@@ -180,7 +180,7 @@ import com.example.budgetapp.design.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
@@ -314,7 +314,7 @@ internal fun QuickRecordSheet(
                             stroke = topBarStroke,
                             navigationIcon = {
                                 MiuixTopBarCircleButton(
-                                    symbol = MiuixIcons.Symbol.Close1,
+                                    symbol = MiuixIcons.Symbol.Close,
                                     contentDescription = "关闭",
                                     onClick = {
                                         HapticUtils.tap(hostView)
@@ -413,7 +413,7 @@ internal fun QuickRecordSheet(
         ),
         startAction = {
             QuickSheetHeaderButton(
-                symbol = MiuixIcons.Symbol.Close1,
+                symbol = MiuixIcons.Symbol.Close,
                 label = "关闭",
                 tint = colors.onSurface
             ) {
