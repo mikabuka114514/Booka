@@ -55,7 +55,7 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 设置页顶部「新版本新功能」卡片里的一条新功能（来自 v5.0.0 及之后版本的更新日志）。 */
+/** 设置页顶部「新版本新功能」卡片里的一条新功能（来自 v5.1.0 及之后版本的更新日志）。 */
 internal data class SettingsWhatsNewFeature(
     val text: String,
     val version: String,
@@ -75,7 +75,7 @@ internal data class SettingsWhatsNewAnnouncement(
 
 /**
  * 设置页顶部新功能卡片的内容来源与关闭状态：
- * - 内容自动汇总自 v5.0.0（[SettingsWhatsNewStore.BASELINE_VERSION]，含）到当前版本更新日志
+ * - 内容自动汇总自 v5.1.0（[SettingsWhatsNewStore.BASELINE_VERSION]，含）到当前版本更新日志
  *   （release_highlights.json / 缓存）里的新功能条目（按「新增 / 支持」等措辞筛选并排除修复清理条目），
  *   无需在代码中手动维护功能清单；新版本发布或更新日志变化时 [SettingsWhatsNewAnnouncement.id] 自动变化；
  * - 每条新功能借助设置搜索索引 [MiuixSettingsSearchIndex] 自动匹配对应的设置子页路由，匹配不到的条目不展示；
@@ -84,7 +84,7 @@ internal data class SettingsWhatsNewAnnouncement(
 internal object SettingsWhatsNewStore {
 
     /** 新功能汇总基线版本：从该版本（含）开始累计后续版本的更新日志新功能。 */
-    const val BASELINE_VERSION = "5.0.0"
+    const val BASELINE_VERSION = "5.1.0"
 
     private const val PREFS_NAME = "settings_whats_new_prefs"
     private const val KEY_DISMISSED_ID = "dismissed_announcement_id"
@@ -108,6 +108,9 @@ internal object SettingsWhatsNewStore {
     )
 
     private val titleTokenSeparators = Regex("[\\s/()（）·]+")
+    private val scopePrefixSeparators = Regex("[:：]")
+    // 这些词出现在设置项标题里只是品牌/平台前缀，不能单独靠标题高权重抢走其他条目的匹配。
+    private val genericTitleTokens = setOf("github", "coloros", "hyperos", "android")
 
     /** 判断一条更新日志是否为真正的新功能（排除「移除新增菜单…」这类提到“新增”的清理修复条目）。 */
     fun isNewFeatureItem(text: String): Boolean {
@@ -130,7 +133,11 @@ internal object SettingsWhatsNewStore {
         val version = ReleaseHighlightRules.normalizeVersion(currentVersion)
         if (version.isEmpty()) return null
         val releases = highlights
-            .filter { UpdateChecker.compareVersion(it.version.trim(), BASELINE_VERSION) >= 0 }
+            .filter {
+                val releaseVersion = it.version.trim()
+                UpdateChecker.compareVersion(releaseVersion, BASELINE_VERSION) >= 0 &&
+                    UpdateChecker.compareVersion(releaseVersion, version) <= 0
+            }
             .sortedWith { a, b -> UpdateChecker.compareVersion(b.version.trim(), a.version.trim()) }
         val features = ArrayList<SettingsWhatsNewFeature>()
         val seenTexts = HashSet<String>()
@@ -175,32 +182,40 @@ internal object SettingsWhatsNewStore {
 
     /**
      * 用设置搜索索引自动匹配该条更新日志对应的设置子页：
-     * 命中索引条目标题（去空格后包含）权重最高，其次按命中的关键词长度累加；
-     * 得分低于阈值视为没有对应设置页，不纳入卡片展示。
+     * - 拆分「模块前缀：正文」后，正文命中标题/关键词权重高于前缀，避免宽泛父页前缀抢走具体子页；
+     * - 跳过通用品牌/平台词（如 github/coloros/hyperos）的标题高权重，防止无关条目误跳；
+     * - 同分时优先更深层的子页；得分低于阈值视为没有对应设置页，不纳入卡片展示。
      */
     private fun resolveDestination(text: String): Destination? {
-        val normalizedText = normalizeForMatch(text)
-        if (normalizedText.isEmpty()) return null
+        val parts = text.split(scopePrefixSeparators, limit = 2)
+        val prefix = if (parts.size == 2) normalizeForMatch(parts[0]) else ""
+        val body = normalizeForMatch(if (parts.size == 2) parts[1] else text)
+        if (prefix.isEmpty() && body.isEmpty()) return null
         var best: Destination? = null
         var bestScore = 0
+        var bestDepth = 0
         for (item in MiuixSettingsSearchIndex.items) {
             val action = item.action as? SettingsSearchAction.Route ?: continue
             var score = 0
             item.title.lowercase().split(titleTokenSeparators)
                 .map { normalizeForMatch(it) }
-                .filter { it.length >= 3 }
+                .filter { it.length >= 3 && it !in genericTitleTokens }
                 .forEach { token ->
-                    if (normalizedText.contains(token)) score += token.length * 4
+                    if (body.contains(token)) score += token.length * 4
+                    else if (prefix.contains(token)) score += token.length * 2
                 }
             item.keywords.lowercase().split(' ', '　')
                 .map { normalizeForMatch(it) }
                 .filter { it.length >= 2 }
                 .distinct()
                 .forEach { token ->
-                    if (normalizedText.contains(token)) score += token.length
+                    if (body.contains(token)) score += token.length * 2
+                    else if (prefix.contains(token)) score += token.length
                 }
-            if (score > bestScore) {
+            val depth = item.path.count { it == '›' } + 1
+            if (score > bestScore || (score == bestScore && score > 0 && depth > bestDepth)) {
                 bestScore = score
+                bestDepth = depth
                 best = Destination(action.route, item.title)
             }
         }
@@ -216,7 +231,7 @@ internal object SettingsWhatsNewStore {
 
 /**
  * 设置页顶部的新版本新功能卡片：
- * - 内容自动汇总自 v5.0.0（含）到当前版本更新日志（release_highlights.json / 缓存）里的「新增」新功能；
+ * - 内容自动汇总自 v5.1.0（含）到当前版本更新日志（release_highlights.json / 缓存）里的「新增」新功能；
  * - MIUIX OS4 风格的流动渐变光斑背景（系统开启「移除动画」时保持静止）；
  * - 匹配到设置子页的新功能可直接展开跳转，沿用设置树的页内展开 NavTransitions 动画；
  * - 右上角 ❌ 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时自动重新出现。
@@ -453,7 +468,7 @@ internal fun SettingsWhatsNewCard(
                         )
                         .clickable(role = Role.Button) {
                             HapticUtils.tick(hostView, HapticUtils.Scope.LIST_ITEM)
-                            MiuixSettingsFocus.request(route, "${feature.destinationTitle} ${feature.text}")
+                            MiuixSettingsFocus.request(route, "${feature.destinationTitle} ${feature.text}", feature.destinationTitle)
                             onOpenRoute(route)
                         }
                         .padding(horizontal = 12.dp, vertical = 9.dp)

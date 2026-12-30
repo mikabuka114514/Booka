@@ -134,6 +134,8 @@ class ReleaseHighlightsTest {
                     "website：重构官网",
                     "license：更新协议",
                     "发布：调整打包脚本",
+                    "github：新增中文 Issue 表单模板与配置",
+                    "ci：修复构建脚本",
                     "设置：修复搜索跳转"
                   ]
                 }

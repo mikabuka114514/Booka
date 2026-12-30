@@ -54,9 +54,9 @@ object ReleaseHighlightRules {
 
     const val ASSET_FILE_NAME = "release_highlights.json"
 
-    // 仅排除明确属于仓库周边（文档/官网/许可证/发布脚本）而非本软件本体的更新条目。
+    // 仅排除明确属于仓库周边（文档/官网/许可证/发布脚本/GitHub 模板/CI）而非本软件本体的更新条目。
     private val NON_APP_SCOPE_RE = Regex(
-        "^(?:readme|官网|website|license|发布)(?:\\s*/\\s*(?:readme|官网|website|license|发布))*\\s*[:：]",
+        "^(?:readme|官网|website|license|发布|github|ci)(?:\\s*/\\s*(?:readme|官网|website|license|发布|github|ci))*\\s*[:：]",
         RegexOption.IGNORE_CASE
     )
 

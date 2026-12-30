@@ -1,5 +1,7 @@
 package com.example.budgetapp.miuix
 
+import com.example.budgetapp.design.LocalSettingsFocus
+import com.example.budgetapp.design.matchesSettingsFocusTitle
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -215,13 +217,10 @@ internal fun MiuixAutoTrackScreen(
     }
 
     val listState = rememberLazyListState()
-    var focusedKey by remember { mutableStateOf<String?>(null) }
-    AutoClearFocusHighlight(focusedKey = focusedKey, onClear = { focusedKey = null })
-    LaunchedEffect(Unit) {
-        val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.AutoTrack)
-            ?: MiuixSettingsFocus.consume(MiuixSettingsRoute.AssistantManager)
-            ?: return@LaunchedEffect
-        focusedKey = target
+    val focus = LocalSettingsFocus.current
+    val focusedKey = focus?.takeIf { it.active }?.key
+    LaunchedEffect(focus?.key) {
+        val target = focusedKey ?: return@LaunchedEffect
         val sectionIndex = when {
             target.contains("短信", ignoreCase = true) ||
                 target.contains("剪贴板", ignoreCase = true) ||
@@ -355,7 +354,16 @@ internal fun MiuixAutoTrackScreen(
             // 1. 主模式（4 选 1 互斥单选，平台标注放副标题避免标题断行）
             item {
                 SettingsGroupHeader(title = "主模式")
-                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                MiuixSubPageCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingsFocusTarget(
+                            focusedKey != null &&
+                                !focusedKey!!.contains("短信", ignoreCase = true) &&
+                                !focusedKey!!.contains("剪贴板", ignoreCase = true) &&
+                                !focusedKey!!.contains("通知监听", ignoreCase = true)
+                        )
+                ) {
                     Column(modifier = Modifier.selectableGroup()) {
                         val modeRows = listOf(
                             Triple(AutoTrackPrimaryMode.OFF, "关闭", null),
@@ -405,8 +413,9 @@ internal fun MiuixAutoTrackScreen(
                 SettingsGroupHeader(title = "补充来源")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
-                        modifier = Modifier.settingsFocusHighlight(
-                            focusedKey?.contains("短信", ignoreCase = true) == true
+                        modifier = Modifier.settingsFocusTarget(
+                            focusedKey?.contains("短信", ignoreCase = true) == true &&
+                                !matchesSettingsFocusTitle("银行短信自动记账", focus)
                         ),
                         title = "银行短信自动记账",
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Messages, Color(0xFF24B54B)) },
@@ -441,8 +450,9 @@ internal fun MiuixAutoTrackScreen(
                         }
                     )
                     SwitchPreference(
-                        modifier = Modifier.settingsFocusHighlight(
-                            focusedKey?.contains("剪贴板", ignoreCase = true) == true
+                        modifier = Modifier.settingsFocusTarget(
+                            focusedKey?.contains("剪贴板", ignoreCase = true) == true &&
+                                !matchesSettingsFocusTitle("复制短信自动识别", focus)
                         ),
                         title = "复制短信自动识别",
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Paste, Color(0xFF14B8A6)) },
@@ -630,6 +640,9 @@ internal fun MiuixAutoTrackColorOsScreen(onBack: () -> Unit) {
         }
     }
 
+    val focus = LocalSettingsFocus.current
+    val focusedKey = focus?.takeIf { it.active }?.key
+
     MiuixAdaptiveScaffold(title = "ColorOS 智慧数据感知", onBack = onBack) { paddingValues, _ ->
         val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
@@ -647,6 +660,9 @@ internal fun MiuixAutoTrackColorOsScreen(onBack: () -> Unit) {
             item {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusTarget(
+                            focusedKey != null && !matchesSettingsFocusTitle("智慧数据感知接管", focus)
+                        ),
                         title = "智慧数据感知接管",
                         summary = matchSummary,
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Data, Color(0xFF00B86B)) },
@@ -863,6 +879,9 @@ internal fun MiuixAutoTrackRecognitionScreen(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val focus = LocalSettingsFocus.current
+    val focusedKey = focus?.takeIf { it.active }?.key
+
     MiuixAdaptiveScaffold(title = "识别与截图", onBack = onBack) { paddingValues, _ ->
         val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
@@ -914,6 +933,13 @@ internal fun MiuixAutoTrackRecognitionScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusTarget(
+                            focusedKey?.let {
+                                it.contains("无感") ||
+                                    it.contains("兜底") ||
+                                    it.contains("AI", ignoreCase = true)
+                            } == true && !matchesSettingsFocusTitle("无感 AI 兜底识别", focus)
+                        ),
                         title = "无感 AI 兜底识别",
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.AiScan, Color(0xFF7B61FF)) },
                         checked = seamlessAiFallback,
@@ -963,11 +989,30 @@ internal fun MiuixAutoTrackFillConfirmScreen(onBack: () -> Unit) {
     var largeAmountConfirm by remember { mutableStateOf(assistantConfig.isLargeAmountConfirmEnabled) }
     var lowConfidenceConfirm by remember { mutableStateOf(assistantConfig.isLowConfidenceConfirmEnabled) }
 
+    val listState = rememberLazyListState()
+    val focus = LocalSettingsFocus.current
+    val focusedKey = focus?.takeIf { it.active }?.key
+    LaunchedEffect(focus?.key) {
+        val target = focusedKey ?: return@LaunchedEffect
+        val sectionIndex = if (
+            target.contains("退款") ||
+            target.contains("重复") ||
+            target.contains("静默") ||
+            target.contains("大额") ||
+            target.contains("置信度")
+        ) 1 else 0
+        if (sectionIndex > 0) {
+            kotlinx.coroutines.delay(150)
+            listState.animateScrollToItem(sectionIndex)
+        }
+    }
+
     MiuixAdaptiveScaffold(title = "补全与确认", onBack = onBack) { paddingValues, _ ->
         val overscroll = rememberBookaOverscrollEffect()
         LazyColumn(
             overscrollEffect = overscroll,
             flingBehavior = rememberBookaScrollFlingBehavior(overscroll),
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -1077,6 +1122,10 @@ internal fun MiuixAutoTrackFillConfirmScreen(onBack: () -> Unit) {
                         }
                     )
                     SwitchPreference(
+                        modifier = Modifier.settingsFocusTarget(
+                            focusedKey?.contains("退款") == true &&
+                                !matchesSettingsFocusTitle("疑似退款原单提示", focus)
+                        ),
                         title = "疑似退款原单提示",
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Undo, Color(0xFFFF8F1F)) },
                         checked = refundMatchHint,

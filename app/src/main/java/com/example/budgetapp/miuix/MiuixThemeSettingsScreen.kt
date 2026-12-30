@@ -1,5 +1,7 @@
 package com.example.budgetapp.miuix
 
+import com.example.budgetapp.design.LocalSettingsFocus
+import com.example.budgetapp.design.matchesSettingsFocusTitle
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -106,9 +108,9 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         base + selectedDarkMode.coerceIn(ThemeConfig.MIUIX_DARK_SYSTEM, ThemeConfig.MIUIX_DARK_DARK)
     }
 
-    var focusedKey by remember { mutableStateOf<String?>(null) }
+    val focus = LocalSettingsFocus.current
+    val focusedKey = focus?.takeIf { it.active }?.key
     val isCoui = MiuixTheme.isCoui
-    AutoClearFocusHighlight(focusedKey = focusedKey, onClear = { focusedKey = null })
 
     MiuixAdaptiveScaffold(
         title = "主题设置",
@@ -122,11 +124,24 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
         tiltLightEnabledOverride = tiltLightEnabled
     ) { paddingValues, listState ->
         val hasPaletteSection = !isCoui && selectedColorSource != ThemeConfig.MIUIX_COLOR_SOURCE_DEFAULT
-        LaunchedEffect(Unit) {
-            val target = MiuixSettingsFocus.consume(MiuixSettingsRoute.ThemeSettings) ?: return@LaunchedEffect
-            focusedKey = target
+        val iconSectionIndex = if (hasPaletteSection) 2 else 1
+        // 液态玻璃质感（!isCoui）与 COUI 独立配色与材质（isCoui）互斥占位，因此界面设计系统恒在 iconSectionIndex + 2。
+        val designSystemSectionIndex = iconSectionIndex + 2
+        val isDesignSystemFocus = focusedKey?.let {
+            it.contains("设计系统") ||
+                it.contains("COUI", ignoreCase = true) ||
+                it.contains("Miuix", ignoreCase = true)
+        } == true
+        LaunchedEffect(focus?.key) {
+            val target = focus?.takeIf { it.active }?.key ?: return@LaunchedEffect
             val sectionIndex = when {
-                target.contains("应用图标") -> if (hasPaletteSection) 2 else 1
+                target.contains("设计系统") ||
+                    target.contains("COUI", ignoreCase = true) ||
+                    target.contains("Miuix", ignoreCase = true) -> designSystemSectionIndex
+                target.contains("应用图标") -> iconSectionIndex
+                target.contains("平滑圆角") || target.contains("背景模糊") ||
+                    target.contains("边缘高光") || target.contains("TiltLight", ignoreCase = true) ||
+                    target.contains("玻璃") -> iconSectionIndex + 1
                 target.contains("调色板") || target.contains("种子色") || target.contains("OS4") ->
                     if (hasPaletteSection) 1 else 0
                 else -> 0
@@ -301,7 +316,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .settingsFocusHighlight(focusedKey?.contains("应用图标") == true)
+                        .settingsFocusTarget(focusedKey?.contains("应用图标") == true)
                 ) {
                     FlowRow(
                         modifier = Modifier
@@ -502,6 +517,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .settingsFocusTarget(isDesignSystemFocus)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -525,6 +541,9 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         }
                     } else {
                         SwitchPreference(
+                            modifier = Modifier.settingsFocusTarget(
+                                isDesignSystemFocus && !matchesSettingsFocusTitle("COUI 独立主题", focus)
+                            ),
                             title = "COUI 独立主题",
                             summary = if (couiSupported) {
                                 "使用 ColorOS / COUI 原生组件与配色；切换不改变亮暗模式，即时生效"

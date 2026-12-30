@@ -1,5 +1,7 @@
 package com.example.budgetapp.miuix
 
+import com.example.budgetapp.design.LocalSettingsFocus
+import com.example.budgetapp.design.SettingsFocusState
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -222,7 +224,7 @@ fun MiuixSettingsScreen(
     var couiSearchQuery by remember { mutableStateOf("") }
     var couiSearchFocusPending by remember { mutableStateOf(false) }
     var autoTrackSummary by remember { mutableStateOf(autoTrackEntrySummary(context)) }
-    // 设置页顶部「新版本新功能」卡片：汇总 v5.0.0（含）到当前版本更新日志里的新功能（release_highlights.json / 缓存），
+    // 设置页顶部「新版本新功能」卡片：汇总 v5.1.0（含）到当前版本更新日志里的新功能（release_highlights.json / 缓存），
     // 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时签名变化自动重新出现。
     val whatsNewVersion = remember { UpdateChecker.localVersionName(context) }
     var whatsNewHighlights by remember(whatsNewVersion) {
@@ -348,6 +350,24 @@ fun MiuixSettingsScreen(
                     onBack()
                 }
             }
+            val focusStateHolder = remember(route) {
+                mutableStateOf(
+                    MiuixSettingsFocus.consumeTarget(route)?.let {
+                        SettingsFocusState(key = it.key, title = it.title, active = true)
+                    }
+                )
+            }
+            val currentFocus = focusStateHolder.value
+            LaunchedEffect(currentFocus?.key, currentFocus?.active) {
+                if (currentFocus != null && currentFocus.active) {
+                    delay(2600L)
+                    focusStateHolder.value = currentFocus.copy(active = false)
+                }
+            }
+            DisposableEffect(route) {
+                onDispose { MiuixSettingsFocus.clearIfRoute(route) }
+            }
+            CompositionLocalProvider(LocalSettingsFocus provides currentFocus) {
             when (route) {
                 MiuixSettingsRoute.Root -> {
                     val useCouiTopBarSearch = MiuixTheme.isCoui &&
@@ -641,9 +661,9 @@ fun MiuixSettingsScreen(
                                                 top = innerPadding.calculateTopPadding() + 8.dp,
                                                 bottom = innerPadding.calculateBottomPadding() + 16.dp
                                             ),
-                                            onSelectRoute = { target, searchTerm ->
+                                            onSelectRoute = { target, searchTerm, targetTitle ->
                                                 closeCouiSearch()
-                                                MiuixSettingsFocus.request(target, searchTerm)
+                                                MiuixSettingsFocus.request(target, searchTerm, targetTitle)
                                                 navState.push(target)
                                             },
                                             onClearSearch = closeCouiSearch
@@ -860,6 +880,7 @@ fun MiuixSettingsScreen(
                     viewModel = financeViewModel,
                     onBack = popPage
                 )
+            }
             }
         }
     }
@@ -1865,6 +1886,7 @@ private fun MiuixSettingsSearchOverlay(
                 resultsListState.scrollToItem(0)
             }
         }
+        CompositionLocalProvider(LocalSettingsFocus provides null) {
         LazyColumn(
             state = resultsListState,
             modifier = Modifier.fillMaxSize(),
@@ -1932,7 +1954,7 @@ private fun MiuixSettingsSearchOverlay(
                                         when (val action = entry.action) {
                                             is SettingsSearchAction.Route -> {
                                                 closeOverlay()
-                                                MiuixSettingsFocus.request(action.route, "${entry.title} $keyword")
+                                                MiuixSettingsFocus.request(action.route, "${entry.title} $keyword", entry.title)
                                                 onOpenRoute(action.route)
                                             }
                                             SettingsSearchAction.ClearSearch -> closeOverlay()
@@ -1944,6 +1966,7 @@ private fun MiuixSettingsSearchOverlay(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1987,10 +2010,10 @@ private fun CouiSettingsSearchOverlay(
                     top = statusBarTop + 72.dp,
                     bottom = navigationBarBottom + 16.dp
                 ),
-                onSelectRoute = { target, searchTerm ->
+                onSelectRoute = { target, searchTerm, targetTitle ->
                     query = ""
                     onDismissRequest()
-                    MiuixSettingsFocus.request(target, searchTerm)
+                    MiuixSettingsFocus.request(target, searchTerm, targetTitle)
                     onOpenRoute(target)
                 },
                 onClearSearch = {
@@ -2026,11 +2049,12 @@ private fun CouiSettingsSearchResultsList(
     keyword: String,
     pageColors: com.itos.coui.layout.CouiPageColors,
     contentPadding: PaddingValues,
-    onSelectRoute: (MiuixSettingsRoute, String) -> Unit,
+    onSelectRoute: (MiuixSettingsRoute, String, String) -> Unit,
     onClearSearch: () -> Unit
 ) {
     val resultsListState = rememberLazyListState()
     val searchOverscroll = rememberBookaOverscrollEffect()
+    CompositionLocalProvider(LocalSettingsFocus provides null) {
     LazyColumn(
         state = resultsListState,
         overscrollEffect = searchOverscroll,
@@ -2072,7 +2096,7 @@ private fun CouiSettingsSearchResultsList(
                                 onClick = {
                                     when (val action = entry.action) {
                                         is SettingsSearchAction.Route -> {
-                                            onSelectRoute(action.route, "${entry.title} $keyword")
+                                            onSelectRoute(action.route, "${entry.title} $keyword", entry.title)
                                         }
                                         SettingsSearchAction.ClearSearch -> {
                                             onClearSearch()
@@ -2085,5 +2109,6 @@ private fun CouiSettingsSearchResultsList(
                 }
             }
         }
+    }
     }
 }

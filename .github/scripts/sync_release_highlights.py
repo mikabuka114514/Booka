@@ -20,7 +20,7 @@ DEFAULT_NOTES_PATH = "release_notes.md"
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 160
 NON_APP_SCOPE_RE = re.compile(
-    r"^(?:readme|官网|website|license|发布)(?:\s*/\s*(?:readme|官网|website|license|发布))*\s*[:：]",
+    r"^(?:readme|官网|website|license|发布|github|ci)(?:\s*/\s*(?:readme|官网|website|license|发布|github|ci))*\s*[:：]",
     re.I,
 )
 
