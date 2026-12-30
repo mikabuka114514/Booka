@@ -146,6 +146,27 @@ public class ChannelRouterTest {
     }
 
     @Test
+    public void taobao_containsOrderDetailKeywordsAndStatuses() {
+        ChannelRule taobao = ChannelRouter.route("com.taobao.taobao", null);
+        assertNotNull(taobao);
+        assertEquals("taobao", taobao.id);
+        assertTrue(taobao.isExpenseState("交易成功"));
+        assertTrue(taobao.isExpenseState("已签收,待确认收货"));
+        assertTrue(taobao.isExpenseState("卖家已发货"));
+        assertTrue(taobao.isExpenseState("买家已付款"));
+        assertFalse(taobao.isExpenseState("待发货"));
+        assertFalse(taobao.isExpenseState("已发货"));
+        assertFalse(taobao.isExpenseState("运输中"));
+        assertFalse(taobao.isExpenseState("待收货"));
+        assertFalse(taobao.isExpenseState("部分退款成功"));
+        assertFalse(taobao.hasBillSignal("我的淘宝\n待付款\n待发货\n待收货\n待评价\n退款/售后"));
+        assertTrue(taobao.hasBillSignal("交易成功\n商品总价 共1件\n¥68.6\n店铺优惠\n-¥47\n实付款\n共减¥49.99\n¥18.61\n订单信息 共8项\n1000000000000000001"));
+        ChannelRule tmall = ChannelRouter.route("com.tmall.wireless", null);
+        assertNotNull(tmall);
+        assertEquals("taobao", tmall.id);
+    }
+
+    @Test
     public void route_multipleCandidatesFallBackToFirst() {
         // 同一包名注册多个渠道且 Activity 不匹配时，退化为第一个候选
         ChannelRule r = ChannelRouter.route("com.jingdong.app.mall",

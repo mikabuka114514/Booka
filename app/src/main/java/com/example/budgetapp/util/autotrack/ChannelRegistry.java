@@ -347,12 +347,17 @@ public final class ChannelRegistry {
     private static void registerTaobaoFamily() {
         ChannelRule taobao = new ChannelRule.Builder("taobao", "淘宝")
                 .category("购物")
-                .expense("免密支付成功", "支付成功", "下单成功，商家备餐中",
+                .expense("免密支付成功", "支付成功", "付款成功", "交易成功", "已完成", "交易完成",
+                        "已签收", "待确认收货", "卖家已发货", "买家已付款",
+                        "下单成功，商家备餐中",
                         "下单成功，商家正在备餐", "下单成功，商家已接单",
                         "下单成功，商家备货完成", "下单成功，等待商家接单")
-                .labels("asset:", "num:", "remark:", "实付价", "券后", "合计:", "合计¥",
+                .labels("asset:", "num:", "remark:", "实付价", "实付款", "商品总价",
+                        "店铺优惠", "平台优惠", "共减", "券后", "合计:", "合计¥",
+                        "订单信息", "订单编号", "订单保障", "交易快照",
+                        "付款时间", "支付时间", "创建时间", "支付方式", "付款方式",
                         "确认付款", "确认订单", "提交订单", "七天无理由退换", "蜂鸟准时达")
-                .accounts("支付宝", "花呗", "余额宝")
+                .accounts("支付宝", "花呗", "余额宝", "微信支付")
                 .activities(
                         "com.taobao.tao.TBMainActivity",
                         "com.taobao.android.tbabilitykit.pop.StdPopContainerActivity",

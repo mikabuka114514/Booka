@@ -277,11 +277,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 null,
                 this::handleDouShengShengPaymentPage);
 
-        // 淘宝 / 天猫：收银台与支付成功页（经 PaymentVisitTracker 去重、交确认窗处理）
+        // 淘宝 / 天猫：收银台与支付成功页 → 订单详情页（经 PaymentVisitTracker 去重、交确认窗处理）
         registry.register("taobao",
                 com.example.budgetapp.util.autotrack.TaobaoCashierParser::isTaobaoPackage,
                 null,
-                this::handleTaobaoCashierPage);
+                this::handleTaobaoCashierPage,
+                this::handleTaobaoOrderDetailPage);
 
         return registry;
     }
@@ -439,7 +440,7 @@ public class SelectToSpeakService extends AccessibilityService {
         item.merchant = parsed.title;
         item.summary = remark;
         item.remark = remark;
-        item.appName = "淘宝";
+        item.appName = com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.resolveAppName(pkg);
         item.note = "";
         item.payMethodRaw = parsed.account == null ? "" : parsed.account;
         if (!item.payMethodRaw.isEmpty()) {
@@ -449,6 +450,37 @@ public class SelectToSpeakService extends AccessibilityService {
         item.packageName = pkg;
         item.sourceText = String.join("\n", lines);
         item.confidence = parsed.confidence;
+        openConfirmPopup(this, item);
+        return true;
+    }
+
+    /**
+     * 适配淘宝 / 天猫「订单详情」页（交易成功 / 已签收 / 部分退款成功 / 已付款履约中），复用 PageSnapshot 并走确认窗。
+     * 若识别为单笔淘宝订单详情页但处于待付款 / 交易关闭 / 全额退款或金额冲突，直接返回 true 阻止兜底误抓。
+     */
+    private boolean handleTaobaoOrderDetailPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleSnapshotLines(root, lines);
+        com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.Result parsed =
+                com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.parse(lines);
+        if (parsed == null) {
+            if (com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.looksLikeOrderDetailPage(lines)) {
+                Log.i(TAG, "淘宝订单详情未满足状态或唯一实付金额条件，跳过记账候选");
+                return true;
+            }
+            return false;
+        }
+        String pkg = root.getPackageName() == null
+                ? com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.PKG_TAOBAO
+                : root.getPackageName().toString();
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.buildConfirmItem(
+                        parsed, lines, pkg, System.currentTimeMillis());
+        if (item == null) return false;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(this, pkg, item.payMethodRaw);
+        }
         openConfirmPopup(this, item);
         return true;
     }

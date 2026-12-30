@@ -49,6 +49,7 @@ public class AssetAccountRulesTest {
         assertEquals("京东白条", canonical("京东白条分6期免息", "jd_mall"));
         assertEquals("京东白条", canonical("京东白条分6期", "jd_mall"));
         assertEquals("支付宝余额", canonical("支付宝", "alipay"));
+        assertEquals("微信零钱", canonical("微信支付", "taobao"));
     }
 
     @Test
@@ -82,6 +83,7 @@ public class AssetAccountRulesTest {
         // 已有微信「零钱」账户能对上「零钱&红包」
         assertEquals(0, index("零钱&红包", "wechat", "微信零钱", "余额宝"));
         assertEquals(0, index("零钱", "wechat", "微信零钱"));
+        assertEquals(1, index("微信支付", "taobao", "支付宝余额", "微信零钱"));
         // 京东白条去除「临近还款」标签与分期后缀后应命中已有账户
         assertEquals(0, index("临近还款 京东白条(分6期免息)", "jd_mall", "京东白条", "微信零钱"));
         assertEquals(0, index("临近还款 京东白条", "jd_mall", "京东白条", "现金"));
