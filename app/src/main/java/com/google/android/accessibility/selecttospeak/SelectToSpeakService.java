@@ -245,11 +245,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 null,
                 this::handleDouyinPaymentPage);
 
-        // 美团（精确包名或受控子包前缀）
+        // 美团：支付成功页 → 团购订单详情页（精确包名或受控子包前缀）
         registry.register("meituan",
-                pkg -> "com.sankuai.meituan".equals(pkg) || pkg.startsWith("com.sankuai.meituan."),
+                com.example.budgetapp.util.autotrack.MeituanOrderDetailParser::isMeituanPackage,
                 null,
-                this::handleMeituanPaySuccessPage);
+                this::handleMeituanPaySuccessPage,
+                this::handleMeituanOrderDetailPage);
 
         // 京东：支付成功页 → 订单详情页
         registry.register("jd",
@@ -476,6 +477,38 @@ public class SelectToSpeakService extends AccessibilityService {
                 : root.getPackageName().toString();
         com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
                 com.example.budgetapp.util.autotrack.TaobaoOrderDetailParser.buildConfirmItem(
+                        parsed, lines, pkg, System.currentTimeMillis());
+        if (item == null) return false;
+        if (!item.payMethodRaw.isEmpty()) {
+            item.assetId = AutoAssetManager.matchAsset(this, pkg, item.payMethodRaw);
+        }
+        openConfirmPopup(this, item);
+        return true;
+    }
+
+    /**
+     * 适配美团团购「订单详情」页（已使用 / 待使用），复用 PageSnapshot 并走确认窗。
+     * 若识别为单笔美团团购详情页但处于参团失败 / 退款成功 / 实付 ¥0 / 金额冲突等非目标态，
+     * 直接返回 true 阻止后续通用兜底误抓商品标价或菜单价。
+     */
+    private boolean handleMeituanOrderDetailPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        collectVisibleSnapshotLines(root, lines);
+        com.example.budgetapp.util.autotrack.MeituanOrderDetailParser.Result parsed =
+                com.example.budgetapp.util.autotrack.MeituanOrderDetailParser.parse(lines);
+        if (parsed == null) {
+            if (com.example.budgetapp.util.autotrack.MeituanOrderDetailParser.looksLikeOrderDetailPage(lines)) {
+                Log.i(TAG, "美团团购订单详情未满足状态或唯一实付金额条件，跳过记账候选");
+                return true;
+            }
+            return false;
+        }
+        String pkg = root.getPackageName() == null
+                ? com.example.budgetapp.util.autotrack.MeituanOrderDetailParser.PKG_MEITUAN
+                : root.getPackageName().toString();
+        com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item =
+                com.example.budgetapp.util.autotrack.MeituanOrderDetailParser.buildConfirmItem(
                         parsed, lines, pkg, System.currentTimeMillis());
         if (item == null) return false;
         if (!item.payMethodRaw.isEmpty()) {

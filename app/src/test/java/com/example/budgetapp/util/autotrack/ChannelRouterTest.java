@@ -167,6 +167,20 @@ public class ChannelRouterTest {
     }
 
     @Test
+    public void meituan_containsGroupBuyOrderDetailKeywordsAndStatuses() {
+        ChannelRule meituan = ChannelRouter.route("com.sankuai.meituan", null);
+        assertNotNull(meituan);
+        assertEquals("meituan", meituan.id);
+        assertTrue(meituan.isExpenseState("已使用"));
+        assertTrue(meituan.isExpenseState("已核销"));
+        assertFalse("待使用不应作为通用渠道状态词，避免误命中美团「我的」页",
+                meituan.isExpenseState("待使用"));
+        assertTrue(meituan.hasBillSignal("已使用\n实付 ¥4.33>\n团购详情\n1190 家适用门店>"));
+        assertFalse("我的/个人页不含团购详情账单字段不应命中强账单信号",
+                meituan.hasBillSignal("我的\n待付款\n待使用\n待评价\n退款/售后"));
+    }
+
+    @Test
     public void route_multipleCandidatesFallBackToFirst() {
         // 同一包名注册多个渠道且 Activity 不匹配时，退化为第一个候选
         ChannelRule r = ChannelRouter.route("com.jingdong.app.mall",
