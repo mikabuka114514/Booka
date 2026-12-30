@@ -173,7 +173,9 @@ jobs:
       - name: Run unit tests and build signed Release APK
         env:
           TZ: Asia/Shanghai
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+        run: |
+          ./gradlew :app:testDebugUnitTest --no-daemon -Dkotlin.daemon.jvmargs=-Xmx4g
+          ./gradlew :app:assembleRelease --no-daemon -Dkotlin.daemon.jvmargs=-Xmx4g
 
       - name: Clean up signing files
         if: always()
