@@ -1455,9 +1455,13 @@ public class SelectToSpeakService extends AccessibilityService {
     private boolean ignoreWeChatNonBillListPage(AccessibilityNodeInfo rootNode) {
         if (rootNode == null) return false;
         java.util.List<String> rawLines = com.example.budgetapp.util.autotrack.NodeTextCollector
-                .collect(rootNode);
-        return isWeChatPayMessageStream("com.tencent.mm", rawLines)
-                || isWeChatMainTabList("com.tencent.mm", rawLines);
+                .collectBoth(snapshotFor(rootNode)).allLines;
+        if (isWeChatPayMessageStream("com.tencent.mm", rawLines)
+                || isWeChatMainTabList("com.tencent.mm", rawLines)) {
+            return true;
+        }
+        return com.example.budgetapp.util.autotrack.ParsedBill.isBillListPage(
+                String.join("\n", rawLines));
     }
 
     /**
@@ -1522,7 +1526,10 @@ public class SelectToSpeakService extends AccessibilityService {
         // 微信支付公众号消息流（底部菜单含「我的账单 / 支付服务 / 优惠 / 切换到发消息」）或
         // 微信主界面聊天列表（底部 Tab 含「微信 / 通讯录 / 发现 / 我」）只用于浏览历史消息/会话摘要，
         // 直接吞掉本次扫描，避免误弹确认窗或继续走 OCR / scanAndAnalyze。
-        if (isWeChatPayMessageStream(packageName, rawLines) || isWeChatMainTabList(packageName, rawLines)) {
+        if (isWeChatPayMessageStream(packageName, rawLines)
+                || isWeChatMainTabList(packageName, rawLines)
+                || com.example.budgetapp.util.autotrack.ParsedBill.isBillListPage(
+                        String.join("\n", rawLines))) {
             logHitSource(packageName, "统一管道");
             return true;
         }
@@ -1654,6 +1661,14 @@ public class SelectToSpeakService extends AccessibilityService {
                 return;
             }
             resumeTrailingScanAfterUnifiedPipeline(packageName, capturedClassName, skippedWhileInFlight);
+            return;
+        }
+
+        // 账单列表/汇总页即使解析失败也不得转截屏 OCR 或无感 AI 兜底，避免误抓月度汇总金额。
+        String rawMultiline = (rawLines == null || rawLines.isEmpty()) ? text : String.join("\n", rawLines);
+        if (com.example.budgetapp.util.autotrack.ParsedBill.isBillListPage(rawMultiline)) {
+            com.example.budgetapp.metrics.AutoTrackDiagnostics.recordOutcome(
+                    this, packageName, "SKIPPED", "账单列表页");
             return;
         }
 
@@ -4227,6 +4242,7 @@ public class SelectToSpeakService extends AccessibilityService {
         allNodes.addAll(flattenSnapshotNodes(root)); // 展平节点树
 
         boolean isRedPacketPage = false;
+        boolean hasRedPacketContext = false;
         String redPacketName = "微信红包";
         double amount = -1;
 
@@ -4235,9 +4251,15 @@ public class SelectToSpeakService extends AccessibilityService {
             String text = node.getText() != null ? node.getText().toString() : "";
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString() : "";
 
-            // 1. 识别红包领取成功的核心标志
+            // 1. 识别红包领取成功的核心标志（同时要求具备红包页上下文，避免普通零钱文案误触）
             if (desc.contains("已存入零钱")) {
                 isRedPacketPage = true;
+            }
+            if (text.endsWith("的红包") || desc.endsWith("的红包")
+                    || text.contains("红包记录") || desc.contains("红包记录")
+                    || text.contains("红包详情") || desc.contains("红包详情")
+                    || text.contains("微信红包") || desc.contains("微信红包")) {
+                hasRedPacketContext = true;
             }
 
             // 2. 提取“xxx的红包”作为标识
@@ -4259,7 +4281,7 @@ public class SelectToSpeakService extends AccessibilityService {
         }
 
         // 判定：如果是收红包页面且成功识别到金额
-        if (isRedPacketPage && amount > 0) {
+        if (isRedPacketPage && hasRedPacketContext && amount > 0) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
@@ -4770,6 +4792,7 @@ public class SelectToSpeakService extends AccessibilityService {
         allNodes.addAll(flattenSnapshotNodes(root)); // 展平节点树
 
         boolean isPendingPage = false;
+        boolean hasTransferDetailContext = false;
         String pendingInfo = "";
         double amount = -1;
 
@@ -4779,10 +4802,16 @@ public class SelectToSpeakService extends AccessibilityService {
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
             String content = !text.isEmpty() ? text : desc;
 
-            // 1. 捕捉核心特征节点：只要包含"待"和"确认收款"即锁定该页面
-            if (content.contains("待") && content.contains("确认收款")) {
+            // 1. 仅匹配转账详情页的「待xxx确认收款」独立行，并要求具备详情页特征，避免聊天页气泡/句子误触发
+            if (content.startsWith("待") && content.endsWith("确认收款")
+                    && content.length() >= 6 && content.length() <= 24) {
                 isPendingPage = true;
                 pendingInfo = content;
+            }
+            if ("转账时间".equals(content) || "转账单号".equals(content)
+                    || "转账说明".equals(content) || "收款说明".equals(content)
+                    || content.contains("重发转账消息") || content.contains("退还")) {
+                hasTransferDetailContext = true;
             }
 
             // 2. 提取金额（格式通常为 ￥0.01）
@@ -4799,8 +4828,8 @@ public class SelectToSpeakService extends AccessibilityService {
             }
         }
 
-        // 3. 判定：只要锁定核心特征且抓到了金额，100%是待确认收款页面
-        if (isPendingPage && amount > 0 && !pendingInfo.isEmpty()) {
+        // 3. 判定：必须同时满足转账详情页特征、独立「待xxx确认收款」状态行与有效金额
+        if (isPendingPage && hasTransferDetailContext && amount > 0 && !pendingInfo.isEmpty()) {
             long now = System.currentTimeMillis();
             if (now - lastWindowDismissTime < 2500) return true;
 
@@ -6584,9 +6613,12 @@ public class SelectToSpeakService extends AccessibilityService {
             String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
             String content = !text.isEmpty() ? text : desc;
 
-            // 1. 识别页面特征并提取合并的金额
-            // 美团节点特征: [支付成功 ¥25.38]
-            if (content.contains("支付成功")) {
+            // 1. 仅接受整行「支付成功」或短合并节点「支付成功 ¥25.38」，拒绝消息/订单列表长句误命中
+            String normMt = content.replaceAll("[!！。\\s]+$", "");
+            boolean mergedPaySuccess = normMt.startsWith("支付成功")
+                    && normMt.length() <= 24
+                    && SCAN_INLINE_PATTERN_17.matcher(normMt).find();
+            if ("支付成功".equals(normMt) || mergedPaySuccess) {
                 isPaySuccess = true;
 
                 // 尝试从该节点直接剥离金额

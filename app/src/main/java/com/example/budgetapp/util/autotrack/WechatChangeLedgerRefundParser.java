@@ -20,6 +20,12 @@ public final class WechatChangeLedgerRefundParser {
             "微信退款", "退款详情", "退款金额", "已退款", "退回零钱", "退款到账"
     };
 
+    /** 退款详情页强特征：防止账单列表/聊天页里偶然出现「微信退款」「已退款」就误抓顶部汇总金额。 */
+    private static final String[] REFUND_DETAIL_EVIDENCE_TOKENS = {
+            "退款详情", "退款金额", "退回零钱", "退款到账", "退款时间", "到账时间",
+            "原交易单号", "原订单号", "原流水号", "交易单号", "商户单号", "当前状态"
+    };
+
     private static final String[] NON_REFUND_GUARD_TOKENS = {
             "确认付款", "输入支付密码", "请输入密码", "指纹支付", "面容支付",
             "退款中", "退款处理中", "处理中", "退款失败", "待退款", "申请退款"
@@ -48,6 +54,7 @@ public final class WechatChangeLedgerRefundParser {
         if (lines == null || lines.isEmpty()) return null;
 
         boolean hasRefundToken = false;
+        boolean hasDetailEvidence = false;
         StringBuilder joined = new StringBuilder();
         String originId = "";
         String merchant = "";
@@ -68,6 +75,14 @@ public final class WechatChangeLedgerRefundParser {
                     break;
                 }
             }
+            if (!hasDetailEvidence) {
+                for (String token : REFUND_DETAIL_EVIDENCE_TOKENS) {
+                    if (line.contains(token)) {
+                        hasDetailEvidence = true;
+                        break;
+                    }
+                }
+            }
             if (originId.isEmpty()) {
                 Matcher m = ORIGIN_ORDER_PATTERN.matcher(line);
                 if (m.find()) {
@@ -86,6 +101,8 @@ public final class WechatChangeLedgerRefundParser {
         }
 
         if (!hasRefundToken) return null;
+        if (ParsedBill.isBillListPage(joined.toString())) return null;
+        if (!hasDetailEvidence && originId.isEmpty()) return null;
 
         AmountRules.AmountCandidate candidate = AmountRules.findPrimaryAmount(lines);
         if (candidate == null || candidate.value <= 0d) return null;

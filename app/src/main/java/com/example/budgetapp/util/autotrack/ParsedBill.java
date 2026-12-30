@@ -106,6 +106,9 @@ public final class ParsedBill {
             if (distance > 8) return false;
             if (strongFieldLabelCount > 0) return true;
             if ("标签配对".equals(matchedLabel)) return true;
+            // 微信/支付宝聊天卡片、订单列表、群收款汇总里常见裸状态词且无详情字段标签；
+            // 仅凭「状态词 + 带货币符号金额」易把聊天/列表页误判为账单，必须同时具备强字段标签或标签配对。
+            if (AMBIGUOUS_WITHOUT_LABELS_STATES.contains(matchedState)) return false;
             return amountExplicit && distance <= 2;
         }
 
@@ -131,9 +134,19 @@ public final class ParsedBill {
             "^\\s*(\\d{1,2}月\\d{1,2}日|\\d{1,2}-\\d{1,2}\\s*\\d{1,2}:\\d{2})",
             java.util.regex.Pattern.MULTILINE);
 
-    /** 「支出￥270.88 收入￥214.77」这类月度汇总行。 */
+    /** 容易出现在聊天卡片/订单列表/群收款汇总里的裸状态词：无详情强字段标签或标签配对时不算账单证据。 */
+    private static final java.util.Set<String> AMBIGUOUS_WITHOUT_LABELS_STATES =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "已收款", "已支付", "已退款", "已全额退款", "已部分退款",
+                    "已转出", "已转入", "退款-", "下单成功", "拼单成功", "免拼成功"
+            ));
+
+    /** 「支出￥270.88 收入￥214.77」这类月度汇总行（兼容 OCR 把「收入」误认成「收人」）。 */
     private static final java.util.regex.Pattern EXPENSE_SLASH_INCOME_SUMMARY =
-            java.util.regex.Pattern.compile("支出[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?[\\s\\S]{0,12}?收入[\\s]*[¥￥]?[\\s]*[\\d,]+(\\.\\d{1,2})?");
+            java.util.regex.Pattern.compile("支出[¥￥]?[\\d,]+(\\.\\d{1,2})?[\\s\\S]{0,12}?收[入人][¥￥]?[\\d,]+(\\.\\d{1,2})?");
+    /** 账单列表顶部单边月度汇总（如「支出¥386.44」或「收入¥232.34」）。 */
+    private static final java.util.regex.Pattern SINGLE_MONTHLY_SUMMARY =
+            java.util.regex.Pattern.compile("支出[¥￥][\\d,]+(\\.\\d{1,2})?|收[入人][¥￥][\\d,]+(\\.\\d{1,2})?");
     private static final java.util.regex.Pattern ZERO_WIDTH_CHARS =
             java.util.regex.Pattern.compile("[\\u200B-\\u200F\\u2028-\\u202F\\uFEFF]");
     private static final java.util.regex.Pattern WHITESPACE_RUN =
@@ -152,8 +165,16 @@ public final class ParsedBill {
         if (compact.isEmpty()) return false;
 
         // 列表页固定入口 + 汇总行：一屏多笔，不做单笔记账
-        boolean listEntry = compact.contains("查找交易") || compact.contains("筛选交易")
+        boolean hasSearchTx = compact.contains("查找交易");
+        boolean hasFilterTx = compact.contains("筛选交易");
+        boolean listEntry = hasSearchTx || hasFilterTx
                 || compact.contains("全部账单") || compact.contains("账单管理");
+        if (hasSearchTx && hasFilterTx) {
+            return true;
+        }
+        if ((hasSearchTx || hasFilterTx) && SINGLE_MONTHLY_SUMMARY.matcher(compact).find()) {
+            return true;
+        }
         if (compact.contains("收支统计") && (listEntry || EXPENSE_SLASH_INCOME_SUMMARY.matcher(compact).find())) {
             return true;
         }

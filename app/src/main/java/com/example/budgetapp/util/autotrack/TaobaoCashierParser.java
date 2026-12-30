@@ -29,9 +29,18 @@ public final class TaobaoCashierParser {
             "花呗分期", "花呗", "余额宝", "支付宝余额", "支付宝", "月付", "微信支付"
     };
 
+    private static final java.util.regex.Pattern TRAILING_PUNCT =
+            java.util.regex.Pattern.compile("[!！。\\s]+$");
+    private static final java.util.regex.Pattern MERGED_SUCCESS_AMOUNT =
+            java.util.regex.Pattern.compile("^[:：\\s]*[¥￥]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*元?$");
+
     private static final String[] TITLE_STOP_TOKENS = {
             "支付成功", "付款成功", "免密支付成功", "查看订单", "返回首页",
-            "晒一晒", "去晒单", "查看详情", "订单信息", "订单号", "实付款", "实付", "合计"
+            "晒一晒", "去晒单", "查看详情", "订单信息", "订单号", "实付款", "实付", "合计",
+            "返回", "客服", "消息", "首页", "购物车", "全部订单"
+    };
+    private static final String[] EXACT_SKIP_TITLES = {
+            "淘宝", "天猫"
     };
 
     public static final class Result {
@@ -57,6 +66,7 @@ public final class TaobaoCashierParser {
 
     public static Result parse(List<String> lines) {
         if (lines == null || lines.isEmpty()) return null;
+        if (ParsedBill.isBillListPage(safeJoinLines(lines))) return null;
         if (!hasSuccessToken(lines)) return null;
 
         AmountRules.AmountCandidate primary = AmountRules.findPrimaryAmount(lines);
@@ -68,11 +78,34 @@ public final class TaobaoCashierParser {
         return new Result(primary.value, account, title, confidence);
     }
 
-    private static boolean hasSuccessToken(List<String> lines) {
+    private static String safeJoinLines(List<String> lines) {
+        StringBuilder sb = new StringBuilder();
         for (String raw : lines) {
             if (raw == null) continue;
-            for (String token : SUCCESS_TOKENS) {
-                if (raw.contains(token)) return true;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(raw);
+        }
+        return sb.toString();
+    }
+
+    private static boolean hasSuccessToken(List<String> lines) {
+        for (String raw : lines) {
+            if (isSuccessLine(raw)) return true;
+        }
+        return false;
+    }
+
+    /** 只接受整行状态词（允许末尾标点）或「状态词 + 金额」短节点，避免聊天/消息列表子串误命中。 */
+    private static boolean isSuccessLine(String raw) {
+        if (raw == null) return false;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return false;
+        String norm = TRAILING_PUNCT.matcher(trimmed).replaceAll("");
+        for (String token : SUCCESS_TOKENS) {
+            if (token.equals(norm)) return true;
+            if (norm.startsWith(token) && norm.length() <= token.length() + 18) {
+                String rest = norm.substring(token.length());
+                if (MERGED_SUCCESS_AMOUNT.matcher(rest).matches()) return true;
             }
         }
         return false;
@@ -98,7 +131,14 @@ public final class TaobaoCashierParser {
             if (s.length() < 2 || s.length() > 40) continue;
             if (s.startsWith("¥") || s.startsWith("￥") || s.startsWith("-") || s.startsWith("+")) continue;
             if (isStopToken(s)) continue;
+            if (isExactSkipTitle(s)) continue;
             if (containsAccountOnly(s)) continue;
+            if (MerchantNameFilter.isUiLabel(s)
+                    || MerchantNameFilter.isChannelName(s)
+                    || MerchantNameFilter.isNoise(s)
+                    || com.example.budgetapp.recognition.RecognitionRulePack.isOcrUiNoise(s)) {
+                continue;
+            }
             return s;
         }
         return "";
@@ -107,6 +147,13 @@ public final class TaobaoCashierParser {
     private static boolean isStopToken(String s) {
         for (String stop : TITLE_STOP_TOKENS) {
             if (s.contains(stop)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isExactSkipTitle(String s) {
+        for (String skip : EXACT_SKIP_TITLES) {
+            if (skip.equals(s)) return true;
         }
         return false;
     }

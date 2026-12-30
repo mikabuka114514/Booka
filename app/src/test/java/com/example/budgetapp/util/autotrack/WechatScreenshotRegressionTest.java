@@ -224,4 +224,91 @@ public class WechatScreenshotRegressionTest {
         assertEquals("网购退款", d.subCategory);
         assertFalse("退款页不得被判为屏蔽", d.blocked);
     }
+
+    /** 截图一回归：微信聊天页转账气泡（「算了我怕没钱吃早饭」+「¥65.00 / 已收款 / 转账」）不得误识别为收入账单。 */
+    @Test
+    public void wechatChatTransferBubble_isNotBillEvidence() {
+        List<String> lines = Arrays.asList(
+                "叶子",
+                "11:57",
+                "算了我怕没钱吃早饭",
+                "¥65.00",
+                "已收款",
+                "转账"
+        );
+        ParsedBill bill = ParsedBill.Parser.parse(wechat(), String.join("\n", lines), lines);
+        assertFalse("聊天页裸「已收款」转账气泡缺乏详情字段，不应判为有效账单证据", bill.hasBillEvidence());
+
+        ParsedBill ocrBill = ScreenOcrFallback.parseOcrLines(wechat(), lines);
+        assertFalse("OCR 兜底同样不得把聊天页转账气泡判为有效账单证据", ocrBill.hasBillEvidence());
+    }
+
+    /** 正向回归：真实转账收款详情页带「收款时间」等强字段时，即使状态词为「已收款」也仍保留证据。 */
+    @Test
+    public void wechatReceivedDetailWithStrongLabel_stillHasBillEvidence() {
+        String[] lines = {
+                "微信转账",
+                "已收款",
+                "¥65.00",
+                "收款时间",
+                "2026年12月30日 11:57:10",
+                "转账说明",
+                "早饭钱"
+        };
+        ParsedBill bill = parse(lines);
+        assertTrue(bill.isValid());
+        assertEquals(1, bill.type);
+        assertTrue("带强字段标签的真实收款详情页应保留账单证据", bill.hasBillEvidence());
+    }
+
+    /** 截图二/三回归：账单列表页在 OCR 漏掉「收支统计」或误认「收人」时仍应拦截。 */
+    @Test
+    public void wechatBillListPartialOcr_isStillDetectedAndBlocked() {
+        List<String> ocrMissingStats = Arrays.asList(
+                "账单",
+                "筛选交易",
+                "查找交易",
+                "2026年12月",
+                "支出¥386.44 收人¥232.34",
+                "蜜雪冰城",
+                "-3.45"
+        );
+        assertTrue(ParsedBill.isBillListPage(String.join("\n", ocrMissingStats)));
+        ParsedBill ocrBill = ScreenOcrFallback.parseOcrLines(wechat(), ocrMissingStats);
+        assertFalse("OCR 账单列表页不应产出有效账单", ocrBill.isValid());
+        assertFalse("OCR 账单列表页不应具备账单证据", ocrBill.hasBillEvidence());
+
+        List<String> ocrSingleSummary = Arrays.asList(
+                "账单",
+                "筛选交易",
+                "2026年12月",
+                "支出¥386.44",
+                "蜜雪冰城",
+                "-3.45"
+        );
+        assertTrue(ParsedBill.isBillListPage(String.join("\n", ocrSingleSummary)));
+    }
+
+    /** 全面加固回归：聊天/列表常见裸状态词在缺乏强字段标签时均不得放行，且单词「优惠」「还款」不得绕过门禁。 */
+    @Test
+    public void ambiguousBareStatesWithoutFieldLabels_areNotBillEvidence() {
+        assertFalse("裸「已支付」不应判为账单证据",
+                parse("已支付", "¥30.00").hasBillEvidence());
+        assertFalse("裸「已退款」不应判为账单证据",
+                parse("已退款", "¥18.00").hasBillEvidence());
+        assertFalse("裸「已转出」不应判为账单证据",
+                parse("已转出", "¥100.00").hasBillEvidence());
+        assertFalse("聊天页单字词「优惠」不得绕过裸「已收款」门禁",
+                parse("优惠", "¥65.00", "已收款", "转账").hasBillEvidence());
+        assertFalse("聊天页单字词「还款」不得绕过裸「已收款」门禁",
+                parse("还款", "¥65.00", "已收款", "转账").hasBillEvidence());
+
+        ChannelRule pdd = ChannelRouter.route("com.xunmeng.pinduoduo", null);
+        assertFalse("拼多多裸「拼单成功」不应判为账单证据",
+                ParsedBill.Parser.parse(pdd, "拼单成功\n¥29.90").hasBillEvidence());
+        assertFalse("拼多多裸「下单成功」不应判为账单证据",
+                ParsedBill.Parser.parse(pdd, "下单成功\n¥29.90").hasBillEvidence());
+        assertFalse("拼多多「退款-」不应再作为状态词触发账单证据",
+                ParsedBill.Parser.parse(pdd, "退款-\n¥29.90").hasBillEvidence());
+    }
 }

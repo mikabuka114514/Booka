@@ -36,4 +36,42 @@ public class TaobaoCashierParserTest {
         ));
         assertNull(r);
     }
+
+    @Test
+    public void parse_ignoresChatOrSummaryContainingPaySuccess() {
+        TaobaoCashierParser.Result r = TaobaoCashierParser.parse(Arrays.asList(
+                "客服",
+                "亲，您的订单支付成功了吗",
+                "¥58.90"
+        ));
+        assertNull(r);
+    }
+
+    @Test
+    public void parse_ignoresBillListPage() {
+        TaobaoCashierParser.Result r = TaobaoCashierParser.parse(Arrays.asList(
+                "账单",
+                "筛选交易",
+                "查找交易",
+                "支付成功",
+                "¥58.90"
+        ));
+        assertNull(r);
+    }
+
+    @Test
+    public void parse_skipsUiLabelsAndAcceptsMergedSuccessLine() {
+        TaobaoCashierParser.Result r = TaobaoCashierParser.parse(Arrays.asList(
+                "返回",
+                "客服",
+                "淘宝",
+                "支付成功 ¥58.90",
+                "花呗",
+                "某保温杯"
+        ));
+        assertNotNull(r);
+        assertEquals(58.90d, r.amount, 0.001d);
+        assertEquals("花呗", r.account);
+        assertEquals("某保温杯", r.title);
+    }
 }

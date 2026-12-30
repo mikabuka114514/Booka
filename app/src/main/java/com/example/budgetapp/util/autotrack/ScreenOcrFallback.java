@@ -747,10 +747,14 @@ public final class ScreenOcrFallback {
         if (sb.length() == 0) {
             return new ParsedBill();
         }
-        if (ctx != null) {
-            return ParsedBill.Parser.parse(ctx, channel, sb.toString(), cleanedLines);
+        String joined = sb.toString();
+        if (ParsedBill.isBillListPage(joined)) {
+            return new ParsedBill();
         }
-        return ParsedBill.Parser.parse(channel, sb.toString(), cleanedLines);
+        if (ctx != null) {
+            return ParsedBill.Parser.parse(ctx, channel, joined, cleanedLines);
+        }
+        return ParsedBill.Parser.parse(channel, joined, cleanedLines);
     }
 
     // ================= 抖音截屏 OCR 专用规则 =================

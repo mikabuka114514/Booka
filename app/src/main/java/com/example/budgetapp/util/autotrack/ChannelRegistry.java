@@ -94,7 +94,7 @@ public final class ChannelRegistry {
                         "支付时间", "转账时间", "收款时间", "到账时间", "退款时间", "交易时间",
                         "当前状态", "商户全称", "收单机构", "交易单号", "商户单号",
                         "提现金额", "提现银行", "提现单号", "申请时间", "服务费",
-                        "优惠", "信用卡还款", "还款")
+                        "信用卡还款")
                 .accounts("零钱", "零钱通", "微信钱包", "微信零钱", "微信经营账户", "经营账户")
                 .activities(
                         "com.tencent.mm.ui.LauncherUI",
@@ -264,7 +264,7 @@ public final class ChannelRegistry {
     private static void registerPinduoduo() {
         ChannelRule rule = new ChannelRule.Builder("pinduoduo", "拼多多")
                 .category("购物")
-                .income("退款成功", "已退款", "退款-")
+                .income("退款成功", "已退款")
                 .expense("支付成功", "拼单成功", "已支付", "免拼成功", "下单成功")
                 .labels(
                         "账单详情", "商品", "支付时间", "退款时间", "到账时间", "商品详情",

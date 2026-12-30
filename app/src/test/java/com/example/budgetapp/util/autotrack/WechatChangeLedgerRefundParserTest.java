@@ -54,4 +54,33 @@ public class WechatChangeLedgerRefundParserTest {
         assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList("退款详情", "退款失败", "¥20.00")));
         assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList("退款详情", "申请退款", "¥20.00")));
     }
+
+    @Test
+    public void parse_billListWithRefundAndMonthlySummary_returnsNull() {
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList(
+                "账单",
+                "筛选交易",
+                "查找交易",
+                "收支统计",
+                "2026年12月",
+                "支出¥386.44 收入¥232.34",
+                "蜜雪冰城",
+                "-3.45",
+                "微信退款",
+                "淘宝平台-退款",
+                "+1.80"
+        )));
+    }
+
+    @Test
+    public void parse_bareRefundTokenWithoutDetailEvidence_returnsNull() {
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList(
+                "微信退款",
+                "¥386.44"
+        )));
+        assertNull(WechatChangeLedgerRefundParser.parse(Arrays.asList(
+                "已退款",
+                "¥18.00"
+        )));
+    }
 }
