@@ -53,6 +53,11 @@ public final class MerchantNameFilter {
     private static final Pattern URL = Pattern.compile(
             "(?i)https?://|www\\.|[a-z0-9-]+\\.(com|cn|net|org|cc|top|vip)(/|\\b)");
 
+    /** 反向域名形式的 Android 应用包名（如 com.tencent.mm、com.eg.android.AlipayGphone、com.unionpay）。 */
+    private static final Pattern PACKAGE_NAME = Pattern.compile(
+            "(?i)^(?:(?:com|cn|net|org|gov|edu|io)\\.(?:[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)+|[a-z][a-z0-9_]{2,})"
+                    + "|[a-z]{2,}\\.[a-z][a-z0-9_]{1,}\\.[a-z0-9_]{2,}(?:\\.[a-z0-9_]+)*)$");
+
     /** 手机号。 */
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)1[3-9]\\d{9}(?!\\d)");
 
@@ -163,6 +168,7 @@ public final class MerchantNameFilter {
         if (LONG_DIGITS.matcher(s).matches()) return true;
         if (MASKED_ACCOUNT.matcher(s.replace(" ", "").replace('＊', '*')).matches()) return true;
         if (URL.matcher(s).find()) return true;
+        if (isPackageName(s)) return true;
         if (PHONE.matcher(s).find()) return true;
         if (MULTI_CLAUSE.matcher(s).find()) return true;
         for (String keyword : NOISE_KEYWORDS) {
@@ -195,6 +201,13 @@ public final class MerchantNameFilter {
         if (a.isEmpty() || b.isEmpty()) return false;
         if (a.equals(b)) return true;
         return Math.min(a.length(), b.length()) >= 3 && (a.contains(b) || b.contains(a));
+    }
+
+    /** 是否为反向域名形式的 Android 应用包名（如 com.tencent.mm）。 */
+    public static boolean isPackageName(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim();
+        return !s.isEmpty() && PACKAGE_NAME.matcher(s).matches();
     }
 
     public static boolean isChannelName(String raw) {

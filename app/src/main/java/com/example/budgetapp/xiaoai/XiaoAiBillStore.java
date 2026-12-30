@@ -48,17 +48,6 @@ public final class XiaoAiBillStore {
 
     private XiaoAiBillStore() {}
 
-    public static synchronized int getLocalTxId(Context context, String billId) {
-        if (context == null || billId == null || billId.isEmpty()) return -1;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        try {
-            JSONObject obj = new JSONObject(prefs.getString(KEY_BILL_MAP, "{}"));
-            return obj.optInt(billId, -1);
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-
     public static synchronized void bindBillId(Context context, String billId, int localTxId) {
         if (context == null || billId == null || billId.isEmpty() || localTxId <= 0) return;
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);

@@ -1318,10 +1318,17 @@ public final class AutoAccountingEngine {
     }
 
     /** 构造仅在途生命周期内使用的请求键（纯字符串比较，绝不单独用 hashCode 判等）。 */
-    private static String buildInflightKey(Request req) {
+    static String buildInflightKey(Request req) {
         if (req == null) return "";
+        String orderId = "";
+        if (req.normalizedTransaction != null && req.normalizedTransaction.orderId != null) {
+            orderId = req.normalizedTransaction.orderId.trim();
+        }
+        if (orderId.isEmpty() && req.parsedBill != null && req.parsedBill.orderId != null) {
+            orderId = req.parsedBill.orderId.trim();
+        }
         String raw = req.rawText == null ? "" : req.rawText.trim();
-        if (raw.isEmpty()) {
+        if (raw.isEmpty() && orderId.isEmpty()) {
             if (req.imageBytes != null && req.imageBytes.length > 0) {
                 raw = "img:" + req.imageBytes.length + ":" + Arrays.hashCode(req.imageBytes);
             } else {
@@ -1329,10 +1336,11 @@ public final class AutoAccountingEngine {
             }
         }
         return (req.sourceKind == null ? "" : req.sourceKind) + "|"
-                + (req.packageName == null ? "" : req.packageName) + "|" + raw;
+                + (req.packageName == null ? "" : req.packageName) + "|"
+                + orderId.length() + ":" + orderId + "|" + raw;
     }
 
-    private static boolean claimInflightRequest(String key) {
+    static boolean claimInflightRequest(String key) {
         if (key == null || key.isEmpty()) return true;
         try {
             // 异常积压过载时降级为不去重（不漏记优先），remove 未存在的 key 为安全 no-op。
@@ -1345,7 +1353,7 @@ public final class AutoAccountingEngine {
         }
     }
 
-    private static void releaseInflightRequest(String key) {
+    static void releaseInflightRequest(String key) {
         if (key == null || key.isEmpty()) return;
         try {
             INFLIGHT_REQUESTS.remove(key);

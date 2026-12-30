@@ -1,14 +1,21 @@
 package com.example.budgetapp.automation;
 
+import com.example.budgetapp.util.autotrack.NormalizedTransaction;
+import com.example.budgetapp.util.autotrack.ParsedBill;
+
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -100,6 +107,122 @@ public class AutoAccountingEnginePoolIsolationTest {
         } finally {
             // 释放后台任务并等其全部退出，避免跨测试污染共享执行器
             bgRelease.countDown();
+        }
+    }
+
+    private static AutoAccountingEngine.Request xiaoAiRequest(String rawText, String orderId) {
+        AutoAccountingEngine.Request req = new AutoAccountingEngine.Request();
+        req.sourceKind = AutoAccountingEngine.SOURCE_XIAOAI;
+        req.packageName = "com.tencent.mm";
+        req.rawText = rawText;
+        if (orderId != null) {
+            req.normalizedTransaction = NormalizedTransaction.builder()
+                    .orderId(orderId)
+                    .build();
+        }
+        return req;
+    }
+
+    @Test
+    public void inflightKeyIncludesOrderIdAndHandlesEmptyRawAndDelimiters() {
+        AutoAccountingEngine.Request reqA = xiaoAiRequest("支出3.45元-餐饮\n2026年12月30日 09:47\n微信", "BILL-1001");
+        AutoAccountingEngine.Request reqB = xiaoAiRequest("支出3.45元-餐饮\n2026年12月30日 09:47\n微信", "BILL-1002");
+        AutoAccountingEngine.Request reqASame = xiaoAiRequest("支出3.45元-餐饮\n2026年12月30日 09:47\n微信", " BILL-1001 ");
+        assertNotEquals(AutoAccountingEngine.buildInflightKey(reqA), AutoAccountingEngine.buildInflightKey(reqB));
+        assertEquals(AutoAccountingEngine.buildInflightKey(reqA), AutoAccountingEngine.buildInflightKey(reqASame));
+
+        // DETAIL 分支 raw 为空时仍以 orderId 区分在途请求；无 raw、无 orderId、无图片返回空串
+        AutoAccountingEngine.Request emptyRaw1 = xiaoAiRequest("", "DETAIL-1");
+        AutoAccountingEngine.Request emptyRaw2 = xiaoAiRequest("", "DETAIL-2");
+        AutoAccountingEngine.Request emptyAll = xiaoAiRequest("", "");
+        assertFalse(AutoAccountingEngine.buildInflightKey(emptyRaw1).isEmpty());
+        assertNotEquals(AutoAccountingEngine.buildInflightKey(emptyRaw1), AutoAccountingEngine.buildInflightKey(emptyRaw2));
+        assertEquals("", AutoAccountingEngine.buildInflightKey(emptyAll));
+
+        // 分隔符无歧义：(orderId="a", raw="b") != (orderId="", raw="a|b")
+        assertNotEquals(
+                AutoAccountingEngine.buildInflightKey(xiaoAiRequest("b", "a")),
+                AutoAccountingEngine.buildInflightKey(xiaoAiRequest("a|b", "")));
+
+        // parsedBill.orderId 作为 normalizedTransaction 为空或无 orderId 时的兜底
+        AutoAccountingEngine.Request fromParsedBill = new AutoAccountingEngine.Request();
+        fromParsedBill.sourceKind = AutoAccountingEngine.SOURCE_XIAOAI;
+        fromParsedBill.packageName = "com.tencent.mm";
+        fromParsedBill.rawText = "支出3.45元-餐饮\n2026年12月30日 09:47\n微信";
+        ParsedBill bill = new ParsedBill();
+        bill.orderId = "BILL-1001";
+        fromParsedBill.parsedBill = bill;
+        assertEquals(AutoAccountingEngine.buildInflightKey(reqA), AutoAccountingEngine.buildInflightKey(fromParsedBill));
+    }
+
+    @Test
+    public void concurrentInflightDedupSeparatesDistinctOrderIdsAndMergesSameOrderId() throws Exception {
+        final String keySame = AutoAccountingEngine.buildInflightKey(
+                xiaoAiRequest("支出3.45元-餐饮\n2026年12月30日 09:47\n微信", "CONC-SAME-1"));
+        final String keyOther = AutoAccountingEngine.buildInflightKey(
+                xiaoAiRequest("支出3.45元-餐饮\n2026年12月30日 09:47\n微信", "CONC-OTHER-2"));
+        assertNotEquals(keySame, keyOther);
+
+        final int threads = 8;
+        final CountDownLatch ready = new CountDownLatch(threads + 1);
+        final CountDownLatch go = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(threads + 1);
+        final AtomicInteger sameWins = new AtomicInteger(0);
+        final AtomicBoolean otherWon = new AtomicBoolean(false);
+        final List<Thread> workers = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < threads; i++) {
+                Thread t = new Thread(() -> {
+                    ready.countDown();
+                    try {
+                        go.await(5, TimeUnit.SECONDS);
+                        if (AutoAccountingEngine.claimInflightRequest(keySame)) {
+                            sameWins.incrementAndGet();
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+                workers.add(t);
+                t.start();
+            }
+            Thread other = new Thread(() -> {
+                ready.countDown();
+                try {
+                    go.await(5, TimeUnit.SECONDS);
+                    otherWon.set(AutoAccountingEngine.claimInflightRequest(keyOther));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            });
+            workers.add(other);
+            other.start();
+
+            assertTrue("并发线程未就绪", ready.await(2, TimeUnit.SECONDS));
+            go.countDown();
+            assertTrue("并发线程未在时限内完成", done.await(5, TimeUnit.SECONDS));
+
+            assertEquals("相同 orderId 并发只能有 1 个认领成功", 1, sameWins.get());
+            assertTrue("不同 orderId（同文案）应允许并发认领", otherWon.get());
+            assertFalse("未释放前相同 orderId 应继续拦截", AutoAccountingEngine.claimInflightRequest(keySame));
+        } finally {
+            AutoAccountingEngine.releaseInflightRequest(keySame);
+            AutoAccountingEngine.releaseInflightRequest(keyOther);
+            for (Thread t : workers) {
+                t.join(1000);
+            }
+        }
+
+        // 释放后应可重新认领
+        try {
+            assertTrue("释放后相同 orderId 应可再次认领", AutoAccountingEngine.claimInflightRequest(keySame));
+        } finally {
+            AutoAccountingEngine.releaseInflightRequest(keySame);
         }
     }
 }

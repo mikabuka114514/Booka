@@ -178,6 +178,32 @@ public class MerchantAndOcrTest {
         assertEquals("中国移动", MerchantNameFilter.sanitize("中国移动"));
     }
 
+    @Test
+    public void merchant_packageNameIsNoiseAndNotExtractedAsTitle() {
+        assertTrue(MerchantNameFilter.isPackageName("com.tencent.mm"));
+        assertTrue(MerchantNameFilter.isPackageName("com.eg.android.AlipayGphone"));
+        assertTrue(MerchantNameFilter.isPackageName("com.unionpay"));
+        assertTrue(MerchantNameFilter.isPackageName("cn.com.cmbc.newmbank"));
+        assertTrue(MerchantNameFilter.isPackageName("tv.danmaku.bili"));
+
+        assertEquals("", MerchantNameFilter.sanitize("com.tencent.mm"));
+        assertEquals("", MerchantNameFilter.sanitize("com.eg.android.AlipayGphone"));
+        assertEquals("", MerchantRules.extractFromLines(Arrays.asList(
+                "支出3.45元-餐饮",
+                "2026年12月30日 09:47",
+                "com.tencent.mm"
+        )));
+
+        assertFalse(MerchantNameFilter.isPackageName("A.O.Smith"));
+        assertFalse(MerchantNameFilter.isPackageName("S.F.Express"));
+        assertFalse(MerchantNameFilter.isPackageName("Mr.Bean"));
+        assertFalse(MerchantNameFilter.isPackageName("JD.com"));
+        assertFalse(MerchantNameFilter.isPackageName("蜜雪冰城"));
+        assertEquals("A.O.Smith", MerchantNameFilter.sanitize("A.O.Smith"));
+        assertEquals("Mr.Bean", MerchantNameFilter.sanitize("Mr.Bean"));
+        assertEquals("蜜雪冰城", MerchantNameFilter.sanitize("蜜雪冰城"));
+    }
+
     // ==================== OCR 清洗（附件4 R3.1） ====================
 
     @Test
