@@ -66,7 +66,10 @@ public final class MinimizedAutoTrackHandle {
             try {
                 if (token != showGeneration.get()) return;
                 dismissImmediate();
-                if (!Settings.canDrawOverlays(appContext)) return;
+                if (!Settings.canDrawOverlays(appContext)) {
+                    Log.w(TAG, "悬浮窗权限未授予，无法显示最小化确认把手");
+                    return;
+                }
 
                 WindowManager wm = (WindowManager) appContext.getSystemService(Context.WINDOW_SERVICE);
                 if (wm == null) return;

@@ -64,6 +64,14 @@ public class SelectToSpeakService extends AccessibilityService {
     private static volatile boolean isWindowShowing = false;
     private static volatile boolean isConfirmActivityVisible = false;
     private static volatile long lastWindowLaunchTime = 0L;
+    private static volatile long lastMinimizeCallElapsed = 0L;
+    private static volatile boolean confirmLaunchConfirmed = false;
+    private static volatile boolean confirmLaunchBlocked = false;
+    private static final long CONFIRM_LAUNCH_VERIFY_DELAY_MS = 1200L;
+    private static final long NO_OVERLAY_REOPEN_COOLDOWN_MS = 5000L;
+    private static final java.util.concurrent.atomic.AtomicLong CONFIRM_LAUNCH_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+    private static volatile Runnable pendingLaunchWatchdog;
 
     // Live confirmation prompts are queued in memory so SMS/notification events never replace
     // the draft currently being reviewed (including a minimized confirmation sheet).
@@ -2937,6 +2945,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
     public static void showMinimizedHandle(Context context) {
         if (context == null) return;
+        lastMinimizeCallElapsed = SystemClock.elapsedRealtime();
         Context appContext = context.getApplicationContext();
         com.example.budgetapp.ui.AutoTrackConfirmState state = com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
         String amt = state.amountText != null ? state.amountText.trim() : "";
@@ -3022,18 +3031,129 @@ public class SelectToSpeakService extends AccessibilityService {
     private static final java.util.concurrent.atomic.AtomicBoolean RECOVERY_LOAD_IN_FLIGHT =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
+    private static long beginConfirmLaunchAttemptLocked() {
+        long seq = CONFIRM_LAUNCH_SEQ.incrementAndGet();
+        confirmLaunchConfirmed = false;
+        confirmLaunchBlocked = false;
+        cancelConfirmLaunchWatchdogLocked();
+        return seq;
+    }
+
+    private static void cancelConfirmLaunchWatchdogLocked() {
+        Runnable existing = pendingLaunchWatchdog;
+        pendingLaunchWatchdog = null;
+        if (existing != null) {
+            confirmQueueHandler().removeCallbacks(existing);
+        }
+    }
+
+    private static void scheduleConfirmLaunchWatchdog(Context appContext, long launchSeq) {
+        if (appContext == null) return;
+        final Runnable watchdog = () -> {
+            boolean shouldShowFallback = false;
+            synchronized (PENDING_CONFIRM_LOCK) {
+                if (launchSeq != CONFIRM_LAUNCH_SEQ.get()) return;
+                pendingLaunchWatchdog = null;
+                com.example.budgetapp.ui.AutoTrackConfirmState state =
+                        com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
+                if (isConfirmActivityVisible || confirmLaunchConfirmed
+                        || !state.active || activeConfirmItem == null) {
+                    return;
+                }
+                // Activity 启动请求发出后超时仍未进入前台，视为被系统后台启动限制静默拦截。
+                isWindowShowing = false;
+                confirmLaunchBlocked = true;
+                shouldShowFallback = true;
+            }
+            if (shouldShowFallback) {
+                Log.w(TAG, "openConfirmPopup: 确认弹窗拉起超时未可见（疑似被后台限制拦截），改为显示最小化入口");
+                showMinimizedHandle(appContext);
+            }
+        };
+        synchronized (PENDING_CONFIRM_LOCK) {
+            if (launchSeq != CONFIRM_LAUNCH_SEQ.get()) return;
+            cancelConfirmLaunchWatchdogLocked();
+            pendingLaunchWatchdog = watchdog;
+        }
+        confirmQueueHandler().postDelayed(watchdog, CONFIRM_LAUNCH_VERIFY_DELAY_MS);
+    }
+
     private static void restoreConfirmationRecovery(Context context) {
         if (context == null) return;
         final Context appContext = context.getApplicationContext();
+        boolean reopenActiveDraft = false;
+        boolean reshowMinimizedHandle = false;
+        long reopenLaunchSeq = 0L;
         synchronized (PENDING_CONFIRM_LOCK) {
             pendingConfirmContext = appContext;
             com.example.budgetapp.ui.AutoTrackConfirmState state =
                     com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
             if (state.active) {
-                // Accessibility service reconnect in the same process: preserve the live draft.
-                isWindowShowing = true;
-                return;
+                // Accessibility service reconnect / MainActivity resume in the same process:
+                // keep the live draft, and recover visibility if it was blocked or lost its handle.
+                if (isConfirmActivityVisible) {
+                    isWindowShowing = true;
+                    return;
+                }
+                long nowElapsed = SystemClock.elapsedRealtime();
+                long sinceLaunch = nowElapsed - lastWindowLaunchTime;
+                long sinceMinimize = nowElapsed - lastMinimizeCallElapsed;
+                boolean handleShowing = com.example.budgetapp.ui.MinimizedAutoTrackHandle.isShowing();
+                boolean canOverlay = android.provider.Settings.canDrawOverlays(appContext);
+                if (confirmLaunchBlocked) {
+                    reopenLaunchSeq = beginConfirmLaunchAttemptLocked();
+                    isWindowShowing = true;
+                    lastWindowLaunchTime = nowElapsed;
+                    reopenActiveDraft = true;
+                } else if (!handleShowing
+                        && sinceLaunch >= CONFIRM_LAUNCH_VERIFY_DELAY_MS
+                        && sinceMinimize >= 1000L) {
+                    if (canOverlay) {
+                        isWindowShowing = false;
+                        reshowMinimizedHandle = true;
+                    } else if (lastMinimizeCallElapsed == 0L
+                            || sinceMinimize >= NO_OVERLAY_REOPEN_COOLDOWN_MS) {
+                        reopenLaunchSeq = beginConfirmLaunchAttemptLocked();
+                        isWindowShowing = true;
+                        lastWindowLaunchTime = nowElapsed;
+                        reopenActiveDraft = true;
+                    } else {
+                        isWindowShowing = false;
+                    }
+                } else {
+                    isWindowShowing = handleShowing || sinceLaunch < CONFIRM_LAUNCH_VERIFY_DELAY_MS;
+                }
             }
+        }
+        if (reopenActiveDraft) {
+            try {
+                Intent intent = new Intent(appContext,
+                        com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                appContext.startActivity(intent);
+                Log.i(TAG, "restoreConfirmationRecovery: 重新拉起未显示的活动确认弹窗（seq="
+                        + reopenLaunchSeq + "）");
+                scheduleConfirmLaunchWatchdog(appContext, reopenLaunchSeq);
+            } catch (Throwable t) {
+                Log.e(TAG, "Unable to reopen active confirmation", t);
+                synchronized (PENDING_CONFIRM_LOCK) {
+                    CONFIRM_LAUNCH_SEQ.incrementAndGet();
+                    cancelConfirmLaunchWatchdogLocked();
+                    confirmLaunchBlocked = true;
+                    isWindowShowing = false;
+                    isConfirmActivityVisible = false;
+                }
+                showMinimizedHandle(appContext);
+            }
+            return;
+        }
+        if (reshowMinimizedHandle) {
+            Log.i(TAG, "restoreConfirmationRecovery: 活动确认草稿无可见入口，重新显示最小化浮条");
+            showMinimizedHandle(appContext);
+            return;
+        }
+        if (com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().active) {
+            return;
         }
         if (!RECOVERY_LOAD_IN_FLIGHT.compareAndSet(false, true)) return;
 
@@ -3042,6 +3162,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 appContext, snapshot -> {
                     boolean launchRecoveredActive = false;
                     boolean shouldScheduleNext = false;
+                    long recoveredLaunchSeq = 0L;
                     synchronized (PENDING_CONFIRM_LOCK) {
                         try {
                             com.example.budgetapp.ui.AutoTrackConfirmState state =
@@ -3077,6 +3198,7 @@ public class SelectToSpeakService extends AccessibilityService {
                                 isWindowShowing = true;
                                 isConfirmActivityVisible = false;
                                 lastWindowLaunchTime = SystemClock.elapsedRealtime();
+                                recoveredLaunchSeq = beginConfirmLaunchAttemptLocked();
                                 launchRecoveredActive = true;
                             } else if (snapshot != null && snapshot.activeItem != null && hasLiveDraft) {
                                 // 异步恢复期间已有新弹窗/活动草稿：恢复的账单安全合入待确认队列末尾，不覆盖新草稿也不漏单。
@@ -3101,6 +3223,7 @@ public class SelectToSpeakService extends AccessibilityService {
                                     com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
                             appContext.startActivity(intent);
+                            scheduleConfirmLaunchWatchdog(appContext, recoveredLaunchSeq);
                             Toast.makeText(appContext,
                                     "已恢复上次未完成的账单，请重新核对后确认",
                                     Toast.LENGTH_LONG).show();
@@ -3108,8 +3231,13 @@ public class SelectToSpeakService extends AccessibilityService {
                             Log.e(TAG, "Unable to reopen recovered confirmation", t);
                             // Keep the encrypted active draft intact and expose the minimized handle so
                             // the user can reopen it manually instead of silently losing the transaction.
-                            isConfirmActivityVisible = false;
-                            isWindowShowing = false;
+                            synchronized (PENDING_CONFIRM_LOCK) {
+                                CONFIRM_LAUNCH_SEQ.incrementAndGet();
+                                cancelConfirmLaunchWatchdogLocked();
+                                confirmLaunchBlocked = true;
+                                isConfirmActivityVisible = false;
+                                isWindowShowing = false;
+                            }
                             showMinimizedHandle(appContext);
                             persistConfirmationRecovery();
                         }
@@ -3121,20 +3249,25 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     public static void setConfirmActivityVisible(boolean visible) {
-        isConfirmActivityVisible = visible;
         com.example.budgetapp.ui.AutoTrackConfirmState state =
                 com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-        if (visible) {
-            isWindowShowing = true;
-            return;
-        }
-        if (state.active) {
-            // The Activity may have been minimized or backgrounded. The current draft remains
-            // active, so queued prompts must wait until the user saves or dismisses it.
+        synchronized (PENDING_CONFIRM_LOCK) {
+            isConfirmActivityVisible = visible;
+            if (visible) {
+                isWindowShowing = true;
+                confirmLaunchConfirmed = true;
+                confirmLaunchBlocked = false;
+                cancelConfirmLaunchWatchdogLocked();
+                return;
+            }
+            if (state.active) {
+                // The Activity may have been minimized or backgrounded. The current draft remains
+                // active, so queued prompts must wait until the user saves or dismisses it.
+                isWindowShowing = false;
+                return;
+            }
             isWindowShowing = false;
-            return;
         }
-        isWindowShowing = false;
         scheduleNextPendingConfirmation();
     }
 
@@ -3205,6 +3338,11 @@ public class SelectToSpeakService extends AccessibilityService {
 
         AutoTrackConfirmQueue.EnqueueResult enqueueResult = null;
         boolean slotBusy = false;
+        boolean stateActiveSnapshot = false;
+        boolean activityVisibleSnapshot = false;
+        boolean windowShowingSnapshot = false;
+        boolean launchBlockedSnapshot = false;
+        long sinceLaunchSnapshot = 0L;
         int pendingCount = 0;
         boolean suppressed = false;
         synchronized (PENDING_CONFIRM_LOCK) {
@@ -3214,7 +3352,12 @@ public class SelectToSpeakService extends AccessibilityService {
                 pendingConfirmContext = appContext;
                 com.example.budgetapp.ui.AutoTrackConfirmState state =
                         com.example.budgetapp.ui.AutoTrackConfirmState.getInstance();
-                slotBusy = state.active || isConfirmActivityVisible || isWindowShowing;
+                stateActiveSnapshot = state.active;
+                activityVisibleSnapshot = isConfirmActivityVisible;
+                windowShowingSnapshot = isWindowShowing;
+                launchBlockedSnapshot = confirmLaunchBlocked;
+                sinceLaunchSnapshot = nowElapsed - lastWindowLaunchTime;
+                slotBusy = stateActiveSnapshot || activityVisibleSnapshot || windowShowingSnapshot;
                 boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty();
                 if (currentDraftActive) {
                     if (promptSig.equals(activeConfirmPromptSignature)
@@ -3243,16 +3386,39 @@ public class SelectToSpeakService extends AccessibilityService {
             if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.ENQUEUED) {
                 // 队列本身以稳定 bizKey 为键去重；不再按「金额|方向」粗键拦截，避免误杀稍后真实同额消费。
                 persistConfirmationRecovery();
-                Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount + " 笔");
+                boolean handleShowing = com.example.budgetapp.ui.MinimizedAutoTrackHandle.isShowing();
+                boolean canOverlay = android.provider.Settings.canDrawOverlays(appContext);
+                Log.i(TAG, "自动记账确认项已加入队列，待处理 " + pendingCount
+                        + " 笔（stateActive=" + stateActiveSnapshot
+                        + ", activityVisible=" + activityVisibleSnapshot
+                        + ", windowShowing=" + windowShowingSnapshot
+                        + ", handleShowing=" + handleShowing
+                        + ", launchBlocked=" + launchBlockedSnapshot
+                        + ", canOverlay=" + canOverlay + "）");
                 logConfirmFlow(appContext, item, "openConfirmPopup 入队：待处理 " + pendingCount + " 笔");
                 if (!slotBusy) {
                     // 防止无活动弹窗时队列被残留项永久堵死，立即调度消费队头。
                     Log.i(TAG, "openConfirmPopup: 当前无活动弹窗，立即调度消费待确认队列");
                     scheduleNextPendingConfirmation();
                 } else {
+                    boolean needHandleRestore = stateActiveSnapshot
+                            && !activityVisibleSnapshot
+                            && !handleShowing
+                            && sinceLaunchSnapshot >= CONFIRM_LAUNCH_VERIFY_DELAY_MS;
+                    if (needHandleRestore && canOverlay) {
+                        showMinimizedHandle(appContext);
+                    }
+                    final int queuedDisplay = pendingCount;
+                    final String toastMsg;
+                    if (activityVisibleSnapshot || handleShowing) {
+                        toastMsg = "已加入待确认队列（待处理 " + queuedDisplay + " 笔），请先处理当前账单";
+                    } else if (needHandleRestore && canOverlay) {
+                        toastMsg = "已加入待确认队列（待处理 " + queuedDisplay + " 笔），可点底部浮条处理";
+                    } else {
+                        toastMsg = "前方有未处理账单，请打开布卡记账处理（已排队 " + queuedDisplay + " 笔）";
+                    }
                     confirmQueueHandler().post(() ->
-                            Toast.makeText(appContext, "已加入待确认队列，前方还有待处理账单",
-                                    Toast.LENGTH_SHORT).show());
+                            Toast.makeText(appContext, toastMsg, Toast.LENGTH_SHORT).show());
                 }
             } else if (enqueueResult == AutoTrackConfirmQueue.EnqueueResult.FULL) {
                 Log.w(TAG, "自动记账待确认队列已满，拒绝继续堆积");
@@ -3407,15 +3573,21 @@ public class SelectToSpeakService extends AccessibilityService {
         } catch (Throwable ignored) {
         }
 
-        isWindowShowing = true;
+        final long launchSeq;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            isWindowShowing = true;
+            lastWindowLaunchTime = SystemClock.elapsedRealtime();
+            launchSeq = beginConfirmLaunchAttemptLocked();
+        }
         persistConfirmationRecovery();
-        lastWindowLaunchTime = SystemClock.elapsedRealtime();
         try {
             Intent intent = new Intent(appContext,
                     com.example.budgetapp.ui.AutoTrackConfirmActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             appContext.startActivity(intent);
+            Log.i(TAG, "openConfirmPopup: 已请求拉起确认弹窗（seq=" + launchSeq + "）");
             logConfirmFlow(appContext, item, "已拉起确认弹窗");
+            scheduleConfirmLaunchWatchdog(appContext, launchSeq);
         } catch (Exception e) {
             Log.e(TAG, "openConfirmPopup failed; keep the prompt recoverable", e);
             logConfirmFlow(appContext, item,
@@ -3423,10 +3595,13 @@ public class SelectToSpeakService extends AccessibilityService {
             // Activity launch failure is not a user dismissal. Keep the current item active,
             // preserve its encrypted snapshot, and offer the minimized handle as a retry path.
             synchronized (PENDING_CONFIRM_LOCK) {
+                CONFIRM_LAUNCH_SEQ.incrementAndGet();
+                cancelConfirmLaunchWatchdogLocked();
                 activeConfirmItem = item;
                 if (promptSig != null) activeConfirmPromptSignature = promptSig;
                 isWindowShowing = false;
                 isConfirmActivityVisible = false;
+                confirmLaunchBlocked = true;
             }
             persistConfirmationRecovery();
             showMinimizedHandle(appContext);
@@ -3445,9 +3620,14 @@ public class SelectToSpeakService extends AccessibilityService {
         boolean activityStillVisible = isConfirmActivityVisible;
         com.example.budgetapp.ui.AutoTrackConfirmState.getInstance().clear();
         synchronized (PENDING_CONFIRM_LOCK) {
+            CONFIRM_LAUNCH_SEQ.incrementAndGet();
+            cancelConfirmLaunchWatchdogLocked();
             activeConfirmPromptSignature = "";
             activeConfirmItem = null;
             isWindowShowing = false;
+            confirmLaunchConfirmed = false;
+            confirmLaunchBlocked = false;
+            lastMinimizeCallElapsed = 0L;
         }
         persistConfirmationRecovery();
         // Do not mark the Activity invisible here. The Activity's onDestroy callback owns that
