@@ -230,30 +230,18 @@ public class AiCategoryRuleManager {
         }
         
         boolean userRuleApplied = false;
-        // 规则治理：停用规则不参与匹配；复用预过滤 enabled 且按 compareForMatch 稳定排序的缓存列表。
-        List<CategoryRule> ordered = getSortedEnabledRulesCached(context);
-        for (CategoryRule rule : ordered) {
-            if (rule.getType() != draft.type) continue;
-            if (rule.getKeyword() == null
-                    || !LedgerItemScope.isAvailableForCurrentLedger(context,
-                    LedgerItemScope.KIND_MERCHANT, rule.getKeyword())) continue;
-            if (matchesKeyword(draft.note, rule.getKeyword())) {
-                // 使用第一个匹配的规则
-                draft.category = rule.getCategory();
-                draft.type = rule.getType();
-                // 应用子分类（如果有）
-                if (rule.getSubCategory() != null && !rule.getSubCategory().isEmpty()) {
-                    draft.subCategory = rule.getSubCategory();
-                } else {
-                    draft.subCategory = "";
-                }
-                Log.d(TAG, "Applied rule: " + rule.getKeyword() + " -> " + rule.getCategory() + 
-                      (rule.getSubCategory().isEmpty() ? "" : " > " + rule.getSubCategory()));
-                draft.userRuleApplied = true;
-                draft.categoryFallback = false;
-                userRuleApplied = true;
-                break;
-            }
+        // 统一复用 findMatchingRule：同时按账本作用域与当前启用分类树校验，避免已删分类写回草稿。
+        CategoryRule matched = findMatchingRule(context, draft.type, draft.note);
+        if (matched != null) {
+            draft.category = matched.getCategory();
+            draft.type = matched.getType();
+            draft.subCategory = (matched.getSubCategory() != null && !matched.getSubCategory().isEmpty())
+                    ? matched.getSubCategory() : "";
+            Log.d(TAG, "Applied rule: " + matched.getKeyword() + " -> " + matched.getCategory()
+                    + (draft.subCategory.isEmpty() ? "" : " > " + draft.subCategory));
+            draft.userRuleApplied = true;
+            draft.categoryFallback = false;
+            userRuleApplied = true;
         }
 
         // 用户规则优先；没有命中时，仅当模型只给出“其他/购物/无效分类”等泛化值，才用内置商户规则细化。

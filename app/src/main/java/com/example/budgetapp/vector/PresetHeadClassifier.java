@@ -86,24 +86,30 @@ public final class PresetHeadClassifier {
                 dis.readFully(magic);
                 if (magic[0] != 'B' || magic[1] != 'G' || magic[2] != 'H' || magic[3] != 'D') {
                     Log.e(TAG, "Invalid BGHD magic");
-                    loaded = true;
                     return;
                 }
                 int version = readU16LE(dis);
                 int numHeads = readU16LE(dis);
-                if (version != 1) {
-                    Log.e(TAG, "Unsupported BGHD version: " + version);
-                    loaded = true;
+                if (version != 1 || numHeads <= 0 || numHeads > 8) {
+                    Log.e(TAG, "Unsupported BGHD version/heads: " + version + "/" + numHeads);
                     return;
                 }
+                Head parsedExpense = null;
+                Head parsedIncome = null;
                 for (int h = 0; h < numHeads; h++) {
                     int txType = dis.readUnsignedByte();
                     Head head = new Head();
                     head.inDim = readU16LE(dis);
                     head.hiddenDim = readU16LE(dis);
                     head.numClasses = readU16LE(dis);
+                    if (head.inDim <= 0 || head.inDim > 4096
+                            || head.hiddenDim <= 0 || head.hiddenDim > 4096
+                            || head.numClasses <= 0 || head.numClasses > 4096) {
+                        Log.e(TAG, "Invalid BGHD dimensions: " + head.inDim + "/" + head.hiddenDim + "/" + head.numClasses);
+                        return;
+                    }
                     head.temperature = Float.intBitsToFloat(readI32LE(dis));
-                    if (head.temperature <= 0.05f || Float.isNaN(head.temperature)) {
+                    if (head.temperature <= 0.05f || !Float.isFinite(head.temperature)) {
                         head.temperature = 1.0f;
                     }
                     head.cats = new String[head.numClasses];
@@ -124,18 +130,20 @@ public final class PresetHeadClassifier {
                     head.b2 = readF16ArrayLE(dis, head.numClasses);
 
                     if (txType == 0) {
-                        expenseHead = head;
+                        parsedExpense = head;
                     } else if (txType == 1) {
-                        incomeHead = head;
+                        parsedIncome = head;
                     }
                 }
+                expenseHead = parsedExpense;
+                incomeHead = parsedIncome;
+                loaded = true;
                 Log.i(TAG, "Loaded preset_head_v1.bin (exp="
                         + (expenseHead != null ? expenseHead.numClasses : 0)
                         + ", inc=" + (incomeHead != null ? incomeHead.numClasses : 0) + ")");
             } catch (Throwable t) {
+                // 失败时不锁死 loaded，避免损坏包修复或重新下载后需重启进程才能恢复。
                 Log.w(TAG, "Failed to load preset_head_v1.bin", t);
-            } finally {
-                loaded = true;
             }
         }
     }
@@ -179,19 +187,23 @@ public final class PresetHeadClassifier {
                 sum += w2[base + h] * hidden[h];
             }
             float scaled = sum * invT;
+            if (!Float.isFinite(scaled)) return null;
             logits[c] = scaled;
             if (scaled > maxLogit) maxLogit = scaled;
         }
+        if (!Float.isFinite(maxLogit)) return null;
 
         float[] probs = new float[C];
         double expSum = 0.0;
         for (int c = 0; c < C; c++) {
             double e = Math.exp(logits[c] - maxLogit);
+            if (!Double.isFinite(e)) return null;
             probs[c] = (float) e;
             expSum += e;
         }
-        if (expSum <= 0.0) return null;
+        if (!Double.isFinite(expSum) || expSum <= 0.0) return null;
         float invSum = (float) (1.0 / expSum);
+        if (!Float.isFinite(invSum)) return null;
         for (int c = 0; c < C; c++) {
             probs[c] *= invSum;
         }

@@ -166,7 +166,7 @@ public final class LedgerItemScope {
     }
 
     /** 全局删除某项时清理绑定与各账本隐藏记录。 */
-    public static void removeFromScope(Context context, String kind, String name) {
+    public static synchronized void removeFromScope(Context context, String kind, String name) {
         if (context == null || name == null || name.trim().isEmpty()) return;
         String trimmed = name.trim();
         SharedPreferences p = prefs(context);
@@ -199,7 +199,7 @@ public final class LedgerItemScope {
     }
 
     /** 重命名某项时同步隐藏集合与绑定 origin。 */
-    public static void renameInScope(Context context, String kind, String oldName, String newName) {
+    public static synchronized void renameInScope(Context context, String kind, String oldName, String newName) {
         if (context == null || oldName == null || newName == null) return;
         String from = oldName.trim();
         String to = newName.trim();

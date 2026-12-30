@@ -94,6 +94,9 @@ public final class PayMethodAccountMemory {
             if (e != null) {
                 Entry bumped = new Entry(e.key, e.payText, e.assetId, e.updatedAt, e.hitCount + 1);
                 map.put(key, bumped);
+                if (bumped.hitCount % 5 == 0) {
+                    persistLocked(context.getApplicationContext(), map);
+                }
                 e = bumped;
             }
             return e;

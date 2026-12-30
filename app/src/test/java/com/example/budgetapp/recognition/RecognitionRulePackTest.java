@@ -133,4 +133,15 @@ public class RecognitionRulePackTest {
         assertTrue("备注内容应参与分类", signal.contains("闲鱼惊喜红包"));
         assertFalse("备注标签本身不应污染分类", signal.contains("转账备注"));
     }
+
+    @Test public void promoLineLengthCapPreventsBacktrackingOnLongText() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 400; i++) sb.append("普通商品描述文案");
+        long t0 = System.nanoTime();
+        assertFalse(RecognitionRulePack.isPromotionalLine(sb.toString()));
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        assertTrue("超长行噪声检测耗时过长: " + ms + "ms", ms < 200L);
+        sb.append(" 账户查询 明细查询");
+        assertTrue("底部导航词仍应在完整行上识别", RecognitionRulePack.isPromotionalLine(sb.toString()));
+    }
 }

@@ -246,11 +246,16 @@ public final class RecognitionRulePack {
         return false;
     }
 
+    private static final int MAX_PROMO_LINE_LEN = 256;
+
     public static boolean isPromotionalLine(String rawLine) {
         if (rawLine == null) return false;
         String line = rawLine.trim();
+        if (line.isEmpty()) return false;
+        // 超长拼接行截断后再跑含 ^.*...$ 的正则，避免回溯拖慢无障碍回调线程。
+        String regexLine = line.length() > MAX_PROMO_LINE_LEN ? line.substring(0, MAX_PROMO_LINE_LEN) : line;
         for (Pattern p : PROMO_LINE_PATTERNS) {
-            if (p.matcher(line).matches()) return true;
+            if (p.matcher(regexLine).matches()) return true;
         }
         // 合并后的底部导航栏（如「账户查询 明细查询 信用卡申请 稳健投资」）
         int navHits = 0;

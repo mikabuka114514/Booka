@@ -428,6 +428,15 @@ public class TransactionFingerprintStoreTest {
         assertFalse(TransactionFingerprintStore.isDuplicate(sp, same, expired, 20_000L));
         TransactionFingerprintStore.record(sp, same, expired, 20_000L);
         assertTrue(TransactionFingerprintStore.isDuplicate(sp, same, expired + 1_000L, 21_000L));
+
+        // 10 秒内同额同店连刷两笔（订单号不同）不得被短窗口误合并
+        TransactionFingerprintStore.Fingerprint tap1 = TransactionFingerprintStore.buildWithIdentifiers(
+                2.00, 0, "北京公交", "", "", 5, t, TimeRules.PRECISION_MINUTE, "BUS_ORDER_0001", "", "¥");
+        TransactionFingerprintStore.Fingerprint tap2 = TransactionFingerprintStore.buildWithIdentifiers(
+                2.00, 0, "北京公交", "", "", 5, t + 10_000L, TimeRules.PRECISION_MINUTE, "BUS_ORDER_0002", "", "¥");
+        TransactionFingerprintStore.record(sp, tap1, t, 30_000L);
+        assertFalse("10秒内不同订单号的公交连刷不得被短窗口误吞",
+                TransactionFingerprintStore.isDuplicate(sp, tap2, t + 10_000L, 40_000L));
     }
 
     @Test
