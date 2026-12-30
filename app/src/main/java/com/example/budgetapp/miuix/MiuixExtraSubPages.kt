@@ -30,6 +30,12 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -123,6 +129,7 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "开启资产分类",
                         summary = if (enabled) "点击分类可编辑，长按可删除" else "开启后可添加、编辑资产分类",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFF2F7BFF)) },
                         checked = enabled,
                         onCheckedChange = { checked ->
                             enabled = checked
@@ -459,6 +466,7 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
                             backdrop = LocalMiuixBackdrop.current,
                             title = "选择监听应用",
                             summary = "正在编辑 [$currentAppName] 的关键字",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ThirdPartyAppsData, Color(0xFF5B6DF6)) },
                             items = appEntries.map { it.value },
                             selectedIndex = selectedAppIndex,
                             onSelectedIndexChange = { selectedAppIndex = it }
@@ -1471,10 +1479,19 @@ fun MiuixAiPromptEditorScreen(
 
             item {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(title = "查看规则说明", onClick = { showRulesDialog = true })
-                    ArrowPreference(title = "从文件导入 (.txt)", onClick = { callbacks.onImportRequest() })
+                    ArrowPreference(
+                        title = "查看规则说明",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF2F7BFF)) },
+                        onClick = { showRulesDialog = true }
+                    )
+                    ArrowPreference(
+                        title = "从文件导入 (.txt)",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Import, Color(0xFF24B54B)) },
+                        onClick = { callbacks.onImportRequest() }
+                    )
                     ArrowPreference(
                         title = "导出到文件 (.txt)",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UploadCloud, Color(0xFF14B8A6)) },
                         onClick = {
                             if (promptText.trim().isEmpty()) {
                                 MiuixToastHelper.showShort(context, "提示词内容为空，无法导出")
@@ -1483,7 +1500,11 @@ fun MiuixAiPromptEditorScreen(
                             }
                         }
                     )
-                    ArrowPreference(title = "清空编辑器内容", onClick = { showClearDialog = true })
+                    ArrowPreference(
+                        title = "清空编辑器内容",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Delete, Color(0xFFEF4444)) },
+                        onClick = { showClearDialog = true }
+                    )
                 }
             }
 

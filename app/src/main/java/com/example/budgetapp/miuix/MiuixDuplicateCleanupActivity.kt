@@ -32,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.SimilarFilter
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -237,6 +240,7 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "自动防重复记账",
                         summary = "无障碍自动入库前按时间窗口查重并智能合并字段",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SimilarFilter, Color(0xFFEF4444)) },
                         checked = dedupEnabled,
                         onCheckedChange = { checked ->
                             dedupEnabled = checked

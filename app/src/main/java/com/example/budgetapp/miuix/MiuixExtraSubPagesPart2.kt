@@ -24,6 +24,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Fingerprint
 import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.MindMap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
@@ -284,6 +286,7 @@ fun MiuixVectorLearningScreen(
                     SwitchPreference(
                         title = "预测二级分类",
                         summary = "开启后同时预测账单的细分类别",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MindMap, Color(0xFF7B61FF)) },
                         checked = predictSub,
                         onCheckedChange = { checked ->
                             predictSub = checked

@@ -22,10 +22,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.Update
 import com.example.budgetapp.util.ReleaseHighlight
 import com.example.budgetapp.util.ReleaseHighlightsManager
 import com.example.budgetapp.util.UpdateAutoCheck
@@ -300,6 +304,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "自动检测更新",
                         summary = "每次打开应用时在后台检查新版本；发现新版本时弹窗提示，不会自动下载或安装",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Update, Color(0xFF24B54B)) },
                         checked = autoCheckEnabled,
                         onCheckedChange = { checked ->
                             autoCheckEnabled = checked
@@ -312,6 +317,7 @@ internal fun MiuixReleaseHighlightsScreen(onBack: () -> Unit) {
                     )
                     ArrowPreference(
                         title = "检查更新",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
                         summary = if (checkingUpdate) {
                             "正在检查更新…"
                         } else if (versionName.isBlank()) {

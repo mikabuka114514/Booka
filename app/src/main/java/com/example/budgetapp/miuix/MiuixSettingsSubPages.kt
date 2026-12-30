@@ -57,7 +57,30 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Compass
+import top.yukonga.miuix.kmp.icon.symbol.Date
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Fingerprint
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Privacy
+import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.UsageHelp
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import top.yukonga.miuix.kmp.icon.symbol.Widget
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -160,6 +183,9 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
     var selectedPage by remember {
         mutableIntStateOf(prefs.getInt(DefaultPageActivity.KEY_DEFAULT_PAGE, DefaultPageActivity.PAGE_RECORD).coerceIn(0, 4))
     }
+    val assistantConfig = remember { com.example.budgetapp.util.AssistantConfig(context) }
+    var assetsEnabled by remember { mutableStateOf(assistantConfig.isAssetsEnabled) }
+    var detailsEnabled by remember { mutableStateOf(assistantConfig.isDetailsEnabled) }
     var showQuickButton by remember {
         mutableStateOf(prefs.getBoolean(DefaultPageActivity.KEY_DETAILS_QUICK_BUTTON, true))
     }
@@ -186,6 +212,7 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
                             backdrop = LocalMiuixBackdrop.current,
                             title = "打开应用时进入",
                         summary = pageLabels[selectedPage],
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.HomeScreen, Color(0xFF2F7BFF)) },
                         items = pageLabels,
                         selectedIndex = selectedPage,
                         onSelectedIndexChange = { idx ->
@@ -197,12 +224,44 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                SmallTitle(text = "界面显示开关")
+                SettingsGroupHeader(
+                    title = "底部导航模块",
+                    subtitle = "控制底部导航栏展示哪些主页面（从记账助手设置迁入）"
+                )
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = "显示资产模块",
+                        summary = "在底部导航栏显示资产管理页",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFF24B54B)) },
+                        checked = assetsEnabled,
+                        onCheckedChange = {
+                            assetsEnabled = it
+                            assistantConfig.isAssetsEnabled = it
+                        }
+                    )
+                    SwitchPreference(
+                        title = "显示明细模块",
+                        summary = "在底部导航栏显示账单明细页",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ListView, Color(0xFF5B6DF6)) },
+                        checked = detailsEnabled,
+                        onCheckedChange = {
+                            detailsEnabled = it
+                            assistantConfig.isDetailsEnabled = it
+                        }
+                    )
+                }
+            }
+            item {
+                SettingsGroupHeader(
+                    title = "界面显示开关",
+                    subtitle = "快捷入口与页面操作偏好"
+                )
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     GlassDropdownPreference(
                         backdrop = LocalMiuixBackdrop.current,
                         title = "长按「记一笔」按钮",
                         summary = RecordEntryGesturePrefs.labelOf(longPressAction),
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ToggleControlShortcut, Color(0xFFFF8F1F)) },
                         items = RecordEntryGesturePrefs.labels,
                         selectedIndex = RecordEntryGesturePrefs.labels.indexOf(
                             RecordEntryGesturePrefs.labelOf(longPressAction)
@@ -220,6 +279,7 @@ internal fun MiuixDefaultPageScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "明细模块快捷记账按钮",
                         summary = "在明细页面右下角显示快速记一笔按钮",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Add, Color(0xFF14B8A6)) },
                         checked = showQuickButton,
                         onCheckedChange = { checked ->
                             showQuickButton = checked
@@ -683,6 +743,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.Onboarding),
                             title = "新手引导",
                             summary = "重新查看功能指南与快捷手势提示",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Compass, Color(0xFF2F7BFF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.Onboarding)
                                     ?: MiuixOnboardingActivity.start(context, true)
@@ -692,6 +753,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.UserNotice),
                             title = "用户须知",
                             summary = "功能说明与默认配置",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Document, Color(0xFFFF8F1F)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.UserNotice)
                                     ?: context.startActivity(Intent(context, UserNoticeActivity::class.java))
@@ -701,6 +763,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiGuide),
                             title = "AI 记账使用指南",
                             summary = "API 配置与使用技巧",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF7B61FF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AiGuide)
                                     ?: context.startActivity(Intent(context, AiGuideActivity::class.java))
@@ -720,6 +783,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.PrivacyPolicy),
                             title = "隐私政策",
                             summary = "本地存储与数据安全说明",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.PrivacySecurity, Color(0xFF24B54B)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.PrivacyPolicy)
                                     ?: context.startActivity(Intent(context, PrivacyPolicyActivity::class.java))
@@ -728,6 +792,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         ArrowPreference(
                             title = "GitHub 开源地址",
                             summary = "github.com/mikabuka114514/Booka",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.OpenWithOtherApp, Color(0xFF6B7280)) },
                             onClick = {
                                 try {
                                     context.startActivity(
@@ -742,6 +807,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.OpenSourceLicense),
                             title = "开源许可",
                             summary = "Miuix、Room、MPAndroidChart 等",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Book, Color(0xFF14B8A6)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.OpenSourceLicense)
                                     ?: context.startActivity(Intent(context, OpenSourceLicenseActivity::class.java))
@@ -750,6 +816,7 @@ internal fun MiuixAboutScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                         ArrowPreference(
                             title = "检查更新",
                             summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
                             onClick = {
                                 if (!checkingUpdate) {
                                     checkingUpdate = true
@@ -1305,6 +1372,7 @@ internal fun MiuixPhotoBackupScreen(
                     SwitchPreference(
                         title = "启用照片备注备份",
                         summary = "记账时附带的照片将自动保存到指定目录",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Photos, Color(0xFF24B54B)) },
                         checked = enabled,
                         onCheckedChange = { checked ->
                             enabled = checked
@@ -1317,6 +1385,7 @@ internal fun MiuixPhotoBackupScreen(
                     ArrowPreference(
                         title = "选择存储目录",
                         summary = pathText,
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Folder, Color(0xFFFF8F1F)) },
                         onClick = onPickFolder
                     )
                 }
@@ -1364,11 +1433,13 @@ internal fun MiuixSecurityScreen(
                     ArrowPreference(
                         title = if (hasPassword) "修改应用密码" else "设置应用密码",
                         summary = if (hasPassword) "已设置密码保护" else "未设置密码",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Lock, Color(0xFF7B61FF)) },
                         onClick = { showPwdDialog.value = true }
                     )
                     SwitchPreference(
                         title = "生物识别登录",
                         summary = if (hasPassword) "使用指纹或面容快速解锁" else "请先设置应用密码",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Fingerprint, Color(0xFF24B54B)) },
                         checked = biometricState.value && hasPassword,
                         enabled = hasPassword,
                         onCheckedChange = { checked ->
@@ -1384,6 +1455,7 @@ internal fun MiuixSecurityScreen(
                     SwitchPreference(
                         title = "后台隐私遮罩",
                         summary = "应用进入后台或息屏时模糊遮挡内容，返回前台后恢复",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Privacy, Color(0xFF5B6DF6)) },
                         checked = privacyMaskEnabled,
                         onCheckedChange = { checked ->
                             privacyMaskEnabled = checked
@@ -1589,6 +1661,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "新手引导",
                         summary = "重新查看功能指南与快捷手势提示",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Compass, Color(0xFF2F7BFF)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.First,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.Onboarding)
@@ -1599,6 +1672,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "用户须知",
                         summary = "功能说明与默认配置",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Document, Color(0xFFFF8F1F)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.UserNotice)
@@ -1609,6 +1683,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "AI 记账使用指南",
                         summary = "API 配置与使用技巧",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UsageHelp, Color(0xFF7B61FF)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.AiGuide)
@@ -1622,6 +1697,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "隐私政策",
                         summary = "本地存储与数据安全说明",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.PrivacySecurity, Color(0xFF24B54B)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.First,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.PrivacyPolicy)
@@ -1632,6 +1708,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "GitHub 开源地址",
                         summary = "github.com/mikabuka114514/Booka",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.OpenWithOtherApp, Color(0xFF6B7280)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
                         onClick = {
                             try {
@@ -1647,6 +1724,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "开源许可",
                         summary = "COUI-Kit、Miuix、Room、MPAndroidChart 等",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Book, Color(0xFF14B8A6)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Middle,
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.OpenSourceLicense)
@@ -1657,6 +1735,7 @@ private fun CouiAboutScreen(
                     ArrowPreference(
                         title = "检查更新",
                         summary = if (checkingUpdate) "正在检查更新…" else "当前版本 $versionName",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF2F7BFF)) },
                         groupEdge = com.example.budgetapp.design.BookaGroupEdge.Last,
                         onClick = onCheckUpdate
                     )
@@ -1892,6 +1971,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "启用预算模块",
                         summary = "在底栏显示预算页并跟踪月度支出",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.DigitalStatistics, Color(0xFF5B6DF6)) },
                         checked = isBudgetEnabled,
                         onCheckedChange = {
                             isBudgetEnabled = it
@@ -1901,6 +1981,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "启用分类详细预算",
                         summary = "按消费分类分别设定月度限额",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFFFF8F1F)) },
                         checked = isDetailedEnabled,
                         onCheckedChange = {
                             isDetailedEnabled = it
@@ -1910,6 +1991,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "日历预算底色",
                         summary = "未超支绿，超支红；开启日历热力背景时隐藏",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Date, Color(0xFF24B54B)) },
                         checked = showBudgetDates,
                         onCheckedChange = {
                             showBudgetDates = it
@@ -1919,6 +2001,7 @@ internal fun MiuixBudgetManagementScreen(onBack: () -> Unit) {
                     SwitchPreference(
                         title = "记账页显示预算卡片",
                         summary = "在农历下方显示所选日期的预算进度",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Widget, Color(0xFF2F7BFF)) },
                         checked = showBudgetCard,
                         onCheckedChange = {
                             showBudgetCard = it
@@ -2135,6 +2218,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                     SwitchPreference(
                         title = "自动同步",
                         summary = "记账或资产变动后静默上传到 WebDAV",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UploadCloud, Color(0xFF2F7BFF)) },
                         checked = autoSync,
                         onCheckedChange = {
                             autoSync = it
@@ -2144,6 +2228,7 @@ internal fun MiuixWebdavScreen(activity: ComponentActivity, onBack: () -> Unit) 
                     ArrowPreference(
                         title = "备份状态",
                         summary = lastBackupLabel,
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Info, Color(0xFF6B7280)) },
                         onClick = {}
                     )
                 }

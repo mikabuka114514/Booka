@@ -68,6 +68,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.AiScan
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.BatteryPowerSavingMode
+import top.yukonga.miuix.kmp.icon.symbol.Financial
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Key
+import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.Maintenance
+import top.yukonga.miuix.kmp.icon.symbol.NotificationReminders
+import top.yukonga.miuix.kmp.icon.symbol.Notifications
+import top.yukonga.miuix.kmp.icon.symbol.NotificationsStatusBar
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Rocket
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.ScreenCapture
+import top.yukonga.miuix.kmp.icon.symbol.Security2
+import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.ToggleControlShortcut
+import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 // =========================================================================
@@ -251,6 +276,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixDropdownPreference(
                         title = "截图技术方案",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ScreenCapture, Color(0xFF14B8A6)) },
                         items = CaptureSettings.MODE_LABELS.toList(),
                         selectedIndex = CaptureSettings.modeIndex(mode),
                         onSelectedIndexChange = selectMode,
@@ -263,6 +289,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "音量键快捷触发",
                         summary = shortcutSummary,
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.VolumeUp, Color(0xFF2F7BFF)) },
                         checked = shortcut,
                         enabled = shortcutEnabled,
                         onCheckedChange = toggleShortcut,
@@ -285,12 +312,14 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                             else ->
                                 "截屏后在右下角弹出「✦ AI 记账」小按钮，点击才对截图进行识别并弹出确认窗；不点不识别、不打扰"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AiScan, Color(0xFF7B61FF)) },
                         checked = bubbleEnabled,
                         onCheckedChange = toggleBubble,
                     )
                     MiuixArrowPreference(
                         title = "悬浮窗权限",
                         summary = if (overlayGranted) "已授予" else "未授予；显示「AI 记账」小按钮需要此权限",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SmallWindow, Color(0xFFFF8F1F)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             if (!overlayGranted) {
@@ -303,6 +332,7 @@ fun MiuixScreenshotSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "读取截图权限",
                         summary = if (mediaGranted) "已授予" else "未授予；点击授权后才能发现刚截取的屏幕截图",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Photos, Color(0xFF24B54B)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             if (!mediaGranted) {
@@ -396,6 +426,7 @@ fun MiuixRecognitionSettingsScreen(
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixDropdownPreference(
                         title = "识别方式",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Scan, Color(0xFF2F7BFF)) },
                         items = listOf("离线识别", "在线识别"),
                         selectedIndex = modeIndex,
                         onSelectedIndexChange = { index ->
@@ -438,6 +469,7 @@ fun MiuixRecognitionSettingsScreen(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting),
                             title = "AI 记账配置",
                             summary = "配置视觉 / 文本模型、接口地址与 API Key",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Ai, Color(0xFF7B61FF)) },
                             onClick = onOpenAiSettings,
                         )
                     }
@@ -588,10 +620,13 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
             }
 
             item {
+                val primaryMode = remember(a11yStatus) { currentAutoTrackPrimaryMode(context) }
+                val isTakeover = primaryMode == AutoTrackPrimaryMode.COLOROS_GLEANER ||
+                    primaryMode == AutoTrackPrimaryMode.HYPEROS_XIAOAI
                 val dotColor = when (a11yStatus) {
                     AccessibilityStatusHelper.Status.RUNNING -> Color(0xFF22C55E)
                     AccessibilityStatusHelper.Status.ENABLED_BUT_UNBOUND -> Color(0xFFF59E0B)
-                    AccessibilityStatusHelper.Status.SWITCH_OFF -> Color(0xFFEF4444)
+                    AccessibilityStatusHelper.Status.SWITCH_OFF -> if (isTakeover) Color(0xFF9CA3AF) else Color(0xFFEF4444)
                 }
                 SmallTitle(text = "无障碍运行状态")
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -599,6 +634,14 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (isTakeover) {
+                            Text(
+                                text = "当前主模式为「${autoTrackPrimaryModeLabel(primaryMode)}」，无需强制开启无障碍服务；仅在切回「通用无障碍记账」或使用音量键无障碍截屏时需要。",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -670,6 +713,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "若无障碍开关置灰：点此进入应用信息 → 右上角 ⋮ → 允许受限设置"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityStatus, Color(0xFFEF4444)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             AccessibilityStatusHelper.openAppDetails(context)
@@ -682,6 +726,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "待设置：点击申请忽略电池优化，并在「耗电管理」开启「允许完全后台行为」"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
                         onClick = openBatterySettings,
                     )
                     MiuixArrowPreference(
@@ -691,6 +736,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "点此尝试打开自启动管理，若未直达请在应用详情中手动开启"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Rocket, Color(0xFF2F7BFF)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             AccessibilityStatusHelper.openColorOsAutoStart(context)
@@ -699,6 +745,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "4. 关闭「暂停未使用应用活动」",
                         summary = "防止长期未打开应用时被系统自动撤回权限或休眠",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Timer, Color(0xFFFF8F1F)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             AccessibilityStatusHelper.openAutoRevokeSettings(context)
@@ -707,6 +754,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "5. 多任务卡片加锁",
                         summary = "上滑进入最近任务 → 点布卡记账卡片右上角 ⋮ → 锁定，避免一键清理杀后台",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Lock, Color(0xFF5B6DF6)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             MiuixToastHelper.showLong(context, "请在系统最近任务中为布卡记账卡片加锁")
@@ -734,6 +782,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "后台保活",
                         summary = "常驻显示今日收支以保持后台识别与提醒可用；关闭后停止保活",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
                         checked = keepAlive,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
@@ -762,6 +811,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "切到后台时自动从最近任务移除卡片；从桌面图标即可重新进入"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Hide, Color(0xFF6B7280)) },
                         checked = hideRecents,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
@@ -785,6 +835,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             } else {
                                 "常驻通知始终显示，便于确认保活服务正在运行"
                             },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationsStatusBar, Color(0xFF2F7BFF)) },
                             checked = hideForegroundNotification,
                             enabled = keepAlive,
                             onCheckedChange = { checked ->
@@ -804,6 +855,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "通知栏显示",
                         summary = "自定义通知栏预览、右侧快捷按钮与今日收支显示",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notifications, Color(0xFF2F7BFF)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             showNotificationDisplay = true
@@ -819,12 +871,14 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         title = "忽略电池优化",
                         summary = if (ignoringBattery) "已加入电池优化白名单，应用不会被系统休眠策略限制"
                         else "加入电池优化白名单，防止系统休眠时清理应用",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
                         onClick = openBatterySettings,
                     )
                     MiuixArrowPreference(
                         title = "通知权限",
                         summary = if (notificationGranted) "已授予，可在后台显示保活与截图识别状态通知"
                         else "未授予；点击申请，Android 13 及以上需要此权限显示常驻通知",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.NotificationReminders, Color(0xFFEF4444)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
@@ -855,6 +909,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                     MiuixArrowPreference(
                         title = "系统应用设置",
                         summary = "打开应用详情，手动设置自启动与省电策略",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AppSettings, Color(0xFF6B7280)) },
                         onClick = {
                             HapticUtils.tap(hostView)
                             try {
@@ -882,6 +937,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "开启后，开机或定期巡检时尝试通过已授权通道恢复无障碍服务"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Maintenance, Color(0xFF14B8A6)) },
                         checked = autoHealA11y,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
@@ -901,6 +957,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             writeSecureGranted -> "已就绪且已获 WRITE_SECURE_SETTINGS；点击可重新应用保活策略"
                             else -> "Shizuku 已授权；点击授予 WRITE_SECURE_SETTINGS 并设置电池白名单/active 分组"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Key, Color(0xFF7B61FF)) },
                         onClick = {
                             if (privilegedBusy) return@MiuixArrowPreference
                             HapticUtils.tap(hostView)
@@ -928,6 +985,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                             rootAvailable -> "检测到 Root 环境；点击授予 WRITE_SECURE_SETTINGS、保活白名单与 active 分组"
                             else -> "未检测到 Root 环境（可选，无需 Root 可改用 Shizuku）"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Security2, Color(0xFFFF8F1F)) },
                         onClick = {
                             if (privilegedBusy) return@MiuixArrowPreference
                             HapticUtils.tap(hostView)
@@ -954,6 +1012,7 @@ fun MiuixKeepAliveSettingsScreen(onBack: () -> Unit) {
                                 append("\n最近记录：").append(lastExitSummary)
                             }
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Refresh, Color(0xFF2F7BFF)) },
                         onClick = {
                             if (privilegedBusy) return@MiuixArrowPreference
                             HapticUtils.tap(hostView)
@@ -1208,6 +1267,7 @@ fun MiuixNotificationDisplayScreen(
                 MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     MiuixDropdownPreference(
                         title = "左侧按钮",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ToggleControlShortcut, Color(0xFF2F7BFF)) },
                         items = actionLabels,
                         selectedIndex = NOTIF_ACTION_ORDER.indexOf(leftAction).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -1220,6 +1280,7 @@ fun MiuixNotificationDisplayScreen(
                     )
                     MiuixDropdownPreference(
                         title = "右侧按钮",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ToggleControlShortcut, Color(0xFF7B61FF)) },
                         items = actionLabels,
                         selectedIndex = NOTIF_ACTION_ORDER.indexOf(rightAction).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -1239,6 +1300,7 @@ fun MiuixNotificationDisplayScreen(
                     MiuixSwitchPreference(
                         title = "支出金额",
                         summary = "在通知栏显示今日支出金额",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFFEF4444)) },
                         checked = showExpense,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)
@@ -1250,6 +1312,7 @@ fun MiuixNotificationDisplayScreen(
                     MiuixSwitchPreference(
                         title = "收入金额",
                         summary = "在通知栏显示今日收入金额",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Financial, Color(0xFF24B54B)) },
                         checked = showIncome,
                         onCheckedChange = { checked ->
                             HapticUtils.toggle(hostView, checked)

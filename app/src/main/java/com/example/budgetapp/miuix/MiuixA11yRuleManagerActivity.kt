@@ -48,6 +48,12 @@ import androidx.core.view.WindowCompat
 import com.example.budgetapp.a11y.A11yNodeSnapshot
 import com.example.budgetapp.a11y.A11yRule
 import com.example.budgetapp.a11y.A11yRuleEngine
+import top.yukonga.miuix.kmp.icon.symbol.AccessControl
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import com.example.budgetapp.a11y.A11yRuleRepository
 import com.example.budgetapp.a11y.A11ySnapshotStore
 import com.example.budgetapp.a11y.CapturedNode
@@ -272,6 +278,7 @@ internal fun MiuixA11yRuleManagerRoot(
                     SwitchPreference(
                         title = "启用无障碍规则引擎",
                         summary = "按优先级匹配下方已启用的规则集，命中后自动提取金额/备注/资产/时间",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccessControl, Color(0xFF2F7BFF)) },
                         checked = engineEnabled,
                         onCheckedChange = {
                             engineEnabled = it
@@ -281,6 +288,7 @@ internal fun MiuixA11yRuleManagerRoot(
                     SwitchPreference(
                         title = "保留内置兜底引擎",
                         summary = "当规则集未命中时，自动回退至原有的微信/支付宝内置解析逻辑",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SecurityStatus, Color(0xFF24B54B)) },
                         checked = legacyFallbackEnabled,
                         onCheckedChange = {
                             legacyFallbackEnabled = it
@@ -296,16 +304,19 @@ internal fun MiuixA11yRuleManagerRoot(
                     ArrowPreference(
                         title = "导出规则集",
                         summary = "支持导出 JSON 文件或复制到剪贴板分享",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.UploadCloud, Color(0xFF2F7BFF)) },
                         onClick = { showExportDialog = true }
                     )
                     ArrowPreference(
                         title = "导入规则集",
                         summary = "从 JSON 文件或剪贴板导入（支持合并或覆盖）",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Download, Color(0xFF24B54B)) },
                         onClick = { showImportDialog = true }
                     )
                     ArrowPreference(
                         title = "恢复默认规则集",
                         summary = "重置为应用内置的微信、支付宝、云闪付、美团默认规则",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Reset, Color(0xFFFF8F1F)) },
                         onClick = { showResetConfirm = true }
                     )
                     ArrowPreference(
@@ -315,6 +326,7 @@ internal fun MiuixA11yRuleManagerRoot(
                         } else {
                             "从 JSON URL 拉取兜底规则，不影响自定义规则"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemUpdate, Color(0xFF7B61FF)) },
                         onClick = {
                             hasRulePackOverride = com.example.budgetapp.recognition.RecognitionRulePackUpdater.hasOverride(context)
                             showHotUpdateDialog = true

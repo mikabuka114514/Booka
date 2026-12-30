@@ -26,12 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
 import com.example.budgetapp.a11y.A11yRuleRepository
 import com.example.budgetapp.util.AssistantConfig
 import com.example.budgetapp.util.autotrack.AutoTrackPackagePolicy
@@ -185,6 +189,7 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
                         } else {
                             "已切回全部第三方应用（除系统界面与桌面外均会扫描），耗电可能略高"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.ThirdPartyAppsData, Color(0xFF5B6DF6)) },
                         checked = allowlistMode,
                         onCheckedChange = { checked ->
                             allowlistMode = checked
@@ -194,6 +199,7 @@ internal fun MiuixAutoTrackAllowlistScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = "手动添加包名",
                         summary = "适合无桌面图标或尚未安装的应用",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Add, Color(0xFF24B54B)) },
                         onClick = {
                             manualPackageInput = ""
                             showManualAddDialog = true

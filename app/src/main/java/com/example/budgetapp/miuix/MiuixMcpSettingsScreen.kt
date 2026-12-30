@@ -17,10 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Link
 import com.example.budgetapp.mcp.McpConfig
 import com.example.budgetapp.mcp.McpLocalServer
 import com.example.budgetapp.design.ButtonDefaults
@@ -85,6 +89,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "启用本地 MCP 服务",
                         summary = "仅监听本机 127.0.0.1，默认关闭；供支持 Model Context Protocol 的 AI 客户端读取与管理账本",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Link, Color(0xFF7B61FF)) },
                         checked = enabled,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -109,6 +114,7 @@ fun MiuixMcpSettingsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "允许 AI 修改账单",
                         summary = "开启后 AI 可调用 update_transaction / add_transaction / delete_transaction 改账单并自动同步资产余额；关闭后不展示写入工具",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Edit, Color(0xFFFF8F1F)) },
                         checked = allowWrite,
                         onCheckedChange = { checked ->
                             allowWrite = checked

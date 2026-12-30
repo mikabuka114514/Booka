@@ -53,6 +53,16 @@ import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDropdownPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.example.budgetapp.design.SwitchPreference
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.BorderlessCanvas
+import top.yukonga.miuix.kmp.icon.symbol.Device
+import top.yukonga.miuix.kmp.icon.symbol.EyeProtection
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.MagicClone
+import top.yukonga.miuix.kmp.icon.symbol.Starred
+import top.yukonga.miuix.kmp.icon.symbol.SystemPersonalization
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.icon.symbol.ThemeCategories
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -145,6 +155,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                     GlassDropdownPreference(
                         title = "深浅色",
                         summary = darkModeItems.getOrElse(selectedDarkMode) { "跟随系统" },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.EyeProtection, Color(0xFF5B6DF6)) },
                         items = darkModeItems,
                         selectedIndex = selectedDarkMode,
                         backdrop = backdrop,
@@ -162,6 +173,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         GlassDropdownPreference(
                             title = "配色来源",
                             summary = colorSourceItems.getOrElse(selectedColorSource) { "官方默认" },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ThemeCategories, Color(0xFF7B61FF)) },
                             items = colorSourceItems,
                             selectedIndex = selectedColorSource,
                             backdrop = backdrop,
@@ -174,6 +186,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         GlassDropdownPreference(
                             title = "顶栏样式",
                             summary = topBarStyleItems.getOrElse(topBarStyle) { "渐变模糊" },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFF2F7BFF)) },
                             items = topBarStyleItems,
                             selectedIndex = topBarStyle.coerceIn(0, topBarStyleItems.lastIndex),
                             backdrop = backdrop,
@@ -202,6 +215,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                                 } else {
                                     "当前系统版本不支持系统 Monet，已自动回落为默认配色"
                                 },
+                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.SystemPersonalization, Color(0xFF14B8A6)) },
                                 checked = monetUsePalette,
                                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                                 onCheckedChange = { checked ->
@@ -215,6 +229,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             GlassDropdownPreference(
                                 title = "调色板风格",
                                 summary = paletteStyleItems.getOrElse(paletteStyleIndex) { "CMF (OS4)" },
+                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.Theme, Color(0xFFFF8F1F)) },
                                 items = paletteStyleItems,
                                 selectedIndex = paletteStyleIndex,
                                 backdrop = backdrop,
@@ -368,6 +383,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "当前设备不支持"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.BorderlessCanvas, Color(0xFF24B54B)) },
                         checked = smoothCornersEnabled && runtimeShaderSupported,
                         enabled = runtimeShaderSupported,
                         onCheckedChange = { checked ->
@@ -382,6 +398,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "当前设备不支持"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.MagicClone, Color(0xFF5B6DF6)) },
                         checked = blurEnabled && runtimeShaderSupported,
                         enabled = runtimeShaderSupported,
                         onCheckedChange = { checked ->
@@ -396,6 +413,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                         } else {
                             "需要 Android 13 及以上系统支持"
                         },
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Starred, Color(0xFFFF8F1F)) },
                         checked = tiltLightEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         onCheckedChange = { checked ->
@@ -464,6 +482,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             } else {
                                 "需要 Android 13 (API 33) 及以上系统支持"
                             },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Starred, Color(0xFF7B61FF)) },
                             checked = couiContourGlow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                             enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                             onCheckedChange = { checked ->
@@ -512,6 +531,7 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
                             } else {
                                 "需要 Android 12 (API 31) 及以上系统"
                             },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Device, Color(0xFF00B86B)) },
                             checked = uiEngine == ThemeConfig.UI_ENGINE_COUI,
                             enabled = couiSupported,
                             onCheckedChange = { checked ->

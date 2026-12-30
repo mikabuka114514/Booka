@@ -36,10 +36,28 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.BankCard
 import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Currency
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.Filter
+import top.yukonga.miuix.kmp.icon.symbol.Financial
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -164,6 +182,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "自动资产关联",
                             summary = "无障碍自动记账时根据关键字匹配对应账户",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Link, Color(0xFF2F7BFF)) },
                             checked = autoEnabled,
                             onCheckedChange = {
                                 autoEnabled = it
@@ -173,6 +192,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "总资产显示所有类型",
                             summary = "统计总资产时包含理财与其他类型账户",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.DigitalStatistics, Color(0xFF5B6DF6)) },
                             checked = showAllAssets,
                             onCheckedChange = {
                                 showAllAssets = it
@@ -184,11 +204,13 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             title = "默认资产账户",
                             summary = defaultAsset?.let { "${it.name} · 点击更换" }
                                 ?: "未设置（自动记账与 AI 导入时不关联支付账户）",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.BankCard, Color(0xFF24B54B)) },
                             onClick = { showDefaultAssetDialog = true }
                         )
                         SwitchPreference(
                             title = "按分类记忆关联资产",
                             summary = "记一笔时自动带出该分类上次使用的账户",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.MemoryFunction, Color(0xFF7B61FF)) },
                             checked = assetMemoryEnabled,
                             onCheckedChange = {
                                 assetMemoryEnabled = it
@@ -199,11 +221,13 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.QuickAssetMemory),
                             title = "关联资产记忆",
                             summary = "查看并删除各分类记住的上次账户",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Notes, Color(0xFF14B8A6)) },
                             onClick = { navigator?.invoke(MiuixSettingsRoute.QuickAssetMemory) }
                         )
                         SwitchPreference(
                             title = "每日活期计息",
                             summary = "每日凌晨按活期利率计息并生成收益记录",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Financial, Color(0xFFFF8F1F)) },
                             checked = dailyInterestEnabled,
                             onCheckedChange = { checked ->
                                 dailyInterestEnabled = checked
@@ -214,6 +238,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AssetCategorySettings),
                             title = "资产分类设置",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFF2F7BFF)) },
                             onClick = {
                                 navigator?.invoke(MiuixSettingsRoute.AssetCategorySettings)
                                     ?: context.startActivity(Intent(context, AssetCategorySettingsActivity::class.java))
@@ -713,6 +738,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "启用多币种支持",
                             summary = "记账和资产账户可自由选择不同货币单位",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Currency, Color(0xFF24B54B)) },
                             checked = enableCurrency,
                             onCheckedChange = {
                                 enableCurrency = it
@@ -722,6 +748,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "统一货币汇总模式",
                             summary = "总资产与跨币种转账将按汇率自动换算",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccountsSync, Color(0xFF2F7BFF)) },
                             checked = singleCurrency,
                             onCheckedChange = {
                                 singleCurrency = it
@@ -741,6 +768,7 @@ internal fun MiuixCurrencySettingsScreen(onBack: () -> Unit) {
                             ArrowPreference(
                                 title = "当前默认货币",
                                 summary = "$defaultCode ($defaultSymbol)",
+                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.Currency, Color(0xFFFF8F1F)) },
                                 onClick = { showPicker = true }
                             )
                         }
@@ -972,12 +1000,14 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                             } else {
                                 "开启后使用全领域标准分类体系（共 30 类），便于统计与 AI 记账"
                             },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFFFF8F1F)) },
                             checked = presetController.presetEnabled,
                             onCheckedChange = { presetController.onToggleRequested(it) }
                         )
                         SwitchPreference(
                             title = "启用二级分类",
                             summary = "点击一级分类后可继续细分二级分类",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Layers, Color(0xFF2F7BFF)) },
                             checked = subCatEnabled,
                             onCheckedChange = {
                                 subCatEnabled = it
@@ -987,6 +1017,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "启用详细分类展示",
                             summary = "在统计与明细中展示更细粒度的分类信息",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ListView, Color(0xFF5B6DF6)) },
                             checked = detailedEnabled,
                             onCheckedChange = {
                                 detailedEnabled = it
@@ -996,6 +1027,7 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         MiuixSwitchPreference(
                             title = "关闭「自定义」分类",
                             summary = "隐藏「自定义」入口，仅保留预设与自建分类",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Hide, Color(0xFF6B7280)) },
                             checked = hideCustomCat,
                             onCheckedChange = {
                                 hideCustomCat = it
@@ -1570,6 +1602,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     SwitchPreference(
                         title = "应用运行日志",
                         summary = "开启后记录项目自身运行日志与崩溃堆栈",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Log1, Color(0xFF6B7280)) },
                         checked = appLogEnabled,
                         onCheckedChange = {
                             com.example.budgetapp.util.HapticUtils.toggle(hostView, it)
@@ -1580,6 +1613,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     SwitchPreference(
                         title = "无障碍文本抓取",
                         summary = "记录无障碍服务捕获的外部界面文本以便排查规则",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Scan, Color(0xFF2F7BFF)) },
                         checked = a11yCaptureEnabled,
                         onCheckedChange = {
                             com.example.budgetapp.util.HapticUtils.toggle(hostView, it)
@@ -1590,6 +1624,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                     GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "按模块筛选",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Filter, Color(0xFFFF8F1F)) },
                         items = modules,
                         selectedIndex = selectedModuleIndex,
                         onSelectedIndexChange = {
@@ -1602,6 +1637,7 @@ internal fun MiuixAutoTrackLogScreen(activity: ComponentActivity, onBack: () -> 
                         GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "按应用筛选",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.ThirdPartyAppsData, Color(0xFF5B6DF6)) },
                             items = appLabels,
                             selectedIndex = safePkgIndex,
                             onSelectedIndexChange = {

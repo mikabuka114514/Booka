@@ -16,11 +16,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.Device
+import top.yukonga.miuix.kmp.icon.symbol.Download
 import com.example.budgetapp.ai.AiConfig
 import com.example.budgetapp.ai.MobiInferClient
 import kotlinx.coroutines.Dispatchers
@@ -260,6 +265,7 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                                 ArrowPreference(
                                     title = m.id,
                                     summary = summary,
+                                    startAction = { SettingsIconBadge(MiuixIcons.Symbol.Device, Color(0xFF24B54B)) },
                                     onClick = { applyModel(m) }
                                 )
                             }
@@ -274,12 +280,14 @@ internal fun MiuixLocalModelScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = "去 GitHub Releases 下载 MobiInfer",
                         summary = "需骁龙 8 Elite / 8 Elite Gen 5 / 8 Elite Gen 6 机型",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Download, Color(0xFF2F7BFF)) },
                         onClick = { MobiInferClient.openDownloadPage(context) }
                     )
                     ArrowPreference(
                         modifier = Modifier.navTransitionSource(MiuixSettingsRoute.AiSetting),
                         title = "去 AI 记账配置",
                         summary = "查看完整模型配置与「启用 AI 记账」开关",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Ai, Color(0xFF7B61FF)) },
                         onClick = {
                             navigator?.invoke(MiuixSettingsRoute.AiSetting)
                                 ?: context.startActivity(

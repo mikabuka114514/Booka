@@ -26,11 +26,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Alarm
+import top.yukonga.miuix.kmp.icon.symbol.Timer
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -156,6 +161,7 @@ internal fun MiuixAssetReminderScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "余额不足提醒",
                         summary = "资产账户余额低于阈值时通知提醒（仅比较与默认货币相同的资产账户）",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Wallet, Color(0xFFEF4444)) },
                         checked = balanceEnabled,
                         onCheckedChange = { checked ->
                             balanceEnabled = checked
@@ -209,6 +215,7 @@ internal fun MiuixAssetReminderScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "定期存款到期提醒",
                         summary = "已设置存入时间与存期的定期存款临近到期日时通知提醒",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.Alarm, Color(0xFFFF8F1F)) },
                         checked = expiryEnabled,
                         onCheckedChange = { checked ->
                             expiryEnabled = checked
@@ -224,6 +231,7 @@ internal fun MiuixAssetReminderScreen(onBack: () -> Unit) {
                         MiuixDropdownPreference(
                             title = "提前提醒天数",
                             summary = "到期日当天及之前 ${daysBefore} 天内提醒（同一到期日仅提醒一次）",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Timer, Color(0xFF2F7BFF)) },
                             items = expiryDayOptions.map { "提前 $it 天" },
                             selectedIndex = daysIndex.coerceAtLeast(0),
                             onSelectedIndexChange = { index ->

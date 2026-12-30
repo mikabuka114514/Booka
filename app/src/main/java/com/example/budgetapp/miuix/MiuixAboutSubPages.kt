@@ -29,7 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -452,6 +456,7 @@ fun MiuixUserNoticeScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = "GitHub 项目地址",
                         summary = "https://github.com/mikabuka114514/Booka",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.OpenWithOtherApp, Color(0xFF6B7280)) },
                         onClick = {
                             copyToClipboard(
                                 context,
@@ -735,6 +740,7 @@ fun MiuixOpenSourceLicenseScreen(onBack: () -> Unit) {
                         ArrowPreference(
                             title = lib.name,
                             summary = "${lib.description}\n${lib.url}",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Book, Color(0xFF14B8A6)) },
                             endActions = {
                                 MiuixTagBadge(
                                     text = lib.license,

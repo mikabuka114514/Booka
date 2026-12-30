@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +48,12 @@ import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AccessControl
+import top.yukonga.miuix.kmp.icon.symbol.BatteryPowerSavingMode
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Repair1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.util.Locale
@@ -110,6 +116,7 @@ internal fun MiuixStatsSectionsScreen(onBack: () -> Unit) {
                             } else {
                                 item.subtitle
                             },
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.GridView, Color(0xFF5B6DF6)) },
                             checked = states[item.key] ?: true,
                             onCheckedChange = { checked ->
                                 states[item.key] = checked
@@ -199,6 +206,7 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
                     MiuixSwitchPreference(
                         title = "记录 AI 记账质量指标",
                         summary = "仅本机保留最近 500 条分类采纳样本与汇总计数，不记录金额/商户，不上传",
+                        startAction = { SettingsIconBadge(MiuixIcons.Symbol.DigitalStatistics, Color(0xFFEF4444)) },
                         checked = enabled,
                         onCheckedChange = { checked ->
                             enabled = checked
@@ -416,17 +424,20 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
                                 } else {
                                     "打开系统无障碍设置以启用自动记账"
                                 },
+                                startAction = { SettingsIconBadge(MiuixIcons.Symbol.AccessControl, Color(0xFF2F7BFF)) },
                                 onClick = { AccessibilityStatusHelper.openAccessibilitySettings(context) }
                             )
                         }
                         MiuixArrowPreference(
                             title = if (isColorOs) "ColorOS 权限与后台限制排查" else "权限与后台限制排查",
                             summary = "检查受限设置、电池优化、自启动与自动撤回权限",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.BatteryPowerSavingMode, Color(0xFF24B54B)) },
                             onClick = { navigator?.invoke(MiuixSettingsRoute.KeepAliveSettings) }
                         )
                         MiuixSwitchPreference(
                             title = "记录诊断统计",
                             summary = "仅本机按应用包名计数，不记录金额/商户/页面原文；关闭后不再记录新数据",
+                            startAction = { SettingsIconBadge(MiuixIcons.Symbol.Repair1, Color(0xFF6B7280)) },
                             checked = enabled,
                             onCheckedChange = { checked ->
                                 enabled = checked
