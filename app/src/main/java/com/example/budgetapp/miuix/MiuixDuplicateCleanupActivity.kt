@@ -46,10 +46,14 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.TransactionDedupEngine
 import com.example.budgetapp.design.Button
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.SwitchPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -389,108 +393,161 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
             }
         }
 
-        WindowDialog(
-            show = showCleanAllConfirm,
-            title = "处理全部推荐重复项",
-            summary = "将清理 ${removableList.size} 笔疑似重复账单，每组保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。",
-            onDismissRequest = { showCleanAllConfirm = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showCleanAllConfirm,
+                title = "处理全部推荐重复项",
+                message = "将清理 ${removableList.size} 笔疑似重复账单，每组保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。",
+                confirmText = "清理",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = {
+                    showCleanAllConfirm = false
+                    cleanTransactions(removableList)
+                },
+                onDismissRequest = { showCleanAllConfirm = false }
+            )
+        } else {
+            WindowDialog(
+                show = showCleanAllConfirm,
+                title = "处理全部推荐重复项",
+                summary = "将清理 ${removableList.size} 笔疑似重复账单，每组保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。",
+                onDismissRequest = { showCleanAllConfirm = false }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showCleanAllConfirm = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "清理",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        showCleanAllConfirm = false
-                        cleanTransactions(removableList)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showCleanAllConfirm = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "清理",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            showCleanAllConfirm = false
+                            cleanTransactions(removableList)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
         val groupToClean = pendingCleanGroup
-        WindowDialog(
-            show = groupToClean != null,
-            title = "处理本组疑似重复账单",
-            summary = groupToClean?.let { group ->
-                val cleanCount = group.transactions.count { it.id != group.recommendedKeepId }
-                "将清理本组 $cleanCount 笔疑似重复账单，保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。"
-            },
-            onDismissRequest = { pendingCleanGroup = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val cleanGroupSummary = groupToClean?.let { group ->
+            val cleanCount = group.transactions.count { it.id != group.recommendedKeepId }
+            "将清理本组 $cleanCount 笔疑似重复账单，保留 1 笔推荐记录；涉及复杂关联的账单会自动跳过。"
+        }
+        val onConfirmCleanGroup = {
+            val target = pendingCleanGroup
+            pendingCleanGroup = null
+            if (target != null) {
+                cleanTransactions(target.transactions.filter { it.id != target.recommendedKeepId })
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = groupToClean != null,
+                title = "处理本组疑似重复账单",
+                message = cleanGroupSummary,
+                confirmText = "清理",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = onConfirmCleanGroup,
+                onDismissRequest = { pendingCleanGroup = null }
+            )
+        } else {
+            WindowDialog(
+                show = groupToClean != null,
+                title = "处理本组疑似重复账单",
+                summary = cleanGroupSummary,
+                onDismissRequest = { pendingCleanGroup = null }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { pendingCleanGroup = null },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "清理",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val target = pendingCleanGroup
-                        pendingCleanGroup = null
-                        if (target != null) {
-                            cleanTransactions(target.transactions.filter { it.id != target.recommendedKeepId })
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { pendingCleanGroup = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "清理",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onConfirmCleanGroup,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
         val groupToMerge = pendingMergeGroup
-        WindowDialog(
-            show = groupToMerge != null,
-            title = "合并本组疑似重复账单",
-            summary = groupToMerge?.let { group ->
-                "将把本组 ${group.transactions.size} 笔疑似重复账单合并为一笔，金额求和；" +
-                    "仅同账本、同收支类型、同账户、同币种的简单账单可合并，不满足时会整组跳过。合并后 5 分钟内可在批量编辑页撤销。"
-            },
-            onDismissRequest = { if (!cleaning) pendingMergeGroup = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val mergeGroupSummary = groupToMerge?.let { group ->
+            "将把本组 ${group.transactions.size} 笔疑似重复账单合并为一笔，金额求和；" +
+                "仅同账本、同收支类型、同账户、同币种的简单账单可合并，不满足时会整组跳过。合并后 5 分钟内可在批量编辑页撤销。"
+        }
+        val onConfirmMergeGroup = {
+            val target = pendingMergeGroup
+            pendingMergeGroup = null
+            if (target != null) mergeGroup(target)
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = groupToMerge != null,
+                title = "合并本组疑似重复账单",
+                message = mergeGroupSummary,
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { pendingMergeGroup = null },
+                            enabled = !cleaning,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "合并本组",
+                            onClick = onConfirmMergeGroup,
+                            enabled = !cleaning,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!cleaning) pendingMergeGroup = null }
+            )
+        } else {
+            WindowDialog(
+                show = groupToMerge != null,
+                title = "合并本组疑似重复账单",
+                summary = mergeGroupSummary,
+                onDismissRequest = { if (!cleaning) pendingMergeGroup = null }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { pendingMergeGroup = null },
-                    modifier = Modifier.weight(1f),
-                    enabled = !cleaning
-                )
-                TextButton(
-                    text = "合并本组",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val target = pendingMergeGroup
-                        pendingMergeGroup = null
-                        if (target != null) mergeGroup(target)
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !cleaning
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { pendingMergeGroup = null },
+                        modifier = Modifier.weight(1f),
+                        enabled = !cleaning
+                    )
+                    TextButton(
+                        text = "合并本组",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onConfirmMergeGroup,
+                        modifier = Modifier.weight(1f),
+                        enabled = !cleaning
+                    )
+                }
             }
         }
 
-        WindowDialog(
-            show = showCustomWindowDialog,
-            title = "自定义扫描时间窗口",
-            summary = "范围 1–${customUnit.maxValue} ${customUnit.label}（最长 30 天）",
-            onDismissRequest = { showCustomWindowDialog = false }
-        ) {
-            val units = CustomWindowUnit.entries
+        val units = CustomWindowUnit.entries
+        val customWindowBody: @Composable () -> Unit = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -510,34 +567,73 @@ internal fun DuplicateCleanupScreen(onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
+            }
+        }
+        val onApplyCustomWindow: () -> Unit = {
+            val value = customInputText.toIntOrNull()
+            if (value == null || value !in 1..customUnit.maxValue) {
+                HapticUtils.reject(hostView)
+                MiuixToastHelper.showShort(
+                    context,
+                    "请输入 1–${customUnit.maxValue} ${customUnit.label}之间的整数"
+                )
+            } else {
+                HapticUtils.confirm(hostView)
+                showCustomWindowDialog = false
+                updateScanWindow(value.toLong() * customUnit.unitMillis)
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showCustomWindowDialog,
+                title = "自定义扫描时间窗口",
+                message = "范围 1–${customUnit.maxValue} ${customUnit.label}（最长 30 天）",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { showCustomWindowDialog = false },
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "应用",
+                            onClick = onApplyCustomWindow,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = { showCustomWindowDialog = false }
+            ) {
+                customWindowBody()
+            }
+        } else {
+            WindowDialog(
+                show = showCustomWindowDialog,
+                title = "自定义扫描时间窗口",
+                summary = "范围 1–${customUnit.maxValue} ${customUnit.label}（最长 30 天）",
+                onDismissRequest = { showCustomWindowDialog = false }
+            ) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showCustomWindowDialog = false },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "应用",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
-                            val value = customInputText.toIntOrNull()
-                            if (value == null || value !in 1..customUnit.maxValue) {
-                                HapticUtils.reject(hostView)
-                                MiuixToastHelper.showShort(
-                                    context,
-                                    "请输入 1–${customUnit.maxValue} ${customUnit.label}之间的整数"
-                                )
-                                return@TextButton
-                            }
-                            HapticUtils.confirm(hostView)
-                            showCustomWindowDialog = false
-                            updateScanWindow(value.toLong() * customUnit.unitMillis)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                    customWindowBody()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showCustomWindowDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "应用",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = onApplyCustomWindow,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

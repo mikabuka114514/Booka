@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,11 +62,14 @@ import com.itos.coui.layout.Scaffold
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.segmentbutton.SegmentedControl
+import com.itos.coui.slider.RangeSlider
 import com.itos.coui.slider.Slider
+import kotlin.math.roundToInt
 import com.itos.coui.switch.Switch
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiDarkTheme
 import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
 
@@ -102,18 +106,20 @@ private fun CouiThemePreviewRoot(onBack: () -> Unit) {
         else -> isSystemInDarkTheme()
     }
 
-    CouiTheme(darkTheme = darkTheme) {
-        ProvideCouiMenuBackdrop { windowSource ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(windowSource)
-            ) {
-                CouiThemePreviewContent(
-                    appearanceMode = appearanceMode,
-                    onAppearanceModeChange = { appearanceMode = it },
-                    onBack = onBack
-                )
+    CompositionLocalProvider(LocalCouiDarkTheme provides darkTheme) {
+        CouiTheme(darkTheme = darkTheme) {
+            ProvideCouiMenuBackdrop { windowSource ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(windowSource)
+                ) {
+                    CouiThemePreviewContent(
+                        appearanceMode = appearanceMode,
+                        onAppearanceModeChange = { appearanceMode = it },
+                        onBack = onBack
+                    )
+                }
             }
         }
     }
@@ -131,6 +137,8 @@ private fun CouiThemePreviewContent(
     val view = LocalView.current
     var demoSwitch by remember { mutableStateOf(true) }
     var sliderValue by remember { mutableFloatStateOf(2f) }
+    var rangeValue by remember { mutableStateOf(20f..80f) }
+    var steppedRangeValue by remember { mutableStateOf(1f..3f) }
     val apiLevel = Build.VERSION.SDK_INT
 
     Scaffold(
@@ -253,6 +261,66 @@ private fun CouiThemePreviewContent(
                         )
                     }
                     Divider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(text = "双端滑条（最小间距 10）", kind = CouiTextKind.ItemTitle, color = pageColors.title)
+                            Text(
+                                text = "${rangeValue.start.roundToInt()} – ${rangeValue.endInclusive.roundToInt()}",
+                                kind = CouiTextKind.ItemSummary,
+                                color = pageColors.summary
+                            )
+                        }
+                        RangeSlider(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "双端滑条" },
+                            value = rangeValue,
+                            onValueChange = { rangeValue = it },
+                            valueRange = 0f..100f,
+                            minSeparation = 10f
+                        )
+                    }
+                    Divider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(text = "分段双端滑条", kind = CouiTextKind.ItemTitle, color = pageColors.title)
+                            Text(
+                                text = "${steppedRangeValue.start.roundToInt()} – ${steppedRangeValue.endInclusive.roundToInt()} / 4",
+                                kind = CouiTextKind.ItemSummary,
+                                color = pageColors.summary
+                            )
+                        }
+                        RangeSlider(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "分段双端滑条" },
+                            value = steppedRangeValue,
+                            onValueChange = { steppedRangeValue = it },
+                            valueRange = 0f..4f,
+                            minSeparation = 1f,
+                            steps = 3,
+                            showTickMarks = true
+                        )
+                    }
+                    Divider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -301,7 +369,7 @@ private fun CouiThemePreviewContent(
             item {
                 Group(
                     title = "COUI 图标与标签",
-                    footer = "来自 com.github.itoseo.coui-kit:coui-icons:17.0.3-alpha2；Release 包启用 R8 资源裁剪，仅保留实际引用图标。",
+                    footer = "来自 io.github.itoseo:coui-icons:17.0.3；Release 包启用 R8 资源裁剪，仅保留实际引用图标。",
                     colors = pageColors
                 ) {
                     FlowRow(
@@ -364,7 +432,7 @@ private fun CouiThemePreviewContent(
                 Group(title = "环境信息", colors = pageColors) {
                     Item(
                         title = { Text(text = "COUI-Kit 版本", kind = CouiTextKind.ItemTitle, color = pageColors.title) },
-                        trailing = { Text(text = "17.0.3-alpha2", kind = CouiTextKind.ItemSummary, color = pageColors.summary) }
+                        trailing = { Text(text = "17.0.3", kind = CouiTextKind.ItemSummary, color = pageColors.summary) }
                     )
                     Divider()
                     Item(

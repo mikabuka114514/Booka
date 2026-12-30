@@ -49,8 +49,11 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -573,14 +576,10 @@ fun MiuixReimburseActionDialog(
         }
     }
 
-    WindowDialog(
-        show = tx != null,
-        title = "报销 / 退款抵扣",
-        summary = if (currentTx != null) {
-            String.format(Locale.CHINA, "原支出 %s%.2f · 剩余可抵 %s%.2f", sym, currentTx.amount, sym, remaining)
-        } else null,
-        onDismissRequest = onDismiss
-    ) {
+    val reimburseSummary = if (currentTx != null) {
+        String.format(Locale.CHINA, "原支出 %s%.2f · 剩余可抵 %s%.2f", sym, currentTx.amount, sym, remaining)
+    } else null
+    val reimburseBody: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextField(
                 value = amountInput,
@@ -643,37 +642,98 @@ fun MiuixReimburseActionDialog(
                     }
                 }
             )
-
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val rows = buildList {
             if (onMarkPending != null) {
-                TextButton(
-                    text = "仅标记待处理（不改资产）",
-                    onClick = onMarkPending,
-                    modifier = Modifier.fillMaxWidth()
+                add(
+                    listOf(
+                        CouiDialogAction(
+                            text = "仅标记待处理（不改资产）",
+                            onClick = onMarkPending,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                if (onSaveAndAgain != null) {
+            add(
+                buildList {
+                    add(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = onDismiss,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
+                    if (onSaveAndAgain != null) {
+                        add(
+                            CouiDialogAction(
+                                text = "保存并再记",
+                                onClick = { submitReimburse(true) },
+                                style = CouiButtonStyle.Secondary
+                            )
+                        )
+                    }
+                    add(
+                        CouiDialogAction(
+                            text = "确认到账",
+                            onClick = { submitReimburse(false) },
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                }
+            )
+        }
+        CouiActionDialogHost(
+            visible = tx != null,
+            title = "报销 / 退款抵扣",
+            message = reimburseSummary,
+            actionRows = rows,
+            onDismissRequest = onDismiss
+        ) {
+            reimburseBody()
+        }
+    } else {
+        WindowDialog(
+            show = tx != null,
+            title = "报销 / 退款抵扣",
+            summary = reimburseSummary,
+            onDismissRequest = onDismiss
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                reimburseBody()
+                if (onMarkPending != null) {
                     TextButton(
-                        text = "保存并再记",
-                        onClick = { submitReimburse(true) },
+                        text = "仅标记待处理（不改资产）",
+                        onClick = onMarkPending,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (onSaveAndAgain != null) {
+                        TextButton(
+                            text = "保存并再记",
+                            onClick = { submitReimburse(true) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    TextButton(
+                        text = "确认到账",
+                        onClick = { submitReimburse(false) },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f)
                     )
                 }
-                TextButton(
-                    text = "确认到账",
-                    onClick = { submitReimburse(false) },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }
@@ -714,42 +774,81 @@ fun MiuixRevokeReimburseDialog(
     val currentTx = tx ?: cachedTx
     val sym = if (showCurrency) (currentTx?.currencySymbol?.takeIf { it.isNotEmpty() } ?: defaultSymbol) else ""
 
-    WindowDialog(
-        show = tx != null,
-        title = "撤销报销 / 退款抵扣",
-        summary = if (currentTx != null) {
-            String.format(
-                Locale.CHINA,
-                "将清零已抵扣的 %s%.2f，并同步回滚入账资产余额。撤销后希望如何标记该账单？",
-                sym,
-                currentTx.reimbursedAmount
-            )
-        } else null,
-        onDismissRequest = onDismiss
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
-                text = "撤销并恢复为「待报销」",
-                onClick = {
-                    val target = currentTx ?: return@TextButton
-                    onConfirm(target.id, true)
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "撤销并恢复为普通支出",
-                onClick = {
-                    val target = currentTx ?: return@TextButton
-                    onConfirm(target.id, false)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "取消",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth()
-            )
+    val summaryText = if (currentTx != null) {
+        String.format(
+            Locale.CHINA,
+            "将清零已抵扣的 %s%.2f，并同步回滚入账资产余额。撤销后希望如何标记该账单？",
+            sym,
+            currentTx.reimbursedAmount
+        )
+    } else null
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = tx != null,
+            title = "撤销报销 / 退款抵扣",
+            message = summaryText,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "撤销并恢复为「待报销」",
+                        onClick = {
+                            val target = currentTx ?: return@CouiDialogAction
+                            onConfirm(target.id, true)
+                        },
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "撤销并恢复为普通支出",
+                        onClick = {
+                            val target = currentTx ?: return@CouiDialogAction
+                            onConfirm(target.id, false)
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        )
+    } else {
+        WindowDialog(
+            show = tx != null,
+            title = "撤销报销 / 退款抵扣",
+            summary = summaryText,
+            onDismissRequest = onDismiss
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    text = "撤销并恢复为「待报销」",
+                    onClick = {
+                        val target = currentTx ?: return@TextButton
+                        onConfirm(target.id, true)
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "撤销并恢复为普通支出",
+                    onClick = {
+                        val target = currentTx ?: return@TextButton
+                        onConfirm(target.id, false)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

@@ -98,7 +98,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
@@ -581,15 +584,10 @@ private fun CardFacePickerScreen(
         }
     }
 
-    WindowDialog(
-        show = showBankDialog,
-        title = "选择银行",
-        summary = "共 ${bankOptions.size} 家银行，输入简称也可快速定位",
-        onDismissRequest = { showBankDialog = false }
-    ) {
-        val shownBanks = remember(bankOptions, bankDialogQuery) {
-            bankOptions.filter { (name, _) -> matchesBankQuery(name, bankDialogQuery) }
-        }
+    val shownBanks = remember(bankOptions, bankDialogQuery) {
+        bankOptions.filter { (name, _) -> matchesBankQuery(name, bankDialogQuery) }
+    }
+    val bankPickerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             TextField(
                 value = bankDialogQuery,
@@ -606,7 +604,7 @@ private fun CardFacePickerScreen(
             ) {
                 LazyColumn(
                     overscrollEffect = com.example.budgetapp.miuix.rememberBookaOverscrollEffect(),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = if (MiuixTheme.isCoui) 280.dp else 340.dp)
                 ) {
                     item(key = "bank_all") {
                         FilterOptionRow(
@@ -649,21 +647,45 @@ private fun CardFacePickerScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            TextButton(
-                text = "取消",
-                onClick = { showBankDialog = false },
-                modifier = Modifier.fillMaxWidth()
-            )
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showBankDialog,
+            title = "选择银行",
+            message = "共 ${bankOptions.size} 家银行，输入简称也可快速定位",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showBankDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { showBankDialog = false },
+            content = { bankPickerContent() }
+        )
+    } else {
+        WindowDialog(
+            show = showBankDialog,
+            title = "选择银行",
+            summary = "共 ${bankOptions.size} 家银行，输入简称也可快速定位",
+            onDismissRequest = { showBankDialog = false }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                bankPickerContent()
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(
+                    text = "取消",
+                    onClick = { showBankDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 
-    WindowDialog(
-        show = showKindDialog,
-        title = "选择卡种",
-        summary = "按卡片类型筛选，无需左右滑动切换",
-        onDismissRequest = { showKindDialog = false }
-    ) {
+    val kindPickerContent: @Composable () -> Unit = {
         Card(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 14.dp,
@@ -691,50 +713,114 @@ private fun CardFacePickerScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        TextButton(
-            text = "取消",
-            onClick = { showKindDialog = false },
-            modifier = Modifier.fillMaxWidth()
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showKindDialog,
+            title = "选择卡种",
+            message = "按卡片类型筛选，无需左右滑动切换",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showKindDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { showKindDialog = false },
+            content = { kindPickerContent() }
         )
+    } else {
+        WindowDialog(
+            show = showKindDialog,
+            title = "选择卡种",
+            summary = "按卡片类型筛选，无需左右滑动切换",
+            onDismissRequest = { showKindDialog = false }
+        ) {
+            kindPickerContent()
+            Spacer(modifier = Modifier.height(10.dp))
+            TextButton(
+                text = "取消",
+                onClick = { showKindDialog = false },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     val preview = previewItem
-    WindowDialog(
-        show = preview != null,
-        title = preview?.name ?: "",
-        summary = preview?.let { "${it.bank} · ${cardFaceKindLabel(it.kind)}" },
-        onDismissRequest = { previewItem = null }
-    ) {
-        val item = preview
-        if (item != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                PreviewArtworkWithOverlay(
-                    item = item,
-                    accountName = previewAccountName,
-                    amountText = previewAmount
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = preview != null,
+            title = preview?.name ?: "",
+            message = preview?.let { "${it.bank} · ${cardFaceKindLabel(it.kind)}" },
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
                         text = "取消",
                         onClick = { previewItem = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
                         text = "使用",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         onClick = {
+                            val item = preview ?: return@CouiDialogAction
                             previewItem = null
                             applyCatalogItem(item)
                         },
-                        modifier = Modifier.weight(1f)
+                        style = CouiButtonStyle.Primary
                     )
+                )
+            ),
+            onDismissRequest = { previewItem = null },
+            content = {
+                val item = preview
+                if (item != null) {
+                    PreviewArtworkWithOverlay(
+                        item = item,
+                        accountName = previewAccountName,
+                        amountText = previewAmount
+                    )
+                }
+            }
+        )
+    } else {
+        WindowDialog(
+            show = preview != null,
+            title = preview?.name ?: "",
+            summary = preview?.let { "${it.bank} · ${cardFaceKindLabel(it.kind)}" },
+            onDismissRequest = { previewItem = null }
+        ) {
+            val item = preview
+            if (item != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    PreviewArtworkWithOverlay(
+                        item = item,
+                        accountName = previewAccountName,
+                        amountText = previewAmount
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { previewItem = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "使用",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = {
+                                previewItem = null
+                                applyCatalogItem(item)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

@@ -68,6 +68,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,6 +106,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.example.budgetapp.miuix.MiuixSelectableChip
@@ -135,9 +137,20 @@ import com.example.budgetapp.miuix.MiuixTopBarCircleButton
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
 import com.example.budgetapp.miuix.WindowBottomSheet
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.sheet.CouiSheetButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.bookaVerticalScroll
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiInputDialogHost
+import com.example.budgetapp.design.CouiSingleChoiceDialogHost
 import com.example.budgetapp.validation.OpenItemValidationPolicy
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiSingleChoiceItem
 import com.example.budgetapp.miuix.miuixLayerBackdrop
 import com.example.budgetapp.miuix.rememberMiuixBackdrop
 import com.example.budgetapp.miuix.rememberOs4EdgeStroke
@@ -367,6 +380,37 @@ internal fun QuickRecordSheet(
         show = show,
         title = sheetTitle,
         backgroundColor = if (isDark) Color.Black else null,
+        leadingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.tap(hostView)
+                onDismiss()
+            },
+            icon = {
+                CouiIcon(
+                    imageVector = CouiIcons.Outlined.Close,
+                    contentDescription = "关闭"
+                )
+            },
+            enabled = show
+        ),
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.tap(hostView)
+                if (searchActive) {
+                    searchActive = false
+                    searchQuery = ""
+                } else {
+                    searchActive = true
+                }
+            },
+            icon = {
+                CouiIcon(
+                    imageVector = if (searchActive) CouiIcons.Outlined.Close else CouiIcons.Outlined.Search,
+                    contentDescription = if (searchActive) "关闭分类搜索" else "搜索分类"
+                )
+            },
+            enabled = show
+        ),
         startAction = {
             QuickSheetHeaderButton(
                 symbol = MiuixIcons.Symbol.Close1,
@@ -1633,30 +1677,55 @@ private fun QuickRecordSheetBody(
     }
 
     // ===== 弹窗们（常驻挂载以保留 COUI 退场动画） =====
-    WindowDialog(
-        show = showRemarkDialog,
-        title = "备注",
-        onDismissRequest = { showRemarkDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextField(
-                value = remarkText,
-                onValueChange = { remarkText = it.replace("\n", "") },
-                label = "添加备注（可选，支持 #标签）",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(text = "取消", onClick = { showRemarkDialog = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { showRemarkDialog = false },
-                    modifier = Modifier.weight(1f)
+    if (MiuixTheme.isCoui) {
+        val remarkDraft = rememberTextFieldState()
+        LaunchedEffect(showRemarkDialog) {
+            if (showRemarkDialog) {
+                remarkDraft.edit {
+                    replace(0, length, remarkText)
+                    selection = TextRange(remarkText.length)
+                }
+            }
+        }
+        CouiInputDialogHost(
+            visible = showRemarkDialog,
+            state = remarkDraft,
+            title = "备注",
+            placeholder = "添加备注（可选，支持 #标签）",
+            confirmText = "确定",
+            cancelText = "取消",
+            onConfirm = {
+                remarkText = remarkDraft.text.toString().replace("\n", "")
+                showRemarkDialog = false
+            },
+            onDismissRequest = { showRemarkDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showRemarkDialog,
+            title = "备注",
+            onDismissRequest = { showRemarkDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = remarkText,
+                    onValueChange = { remarkText = it.replace("\n", "") },
+                    label = "添加备注（可选，支持 #标签）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showRemarkDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showRemarkDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1692,12 +1761,7 @@ private fun QuickRecordSheetBody(
             locationError = "未授予定位权限，可手动输入"
         }
     }
-    WindowDialog(
-        show = showLocationDialog,
-        title = "位置",
-        summary = "可自动定位当前地址，也可手动修改（可选）",
-        onDismissRequest = { showLocationDialog = false }
-    ) {
+    val locationBodyContent: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextField(
                 value = draftLocation,
@@ -1728,27 +1792,64 @@ private fun QuickRecordSheetBody(
                     color = MiuixTheme.colorScheme.error
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = if (locationText.isNotBlank()) "清除" else "取消",
-                    onClick = {
-                        if (locationText.isNotBlank()) locationText = ""
-                        showLocationDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onClearOrCancelLocation = {
+        if (locationText.isNotBlank()) locationText = ""
+        showLocationDialog = false
+    }
+    val onConfirmLocation = {
+        locationText = draftLocation.trim()
+        showLocationDialog = false
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showLocationDialog,
+            title = "位置",
+            message = "可自动定位当前地址，也可手动修改（可选）",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = if (locationText.isNotBlank()) "清除" else "取消",
+                        onClick = onClearOrCancelLocation,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = onConfirmLocation,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        locationText = draftLocation.trim()
-                        showLocationDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            ),
+            onDismissRequest = { showLocationDialog = false }
+        ) {
+            locationBodyContent()
+        }
+    } else {
+        WindowDialog(
+            show = showLocationDialog,
+            title = "位置",
+            summary = "可自动定位当前地址，也可手动修改（可选）",
+            onDismissRequest = { showLocationDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                locationBodyContent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = if (locationText.isNotBlank()) "清除" else "取消",
+                        onClick = onClearOrCancelLocation,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onConfirmLocation,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1757,12 +1858,7 @@ private fun QuickRecordSheetBody(
     LaunchedEffect(showTagDialog) {
         if (showTagDialog) newTagInput = ""
     }
-    WindowDialog(
-        show = showTagDialog,
-        title = "标签",
-        summary = "选择或新建标签（单笔最多 5 个）",
-        onDismissRequest = { showTagDialog = false }
-    ) {
+    val tagBodyContent: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (recentTags.isNotEmpty()) {
                 FlowRow(
@@ -1832,170 +1928,324 @@ private fun QuickRecordSheetBody(
                     }
                 )
             }
-            TextButton(
-                text = "完成",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = { showTagDialog = false },
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
-
-    WindowDialog(
-        show = showTargetDialog,
-        title = if (typeTabIndex == 2) "负债对象" else "借出对象",
-        onDismissRequest = { showTargetDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextField(
-                value = targetObjectText,
-                onValueChange = { targetObjectText = it.replace("\n", "") },
-                label = "对象名称（必填）",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(text = "取消", onClick = { showTargetDialog = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { showTargetDialog = false },
-                    modifier = Modifier.weight(1f)
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showTagDialog,
+            title = "标签",
+            message = "选择或新建标签（单笔最多 5 个）",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "完成",
+                        onClick = { showTagDialog = false },
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-            }
-        }
-    }
-
-    WindowDialog(
-        show = showCustomCategoryDialog,
-        title = "自定义分类",
-        onDismissRequest = { showCustomCategoryDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextField(
-                value = customCategoryText,
-                onValueChange = { customCategoryText = it.replace("\n", "") },
-                label = "分类名称",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(text = "取消", onClick = { showCustomCategoryDialog = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { showCustomCategoryDialog = false },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-
-    val parentCategoryForSub = selectedCategory
-    WindowDialog(
-        show = showAddSubCategoryDialog,
-        title = "新增二级分类",
-        summary = if (parentCategoryForSub.isNotEmpty()) "添加到「$parentCategoryForSub」分类下" else null,
-        onDismissRequest = { showAddSubCategoryDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextField(
-                value = newSubCategoryText,
-                onValueChange = { newSubCategoryText = it.replace("\n", "") },
-                label = "二级分类名称",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(text = "取消", onClick = { showAddSubCategoryDialog = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val name = newSubCategoryText.trim()
-                        when {
-                            name.isEmpty() -> {
-                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入二级分类名称")
-                                return@TextButton
-                            }
-                            name.length > 16 -> {
-                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "二级分类名称最多 16 个字")
-                                return@TextButton
-                            }
-                            name.contains(',') || name.contains('，') -> {
-                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "名称不能包含逗号")
-                                return@TextButton
-                            }
-                            inlineSubCategories.contains(name) -> {
-                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已存在同名二级分类")
-                                return@TextButton
-                            }
-                        }
-                        CategoryManager.saveSubCategories(context, parentCategoryForSub, inlineSubCategories + name)
-                        subCategoryRevision++
-                        updateSubCategory(typeTabIndex == 1, name)
-                        newSubCategoryText = ""
-                        showAddSubCategoryDialog = false
-                        HapticUtils.confirm(hostView)
-                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已添加二级分类「$name」")
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-
-    WindowDialog(
-        show = showAssetDialog,
-        title = "关联资产账户",
-        onDismissRequest = { showAssetDialog = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).bookaVerticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            ),
+            onDismissRequest = { showTagDialog = false }
         ) {
-            selectableAssets.forEachIndexed { idx, acc ->
+            tagBodyContent()
+        }
+    } else {
+        WindowDialog(
+            show = showTagDialog,
+            title = "标签",
+            summary = "选择或新建标签（单笔最多 5 个）",
+            onDismissRequest = { showTagDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tagBodyContent()
                 TextButton(
-                    text = acc.name,
-                    colors = if (idx == selectedAssetIndex) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
-                    onClick = {
-                        selectedAssetIndex = idx
-                        showAssetDialog = false
-                    },
+                    text = "完成",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { showTagDialog = false },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         }
     }
 
-    WindowDialog(
-        show = showLedgerDialog,
-        title = "所属账本",
-        onDismissRequest = { showLedgerDialog = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).bookaVerticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+    if (MiuixTheme.isCoui) {
+        val targetDraft = rememberTextFieldState()
+        LaunchedEffect(showTargetDialog) {
+            if (showTargetDialog) {
+                val init = targetObjectText
+                targetDraft.edit {
+                    replace(0, length, init)
+                    selection = TextRange(init.length)
+                }
+            }
+        }
+        CouiInputDialogHost(
+            visible = showTargetDialog,
+            state = targetDraft,
+            title = if (typeTabIndex == 2) "负债对象" else "借出对象",
+            placeholder = "对象名称（必填）",
+            confirmText = "确定",
+            cancelText = "取消",
+            onConfirm = {
+                targetObjectText = targetDraft.text.toString().replace("\n", "")
+                showTargetDialog = false
+            },
+            onDismissRequest = { showTargetDialog = false }
+        )
+
+        val customCatDraft = rememberTextFieldState()
+        LaunchedEffect(showCustomCategoryDialog) {
+            if (showCustomCategoryDialog) {
+                val init = customCategoryText
+                customCatDraft.edit {
+                    replace(0, length, init)
+                    selection = TextRange(init.length)
+                }
+            }
+        }
+        CouiInputDialogHost(
+            visible = showCustomCategoryDialog,
+            state = customCatDraft,
+            title = "自定义分类",
+            placeholder = "分类名称",
+            confirmText = "确定",
+            cancelText = "取消",
+            onConfirm = {
+                customCategoryText = customCatDraft.text.toString().replace("\n", "")
+                showCustomCategoryDialog = false
+            },
+            onDismissRequest = { showCustomCategoryDialog = false }
+        )
+
+        val parentCategoryForSub = selectedCategory
+        val subCatDraft = rememberTextFieldState()
+        LaunchedEffect(showAddSubCategoryDialog) {
+            if (showAddSubCategoryDialog) {
+                val init = newSubCategoryText
+                subCatDraft.edit {
+                    replace(0, length, init)
+                    selection = TextRange(init.length)
+                }
+            }
+        }
+        CouiInputDialogHost(
+            visible = showAddSubCategoryDialog,
+            state = subCatDraft,
+            title = if (parentCategoryForSub.isNotEmpty()) "新增二级分类（$parentCategoryForSub）" else "新增二级分类",
+            placeholder = "二级分类名称",
+            confirmText = "确定",
+            cancelText = "取消",
+            onConfirm = {
+                val name = subCatDraft.text.toString().replace("\n", "").trim()
+                when {
+                    name.isEmpty() -> {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入二级分类名称")
+                        return@CouiInputDialogHost
+                    }
+                    name.length > 16 -> {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "二级分类名称最多 16 个字")
+                        return@CouiInputDialogHost
+                    }
+                    name.contains(',') || name.contains('，') -> {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "名称不能包含逗号")
+                        return@CouiInputDialogHost
+                    }
+                    inlineSubCategories.contains(name) -> {
+                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已存在同名二级分类")
+                        return@CouiInputDialogHost
+                    }
+                }
+                CategoryManager.saveSubCategories(context, parentCategoryForSub, inlineSubCategories + name)
+                subCategoryRevision++
+                updateSubCategory(typeTabIndex == 1, name)
+                newSubCategoryText = ""
+                subCatDraft.edit { replace(0, length, "") }
+                showAddSubCategoryDialog = false
+                HapticUtils.confirm(hostView)
+                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已添加二级分类「$name」")
+            },
+            onDismissRequest = { showAddSubCategoryDialog = false }
+        )
+
+        CouiSingleChoiceDialogHost(
+            visible = showAssetDialog,
+            title = "关联资产账户",
+            items = selectableAssets.mapIndexed { idx, acc -> CouiSingleChoiceItem(idx, acc.name) },
+            selectedValue = selectedAssetIndex,
+            onItemSelected = { idx ->
+                selectedAssetIndex = idx
+                showAssetDialog = false
+            },
+            onDismissRequest = { showAssetDialog = false }
+        )
+
+        CouiSingleChoiceDialogHost(
+            visible = showLedgerDialog,
+            title = "所属账本",
+            items = selectableLedgers.map { CouiSingleChoiceItem(it.id, it.name) },
+            selectedValue = selectedLedgerId,
+            onItemSelected = { id ->
+                selectedLedgerId = id
+                showLedgerDialog = false
+            },
+            onDismissRequest = { showLedgerDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showTargetDialog,
+            title = if (typeTabIndex == 2) "负债对象" else "借出对象",
+            onDismissRequest = { showTargetDialog = false }
         ) {
-            selectableLedgers.forEach { ledger ->
-                TextButton(
-                    text = ledger.name,
-                    colors = if (ledger.id == selectedLedgerId) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
-                    onClick = {
-                        selectedLedgerId = ledger.id
-                        showLedgerDialog = false
-                    },
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = targetObjectText,
+                    onValueChange = { targetObjectText = it.replace("\n", "") },
+                    label = "对象名称（必填）",
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showTargetDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showTargetDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        WindowDialog(
+            show = showCustomCategoryDialog,
+            title = "自定义分类",
+            onDismissRequest = { showCustomCategoryDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = customCategoryText,
+                    onValueChange = { customCategoryText = it.replace("\n", "") },
+                    label = "分类名称",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showCustomCategoryDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { showCustomCategoryDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        val parentCategoryForSub = selectedCategory
+        WindowDialog(
+            show = showAddSubCategoryDialog,
+            title = "新增二级分类",
+            summary = if (parentCategoryForSub.isNotEmpty()) "添加到「$parentCategoryForSub」分类下" else null,
+            onDismissRequest = { showAddSubCategoryDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = newSubCategoryText,
+                    onValueChange = { newSubCategoryText = it.replace("\n", "") },
+                    label = "二级分类名称",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(text = "取消", onClick = { showAddSubCategoryDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val name = newSubCategoryText.trim()
+                            when {
+                                name.isEmpty() -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入二级分类名称")
+                                    return@TextButton
+                                }
+                                name.length > 16 -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "二级分类名称最多 16 个字")
+                                    return@TextButton
+                                }
+                                name.contains(',') || name.contains('，') -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "名称不能包含逗号")
+                                    return@TextButton
+                                }
+                                inlineSubCategories.contains(name) -> {
+                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已存在同名二级分类")
+                                    return@TextButton
+                                }
+                            }
+                            CategoryManager.saveSubCategories(context, parentCategoryForSub, inlineSubCategories + name)
+                            subCategoryRevision++
+                            updateSubCategory(typeTabIndex == 1, name)
+                            newSubCategoryText = ""
+                            showAddSubCategoryDialog = false
+                            HapticUtils.confirm(hostView)
+                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "已添加二级分类「$name」")
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        WindowDialog(
+            show = showAssetDialog,
+            title = "关联资产账户",
+            onDismissRequest = { showAssetDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).bookaVerticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectableAssets.forEachIndexed { idx, acc ->
+                    TextButton(
+                        text = acc.name,
+                        colors = if (idx == selectedAssetIndex) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                        onClick = {
+                            selectedAssetIndex = idx
+                            showAssetDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        WindowDialog(
+            show = showLedgerDialog,
+            title = "所属账本",
+            onDismissRequest = { showLedgerDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).bookaVerticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectableLedgers.forEach { ledger ->
+                    TextButton(
+                        text = ledger.name,
+                        colors = if (ledger.id == selectedLedgerId) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                        onClick = {
+                            selectedLedgerId = ledger.id
+                            showLedgerDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -2014,12 +2264,7 @@ private fun QuickRecordSheetBody(
         }
     )
 
-    WindowDialog(
-        show = showAmortizeDialog,
-        title = "按月摊销",
-        summary = "大额消费均摊到后续各月，统计页切换「摊销视角」生效",
-        onDismissRequest = { showAmortizeDialog = false }
-    ) {
+    val amortizeBodyContent: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2053,104 +2298,218 @@ private fun QuickRecordSheetBody(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = if (amortizeEnabled) "关闭摊销" else "取消",
-                    onClick = {
-                        amortizeEnabled = false
-                        showAmortizeDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onCancelAmortize = {
+        amortizeEnabled = false
+        showAmortizeDialog = false
+    }
+    val onConfirmAmortize = {
+        val m = amortizeMonthsText.trim().toIntOrNull()
+        if (m == null || m < 2 || m > 120) {
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入 2~120 的摊销期数")
+        } else {
+            amortizeMonthsText = m.toString()
+            amortizeEnabled = true
+            showAmortizeDialog = false
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showAmortizeDialog,
+            title = "按月摊销",
+            message = "大额消费均摊到后续各月，统计页切换「摊销视角」生效",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = if (amortizeEnabled) "关闭摊销" else "取消",
+                        onClick = onCancelAmortize,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = onConfirmAmortize,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val m = amortizeMonthsText.trim().toIntOrNull()
-                        if (m == null || m < 2 || m > 120) {
-                            com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "请输入 2~120 的摊销期数")
-                            return@TextButton
-                        }
-                        amortizeMonthsText = m.toString()
-                        amortizeEnabled = true
-                        showAmortizeDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            ),
+            onDismissRequest = { showAmortizeDialog = false }
+        ) {
+            amortizeBodyContent()
+        }
+    } else {
+        WindowDialog(
+            show = showAmortizeDialog,
+            title = "按月摊销",
+            summary = "大额消费均摊到后续各月，统计页切换「摊销视角」生效",
+            onDismissRequest = { showAmortizeDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                amortizeBodyContent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = if (amortizeEnabled) "关闭摊销" else "取消",
+                        onClick = onCancelAmortize,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onConfirmAmortize,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
-    WindowDialog(
-        show = showPhotoActionDialog,
-        title = "添加照片备注",
-        onDismissRequest = { showPhotoActionDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(
-                text = "拍照",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    showPhotoActionDialog = false
-                    launchPhotoAction(PhotoActionActivity.ACTION_CAMERA)
-                },
-                modifier = Modifier.fillMaxWidth()
+    if (MiuixTheme.isCoui) {
+        val errorColor = MiuixTheme.colorScheme.error
+        val photoRows = buildList {
+            add(
+                listOf(
+                    CouiDialogAction(
+                        text = "拍照",
+                        onClick = {
+                            showPhotoActionDialog = false
+                            launchPhotoAction(PhotoActionActivity.ACTION_CAMERA)
+                        },
+                        style = CouiButtonStyle.Primary
+                    )
+                )
             )
-            TextButton(
-                text = "从相册选择",
-                onClick = {
-                    showPhotoActionDialog = false
-                    launchPhotoAction(PhotoActionActivity.ACTION_GALLERY)
-                },
-                modifier = Modifier.fillMaxWidth()
+            add(
+                listOf(
+                    CouiDialogAction(
+                        text = "从相册选择",
+                        onClick = {
+                            showPhotoActionDialog = false
+                            launchPhotoAction(PhotoActionActivity.ACTION_GALLERY)
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
             )
             if (photoPath.isNotEmpty()) {
+                add(
+                    listOf(
+                        CouiDialogAction(
+                            text = "移除照片",
+                            onClick = {
+                                showPhotoActionDialog = false
+                                removeCurrentPhoto()
+                            },
+                            style = CouiButtonStyle.Secondary,
+                            colors = CouiButtonDefaults.secondaryColors().copy(
+                                content = errorColor,
+                                disabledContent = errorColor.copy(alpha = 0.38f)
+                            )
+                        )
+                    )
+                )
+            }
+            add(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showPhotoActionDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            )
+        }
+        CouiActionDialogHost(
+            visible = showPhotoActionDialog,
+            title = "添加照片备注",
+            actionRows = photoRows,
+            onDismissRequest = { showPhotoActionDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showPhotoActionDialog,
+            title = "添加照片备注",
+            onDismissRequest = { showPhotoActionDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(
-                    text = "移除照片",
-                    colors = ButtonDefaults.textButtonColors(
-                        color = colors.errorContainer,
-                        textColor = colors.onErrorContainer
-                    ),
+                    text = "拍照",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
                         showPhotoActionDialog = false
-                        removeCurrentPhoto()
+                        launchPhotoAction(PhotoActionActivity.ACTION_CAMERA)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(
+                    text = "从相册选择",
+                    onClick = {
+                        showPhotoActionDialog = false
+                        launchPhotoAction(PhotoActionActivity.ACTION_GALLERY)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (photoPath.isNotEmpty()) {
+                    TextButton(
+                        text = "移除照片",
+                        colors = ButtonDefaults.textButtonColors(
+                            color = colors.errorContainer,
+                            textColor = colors.onErrorContainer
+                        ),
+                        onClick = {
+                            showPhotoActionDialog = false
+                            removeCurrentPhoto()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                TextButton(
+                    text = "取消",
+                    onClick = { showPhotoActionDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            TextButton(
-                text = "取消",
-                onClick = { showPhotoActionDialog = false },
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 
     val currencySymbols = remember { listOf("¥", "$", "€", "£", "HK$", "NT$", "₩", "₽") }
-    WindowDialog(
-        show = showCurrencyDialog,
-        title = "选择货币单位",
-        onDismissRequest = { showCurrencyDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            currencySymbols.chunked(4).forEach { rowSyms ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowSyms.forEach { sym ->
-                        TextButton(
-                            text = sym,
-                            colors = if (sym == currencySymbol) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
-                            onClick = {
-                                currencySymbol = sym
-                                showCurrencyDialog = false
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+    if (MiuixTheme.isCoui) {
+        CouiSingleChoiceDialogHost(
+            visible = showCurrencyDialog,
+            title = "选择货币单位",
+            items = currencySymbols.map { CouiSingleChoiceItem(it, it) },
+            selectedValue = currencySymbol,
+            onItemSelected = { sym ->
+                currencySymbol = sym
+                showCurrencyDialog = false
+            },
+            onDismissRequest = { showCurrencyDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showCurrencyDialog,
+            title = "选择货币单位",
+            onDismissRequest = { showCurrencyDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                currencySymbols.chunked(4).forEach { rowSyms ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowSyms.forEach { sym ->
+                            TextButton(
+                                text = sym,
+                                colors = if (sym == currencySymbol) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                                onClick = {
+                                    currencySymbol = sym
+                                    showCurrencyDialog = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -2161,12 +2520,32 @@ private fun QuickRecordSheetBody(
     LaunchedEffect(showPayerDialog) {
         if (showPayerDialog) payerDraft = payerLabelText
     }
-    WindowDialog(
-        show = showPayerDialog,
-        title = "付款人 / 角色",
-        onDismissRequest = { showPayerDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showPayerDialog,
+            title = "付款人 / 角色",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "清空",
+                        onClick = {
+                            payerLabelText = ""
+                            showPayerDialog = false
+                        },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = {
+                            payerLabelText = payerDraft.trim()
+                            showPayerDialog = false
+                        },
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = { showPayerDialog = false }
+        ) {
             TextField(
                 value = payerDraft,
                 onValueChange = { payerDraft = it },
@@ -2174,27 +2553,43 @@ private fun QuickRecordSheetBody(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "清空",
-                    onClick = {
-                        payerLabelText = ""
-                        showPayerDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
+        }
+    } else {
+        WindowDialog(
+            show = showPayerDialog,
+            title = "付款人 / 角色",
+            onDismissRequest = { showPayerDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = payerDraft,
+                    onValueChange = { payerDraft = it },
+                    label = "例如：我 / 家人 / 公司",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        payerLabelText = payerDraft.trim()
-                        showPayerDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "清空",
+                        onClick = {
+                            payerLabelText = ""
+                            showPayerDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            payerLabelText = payerDraft.trim()
+                            showPayerDialog = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -2247,39 +2642,61 @@ private fun QuickRecordSheetBody(
             }
         )
 
-        WindowDialog(
-            show = showDeleteConfirm && existingTx != null,
-            title = "删除账单",
-            summary = "确定要删除这条记录吗？删除后将无法恢复。",
-            onDismissRequest = { showDeleteConfirm = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showDeleteConfirm = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "删除",
-                    colors = ButtonDefaults.textButtonColors(
-                        color = colors.errorContainer,
-                        textColor = colors.onErrorContainer
-                    ),
-                    onClick = {
-                        val tx = existingTx ?: return@TextButton
-                        viewModel.deleteTransaction(tx) { ok ->
-                            showDeleteConfirm = false
-                            if (ok == true) {
-                                MiuixToastHelper.showShort(context, "已删除")
-                                onDismiss()
-                            }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showDeleteConfirm && existingTx != null,
+                title = "删除账单",
+                message = "确定要删除这条记录吗？删除后将无法恢复。",
+                confirmText = "删除",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = {
+                    val tx = existingTx ?: return@CouiConfirmDialog
+                    viewModel.deleteTransaction(tx) { ok ->
+                        showDeleteConfirm = false
+                        if (ok == true) {
+                            MiuixToastHelper.showShort(context, "已删除")
+                            onDismiss()
                         }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                    }
+                },
+                onDismissRequest = { showDeleteConfirm = false }
+            )
+        } else {
+            WindowDialog(
+                show = showDeleteConfirm && existingTx != null,
+                title = "删除账单",
+                summary = "确定要删除这条记录吗？删除后将无法恢复。",
+                onDismissRequest = { showDeleteConfirm = false }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showDeleteConfirm = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "删除",
+                        colors = ButtonDefaults.textButtonColors(
+                            color = colors.errorContainer,
+                            textColor = colors.onErrorContainer
+                        ),
+                        onClick = {
+                            val tx = existingTx ?: return@TextButton
+                            viewModel.deleteTransaction(tx) { ok ->
+                                showDeleteConfirm = false
+                                if (ok == true) {
+                                    MiuixToastHelper.showShort(context, "已删除")
+                                    onDismiss()
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

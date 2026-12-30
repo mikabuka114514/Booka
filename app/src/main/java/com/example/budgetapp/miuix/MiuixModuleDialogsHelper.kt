@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,14 +40,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
+import com.example.budgetapp.design.BookaRangeSlider
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.sheet.CouiSheetButton
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 供传统 XML Fragment（明细模块 / 预算模块）在 Miuix 主题下调用的原生 Miuix 悬浮窗桥接工具：
@@ -263,6 +272,14 @@ object MiuixModuleDialogsHelper {
             show = show,
             title = "高级筛选",
             onDismissRequest = onDismiss,
+            trailingButton = CouiSheetButton(
+                onClick = {
+                    HapticUtils.tap(hostView)
+                    onReset()
+                },
+                label = "重置",
+                enabled = show
+            ),
             endAction = {
                 Text(
                     text = "重置",
@@ -494,6 +511,50 @@ object MiuixModuleDialogsHelper {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    val minParsed = minAmountText.trim().toFloatOrNull()
+                    val maxParsed = maxAmountText.trim().toFloatOrNull()
+                    val rawStartIdx = nearestAmountStopIndex(minParsed, isMax = false)
+                    val rawEndIdx = nearestAmountStopIndex(maxParsed, isMax = true)
+                    val sliderStart = rawStartIdx.coerceIn(0f, (AMOUNT_FILTER_UNLIMITED_INDEX - 1).toFloat())
+                    val sliderEnd = rawEndIdx.coerceIn(sliderStart + 1f, AMOUNT_FILTER_UNLIMITED_INDEX.toFloat())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "快捷区间",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Text(
+                            text = buildAmountRangeLabel(minAmountText.trim(), maxAmountText.trim()),
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.primary
+                        )
+                    }
+                    BookaRangeSlider(
+                        value = sliderStart..sliderEnd,
+                        onValueChange = { range ->
+                            val prevS = sliderStart.roundToInt()
+                            val prevE = sliderEnd.roundToInt()
+                            val s = range.start.roundToInt().coerceIn(0, AMOUNT_FILTER_STOPS.lastIndex)
+                            val e = range.endInclusive.roundToInt().coerceIn(s + 1, AMOUNT_FILTER_UNLIMITED_INDEX)
+                            if (s != prevS) {
+                                minAmountText = if (s == 0) "" else AMOUNT_FILTER_STOPS[s].toInt().toString()
+                            }
+                            if (e != prevE) {
+                                maxAmountText = if (e == AMOUNT_FILTER_UNLIMITED_INDEX) "" else AMOUNT_FILTER_STOPS[e].toInt().toString()
+                            }
+                        },
+                        valueRange = 0f..AMOUNT_FILTER_UNLIMITED_INDEX.toFloat(),
+                        minSeparation = 1f,
+                        steps = AMOUNT_FILTER_UNLIMITED_INDEX - 1,
+                        showTickMarks = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "金额快捷区间" }
+                    )
                 }
 
                 // 3. 时间范围
@@ -716,11 +777,20 @@ object MiuixModuleDialogsHelper {
                     var name by remember { mutableStateOf("") }
                     var targetText by remember { mutableStateOf("") }
 
-                    WindowDialog(
-                        show = show,
-                        title = "添加预算目标",
-                        onDismissRequest = { dismissAndRemove() }
-                    ) {
+                    val onSaveGoal: () -> Unit = {
+                        val cleanName = name.trim()
+                        val amt = targetText.trim().toDoubleOrNull()
+                        if (cleanName.isEmpty() || amt == null || amt <= 0.0) {
+                            HapticUtils.reject(hostView)
+                            MiuixToastHelper.showShort(activity, "请输入完整且有效的目标信息")
+                        } else {
+                            HapticUtils.confirm(hostView)
+                            dismissAndRemove {
+                                callback.onSave(cleanName, amt)
+                            }
+                        }
+                    }
+                    val goalFields: @Composable () -> Unit = {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -740,34 +810,58 @@ object MiuixModuleDialogsHelper {
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(
+                        }
+                    }
+                    if (MiuixTheme.isCoui) {
+                        CouiActionDialogHost(
+                            visible = show,
+                            title = "添加预算目标",
+                            actionRows = listOf(
+                                listOf(
+                                    CouiDialogAction(
+                                        text = "取消",
+                                        onClick = { dismissAndRemove() },
+                                        style = CouiButtonStyle.Secondary
+                                    ),
+                                    CouiDialogAction(
+                                        text = "确认",
+                                        onClick = onSaveGoal,
+                                        style = CouiButtonStyle.Primary
+                                    )
+                                )
+                            ),
+                            onDismissRequest = { dismissAndRemove() }
+                        ) {
+                            goalFields()
+                        }
+                    } else {
+                        WindowDialog(
+                            show = show,
+                            title = "添加预算目标",
+                            onDismissRequest = { dismissAndRemove() }
+                        ) {
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                TextButton(
-                                    text = "取消",
-                                    onClick = { dismissAndRemove() },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    text = "确认",
-                                    onClick = {
-                                        val cleanName = name.trim()
-                                        val amt = targetText.trim().toDoubleOrNull()
-                                        if (cleanName.isEmpty() || amt == null || amt <= 0.0) {
-                                            HapticUtils.reject(hostView)
-                                            MiuixToastHelper.showShort(activity, "请输入完整且有效的目标信息")
-                                            return@TextButton
-                                        }
-                                        HapticUtils.confirm(hostView)
-                                        dismissAndRemove {
-                                            callback.onSave(cleanName, amt)
-                                        }
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                goalFields()
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    TextButton(
+                                        text = "取消",
+                                        onClick = { dismissAndRemove() },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        text = "确认",
+                                        onClick = onSaveGoal,
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1017,14 +1111,35 @@ object MiuixModuleDialogsHelper {
                         )
                     }
 
-                    WindowDialog(
-                        show = show,
-                        title = title,
-                        onDismissRequest = { dismissAndRemove() }
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    val onSaveAmount: () -> Unit = {
+                        val parsed = amountText.trim().toFloatOrNull()
+                        if (parsed == null || parsed < 0f) {
+                            HapticUtils.reject(hostView)
+                            MiuixToastHelper.showShort(activity, "请输入有效的金额")
+                        } else {
+                            HapticUtils.confirm(hostView)
+                            dismissAndRemove { callback.onSave(parsed) }
+                        }
+                    }
+                    if (MiuixTheme.isCoui) {
+                        CouiActionDialogHost(
+                            visible = show,
+                            title = title,
+                            actionRows = listOf(
+                                listOf(
+                                    CouiDialogAction(
+                                        text = "取消",
+                                        onClick = { dismissAndRemove() },
+                                        style = CouiButtonStyle.Secondary
+                                    ),
+                                    CouiDialogAction(
+                                        text = "保存",
+                                        onClick = onSaveAmount,
+                                        style = CouiButtonStyle.Primary
+                                    )
+                                )
+                            ),
+                            onDismissRequest = { dismissAndRemove() }
                         ) {
                             TextField(
                                 value = amountText,
@@ -1034,30 +1149,41 @@ object MiuixModuleDialogsHelper {
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Row(
+                        }
+                    } else {
+                        WindowDialog(
+                            show = show,
+                            title = title,
+                            onDismissRequest = { dismissAndRemove() }
+                        ) {
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                TextButton(
-                                    text = "取消",
-                                    onClick = { dismissAndRemove() },
-                                    modifier = Modifier.weight(1f)
+                                TextField(
+                                    value = amountText,
+                                    onValueChange = { amountText = sanitizeDecimalInput(it) },
+                                    label = "输入预算金额",
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                TextButton(
-                                    text = "保存",
-                                    onClick = {
-                                        val parsed = amountText.trim().toFloatOrNull()
-                                        if (parsed == null || parsed < 0f) {
-                                            HapticUtils.reject(hostView)
-                                            MiuixToastHelper.showShort(activity, "请输入有效的金额")
-                                            return@TextButton
-                                        }
-                                        HapticUtils.confirm(hostView)
-                                        dismissAndRemove { callback.onSave(parsed) }
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    TextButton(
+                                        text = "取消",
+                                        onClick = { dismissAndRemove() },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        text = "保存",
+                                        onClick = onSaveAmount,
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1073,4 +1199,35 @@ object MiuixModuleDialogsHelper {
             )
         )
     }
+}
+
+private val AMOUNT_FILTER_STOPS = floatArrayOf(
+    0f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f
+)
+private val AMOUNT_FILTER_UNLIMITED_INDEX = AMOUNT_FILTER_STOPS.size
+
+private fun nearestAmountStopIndex(amount: Float?, isMax: Boolean): Float {
+    if (amount == null || amount < 0f) {
+        return if (isMax) AMOUNT_FILTER_UNLIMITED_INDEX.toFloat() else 0f
+    }
+    if (isMax && amount > AMOUNT_FILTER_STOPS.last()) {
+        return AMOUNT_FILTER_UNLIMITED_INDEX.toFloat()
+    }
+    var bestIdx = 0
+    var bestDist = abs(amount - AMOUNT_FILTER_STOPS[0])
+    for (i in 1 until AMOUNT_FILTER_STOPS.size) {
+        val dist = abs(amount - AMOUNT_FILTER_STOPS[i])
+        if (dist < bestDist) {
+            bestDist = dist
+            bestIdx = i
+        }
+    }
+    return bestIdx.toFloat()
+}
+
+private fun buildAmountRangeLabel(minText: String, maxText: String): String = when {
+    minText.isEmpty() && maxText.isEmpty() -> "不限"
+    minText.isNotEmpty() && maxText.isEmpty() -> "$minText 以上"
+    minText.isEmpty() && maxText.isNotEmpty() -> "$maxText 以下"
+    else -> "$minText – $maxText"
 }

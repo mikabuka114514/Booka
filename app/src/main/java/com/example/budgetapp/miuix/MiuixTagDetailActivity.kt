@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,8 @@ import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiInputDialogHost
 import com.example.budgetapp.design.LinearProgressIndicator
 import com.example.budgetapp.design.ProgressIndicatorDefaults
 import com.example.budgetapp.design.Text
@@ -403,101 +408,138 @@ internal fun MiuixTagDetailScreen(
         }
 
         // 重命名标签弹窗
-        WindowDialog(
-            show = showRenameDialog,
-            title = "重命名场景标签",
-            summary = "将同步更新所有关联账单中的「#$currentTag」",
-            onDismissRequest = { showRenameDialog = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(
-                    value = renameInput,
-                    onValueChange = { renameInput = it.replace("\n", "") },
-                    label = "新标签名称（无需输入 #）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        val onConfirmRename: (String) -> Unit = { raw ->
+            val newName = TagManager.normalizeTag(raw)
+            if (newName.isEmpty()) {
+                MiuixToastHelper.showShort(context, "请输入有效的标签名称")
+            } else {
+                val oldName = currentTag
+                val snapshot = taggedList.toList()
+                AppDatabase.databaseWriteExecutor.execute {
+                    val dao = AppDatabase.getDatabase(context).transactionDao()
+                    for (tx in snapshot) {
+                        val updated = TagManager.parseTags(tx.tags).map {
+                            if (it.equals(oldName, ignoreCase = true)) newName else it
+                        }
+                        tx.tags = TagManager.encodeTags(updated)
+                        dao.update(tx)
+                    }
+                    TagManager.renameRecentTag(context, oldName, newName)
+                    com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
+                }
+                currentTag = newName
+                showRenameDialog = false
+                MiuixToastHelper.showShort(context, "已重命名为 #$newName")
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            val renameDraft = rememberTextFieldState()
+            LaunchedEffect(showRenameDialog) {
+                if (showRenameDialog) {
+                    renameDraft.edit {
+                        replace(0, length, renameInput)
+                        selection = TextRange(renameInput.length)
+                    }
+                }
+            }
+            CouiInputDialogHost(
+                visible = showRenameDialog,
+                state = renameDraft,
+                title = "重命名场景标签",
+                placeholder = "新标签名称（无需输入 #）",
+                confirmText = "确认",
+                cancelText = "取消",
+                onConfirm = { onConfirmRename(renameDraft.text.toString().replace("\n", "")) },
+                onDismissRequest = { showRenameDialog = false }
+            )
+        } else {
+            WindowDialog(
+                show = showRenameDialog,
+                title = "重命名场景标签",
+                summary = "将同步更新所有关联账单中的「#$currentTag」",
+                onDismissRequest = { showRenameDialog = false }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextField(
+                        value = renameInput,
+                        onValueChange = { renameInput = it.replace("\n", "") },
+                        label = "新标签名称（无需输入 #）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showRenameDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "确认",
+                            onClick = { onConfirmRename(renameInput) },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 移除标签确认弹窗
+        val onConfirmRemoveTag = {
+            val targetTag = currentTag
+            val snapshot = taggedList.toList()
+            AppDatabase.databaseWriteExecutor.execute {
+                val dao = AppDatabase.getDatabase(context).transactionDao()
+                for (tx in snapshot) {
+                    val remaining = TagManager.parseTags(tx.tags)
+                        .filterNot { it.equals(targetTag, ignoreCase = true) }
+                    tx.tags = TagManager.encodeTags(remaining)
+                    dao.update(tx)
+                }
+                TagManager.removeRecentTag(context, targetTag)
+                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
+            }
+            showRemoveConfirm = false
+            MiuixToastHelper.showShort(context, "已移除标签 #$targetTag")
+            onBack()
+        }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showRemoveConfirm,
+                title = "移除标签 #$currentTag",
+                message = "仅从 ${taggedList.size} 笔账单中移除该标签，不会删除任何账单记录。",
+                confirmText = "移除",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = onConfirmRemoveTag,
+                onDismissRequest = { showRemoveConfirm = false }
+            )
+        } else {
+            WindowDialog(
+                show = showRemoveConfirm,
+                title = "移除标签 #$currentTag",
+                summary = "仅从 ${taggedList.size} 笔账单中移除该标签，不会删除任何账单记录。",
+                onDismissRequest = { showRemoveConfirm = false }
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TextButton(
                         text = "取消",
-                        onClick = { showRenameDialog = false },
+                        onClick = { showRemoveConfirm = false },
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(
-                        text = "确认",
-                        onClick = {
-                            val newName = TagManager.normalizeTag(renameInput)
-                            if (newName.isEmpty()) {
-                                MiuixToastHelper.showShort(context, "请输入有效的标签名称")
-                                return@TextButton
-                            }
-                            val oldName = currentTag
-                            val snapshot = taggedList.toList()
-                            AppDatabase.databaseWriteExecutor.execute {
-                                val dao = AppDatabase.getDatabase(context).transactionDao()
-                                for (tx in snapshot) {
-                                    val updated = TagManager.parseTags(tx.tags).map {
-                                        if (it.equals(oldName, ignoreCase = true)) newName else it
-                                    }
-                                    tx.tags = TagManager.encodeTags(updated)
-                                    dao.update(tx)
-                                }
-                                TagManager.renameRecentTag(context, oldName, newName)
-                                com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
-                            }
-                            currentTag = newName
-                            showRenameDialog = false
-                            MiuixToastHelper.showShort(context, "已重命名为 #$newName")
-                        },
+                        text = "移除",
+                        onClick = onConfirmRemoveTag,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f)
                     )
                 }
-            }
-        }
-
-        // 移除标签确认弹窗
-        WindowDialog(
-            show = showRemoveConfirm,
-            title = "移除标签 #$currentTag",
-            summary = "仅从 ${taggedList.size} 笔账单中移除该标签，不会删除任何账单记录。",
-            onDismissRequest = { showRemoveConfirm = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showRemoveConfirm = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "移除",
-                    onClick = {
-                        val targetTag = currentTag
-                        val snapshot = taggedList.toList()
-                        AppDatabase.databaseWriteExecutor.execute {
-                            val dao = AppDatabase.getDatabase(context).transactionDao()
-                            for (tx in snapshot) {
-                                val remaining = TagManager.parseTags(tx.tags)
-                                    .filterNot { it.equals(targetTag, ignoreCase = true) }
-                                tx.tags = TagManager.encodeTags(remaining)
-                                dao.update(tx)
-                            }
-                            TagManager.removeRecentTag(context, targetTag)
-                            com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context)
-                        }
-                        showRemoveConfirm = false
-                        MiuixToastHelper.showShort(context, "已移除标签 #$targetTag")
-                        onBack()
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }

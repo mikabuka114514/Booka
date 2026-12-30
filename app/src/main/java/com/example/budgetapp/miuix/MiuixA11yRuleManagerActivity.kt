@@ -54,11 +54,15 @@ import com.example.budgetapp.a11y.CapturedNode
 import com.example.budgetapp.a11y.FieldSelector
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDropdownPreference
 import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.SwitchPreference
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
@@ -390,219 +394,347 @@ internal fun MiuixA11yRuleManagerRoot(
     }
 
     // 导出方式弹窗
-    WindowDialog(
-        show = showExportDialog,
-        title = "导出规则集",
-        summary = "共 ${rules.size} 条规则，选择导出方式：",
-        onDismissRequest = { showExportDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(
-                text = "复制到剪贴板（JSON 文本）",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    showExportDialog = false
-                    val json = A11yRuleRepository.exportRuleSetJson(context)
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_无障碍规则集", json))
-                    MiuixToastHelper.showShort(context, "已复制 ${rules.size} 条规则到剪贴板")
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "导出为本地 .json 文件",
-                onClick = {
-                    showExportDialog = false
-                    val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
-                    com.example.budgetapp.util.PickerGuard.begin()
-                    exportFileLauncher.launch("布卡记账_无障碍规则集_$ts.json")
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "取消",
-                onClick = { showExportDialog = false },
-                modifier = Modifier.fillMaxWidth()
-            )
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showExportDialog,
+            title = "导出规则集",
+            message = "共 ${rules.size} 条规则，选择导出方式：",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "复制到剪贴板（JSON 文本）",
+                        onClick = {
+                            showExportDialog = false
+                            val json = A11yRuleRepository.exportRuleSetJson(context)
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_无障碍规则集", json))
+                            MiuixToastHelper.showShort(context, "已复制 ${rules.size} 条规则到剪贴板")
+                        },
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "导出为本地 .json 文件",
+                        onClick = {
+                            showExportDialog = false
+                            val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
+                            com.example.budgetapp.util.PickerGuard.begin()
+                            exportFileLauncher.launch("布卡记账_无障碍规则集_$ts.json")
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showExportDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { showExportDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showExportDialog,
+            title = "导出规则集",
+            summary = "共 ${rules.size} 条规则，选择导出方式：",
+            onDismissRequest = { showExportDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = "复制到剪贴板（JSON 文本）",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        showExportDialog = false
+                        val json = A11yRuleRepository.exportRuleSetJson(context)
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("布卡记账_无障碍规则集", json))
+                        MiuixToastHelper.showShort(context, "已复制 ${rules.size} 条规则到剪贴板")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "导出为本地 .json 文件",
+                    onClick = {
+                        showExportDialog = false
+                        val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
+                        com.example.budgetapp.util.PickerGuard.begin()
+                        exportFileLauncher.launch("布卡记账_无障碍规则集_$ts.json")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "取消",
+                    onClick = { showExportDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 
     // 导入方式弹窗
-    WindowDialog(
-        show = showImportDialog,
-        title = "导入规则集",
-        summary = "可选择合并到现有规则或完全覆盖：",
-        onDismissRequest = { showImportDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val onImportFromClipboard = {
+        showImportDialog = false
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+        pasteJsonText = clip
+        showPasteImportDialog = true
+    }
+    val onImportFromFile = {
+        showImportDialog = false
+        com.example.budgetapp.util.PickerGuard.begin()
+        importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showImportDialog,
+            title = "导入规则集",
+            message = "可选择合并到现有规则或完全覆盖：",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "从剪贴板粘贴 JSON",
+                        onClick = onImportFromClipboard,
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "选择本地 .json 文件",
+                        onClick = onImportFromFile,
+                        style = CouiButtonStyle.Secondary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showImportDialog = false },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { showImportDialog = false }
+        ) {
             MiuixSlidingTabRow(
                 tabs = listOf("合并导入", "覆盖导入"),
                 selectedTabIndex = if (importMergeMode) 0 else 1,
                 onTabSelected = { importMergeMode = (it == 0) }
             )
-            TextButton(
-                text = "从剪贴板粘贴 JSON",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    showImportDialog = false
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                    pasteJsonText = clip
-                    showPasteImportDialog = true
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "选择本地 .json 文件",
-                onClick = {
-                    showImportDialog = false
-                    com.example.budgetapp.util.PickerGuard.begin()
-                    importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                text = "取消",
-                onClick = { showImportDialog = false },
-                modifier = Modifier.fillMaxWidth()
-            )
+        }
+    } else {
+        WindowDialog(
+            show = showImportDialog,
+            title = "导入规则集",
+            summary = "可选择合并到现有规则或完全覆盖：",
+            onDismissRequest = { showImportDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MiuixSlidingTabRow(
+                    tabs = listOf("合并导入", "覆盖导入"),
+                    selectedTabIndex = if (importMergeMode) 0 else 1,
+                    onTabSelected = { importMergeMode = (it == 0) }
+                )
+                TextButton(
+                    text = "从剪贴板粘贴 JSON",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onImportFromClipboard,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "选择本地 .json 文件",
+                    onClick = onImportFromFile,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    text = "取消",
+                    onClick = { showImportDialog = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 
     // 热更新内置识别规则包弹窗
-    WindowDialog(
-        show = showHotUpdateDialog,
-        title = "热更新内置识别规则包",
-        summary = "输入规则包 JSON URL（支持词表与内置规则热更新，不覆盖自定义规则与开关）",
-        onDismissRequest = { showHotUpdateDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(
-                value = hotUpdateUrl,
-                onValueChange = { hotUpdateUrl = it },
-                label = "规则包 JSON URL",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (hasRulePackOverride) {
-                TextButton(
-                    text = "恢复纯内置",
-                    onClick = {
-                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
+    val hotUpdateBody: @Composable () -> Unit = {
+        TextField(
+            value = hotUpdateUrl,
+            onValueChange = { hotUpdateUrl = it },
+            label = "规则包 JSON URL",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    val onRestoreBuiltIn: () -> Unit = {
+        com.example.budgetapp.recognition.RecognitionRulePackUpdater.clearOverride(context)
+        rules = A11yRuleRepository.loadRules(context)
+        hasRulePackOverride = false
+        showHotUpdateDialog = false
+        MiuixToastHelper.showShort(context, "已清除远端规则覆盖包")
+    }
+    val onHotUpdateConfirm: () -> Unit = {
+        val url = hotUpdateUrl.trim()
+        if (url.isEmpty()) {
+            MiuixToastHelper.showShort(context, "请输入规则包 URL")
+        } else {
+            showHotUpdateDialog = false
+            com.example.budgetapp.recognition.RecognitionRulePackUpdater.fetchAndSaveAsync(
+                context,
+                url,
+                object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
+                    override fun onSuccess(version: Int, file: java.io.File) {
+                        hasRulePackOverride = true
                         rules = A11yRuleRepository.loadRules(context)
-                        hasRulePackOverride = false
-                        showHotUpdateDialog = false
-                        MiuixToastHelper.showShort(context, "已清除远端规则覆盖包")
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                        MiuixToastHelper.showShort(context, "规则包已更新（v$version）")
+                    }
+                    override fun onError(message: String) {
+                        MiuixToastHelper.showShort(context, "更新失败：$message")
+                    }
+                }
+            )
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val hotRows = buildList {
+            if (hasRulePackOverride) {
+                add(listOf(CouiDialogAction(text = "恢复纯内置", onClick = onRestoreBuiltIn, style = CouiButtonStyle.Secondary)))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showHotUpdateDialog = false },
-                    modifier = Modifier.weight(1f)
+            add(
+                listOf(
+                    CouiDialogAction(text = "取消", onClick = { showHotUpdateDialog = false }, style = CouiButtonStyle.Secondary),
+                    CouiDialogAction(text = "拉取更新", onClick = onHotUpdateConfirm, style = CouiButtonStyle.Primary)
                 )
-                TextButton(
-                    text = "拉取更新",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val url = hotUpdateUrl.trim()
-                        if (url.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "请输入规则包 URL")
-                            return@TextButton
-                        }
-                        showHotUpdateDialog = false
-                        com.example.budgetapp.recognition.RecognitionRulePackUpdater.fetchAndSaveAsync(
-                            context,
-                            url,
-                            object : com.example.budgetapp.recognition.RecognitionRulePackUpdater.Callback {
-                                override fun onSuccess(version: Int, file: java.io.File) {
-                                    hasRulePackOverride = true
-                                    rules = A11yRuleRepository.loadRules(context)
-                                    MiuixToastHelper.showShort(context, "规则包已更新（v$version）")
-                                }
-                                override fun onError(message: String) {
-                                    MiuixToastHelper.showShort(context, "更新失败：$message")
-                                }
-                            }
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            )
+        }
+        CouiActionDialogHost(
+            visible = showHotUpdateDialog,
+            title = "热更新内置识别规则包",
+            message = "输入规则包 JSON URL（支持词表与内置规则热更新，不覆盖自定义规则与开关）",
+            actionRows = hotRows,
+            onDismissRequest = { showHotUpdateDialog = false },
+            content = { hotUpdateBody() }
+        )
+    } else {
+        WindowDialog(
+            show = showHotUpdateDialog,
+            title = "热更新内置识别规则包",
+            summary = "输入规则包 JSON URL（支持词表与内置规则热更新，不覆盖自定义规则与开关）",
+            onDismissRequest = { showHotUpdateDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                hotUpdateBody()
+                if (hasRulePackOverride) {
+                    TextButton(text = "恢复纯内置", onClick = onRestoreBuiltIn, modifier = Modifier.fillMaxWidth())
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(text = "取消", onClick = { showHotUpdateDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "拉取更新",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onHotUpdateConfirm,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
     // 剪贴板粘贴导入弹窗
-    WindowDialog(
-        show = showPasteImportDialog,
-        title = if (importMergeMode) "合并导入规则集" else "覆盖导入规则集",
-        onDismissRequest = { showPasteImportDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(
-                value = pasteJsonText,
-                onValueChange = { pasteJsonText = it },
-                label = "粘贴规则集 JSON",
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth()
-            )
+    val pasteImportBody: @Composable () -> Unit = {
+        TextField(
+            value = pasteJsonText,
+            onValueChange = { pasteJsonText = it },
+            label = "粘贴规则集 JSON",
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    val onPasteImportConfirm: () -> Unit = {
+        val res = A11yRuleRepository.importRuleSetJson(context, pasteJsonText, merge = importMergeMode)
+        if (res.success) {
+            rules = A11yRuleRepository.loadRules(context)
+            showPasteImportDialog = false
+        }
+        MiuixToastHelper.showShort(context, res.message)
+    }
+    val pasteTitle = if (importMergeMode) "合并导入规则集" else "覆盖导入规则集"
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showPasteImportDialog,
+            title = pasteTitle,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(text = "取消", onClick = { showPasteImportDialog = false }, style = CouiButtonStyle.Secondary),
+                    CouiDialogAction(text = "确认导入", onClick = onPasteImportConfirm, style = CouiButtonStyle.Primary)
+                )
+            ),
+            onDismissRequest = { showPasteImportDialog = false },
+            content = { pasteImportBody() }
+        )
+    } else {
+        WindowDialog(
+            show = showPasteImportDialog,
+            title = pasteTitle,
+            onDismissRequest = { showPasteImportDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                pasteImportBody()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(text = "取消", onClick = { showPasteImportDialog = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确认导入",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onPasteImportConfirm,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    // 恢复默认确认弹窗
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showResetConfirm,
+            title = "恢复默认规则集",
+            message = "将重置为内置默认规则集，当前自定义规则会被替换（建议先导出备份）。",
+            confirmText = "确认恢复",
+            cancelText = "取消",
+            onConfirm = {
+                showResetConfirm = false
+                rules = A11yRuleRepository.resetToDefaults(context)
+                MiuixToastHelper.showShort(context, "已恢复默认规则集")
+            },
+            onDismissRequest = { showResetConfirm = false }
+        )
+    } else {
+        WindowDialog(
+            show = showResetConfirm,
+            title = "恢复默认规则集",
+            summary = "将重置为内置默认规则集，当前自定义规则会被替换（建议先导出备份）。",
+            onDismissRequest = { showResetConfirm = false }
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TextButton(
                     text = "取消",
-                    onClick = { showPasteImportDialog = false },
+                    onClick = { showResetConfirm = false },
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(
-                    text = "确认导入",
+                    text = "确认恢复",
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
-                        val res = A11yRuleRepository.importRuleSetJson(context, pasteJsonText, merge = importMergeMode)
-                        if (res.success) {
-                            rules = A11yRuleRepository.loadRules(context)
-                            showPasteImportDialog = false
-                        }
-                        MiuixToastHelper.showShort(context, res.message)
+                        showResetConfirm = false
+                        rules = A11yRuleRepository.resetToDefaults(context)
+                        MiuixToastHelper.showShort(context, "已恢复默认规则集")
                     },
                     modifier = Modifier.weight(1f)
                 )
             }
-        }
-    }
-
-    // 恢复默认确认弹窗
-    WindowDialog(
-        show = showResetConfirm,
-        title = "恢复默认规则集",
-        summary = "将重置为内置默认规则集，当前自定义规则会被替换（建议先导出备份）。",
-        onDismissRequest = { showResetConfirm = false }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TextButton(
-                text = "取消",
-                onClick = { showResetConfirm = false },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "确认恢复",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    showResetConfirm = false
-                    rules = A11yRuleRepository.resetToDefaults(context)
-                    MiuixToastHelper.showShort(context, "已恢复默认规则集")
-                },
-                modifier = Modifier.weight(1f)
-            )
         }
     }
 }
@@ -989,11 +1121,7 @@ private fun MiuixA11yRuleEditorScreen(
             it.first.contains(kw, ignoreCase = true) || it.second.contains(kw, ignoreCase = true)
         }
     }
-    WindowDialog(
-        show = showAppPicker,
-        title = "选择目标应用",
-        onDismissRequest = { showAppPicker = false }
-    ) {
+    val appPickerBody: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextField(
                 value = appSearch,
@@ -1026,7 +1154,26 @@ private fun MiuixA11yRuleEditorScreen(
                     }
                 }
             }
-            TextButton(text = "取消", onClick = { showAppPicker = false }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showAppPicker,
+            title = "选择目标应用",
+            actionRows = listOf(listOf(CouiDialogAction(text = "取消", onClick = { showAppPicker = false }, style = CouiButtonStyle.Secondary))),
+            onDismissRequest = { showAppPicker = false },
+            content = { appPickerBody() }
+        )
+    } else {
+        WindowDialog(
+            show = showAppPicker,
+            title = "选择目标应用",
+            onDismissRequest = { showAppPicker = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                appPickerBody()
+                TextButton(text = "取消", onClick = { showAppPicker = false }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 
@@ -1036,92 +1183,116 @@ private fun MiuixA11yRuleEditorScreen(
         if (nodePickerTarget != null) lastNodePickerTarget = nodePickerTarget
     }
     val targetField = nodePickerTarget ?: lastNodePickerTarget
-    WindowDialog(
-        show = nodePickerTarget != null && activeSnapshot != null,
-        title = "从快照点选节点",
-        summary = "点击节点自动填入当前定位方式",
-        onDismissRequest = { nodePickerTarget = null }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LazyColumn(
-                overscrollEffect = rememberBookaOverscrollEffect(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(activeSnapshot?.nodes.orEmpty(), key = { it.index }) { node ->
-                    NodePickItem(node = node) {
-                        val field = targetField ?: return@NodePickItem
-                        val currentSel = when (field) {
-                            "amount" -> amountSel
-                            "remark" -> remarkSel
-                            "asset" -> assetSel
-                            "time" -> timeSel
-                            else -> FieldSelector()
-                        }
-                        val picked = when (currentSel.mode) {
-                            FieldSelector.MODE_ANCHOR_NEXT -> currentSel.copy(
-                                value = node.displayText.trim()
-                            )
-                            FieldSelector.MODE_INDEX -> currentSel.copy(
-                                value = node.index.toString()
-                            )
-                            FieldSelector.MODE_REGEX -> currentSel.copy(
-                                value = node.displayText.trim()
-                            )
-                            FieldSelector.MODE_VIEW_ID -> {
-                                if (node.viewId.isNotBlank()) {
-                                    currentSel.copy(value = node.viewId)
-                                } else {
-                                    MiuixToastHelper.showShort(context, "该节点无 ViewId，请换节点或改用其他方式")
-                                    null
-                                }
-                            }
-                            else -> {
-                                if (node.viewId.isNotBlank()) {
-                                    FieldSelector(FieldSelector.MODE_VIEW_ID, node.viewId)
-                                } else {
-                                    FieldSelector(FieldSelector.MODE_ANCHOR_NEXT, node.displayText.trim(), 1)
-                                }
-                            }
-                        }
-                        if (picked != null) {
-                            when (field) {
-                                "amount" -> amountSel = picked
-                                "remark" -> remarkSel = picked
-                                "asset" -> assetSel = picked
-                                "time" -> timeSel = picked
-                            }
-                        }
-                        nodePickerTarget = null
+    val nodePickerBody: @Composable () -> Unit = {
+        LazyColumn(
+            overscrollEffect = rememberBookaOverscrollEffect(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(280.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(activeSnapshot?.nodes.orEmpty(), key = { it.index }) { node ->
+                NodePickItem(node = node) {
+                    val field = targetField ?: return@NodePickItem
+                    val currentSel = when (field) {
+                        "amount" -> amountSel
+                        "remark" -> remarkSel
+                        "asset" -> assetSel
+                        "time" -> timeSel
+                        else -> FieldSelector()
                     }
+                    val picked = when (currentSel.mode) {
+                        FieldSelector.MODE_ANCHOR_NEXT -> currentSel.copy(value = node.displayText.trim())
+                        FieldSelector.MODE_INDEX -> currentSel.copy(value = node.index.toString())
+                        FieldSelector.MODE_REGEX -> currentSel.copy(value = node.displayText.trim())
+                        FieldSelector.MODE_VIEW_ID -> {
+                            if (node.viewId.isNotBlank()) {
+                                currentSel.copy(value = node.viewId)
+                            } else {
+                                MiuixToastHelper.showShort(context, "该节点无 ViewId，请换节点或改用其他方式")
+                                null
+                            }
+                        }
+                        else -> {
+                            if (node.viewId.isNotBlank()) {
+                                FieldSelector(FieldSelector.MODE_VIEW_ID, node.viewId)
+                            } else {
+                                FieldSelector(FieldSelector.MODE_ANCHOR_NEXT, node.displayText.trim(), 1)
+                            }
+                        }
+                    }
+                    if (picked != null) {
+                        when (field) {
+                            "amount" -> amountSel = picked
+                            "remark" -> remarkSel = picked
+                            "asset" -> assetSel = picked
+                            "time" -> timeSel = picked
+                        }
+                    }
+                    nodePickerTarget = null
                 }
             }
-            TextButton(text = "取消", onClick = { nodePickerTarget = null }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = nodePickerTarget != null && activeSnapshot != null,
+            title = "从快照点选节点",
+            message = "点击节点自动填入当前定位方式",
+            actionRows = listOf(listOf(CouiDialogAction(text = "取消", onClick = { nodePickerTarget = null }, style = CouiButtonStyle.Secondary))),
+            onDismissRequest = { nodePickerTarget = null },
+            content = { nodePickerBody() }
+        )
+    } else {
+        WindowDialog(
+            show = nodePickerTarget != null && activeSnapshot != null,
+            title = "从快照点选节点",
+            summary = "点击节点自动填入当前定位方式",
+            onDismissRequest = { nodePickerTarget = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                nodePickerBody()
+                TextButton(text = "取消", onClick = { nodePickerTarget = null }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 
-    WindowDialog(
-        show = showDeleteConfirm,
-        title = "删除规则",
-        summary = "确认删除规则「${name.ifBlank { initialRule.name }}」？",
-        onDismissRequest = { showDeleteConfirm = false }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showDeleteConfirm,
+            title = "删除规则",
+            message = "确认删除规则「${name.ifBlank { initialRule.name }}」？",
+            confirmText = "确认删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(initialRule.id)
+            },
+            onDismissRequest = { showDeleteConfirm = false }
+        )
+    } else {
+        WindowDialog(
+            show = showDeleteConfirm,
+            title = "删除规则",
+            summary = "确认删除规则「${name.ifBlank { initialRule.name }}」？",
+            onDismissRequest = { showDeleteConfirm = false }
         ) {
-            TextButton(text = "取消", onClick = { showDeleteConfirm = false }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "确认删除",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    showDeleteConfirm = false
-                    onDelete(initialRule.id)
-                },
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(text = "取消", onClick = { showDeleteConfirm = false }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "确认删除",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(initialRule.id)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

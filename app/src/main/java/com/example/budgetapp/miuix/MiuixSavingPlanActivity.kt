@@ -62,11 +62,15 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
 import com.example.budgetapp.design.CardDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.LinearProgressIndicator
 import com.example.budgetapp.design.ProgressIndicatorDefaults
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
@@ -306,31 +310,47 @@ internal fun MiuixSavingPlanScreen(
             if (archivePlan != null) lastArchivePlan = archivePlan
         }
         val activeArchivePlan = archivePlan ?: lastArchivePlan
-        WindowDialog(
-            show = archivePlan != null,
-            title = "归档存钱计划",
-            summary = activeArchivePlan?.let { "归档后「${it.name}」将从列表隐藏，已确认的存取记录和真实转账都会保留。" },
-            onDismissRequest = { archivePlanId = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val archiveSummary = activeArchivePlan?.let { "归档后「${it.name}」将从列表隐藏，已确认的存取记录和真实转账都会保留。" }
+        val onConfirmArchive = {
+            val id = activeArchivePlan?.id
+            if (id != null) {
+                archivePlanId = null
+                manager.archivePlan(id, simpleResultCallback(context, hostView))
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = archivePlan != null,
+                title = "归档存钱计划",
+                message = archiveSummary,
+                confirmText = "确认归档",
+                cancelText = "取消",
+                onConfirm = onConfirmArchive,
+                onDismissRequest = { archivePlanId = null }
+            )
+        } else {
+            WindowDialog(
+                show = archivePlan != null,
+                title = "归档存钱计划",
+                summary = archiveSummary,
+                onDismissRequest = { archivePlanId = null }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { archivePlanId = null },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "确认归档",
-                    onClick = {
-                        val id = activeArchivePlan?.id ?: return@TextButton
-                        archivePlanId = null
-                        manager.archivePlan(id, simpleResultCallback(context, hostView))
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { archivePlanId = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确认归档",
+                        onClick = onConfirmArchive,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1052,12 +1072,8 @@ private fun SavingPlanEntryDialog(
     val actionTitle = if (direction == 1) "存一笔" else "取一笔"
     val canAttempt = !submitting && !(direction == 1 && !isFlexible && next == null)
 
-    WindowDialog(
-        show = show,
-        title = actionTitle,
-        summary = "${plan.name} · ${SavingPlanCalculator.describeRule(plan.ruleType, plan.frequency, plan.periodCount)}",
-        onDismissRequest = { if (!submitting) onDismiss() }
-    ) {
+    val savingEntrySummary = "${plan.name} · ${SavingPlanCalculator.describeRule(plan.ruleType, plan.frequency, plan.periodCount)}"
+    val savingEntryBody: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
                 direction == 1 && !isFlexible -> {
@@ -1068,11 +1084,7 @@ private fun SavingPlanEntryDialog(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     } else {
-                        Text(
-                            text = "当前计划没有待存入的固定期数。",
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.error
-                        )
+                        Text(text = "当前计划没有待存入的固定期数。", fontSize = 12.sp, color = MiuixTheme.colorScheme.error)
                     }
                 }
                 direction == -1 -> {
@@ -1090,7 +1102,6 @@ private fun SavingPlanEntryDialog(
                     )
                 }
             }
-
             TextField(
                 value = amountText,
                 onValueChange = { if (!submitting) amountText = sanitizeMoneyInput(it) },
@@ -1099,17 +1110,8 @@ private fun SavingPlanEntryDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
-
-            Text(
-                text = "记账方式",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Text(text = "记账方式", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
                     text = "只记进度",
                     onClick = { if (!submitting) useTransfer = false },
@@ -1125,7 +1127,6 @@ private fun SavingPlanEntryDialog(
                     modifier = Modifier.weight(1f)
                 )
             }
-
             if (!transferReady) {
                 Text(
                     text = (transferIssue ?: "该计划未配置可用的转账账户") + "；仍可选择只记进度。",
@@ -1155,7 +1156,6 @@ private fun SavingPlanEntryDialog(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
-
             TextField(
                 value = noteText,
                 onValueChange = { if (!submitting) noteText = it.replace("\n", "") },
@@ -1163,65 +1163,85 @@ private fun SavingPlanEntryDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!submitting) onDismiss() },
-                    enabled = !submitting,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = if (submitting) "处理中…" else if (direction == 1) "确认存入" else "确认取出",
-                    onClick = {
-                        if (submitting) return@TextButton
-                        val amountCents = yuanToCents(amountText) ?: 0L
-                        val ledgerId = try {
-                            val activeLedger = LedgerManager.getActiveLedgerId(context)
-                            if (activeLedger > 0L) activeLedger else LedgerManager.DEFAULT_LEDGER_ID
-                        } catch (e: Throwable) {
-                            LedgerManager.DEFAULT_LEDGER_ID
+        }
+    }
+    val onConfirmSavingEntry: () -> Unit = {
+        if (!submitting) {
+            val amountCents = yuanToCents(amountText) ?: 0L
+            val ledgerId = try {
+                val activeLedger = LedgerManager.getActiveLedgerId(context)
+                if (activeLedger > 0L) activeLedger else LedgerManager.DEFAULT_LEDGER_ID
+            } catch (e: Throwable) {
+                LedgerManager.DEFAULT_LEDGER_ID
+            }
+            val prepared = SavingPlanTransferCoordinator.prepareConfirm(
+                plan.id,
+                direction,
+                amountCents,
+                isFlexible,
+                next?.periodIndex ?: 0,
+                next != null,
+                savedCents,
+                useTransfer,
+                System.currentTimeMillis(),
+                ledgerId,
+                noteText.trim(),
+                transferIssue
+            )
+            if (prepared.error != null) {
+                if (useTransfer && !transferReady) HapticUtils.reject(hostView)
+                MiuixToastHelper.showShort(context.applicationContext, prepared.error)
+            } else {
+                submitting = true
+                SavingPlanTransferCoordinator.confirm(
+                    context,
+                    prepared.request!!,
+                    object : SavingPlanManager.Callback {
+                        override fun onResult(result: SavingPlanManager.Result) {
+                            submitting = false
+                            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                            MiuixToastHelper.showShort(context.applicationContext, result.message)
+                            if (result.ok) onDismiss()
                         }
-                        val prepared = SavingPlanTransferCoordinator.prepareConfirm(
-                            plan.id,
-                            direction,
-                            amountCents,
-                            isFlexible,
-                            next?.periodIndex ?: 0,
-                            next != null,
-                            savedCents,
-                            useTransfer,
-                            System.currentTimeMillis(),
-                            ledgerId,
-                            noteText.trim(),
-                            transferIssue
-                        )
-                        if (prepared.error != null) {
-                            if (useTransfer && !transferReady) HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context.applicationContext, prepared.error)
-                            return@TextButton
-                        }
-                        submitting = true
-                        SavingPlanTransferCoordinator.confirm(
-                            context,
-                            prepared.request!!,
-                            object : SavingPlanManager.Callback {
-                                override fun onResult(result: SavingPlanManager.Result) {
-                                    submitting = false
-                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                    MiuixToastHelper.showShort(context.applicationContext, result.message)
-                                    if (result.ok) onDismiss()
-                                }
-                            }
-                        )
-                    },
-                    enabled = canAttempt,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
+                    }
                 )
+            }
+        }
+    }
+    val savingConfirmLabel = if (submitting) "处理中…" else if (direction == 1) "确认存入" else "确认取出"
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = actionTitle,
+            message = savingEntrySummary,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(text = "取消", onClick = { if (!submitting) onDismiss() }, enabled = !submitting, style = CouiButtonStyle.Secondary),
+                    CouiDialogAction(text = savingConfirmLabel, onClick = onConfirmSavingEntry, enabled = canAttempt, style = CouiButtonStyle.Primary)
+                )
+            ),
+            onDismissRequest = { if (!submitting) onDismiss() },
+            content = { savingEntryBody() }
+        )
+    } else {
+        WindowDialog(
+            show = show,
+            title = actionTitle,
+            summary = savingEntrySummary,
+            onDismissRequest = { if (!submitting) onDismiss() }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                savingEntryBody()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(text = "取消", onClick = { if (!submitting) onDismiss() }, enabled = !submitting, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = savingConfirmLabel,
+                        onClick = onConfirmSavingEntry,
+                        enabled = canAttempt,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

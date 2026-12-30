@@ -37,10 +37,15 @@ import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.IconButton
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -274,32 +279,46 @@ internal fun MiuixAccuracyMetricsScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showClearConfirm,
-        title = "清空本地度量",
-        summary = "删除本机 $storedCount 条采纳样本与汇总计数，不影响账单。",
-        onDismissRequest = { showClearConfirm = false }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val onConfirmClearMetrics = {
+        AutoTrackAccuracyMetrics.clear(context)
+        refresh++
+        showClearConfirm = false
+        MiuixToastHelper.showShort(context, "已清空本地度量")
+    }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showClearConfirm,
+            title = "清空本地度量",
+            message = "删除本机 $storedCount 条采纳样本与汇总计数，不影响账单。",
+            confirmText = "清空",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = onConfirmClearMetrics,
+            onDismissRequest = { showClearConfirm = false }
+        )
+    } else {
+        WindowDialog(
+            show = showClearConfirm,
+            title = "清空本地度量",
+            summary = "删除本机 $storedCount 条采纳样本与汇总计数，不影响账单。",
+            onDismissRequest = { showClearConfirm = false }
         ) {
-            TextButton(
-                text = "取消",
-                onClick = { showClearConfirm = false },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "清空",
-                onClick = {
-                    AutoTrackAccuracyMetrics.clear(context)
-                    refresh++
-                    showClearConfirm = false
-                    MiuixToastHelper.showShort(context, "已清空本地度量")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showClearConfirm = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "清空",
+                    onClick = onConfirmClearMetrics,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -575,32 +594,46 @@ internal fun MiuixAutoTrackDiagnosticsScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showClearConfirm,
-        title = "清空诊断统计",
-        summary = "删除本机全部按渠道诊断计数与最近扫描快照，不影响账单与日志。",
-        onDismissRequest = { showClearConfirm = false }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val onConfirmClearDiagnostics = {
+        AutoTrackDiagnostics.clear(context)
+        refresh++
+        showClearConfirm = false
+        MiuixToastHelper.showShort(context, "已清空诊断统计")
+    }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showClearConfirm,
+            title = "清空诊断统计",
+            message = "删除本机全部按渠道诊断计数与最近扫描快照，不影响账单与日志。",
+            confirmText = "清空",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = onConfirmClearDiagnostics,
+            onDismissRequest = { showClearConfirm = false }
+        )
+    } else {
+        WindowDialog(
+            show = showClearConfirm,
+            title = "清空诊断统计",
+            summary = "删除本机全部按渠道诊断计数与最近扫描快照，不影响账单与日志。",
+            onDismissRequest = { showClearConfirm = false }
         ) {
-            TextButton(
-                text = "取消",
-                onClick = { showClearConfirm = false },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "清空",
-                onClick = {
-                    AutoTrackDiagnostics.clear(context)
-                    refresh++
-                    showClearConfirm = false
-                    MiuixToastHelper.showShort(context, "已清空诊断统计")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showClearConfirm = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "清空",
+                    onClick = onConfirmClearDiagnostics,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -756,72 +789,126 @@ internal fun MiuixTagManagerScreen(viewModel: FinanceViewModel, onBack: () -> Un
             LedgerItemScope.isHiddenInLedger(
                 context, LedgerItemScope.KIND_TAG, deleteTarget.orEmpty(), scopeLedgerId
             )
-    WindowDialog(
-        show = deleteTarget != null,
-        title = if (scopeLedgerId > 0L && hiddenInScope) "标签 #${deleteTarget.orEmpty()}" else "移除标签 #${deleteTarget.orEmpty()}",
-        summary = if (scopeLedgerId > 0L) {
-            "可仅从当前账本隐藏（不影响其他账本的账单与选择），或彻底从全账本移除。"
-        } else {
-            "从所有关联账单移除该标签，不删除账单。"
-        },
-        onDismissRequest = { pendingDelete = null }
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val tagDialogTitle = if (scopeLedgerId > 0L && hiddenInScope) {
+        "标签 #${deleteTarget.orEmpty()}"
+    } else {
+        "移除标签 #${deleteTarget.orEmpty()}"
+    }
+    val tagDialogSummary = if (scopeLedgerId > 0L) {
+        "可仅从当前账本隐藏（不影响其他账本的账单与选择），或彻底从全账本移除。"
+    } else {
+        "从所有关联账单移除该标签，不删除账单。"
+    }
+    val onToggleLedgerHide = {
+        val target = deleteTarget
+        if (target != null) {
+            pendingDelete = null
+            if (hiddenInScope) {
+                LedgerItemScope.unhideInLedger(
+                    context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
+                )
+                MiuixToastHelper.showShort(context, "已恢复 #$target 在当前账本可选")
+            } else {
+                LedgerItemScope.hideInLedger(
+                    context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
+                )
+                MiuixToastHelper.showShort(context, "已仅在当前账本隐藏 #$target")
+            }
+            recentVersion++
+        }
+    }
+    val onRemoveTagAllLedgers = {
+        val target = deleteTarget
+        if (target != null) {
+            pendingDelete = null
+            val snapshot = allTransactions.filter { TagManager.hasTag(it, target) }
+            AppDatabase.databaseWriteExecutor.execute {
+                val dao = AppDatabase.getDatabase(context).transactionDao()
+                for (tx in snapshot) {
+                    val remaining = TagManager.parseTags(tx.tags)
+                        .filterNot { it.equals(target, ignoreCase = true) }
+                    tx.tags = TagManager.encodeTags(remaining)
+                    dao.update(tx)
+                }
+                TagManager.removeRecentTag(context, target)
+                LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_TAG, target)
+                BackupManager.triggerAutoUploadIfEnabled(context)
+            }
+            recentVersion++
+            MiuixToastHelper.showShort(context, "已从全账本移除标签 #$target")
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+            content = MiuixTheme.colorScheme.error,
+            disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+        )
+        val rows = buildList {
             if (scopeLedgerId > 0L) {
-                TextButton(
-                    text = if (hiddenInScope) "取消隐藏（恢复当前账本可选）" else "仅从当前账本隐藏",
-                    onClick = {
-                        val target = deleteTarget ?: return@TextButton
-                        pendingDelete = null
-                        if (hiddenInScope) {
-                            LedgerItemScope.unhideInLedger(
-                                context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
-                            )
-                            MiuixToastHelper.showShort(context, "已恢复 #$target 在当前账本可选")
-                        } else {
-                            LedgerItemScope.hideInLedger(
-                                context, LedgerItemScope.KIND_TAG, target, scopeLedgerId
-                            )
-                            MiuixToastHelper.showShort(context, "已仅在当前账本隐藏 #$target")
-                        }
-                        recentVersion++
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                add(
+                    listOf(
+                        CouiDialogAction(
+                            text = if (hiddenInScope) "取消隐藏（恢复当前账本可选）" else "仅从当前账本隐藏",
+                            onClick = onToggleLedgerHide,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { pendingDelete = null },
-                    modifier = Modifier.weight(1f)
+            add(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { pendingDelete = null },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "全账本移除",
+                        onClick = onRemoveTagAllLedgers,
+                        style = CouiButtonStyle.Secondary,
+                        colors = destructiveColors
+                    )
                 )
-                TextButton(
-                    text = "全账本移除",
-                    onClick = {
-                        val target = deleteTarget ?: return@TextButton
-                        pendingDelete = null
-                        val snapshot = allTransactions.filter { TagManager.hasTag(it, target) }
-                        AppDatabase.databaseWriteExecutor.execute {
-                            val dao = AppDatabase.getDatabase(context).transactionDao()
-                            for (tx in snapshot) {
-                                val remaining = TagManager.parseTags(tx.tags)
-                                    .filterNot { it.equals(target, ignoreCase = true) }
-                                tx.tags = TagManager.encodeTags(remaining)
-                                dao.update(tx)
-                            }
-                            TagManager.removeRecentTag(context, target)
-                            LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_TAG, target)
-                            BackupManager.triggerAutoUploadIfEnabled(context)
-                        }
-                        recentVersion++
-                        MiuixToastHelper.showShort(context, "已从全账本移除标签 #$target")
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+            )
+        }
+        CouiActionDialogHost(
+            visible = deleteTarget != null,
+            title = tagDialogTitle,
+            message = tagDialogSummary,
+            actionRows = rows,
+            onDismissRequest = { pendingDelete = null }
+        )
+    } else {
+        WindowDialog(
+            show = deleteTarget != null,
+            title = tagDialogTitle,
+            summary = tagDialogSummary,
+            onDismissRequest = { pendingDelete = null }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (scopeLedgerId > 0L) {
+                    TextButton(
+                        text = if (hiddenInScope) "取消隐藏（恢复当前账本可选）" else "仅从当前账本隐藏",
+                        onClick = onToggleLedgerHide,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { pendingDelete = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "全账本移除",
+                        onClick = onRemoveTagAllLedgers,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

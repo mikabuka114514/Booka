@@ -52,9 +52,14 @@ import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.sheet.CouiSheetButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -768,6 +773,7 @@ private fun LedgerActionMenuDialog(
     WindowBottomSheet(
         show = show && ledger != null,
         title = ledger?.name?.ifBlank { "账本操作" } ?: "账本操作",
+        scrollableContent = true,
         onDismissRequest = onDismiss
     ) {
         val target = ledger ?: return@WindowBottomSheet
@@ -873,6 +879,11 @@ private fun LedgerEditDialog(
         show = show,
         title = if (isCreate) "新建账本" else "编辑账本",
         onDismissRequest = onDismiss,
+        trailingButton = CouiSheetButton(
+            onClick = { submit() },
+            label = if (isCreate) "创建" else "保存",
+            enabled = show
+        ),
         endAction = {
             Text(
                 text = if (isCreate) "创建" else "保存",
@@ -1169,54 +1180,111 @@ private fun LedgerDeleteConfirmDialog(
     onDelete: (migrateToDefault: Boolean) -> Unit
 ) {
     val targetName = ledger?.name.orEmpty()
-    WindowDialog(
-        show = show && ledger != null,
-        title = "删除账本「$targetName」",
-        summary = if (transactionCount > 0) {
-            "该账本下共有 $transactionCount 笔账单，请选择处理方式："
+    val summaryText = if (transactionCount > 0) {
+        "该账本下共有 $transactionCount 笔账单，请选择处理方式："
+    } else {
+        "该账本暂无账单，确定要删除吗？"
+    }
+    if (MiuixTheme.isCoui) {
+        val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+            content = MiuixTheme.colorScheme.error,
+            disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+        )
+        val rows = if (transactionCount > 0) {
+            listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "移入默认账本并删除（推荐）",
+                        onClick = { onDelete(true) },
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "连同账单彻底删除",
+                        onClick = { onDelete(false) },
+                        style = CouiButtonStyle.Secondary,
+                        colors = destructiveColors
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            )
         } else {
-            "该账本暂无账单，确定要删除吗？"
-        },
-        onDismissRequest = onDismiss
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确认删除",
+                        onClick = { onDelete(false) },
+                        style = CouiButtonStyle.Secondary,
+                        colors = destructiveColors
+                    )
+                )
+            )
+        }
+        CouiActionDialogHost(
+            visible = show && ledger != null,
+            title = "删除账本「$targetName」",
+            message = summaryText,
+            actionRows = rows,
+            onDismissRequest = onDismiss
+        )
+    } else {
+        WindowDialog(
+            show = show && ledger != null,
+            title = "删除账本「$targetName」",
+            summary = summaryText,
+            onDismissRequest = onDismiss
         ) {
-            if (transactionCount > 0) {
-                TextButton(
-                    text = "移入默认账本并删除（推荐）",
-                    onClick = { onDelete(true) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
-                TextButton(
-                    text = "连同账单彻底删除",
-                    onClick = { onDelete(false) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
-                )
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (transactionCount > 0) {
+                    TextButton(
+                        text = "移入默认账本并删除（推荐）",
+                        onClick = { onDelete(true) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                    TextButton(
+                        text = "连同账单彻底删除",
+                        onClick = { onDelete(false) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
+                    )
                     TextButton(
                         text = "取消",
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    TextButton(
-                        text = "确认删除",
-                        onClick = { onDelete(false) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "确认删除",
+                            onClick = { onDelete(false) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(textColor = FinanceColors.incomeRed)
+                        )
+                    }
                 }
             }
         }

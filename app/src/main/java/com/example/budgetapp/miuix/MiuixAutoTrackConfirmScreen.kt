@@ -126,9 +126,11 @@ import com.example.budgetapp.design.COUI_DIALOG_CENTER_EXIT_MS
 import com.example.budgetapp.design.COUI_DIALOG_ENTER_EASING
 import com.example.budgetapp.design.COUI_DIALOG_ENTER_MS
 import com.example.budgetapp.design.COUI_DIALOG_EXIT_EASING
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.InfiniteProgressIndicator
 import com.example.budgetapp.design.Text
+import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -1920,81 +1922,126 @@ private fun MiuixAutoTrackConfirmScreen(
         }
 
         // ===== 三选一增量学习弹窗：常驻挂载以保留 COUI 退场动画 =====
-        WindowDialog(
-            show = learnChoicePending,
-            title = "记住这次分类修改？",
-            summary = "已改为「$learnChoiceTarget」。下次自动记账时，按什么范围应用？",
-            onDismissRequest = {
-                learnChoicePending = false
-                learnChoiceSave = null
+        val onLearnMerchant: () -> Unit = {
+            try {
+                com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
+                    context.applicationContext, currentType, noteText,
+                    learnChoiceFinalCat, learnChoiceFinalSub
+                )
+                com.example.budgetapp.util.autotrack.CorrectionStatsStore.recordCorrection(
+                    context.applicationContext, "category", noteText
+                )
+                com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
+                    context.applicationContext,
+                    com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.MERCHANT
+                )
+            } catch (_: Throwable) {
             }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MiuixGlassTextButton(
-                    text = "仅当前商户：${noteText.take(14)}",
-                    primary = true,
-                    onClick = {
-                        try {
-                            com.example.budgetapp.util.autotrack.MerchantCategoryMemory.remember(
-                                context.applicationContext, currentType, noteText,
-                                learnChoiceFinalCat, learnChoiceFinalSub
-                            )
-                            com.example.budgetapp.util.autotrack.CorrectionStatsStore.recordCorrection(
-                                context.applicationContext, "category", noteText
-                            )
-                            com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
-                                context.applicationContext,
-                                com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.MERCHANT
-                            )
-                        } catch (_: Throwable) {
-                        }
-                        learnChoicePending = false
-                        val run = learnChoiceSave
-                        learnChoiceSave = null
-                        run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
-                    },
-                    modifier = Modifier.fillMaxWidth()
+            learnChoicePending = false
+            val run = learnChoiceSave
+            learnChoiceSave = null
+            run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
+        }
+        val onLearnBrand: () -> Unit = {
+            try {
+                com.example.budgetapp.util.AiCategoryRuleManager.upsertRule(
+                    context.applicationContext, learnChoiceBrand,
+                    learnChoiceFinalCat, learnChoiceFinalSub, currentType
+                )
+                com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
+                    context.applicationContext,
+                    com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.BRAND
+                )
+            } catch (_: Throwable) {
+            }
+            learnChoicePending = false
+            val run = learnChoiceSave
+            learnChoiceSave = null
+            run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
+        }
+        val onLearnNone: () -> Unit = {
+            com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
+                context.applicationContext,
+                com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.NONE
+            )
+            learnChoicePending = false
+            val run = learnChoiceSave
+            learnChoiceSave = null
+            run?.invoke(-1)
+        }
+        val dismissLearnChoice: () -> Unit = {
+            learnChoicePending = false
+            learnChoiceSave = null
+        }
+        if (MiuixTheme.isCoui) {
+            val actionRows = buildList {
+                add(
+                    listOf(
+                        CouiDialogAction(
+                            text = "仅当前商户：${noteText.take(14)}",
+                            onClick = onLearnMerchant,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
                 )
                 if (learnChoiceBrand.isNotBlank()) {
+                    add(
+                        listOf(
+                            CouiDialogAction(
+                                text = "该品牌所有商户：${learnChoiceBrand}",
+                                onClick = onLearnBrand,
+                                style = CouiButtonStyle.Secondary
+                            )
+                        )
+                    )
+                }
+                add(
+                    listOf(
+                        CouiDialogAction(
+                            text = "不记住，仅本次修改",
+                            onClick = onLearnNone,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
+                )
+            }
+            CouiActionDialogHost(
+                visible = learnChoicePending,
+                title = "记住这次分类修改？",
+                message = "已改为「$learnChoiceTarget」。下次自动记账时，按什么范围应用？",
+                actionRows = actionRows,
+                onDismissRequest = dismissLearnChoice
+            )
+        } else {
+            WindowDialog(
+                show = learnChoicePending,
+                title = "记住这次分类修改？",
+                summary = "已改为「$learnChoiceTarget」。下次自动记账时，按什么范围应用？",
+                onDismissRequest = dismissLearnChoice
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     MiuixGlassTextButton(
-                        text = "该品牌所有商户：${learnChoiceBrand}",
-                        onClick = {
-                            try {
-                                com.example.budgetapp.util.AiCategoryRuleManager.upsertRule(
-                                    context.applicationContext, learnChoiceBrand,
-                                    learnChoiceFinalCat, learnChoiceFinalSub, currentType
-                                )
-                                com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
-                                    context.applicationContext,
-                                    com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.BRAND
-                                )
-                            } catch (_: Throwable) {
-                            }
-                            learnChoicePending = false
-                            val run = learnChoiceSave
-                            learnChoiceSave = null
-                            run?.invoke(com.example.budgetapp.database.CategoryVector.SOURCE_A11Y_STRONG)
-                        },
+                        text = "仅当前商户：${noteText.take(14)}",
+                        primary = true,
+                        onClick = onLearnMerchant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (learnChoiceBrand.isNotBlank()) {
+                        MiuixGlassTextButton(
+                            text = "该品牌所有商户：${learnChoiceBrand}",
+                            onClick = onLearnBrand,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    MiuixGlassTextButton(
+                        text = "不记住，仅本次修改",
+                        onClick = onLearnNone,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                MiuixGlassTextButton(
-                    text = "不记住，仅本次修改",
-                    onClick = {
-                        com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.recordLearningChoice(
-                            context.applicationContext,
-                            com.example.budgetapp.metrics.AutoTrackAccuracyMetrics.LearningChoice.NONE
-                        )
-                        learnChoicePending = false
-                        val run = learnChoiceSave
-                        learnChoiceSave = null
-                        run?.invoke(-1)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
@@ -3282,19 +3329,15 @@ private fun AutoTrackMainPage(
     val recentTags = remember(showTagDialog) {
         if (showTagDialog) TagManager.getRecentTags(context) else emptyList()
     }
-    WindowDialog(
-        show = showTagDialog,
-        title = "场景标签",
-        summary = "选择或添加标签，最多 5 个",
-        onDismissRequest = {
-            showTagDialog = false
-            tagInput = ""
-        }
-    ) {
+    val dismissTagDialog: () -> Unit = {
+        showTagDialog = false
+        tagInput = ""
+    }
+    val tagDialogBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = if (MiuixTheme.isCoui) 0.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -3348,44 +3391,87 @@ private fun AutoTrackMainPage(
                     }
                 }
             }
-            MiuixGlassTextButton(
-                text = "完成",
-                primary = true,
-                onClick = {
-                    showTagDialog = false
-                    tagInput = ""
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showTagDialog,
+            title = "场景标签",
+            message = "选择或添加标签，最多 5 个",
+            actionRows = listOf(listOf(CouiDialogAction(text = "完成", onClick = dismissTagDialog, style = CouiButtonStyle.Primary))),
+            onDismissRequest = dismissTagDialog,
+            content = { tagDialogBody() }
+        )
+    } else {
+        WindowDialog(
+            show = showTagDialog,
+            title = "场景标签",
+            summary = "选择或添加标签，最多 5 个",
+            onDismissRequest = dismissTagDialog
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tagDialogBody()
+                MiuixGlassTextButton(text = "完成", primary = true, onClick = dismissTagDialog, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 
     // ===== 已添加附件操作弹窗：常驻挂载以保留 COUI 退场动画 =====
-    WindowDialog(
-        show = showPhotoActions,
-        title = "照片附件",
-        onDismissRequest = { showPhotoActions = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showPhotoActions,
+            title = "照片附件",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "查看附件",
+                        onClick = {
+                            showPhotoActions = false
+                            onViewPhoto()
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "更换附件",
+                        onClick = {
+                            showPhotoActions = false
+                            onPickPhoto()
+                        },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { showPhotoActions = false }
+        )
+    } else {
+        WindowDialog(
+            show = showPhotoActions,
+            title = "照片附件",
+            onDismissRequest = { showPhotoActions = false }
         ) {
-            MiuixGlassTextButton(
-                text = "查看附件",
-                onClick = {
-                    showPhotoActions = false
-                    onViewPhoto()
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            MiuixGlassTextButton(
-                text = "更换附件",
-                onClick = {
-                    showPhotoActions = false
-                    onPickPhoto()
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MiuixGlassTextButton(
+                    text = "查看附件",
+                    onClick = {
+                        showPhotoActions = false
+                        onViewPhoto()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                MiuixGlassTextButton(
+                    text = "更换附件",
+                    onClick = {
+                        showPhotoActions = false
+                        onPickPhoto()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 

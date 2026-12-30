@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -73,7 +74,9 @@ import com.example.budgetapp.util.KeywordManager
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiInputDialogHost
 import com.example.budgetapp.design.HorizontalDivider
+import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
 import com.example.budgetapp.design.Icon
@@ -296,77 +299,87 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                 }
             }
 
-            WindowDialog(
-                show = showDialog && assets.isNotEmpty() && supportedApps.isNotEmpty(),
-                title = if (old == null) "新增关联规则" else "编辑关联规则",
-                onDismissRequest = { showDialog = false }
-            ) {
-                if (assets.isNotEmpty() && supportedApps.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                            GlassDropdownPreference(
+            val ruleFormBody: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "来源应用",
-                                items = supportedApps.map { it.value },
-                                selectedIndex = selectedAppIdx.coerceIn(0, supportedApps.lastIndex),
-                                onSelectedIndexChange = { selectedAppIdx = it }
-                            )
-                            GlassDropdownPreference(
+                            items = supportedApps.map { it.value },
+                            selectedIndex = selectedAppIdx.coerceIn(0, supportedApps.lastIndex),
+                            onSelectedIndexChange = { selectedAppIdx = it }
+                        )
+                        GlassDropdownPreference(
                             backdrop = LocalMiuixBackdrop.current,
                             title = "目标账户",
-                                items = assets.map { it.name },
-                                selectedIndex = selectedAssetIdx.coerceIn(0, assets.lastIndex),
-                                onSelectedIndexChange = { selectedAssetIdx = it }
-                            )
-                        }
-                        TextField(
-                            value = keyword,
-                            onValueChange = { keyword = it },
-                            label = "匹配关键字（如：招商银行、零钱通）",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            items = assets.map { it.name },
+                            selectedIndex = selectedAssetIdx.coerceIn(0, assets.lastIndex),
+                            onSelectedIndexChange = { selectedAssetIdx = it }
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TextButton(text = "取消", onClick = { showDialog = false }, modifier = Modifier.weight(1f))
-                            TextButton(
-                                text = "保存",
-                                onClick = {
-                                    if (keyword.isBlank()) {
-                                        MiuixToastHelper.showShort(context, "请输入关键字")
-                                    } else {
-                                        if (old != null) AutoAssetManager.removeRule(context, old)
-                                        val newRule = AutoAssetManager.AssetRule(
-                                            supportedApps[selectedAppIdx.coerceIn(0, supportedApps.lastIndex)].key,
-                                            keyword.trim(),
-                                            assets[selectedAssetIdx.coerceIn(0, assets.lastIndex)].id
-                                        )
-                                        AutoAssetManager.addRule(context, newRule)
-                                        rules = AutoAssetManager.getRules(context)
-                                        showDialog = false
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary()
-                            )
+                    }
+                    TextField(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        label = "匹配关键字（如：招商银行、零钱通）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            val onSaveRule: () -> Unit = {
+                if (assets.isNotEmpty() && supportedApps.isNotEmpty()) {
+                    if (keyword.isBlank()) {
+                        MiuixToastHelper.showShort(context, "请输入关键字")
+                    } else {
+                        if (old != null) AutoAssetManager.removeRule(context, old)
+                        val newRule = AutoAssetManager.AssetRule(
+                            supportedApps[selectedAppIdx.coerceIn(0, supportedApps.lastIndex)].key,
+                            keyword.trim(),
+                            assets[selectedAssetIdx.coerceIn(0, assets.lastIndex)].id
+                        )
+                        AutoAssetManager.addRule(context, newRule)
+                        rules = AutoAssetManager.getRules(context)
+                        showDialog = false
+                    }
+                }
+            }
+            val ruleDialogTitle = if (old == null) "新增关联规则" else "编辑关联规则"
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showDialog && assets.isNotEmpty() && supportedApps.isNotEmpty(),
+                    title = ruleDialogTitle,
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(text = "取消", onClick = { showDialog = false }, style = CouiButtonStyle.Secondary),
+                            CouiDialogAction(text = "保存", onClick = onSaveRule, style = CouiButtonStyle.Primary)
+                        )
+                    ),
+                    onDismissRequest = { showDialog = false },
+                    content = { if (assets.isNotEmpty() && supportedApps.isNotEmpty()) ruleFormBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = showDialog && assets.isNotEmpty() && supportedApps.isNotEmpty(),
+                    title = ruleDialogTitle,
+                    onDismissRequest = { showDialog = false }
+                ) {
+                    if (assets.isNotEmpty() && supportedApps.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ruleFormBody()
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TextButton(text = "取消", onClick = { showDialog = false }, modifier = Modifier.weight(1f))
+                                TextButton(text = "保存", onClick = onSaveRule, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                            }
                         }
                     }
                 }
             }
 
-            WindowDialog(
-                show = showDefaultAssetDialog,
-                title = "默认资产账户",
-                summary = "自动记账、磁贴与 AI 导入默认账户，也可长按资产卡片设置",
-                onDismissRequest = { showDefaultAssetDialog = false }
-            ) {
+            val defaultAssetBody: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
+                        .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 360.dp).bookaVerticalScroll(rememberScrollState())),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val noneSelected = defaultAssetId <= 0 || allAssets.none { it.id == defaultAssetId }
@@ -388,25 +401,11 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "不设置默认资产",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "记账时不自动关联任何支付账户",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
+                            Text(text = "不设置默认资产", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                            Text(text = "记账时不自动关联任何支付账户", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                         if (noneSelected) {
-                            Text(
-                                text = "已选",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.primary
-                            )
+                            Text(text = "已选", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
                         }
                     }
                     if (allAssets.isEmpty()) {
@@ -437,12 +436,7 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = account.name,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MiuixTheme.colorScheme.onSurface
-                                )
+                                Text(text = account.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                 Text(
                                     text = "余额 ${String.format(java.util.Locale.CHINA, "%.2f", account.amount)}",
                                     fontSize = 12.sp,
@@ -450,15 +444,29 @@ internal fun MiuixAutoAssetScreen(onBack: () -> Unit) {
                                 )
                             }
                             if (selected) {
-                                Text(
-                                    text = "已选",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MiuixTheme.colorScheme.primary
-                                )
+                                Text(text = "已选", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary)
                             }
                         }
                     }
+                }
+            }
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showDefaultAssetDialog,
+                    title = "默认资产账户",
+                    message = "自动记账、磁贴与 AI 导入默认账户，也可长按资产卡片设置",
+                    actionRows = listOf(listOf(CouiDialogAction(text = "取消", onClick = { showDefaultAssetDialog = false }, style = CouiButtonStyle.Secondary))),
+                    onDismissRequest = { showDefaultAssetDialog = false },
+                    content = { defaultAssetBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = showDefaultAssetDialog,
+                    title = "默认资产账户",
+                    summary = "自动记账、磁贴与 AI 导入默认账户，也可长按资产卡片设置",
+                    onDismissRequest = { showDefaultAssetDialog = false }
+                ) {
+                    defaultAssetBody()
                 }
             }
         }
@@ -1045,48 +1053,66 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            var newName by remember { mutableStateOf("") }
-            LaunchedEffect(showAddDialog) {
-                if (showAddDialog) newName = ""
+            val onAddCategory: (String) -> Unit = { raw ->
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty() || trimmed in currentList) {
+                    MiuixToastHelper.showShort(context, "名称为空或已存在")
+                } else {
+                    val updated = currentList.toMutableList()
+                    val customIdx = updated.indexOf("自定义")
+                    if (customIdx >= 0) updated.add(customIdx, trimmed) else updated.add(trimmed)
+                    if (selectedTab == 0) {
+                        CategoryManager.saveExpenseCategories(context, updated)
+                        expenseCats = CategoryManager.getExpenseCategories(context)
+                    } else {
+                        CategoryManager.saveIncomeCategories(context, updated)
+                        incomeCats = CategoryManager.getIncomeCategories(context)
+                    }
+                    showAddDialog = false
+                }
             }
-            WindowDialog(
-                show = showAddDialog,
-                title = if (selectedTab == 0) "新增支出分类" else "新增收入分类",
-                onDismissRequest = { showAddDialog = false }
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        label = "分类名称",
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(text = "取消", onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
-                        TextButton(
-                            text = "添加",
-                            onClick = {
-                                val trimmed = newName.trim()
-                                if (trimmed.isEmpty() || trimmed in currentList) {
-                                    MiuixToastHelper.showShort(context, "名称为空或已存在")
-                                } else {
-                                    val updated = currentList.toMutableList()
-                                    val customIdx = updated.indexOf("自定义")
-                                    if (customIdx >= 0) updated.add(customIdx, trimmed) else updated.add(trimmed)
-                                    if (selectedTab == 0) {
-                                        CategoryManager.saveExpenseCategories(context, updated)
-                                        expenseCats = CategoryManager.getExpenseCategories(context)
-                                    } else {
-                                        CategoryManager.saveIncomeCategories(context, updated)
-                                        incomeCats = CategoryManager.getIncomeCategories(context)
-                                    }
-                                    showAddDialog = false
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColorsPrimary()
+            if (MiuixTheme.isCoui) {
+                val addCatDraft = rememberTextFieldState()
+                LaunchedEffect(showAddDialog) {
+                    if (showAddDialog) addCatDraft.edit { replace(0, length, "") }
+                }
+                CouiInputDialogHost(
+                    visible = showAddDialog,
+                    state = addCatDraft,
+                    title = if (selectedTab == 0) "新增支出分类" else "新增收入分类",
+                    placeholder = "分类名称",
+                    confirmText = "添加",
+                    cancelText = "取消",
+                    onConfirm = { onAddCategory(addCatDraft.text.toString()) },
+                    onDismissRequest = { showAddDialog = false }
+                )
+            } else {
+                var newName by remember { mutableStateOf("") }
+                LaunchedEffect(showAddDialog) {
+                    if (showAddDialog) newName = ""
+                }
+                WindowDialog(
+                    show = showAddDialog,
+                    title = if (selectedTab == 0) "新增支出分类" else "新增收入分类",
+                    onDismissRequest = { showAddDialog = false }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            label = "分类名称",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(text = "取消", onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                            TextButton(
+                                text = "添加",
+                                onClick = { onAddCategory(newName) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.textButtonColorsPrimary()
+                            )
+                        }
                     }
                 }
             }
@@ -1106,157 +1132,165 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            WindowDialog(
-                show = editingCategory != null,
-                title = "管理分类 · $targetCat",
-                onDismissRequest = { editingCategory = null }
-            ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bookaVerticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TextField(
-                            value = renameText,
-                            onValueChange = { renameText = it },
-                            label = "分类名称",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+            val manageCatBody: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (MiuixTheme.isCoui) Modifier else Modifier.bookaVerticalScroll(rememberScrollState())),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = "分类名称",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (subCatEnabled) {
+                        Text(
+                            text = "二级分类 (${subList.size})",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
-                        if (subCatEnabled) {
-                            Text(
-                                text = "二级分类 (${subList.size})",
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                            if (subList.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    subList.forEach { sub ->
-                                        val subChipMod = Modifier.background(MiuixTheme.colorScheme.secondaryContainer)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .then(subChipMod)
-                                                .clickable {
-                                                    val next = subList.filter { it != sub }
-                                                    CategoryManager.saveSubCategories(context, targetCat, next)
-                                                    subList = next
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(text = "$sub ×", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSecondaryContainer)
-                                        }
+                        if (subList.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                subList.forEach { sub ->
+                                    val subChipMod = Modifier.background(MiuixTheme.colorScheme.secondaryContainer)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .then(subChipMod)
+                                            .clickable {
+                                                val next = subList.filter { it != sub }
+                                                CategoryManager.saveSubCategories(context, targetCat, next)
+                                                subList = next
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(text = "$sub ×", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSecondaryContainer)
                                     }
                                 }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextField(
-                                    value = newSubText,
-                                    onValueChange = { newSubText = it },
-                                    label = "新增二级分类",
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    text = "添加",
-                                    onClick = {
-                                        val s = newSubText.trim()
-                                        if (s.isNotEmpty() && s !in subList) {
-                                            val next = subList + s
-                                            CategoryManager.saveSubCategories(context, targetCat, next)
-                                            subList = next
-                                            newSubText = ""
-                                        }
-                                    }
-                                )
                             }
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            IconButton(onClick = {
-                                val deletingCat = targetCat
-                                val tab = selectedTab
-                                val type = if (tab == 0) 0 else 1
-                                CategoryDeleteManager.queryUsage(context, type, deletingCat) { count ->
-                                    if (count <= 0) {
-                                        CategoryDeleteManager.deleteEmptyCategory(context, type, deletingCat)
-                                        if (tab == 0) {
-                                            expenseCats = CategoryManager.getExpenseCategories(context)
-                                        } else {
-                                            incomeCats = CategoryManager.getIncomeCategories(context)
-                                        }
-                                        editingCategory = null
-                                        MiuixToastHelper.showShort(context, "已删除分类 $deletingCat")
-                                    } else {
-                                        migrateSource = deletingCat
-                                        migrateType = type
-                                        migrateUsage = count
-                                        val candidates = (if (tab == 0) expenseCats else incomeCats)
-                                            .filter { it != deletingCat }
-                                        migrateTarget = candidates.firstOrNull { it != "自定义" }
-                                            ?: candidates.firstOrNull().orEmpty()
-                                        editingCategory = null
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextField(
+                                value = newSubText,
+                                onValueChange = { newSubText = it },
+                                label = "新增二级分类",
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                text = "添加",
+                                onClick = {
+                                    val s = newSubText.trim()
+                                    if (s.isNotEmpty() && s !in subList) {
+                                        val next = subList + s
+                                        CategoryManager.saveSubCategories(context, targetCat, next)
+                                        subList = next
+                                        newSubText = ""
                                     }
                                 }
-                            }) {
-                                Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "删除", tint = MiuixTheme.colorScheme.error)
-                            }
-                            TextButton(text = "取消", onClick = { editingCategory = null }, modifier = Modifier.weight(1f))
-                            TextButton(
-                                text = "保存",
-                                onClick = {
-                                    val trimmed = renameText.trim()
-                                    if (trimmed.isNotEmpty() && trimmed != targetCat) {
-                                        val next = currentList.map { if (it == targetCat) trimmed else it }
-                                        if (selectedTab == 0) {
-                                            CategoryManager.saveExpenseCategories(context, next)
-                                            expenseCats = CategoryManager.getExpenseCategories(context)
-                                        } else {
-                                            CategoryManager.saveIncomeCategories(context, next)
-                                            incomeCats = CategoryManager.getIncomeCategories(context)
-                                        }
-                                    }
-                                    editingCategory = null
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary()
                             )
                         }
                     }
                 }
+            }
+            val onDeleteCatClick: () -> Unit = {
+                val deletingCat = targetCat
+                val tab = selectedTab
+                val type = if (tab == 0) 0 else 1
+                CategoryDeleteManager.queryUsage(context, type, deletingCat) { count ->
+                    if (count <= 0) {
+                        CategoryDeleteManager.deleteEmptyCategory(context, type, deletingCat)
+                        if (tab == 0) {
+                            expenseCats = CategoryManager.getExpenseCategories(context)
+                        } else {
+                            incomeCats = CategoryManager.getIncomeCategories(context)
+                        }
+                        editingCategory = null
+                        MiuixToastHelper.showShort(context, "已删除分类 $deletingCat")
+                    } else {
+                        migrateSource = deletingCat
+                        migrateType = type
+                        migrateUsage = count
+                        val candidates = (if (tab == 0) expenseCats else incomeCats).filter { it != deletingCat }
+                        migrateTarget = candidates.firstOrNull { it != "自定义" } ?: candidates.firstOrNull().orEmpty()
+                        editingCategory = null
+                    }
+                }
+            }
+            val onSaveCatClick: () -> Unit = {
+                val trimmed = renameText.trim()
+                if (trimmed.isNotEmpty() && trimmed != targetCat) {
+                    val next = currentList.map { if (it == targetCat) trimmed else it }
+                    if (selectedTab == 0) {
+                        CategoryManager.saveExpenseCategories(context, next)
+                        expenseCats = CategoryManager.getExpenseCategories(context)
+                    } else {
+                        CategoryManager.saveIncomeCategories(context, next)
+                        incomeCats = CategoryManager.getIncomeCategories(context)
+                    }
+                }
+                editingCategory = null
+            }
+            if (MiuixTheme.isCoui) {
+                val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+                    content = MiuixTheme.colorScheme.error,
+                    disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+                )
+                CouiActionDialogHost(
+                    visible = editingCategory != null,
+                    title = "管理分类 · $targetCat",
+                    actionRows = listOf(
+                        listOf(CouiDialogAction(text = "删除分类", onClick = onDeleteCatClick, style = CouiButtonStyle.Secondary, colors = destructiveColors)),
+                        listOf(
+                            CouiDialogAction(text = "取消", onClick = { editingCategory = null }, style = CouiButtonStyle.Secondary),
+                            CouiDialogAction(text = "保存", onClick = onSaveCatClick, style = CouiButtonStyle.Primary)
+                        )
+                    ),
+                    onDismissRequest = { editingCategory = null },
+                    content = { manageCatBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = editingCategory != null,
+                    title = "管理分类 · $targetCat",
+                    onDismissRequest = { editingCategory = null }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        manageCatBody()
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            IconButton(onClick = onDeleteCatClick) {
+                                Icon(MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = "删除", tint = MiuixTheme.colorScheme.error)
+                            }
+                            TextButton(text = "取消", onClick = { editingCategory = null }, modifier = Modifier.weight(1f))
+                            TextButton(text = "保存", onClick = onSaveCatClick, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                        }
+                    }
+                }
+            }
 
             val migrateSourceName = migrateSource
             val migrateCandidates = remember(migrateSourceName, migrateType, expenseCats, incomeCats) {
                 val src = migrateSourceName ?: ""
                 (if (migrateType == 0) expenseCats else incomeCats).filter { it != src }
             }
-            WindowDialog(
-                show = migrateSourceName != null,
-                title = "删除分类「${migrateSourceName ?: ""}」",
-                summary = "该分类下还有 $migrateUsage 笔历史账单，禁止直接删除。请选择要迁移到的目标分类，账单将全部迁移，不会删除任何账单。",
-                onDismissRequest = {
-                    if (!migrationBusy) migrateSource = null
-                }
-            ) {
+            val migrateBody: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .bookaVerticalScroll(rememberScrollState()),
+                        .then(if (MiuixTheme.isCoui) Modifier else Modifier.bookaVerticalScroll(rememberScrollState())),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "目标分类",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface
-                    )
+                    Text(text = "目标分类", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                     if (migrateCandidates.isEmpty()) {
                         Text(
                             text = "当前没有其它分类可作为迁移目标，请先新建一个分类后再删除。",
@@ -1274,20 +1308,14 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (selected) MiuixTheme.colorScheme.primary
-                                            else MiuixTheme.colorScheme.secondaryContainer
-                                        )
-                                        .clickable(enabled = !migrationBusy) {
-                                            migrateTarget = candidate
-                                        }
+                                        .background(if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
+                                        .clickable(enabled = !migrationBusy) { migrateTarget = candidate }
                                         .padding(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         text = candidate,
                                         fontSize = 13.5.sp,
-                                        color = if (selected) MiuixTheme.colorScheme.onPrimary
-                                        else MiuixTheme.colorScheme.onSecondaryContainer
+                                        color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
                             }
@@ -1299,44 +1327,62 @@ internal fun MiuixCategorySettingsScreen(onBack: () -> Unit) {
                         lineHeight = 16.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = { if (!migrationBusy) migrateSource = null },
-                            modifier = Modifier.weight(1f),
-                            enabled = !migrationBusy
+                }
+            }
+            val onConfirmMigrate: () -> Unit = {
+                val src = migrateSourceName
+                val dst = migrateTarget
+                if (src != null && dst.isNotBlank()) {
+                    migrationBusy = true
+                    CategoryDeleteManager.deleteCategoryWithMigration(context, migrateType, src, dst) { result ->
+                        migrationBusy = false
+                        if (result.success) {
+                            expenseCats = CategoryManager.getExpenseCategories(context)
+                            incomeCats = CategoryManager.getIncomeCategories(context)
+                            migrateSource = null
+                            MiuixToastHelper.showLong(context, result.message)
+                        } else {
+                            MiuixToastHelper.showLong(context, result.message)
+                        }
+                    }
+                }
+            }
+            val migrateEnabled = !migrationBusy && migrateCandidates.isNotEmpty() && migrateTarget.isNotBlank()
+            val migrateTitle = "删除分类「${migrateSourceName ?: ""}」"
+            val migrateSummary = "该分类下还有 $migrateUsage 笔历史账单，禁止直接删除。请选择要迁移到的目标分类，账单将全部迁移，不会删除任何账单。"
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = migrateSourceName != null,
+                    title = migrateTitle,
+                    message = migrateSummary,
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(text = "取消", onClick = { if (!migrationBusy) migrateSource = null }, enabled = !migrationBusy, style = CouiButtonStyle.Secondary),
+                            CouiDialogAction(text = "迁移并删除", onClick = onConfirmMigrate, enabled = migrateEnabled, style = CouiButtonStyle.Primary)
                         )
-                        TextButton(
-                            text = "迁移并删除",
-                            onClick = {
-                                val src = migrateSourceName
-                                val dst = migrateTarget
-                                if (src == null || dst.isBlank()) return@TextButton
-                                migrationBusy = true
-                                CategoryDeleteManager.deleteCategoryWithMigration(
-                                    context,
-                                    migrateType,
-                                    src,
-                                    dst
-                                ) { result ->
-                                    migrationBusy = false
-                                    if (result.success) {
-                                        expenseCats = CategoryManager.getExpenseCategories(context)
-                                        incomeCats = CategoryManager.getIncomeCategories(context)
-                                        migrateSource = null
-                                        MiuixToastHelper.showLong(context, result.message)
-                                    } else {
-                                        MiuixToastHelper.showLong(context, result.message)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            enabled = !migrationBusy && migrateCandidates.isNotEmpty() && migrateTarget.isNotBlank(),
-                            colors = ButtonDefaults.textButtonColorsPrimary()
-                        )
+                    ),
+                    onDismissRequest = { if (!migrationBusy) migrateSource = null },
+                    content = { migrateBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = migrateSourceName != null,
+                    title = migrateTitle,
+                    summary = migrateSummary,
+                    onDismissRequest = { if (!migrationBusy) migrateSource = null }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        migrateBody()
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(text = "取消", onClick = { if (!migrationBusy) migrateSource = null }, modifier = Modifier.weight(1f), enabled = !migrationBusy)
+                            TextButton(
+                                text = "迁移并删除",
+                                onClick = onConfirmMigrate,
+                                modifier = Modifier.weight(1f),
+                                enabled = migrateEnabled,
+                                colors = ButtonDefaults.textButtonColorsPrimary()
+                            )
+                        }
                     }
                 }
             }

@@ -309,7 +309,7 @@ Booka/
 | 层次 | 选型 |
 |---|---|
 | 语言 / 构建 | Java 21 · Kotlin 2.5.0 · Gradle 9.6.0 · AGP 9.5.3 |
-| UI | Jetpack Compose · Miuix `0.9.5-rc07` OS4 · COUI-Kit `17.0.3-alpha2` · ViewBinding |
+| UI | Jetpack Compose · Miuix `0.9.5-rc07` OS4 · COUI-Kit `17.0.3` · ViewBinding |
 | 数据与架构 | Room `2.6.1`（schema v51）· ViewModel + LiveData · WorkManager `2.9.0` |
 | 离线推理 | ONNX Runtime `1.22.0`（PP-OCRv6 Small + `bge-small-zh-v1.5`）· ML Kit 中文 OCR `16.0.1` |
 | 网络与导入 | OkHttp `4.12.0` · WebDAV · `jxl` `2.6.12` + 自研 `.xlsx` 解析 · pdfbox-android `2.0.27.0` · ZXing `3.5.3` |

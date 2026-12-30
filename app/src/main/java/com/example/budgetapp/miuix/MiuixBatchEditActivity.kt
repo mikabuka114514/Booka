@@ -78,9 +78,16 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiSingleChoiceDialogHost
 import com.example.budgetapp.design.Switch
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiSingleChoiceItem
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1386,12 +1393,7 @@ internal fun MiuixBatchEditScreen(
         }
 
         // 更多批量操作弹窗（Miuix GlassActionBar 溢出操作）
-        WindowDialog(
-            show = showMoreActionsDialog,
-            title = "更多批量操作（已选 $selectedCount 笔）",
-            summary = "选择要对当前所选账单执行的操作",
-            onDismissRequest = { if (!busy) showMoreActionsDialog = false }
-        ) {
+        val moreActionsBody: @Composable () -> Unit = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1442,143 +1444,404 @@ internal fun MiuixBatchEditScreen(
                         )
                     }
                 }
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!busy) showMoreActionsDialog = false },
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showMoreActionsDialog,
+                title = "更多批量操作（已选 $selectedCount 笔）",
+                message = "选择要对当前所选账单执行的操作",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { if (!busy) showMoreActionsDialog = false },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!busy) showMoreActionsDialog = false }
+            ) {
+                moreActionsBody()
+            }
+        } else {
+            WindowDialog(
+                show = showMoreActionsDialog,
+                title = "更多批量操作（已选 $selectedCount 笔）",
+                summary = "选择要对当前所选账单执行的操作",
+                onDismissRequest = { if (!busy) showMoreActionsDialog = false }
+            ) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    moreActionsBody()
+                    TextButton(
+                        text = "取消",
+                        onClick = { if (!busy) showMoreActionsDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy
+                    )
+                }
             }
         }
 
         // 迁移账本弹窗
-        WindowDialog(
-            show = showMigrateDialog,
-            title = "迁移到其他账本",
-            summary = "仅修改账单所属账本，不改变金额、资产余额与报销/退款字段",
-            onDismissRequest = { if (!busy) showMigrateDialog = false }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        if (MiuixTheme.isCoui) {
+            if (availableLedgers.isEmpty()) {
+                CouiConfirmDialog(
+                    visible = showMigrateDialog,
+                    title = "迁移到其他账本",
+                    message = "暂无可迁移的普通账本。",
+                    confirmText = "知道了",
+                    onConfirm = { if (!busy) showMigrateDialog = false },
+                    onDismissRequest = { if (!busy) showMigrateDialog = false }
+                )
+            } else {
+                CouiSingleChoiceDialogHost(
+                    visible = showMigrateDialog,
+                    title = "迁移到其他账本",
+                    message = "仅修改账单所属账本，不改变金额、资产余额与报销/退款字段",
+                    items = availableLedgers.map { ledger ->
+                        CouiSingleChoiceItem(
+                            value = ledger.id,
+                            text = ledger.name + if (ledger.description.isNotBlank()) " · ${ledger.description}" else ""
+                        )
+                    },
+                    selectedValue = -1L,
+                    onItemSelected = { ledgerId -> if (!busy) migrateSelectedTo(ledgerId) },
+                    onDismissRequest = { if (!busy) showMigrateDialog = false }
+                )
+            }
+        } else {
+            WindowDialog(
+                show = showMigrateDialog,
+                title = "迁移到其他账本",
+                summary = "仅修改账单所属账本，不改变金额、资产余额与报销/退款字段",
+                onDismissRequest = { if (!busy) showMigrateDialog = false }
             ) {
-                if (availableLedgers.isEmpty()) {
-                    Text(
-                        text = "暂无可迁移的普通账本",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                } else {
-                    availableLedgers.forEach { ledger ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(11.dp))
-                                .clickable(enabled = !busy) { migrateSelectedTo(ledger.id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = ledger.name + if (ledger.description.isNotBlank()) " · ${ledger.description}" else "",
-                                fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.onSurface
-                            )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (availableLedgers.isEmpty()) {
+                        Text(
+                            text = "暂无可迁移的普通账本",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    } else {
+                        availableLedgers.forEach { ledger ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .clickable(enabled = !busy) { migrateSelectedTo(ledger.id) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = ledger.name + if (ledger.description.isNotBlank()) " · ${ledger.description}" else "",
+                                    fontSize = 14.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
+                    TextButton(
+                        text = "取消",
+                        onClick = { if (!busy) showMigrateDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy
+                    )
                 }
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!busy) showMigrateDialog = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy
-                )
             }
         }
 
         // 导出所选弹窗：合并 Excel / 每笔独立 Excel / 长图小票
-        WindowDialog(
-            show = showExportDialog,
-            title = "导出所选账单（${selectedTransactions.size} 笔）",
-            summary = "选择导出格式，文件保存在应用专属文档目录 exports 下",
-            onDismissRequest = { if (!busy) showExportDialog = false }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        val exportOptions = listOf(
+            BatchTransactionExporter.MODE_MERGED_EXCEL to "合并为一个 Excel 文件",
+            BatchTransactionExporter.MODE_EACH_EXCEL to "每笔账单生成独立 Excel",
+            BatchTransactionExporter.MODE_RECEIPT_IMAGE to "生成长图小票（PNG）"
+        )
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showExportDialog,
+                title = "导出所选账单（${selectedTransactions.size} 笔）",
+                message = "选择导出格式，文件保存在应用专属文档目录 exports 下",
+                actionRows = exportOptions.map { (mode, label) ->
+                    listOf(
+                        CouiDialogAction(
+                            text = label,
+                            onClick = { exportSelected(mode) },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                } + listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { if (!busy) showExportDialog = false },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!busy) showExportDialog = false }
+            )
+        } else {
+            WindowDialog(
+                show = showExportDialog,
+                title = "导出所选账单（${selectedTransactions.size} 笔）",
+                summary = "选择导出格式，文件保存在应用专属文档目录 exports 下",
+                onDismissRequest = { if (!busy) showExportDialog = false }
             ) {
-                listOf(
-                    BatchTransactionExporter.MODE_MERGED_EXCEL to "合并为一个 Excel 文件",
-                    BatchTransactionExporter.MODE_EACH_EXCEL to "每笔账单生成独立 Excel",
-                    BatchTransactionExporter.MODE_RECEIPT_IMAGE to "生成长图小票（PNG）"
-                ).forEach { (mode, label) ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    exportOptions.forEach { (mode, label) ->
+                        TextButton(
+                            text = label,
+                            onClick = { exportSelected(mode) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                     TextButton(
-                        text = label,
-                        onClick = { exportSelected(mode) },
+                        text = "取消",
+                        onClick = { if (!busy) showExportDialog = false },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        enabled = !busy
                     )
                 }
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!busy) showExportDialog = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy
-                )
             }
         }
 
         // 合并确认预览弹窗：展示合并后的金额、分类、时间与字段合并规则
         val preview = mergePreview
-        WindowDialog(
-            show = showMergeConfirm && preview != null,
-            title = "确认合并所选账单？",
-            summary = preview?.message ?: "",
-            onDismissRequest = {
-                if (!busy) {
-                    showMergeConfirm = false
+        var lastMergePreview by remember { mutableStateOf(preview) }
+        if (preview != null) lastMergePreview = preview
+        val activePreview = preview ?: lastMergePreview
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showMergeConfirm && preview != null,
+                title = "确认合并所选账单？",
+                message = activePreview?.message ?: "",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { showMergeConfirm = false },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "确认合并",
+                            onClick = { confirmMerge() },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!busy) showMergeConfirm = false },
+                content = if (activePreview != null) {
+                    {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "合并后：${if (activePreview.type == 1) "收入" else "支出"} " +
+                                    String.format(Locale.CHINA, "%s%.2f", sym, activePreview.mergedAmount) +
+                                    " · 分类「${activePreview.category.ifBlank { "未分类" }}」" +
+                                    (if (activePreview.subCategory.isNotBlank()) " / ${activePreview.subCategory}" else ""),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "时间取最新一笔（${dateFmt.format(Date(activePreview.date))}），标签取并集（最多 5 个），备注去重拼接；" +
+                                    "其它账单会被删除并新增一笔合并账单，同一账户的资产余额净变化为 0。",
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            if (activePreview.tags.isNotBlank()) {
+                                Text(
+                                    text = "合并后标签：${activePreview.tags}",
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            if (activePreview.remark.isNotBlank()) {
+                                Text(
+                                    text = "合并后备注：${activePreview.remark}",
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Text(
+                                text = "仅同账本、同收支类型、同账户、同币种且未关联报销/退款/报销单/大件/存钱计划的简单账单可合并；" +
+                                    "合并后 5 分钟内可撤销。",
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                } else null
+            )
+        } else {
+            WindowDialog(
+                show = showMergeConfirm && preview != null,
+                title = "确认合并所选账单？",
+                summary = preview?.message ?: "",
+                onDismissRequest = {
+                    if (!busy) {
+                        showMergeConfirm = false
+                    }
+                }
+            ) {
+                if (preview != null) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "合并后：${if (preview.type == 1) "收入" else "支出"} " +
+                                String.format(Locale.CHINA, "%s%.2f", sym, preview.mergedAmount) +
+                                " · 分类「${preview.category.ifBlank { "未分类" }}」" +
+                                (if (preview.subCategory.isNotBlank()) " / ${preview.subCategory}" else ""),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "时间取最新一笔（${dateFmt.format(Date(preview.date))}），标签取并集（最多 5 个），备注去重拼接；" +
+                                "其它账单会被删除并新增一笔合并账单，同一账户的资产余额净变化为 0。",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        if (preview.tags.isNotBlank()) {
+                            Text(
+                                text = "合并后标签：${preview.tags}",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (preview.remark.isNotBlank()) {
+                            Text(
+                                text = "合并后备注：${preview.remark}",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        Text(
+                            text = "仅同账本、同收支类型、同账户、同币种且未关联报销/退款/报销单/大件/存钱计划的简单账单可合并；" +
+                                "合并后 5 分钟内可撤销。",
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TextButton(
+                                text = "取消",
+                                onClick = { showMergeConfirm = false },
+                                modifier = Modifier.weight(1f),
+                                enabled = !busy
+                            )
+                            TextButton(
+                                text = "确认合并",
+                                onClick = { confirmMerge() },
+                                modifier = Modifier.weight(1f),
+                                enabled = !busy,
+                                colors = ButtonDefaults.textButtonColorsPrimary()
+                            )
+                        }
+                    }
                 }
             }
-        ) {
-            if (preview != null) {
+        }
+
+        // 二次确认删除弹窗
+        if (MiuixTheme.isCoui) {
+            val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+                content = MiuixTheme.colorScheme.error,
+                disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+            )
+            CouiActionDialogHost(
+                visible = showDeleteConfirm,
+                title = "确认删除所选账单？",
+                message = "仅简单收支且未报销/未退款的账单会被删除，其余自动跳过",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { showDeleteConfirm = false },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "确认删除",
+                            onClick = { confirmDelete() },
+                            enabled = !busy,
+                            style = CouiButtonStyle.Secondary,
+                            colors = destructiveColors
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!busy) showDeleteConfirm = false }
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "合并后：${if (preview.type == 1) "收入" else "支出"} " +
-                            String.format(Locale.CHINA, "%s%.2f", sym, preview.mergedAmount) +
-                            " · 分类「${preview.category.ifBlank { "未分类" }}」" +
-                            (if (preview.subCategory.isNotBlank()) " / ${preview.subCategory}" else ""),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface
+                        text = "本次已选 $selectedCount 笔。删除时会逐笔重新校验：未结算、转账/借还、已报销/已退款、周期记账、按月摊销、已关联大件或存钱计划、涉及理财/分期账户等复杂账单会被自动跳过，不可删除的原因会在结果中提示。",
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Text(
-                        text = "时间取最新一笔（${dateFmt.format(Date(preview.date))}），标签取并集（最多 5 个），备注去重拼接；" +
-                            "其它账单会被删除并新增一笔合并账单，同一账户的资产余额净变化为 0。",
+                        text = "删除后 5 分钟内可撤销最近一次成功删除；若原账单 ID 已被占用或关联账户状态已变化，将放弃整批撤销并提示。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
-                    if (preview.tags.isNotBlank()) {
-                        Text(
-                            text = "合并后标签：${preview.tags}",
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
+                }
+            }
+        } else {
+            WindowDialog(
+                show = showDeleteConfirm,
+                title = "确认删除所选账单？",
+                summary = "仅简单收支且未报销/未退款的账单会被删除，其余自动跳过",
+                onDismissRequest = {
+                    if (!busy) {
+                        showDeleteConfirm = false
                     }
-                    if (preview.remark.isNotBlank()) {
-                        Text(
-                            text = "合并后备注：${preview.remark}",
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                    }
+                }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
-                        text = "仅同账本、同收支类型、同账户、同币种且未关联报销/退款/报销单/大件/存钱计划的简单账单可合并；" +
-                            "合并后 5 分钟内可撤销。",
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
+                        text = "本次已选 $selectedCount 笔。删除时会逐笔重新校验：未结算、转账/借还、已报销/已退款、周期记账、按月摊销、已关联大件或存钱计划、涉及理财/分期账户等复杂账单会被自动跳过，不可删除的原因会在结果中提示。",
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Text(
+                        text = "删除后 5 分钟内可撤销最近一次成功删除；若原账单 ID 已被占用或关联账户状态已变化，将放弃整批撤销并提示。",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     Row(
@@ -1587,66 +1850,18 @@ internal fun MiuixBatchEditScreen(
                     ) {
                         TextButton(
                             text = "取消",
-                            onClick = { showMergeConfirm = false },
+                            onClick = { showDeleteConfirm = false },
                             modifier = Modifier.weight(1f),
                             enabled = !busy
                         )
                         TextButton(
-                            text = "确认合并",
-                            onClick = { confirmMerge() },
+                            text = "确认删除",
+                            onClick = { confirmDelete() },
                             modifier = Modifier.weight(1f),
                             enabled = !busy,
                             colors = ButtonDefaults.textButtonColorsPrimary()
                         )
                     }
-                }
-            }
-        }
-
-        // 二次确认删除弹窗
-        WindowDialog(
-            show = showDeleteConfirm,
-            title = "确认删除所选账单？",
-            summary = "仅简单收支且未报销/未退款的账单会被删除，其余自动跳过",
-            onDismissRequest = {
-                if (!busy) {
-                    showDeleteConfirm = false
-                }
-            }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "本次已选 $selectedCount 笔。删除时会逐笔重新校验：未结算、转账/借还、已报销/已退款、周期记账、按月摊销、已关联大件或存钱计划、涉及理财/分期账户等复杂账单会被自动跳过，不可删除的原因会在结果中提示。",
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Text(
-                    text = "删除后 5 分钟内可撤销最近一次成功删除；若原账单 ID 已被占用或关联账户状态已变化，将放弃整批撤销并提示。",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showDeleteConfirm = false },
-                        modifier = Modifier.weight(1f),
-                        enabled = !busy
-                    )
-                    TextButton(
-                        text = "确认删除",
-                        onClick = { confirmDelete() },
-                        modifier = Modifier.weight(1f),
-                        enabled = !busy,
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
                 }
             }
         }

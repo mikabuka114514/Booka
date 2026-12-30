@@ -42,6 +42,7 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.picker.couiPickerSelectionLines
 import com.itos.coui.progressbar.ProgressBar as CouiProgressBar
 import com.itos.coui.radiobutton.RadioButton as CouiRadioButton
+import com.itos.coui.slider.RangeSlider as CouiRangeSlider
 import com.itos.coui.switch.Switch as CouiSwitch
 import com.itos.coui.theme.CouiTheme
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -53,6 +54,8 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfinitePro
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorColors as MiuixProgressIndicatorColors
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
+import top.yukonga.miuix.kmp.basic.RangeSlider as MiuixRangeSlider
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 
 @ConsistentCopyVisibility
@@ -225,6 +228,10 @@ fun RadioButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    if (!BookaTheme.isCoui) {
+        MiuixRadioButton(selected = selected, onClick = onClick, modifier = modifier, enabled = enabled)
+        return
+    }
     val interactionModifier = if (onClick != null) {
         val source = remember { MutableInteractionSource() }
         Modifier
@@ -313,10 +320,18 @@ fun Button(
             else -> CouiButtonStyle.Secondary
         }
         val couiColors = when (style) {
-            CouiButtonStyle.Primary -> if (colors.containerColor == couiScheme.accent || colors.containerColor == couiScheme.controlAccent) {
-                CouiButtonDefaults.primaryColors()
-            } else {
-                CouiButtonDefaults.primaryColors(colors.containerColor)
+            CouiButtonStyle.Primary -> {
+                val base = if (colors.containerColor == couiScheme.accent || colors.containerColor == couiScheme.controlAccent) {
+                    CouiButtonDefaults.primaryColors()
+                } else {
+                    CouiButtonDefaults.primaryColors(colors.containerColor)
+                }
+                if (colors.contentColor != couiScheme.onAccent) {
+                    base.copy(
+                        content = colors.contentColor,
+                        disabledContent = colors.disabledContentColor
+                    )
+                } else base
             }
             CouiButtonStyle.Transparent -> CouiButtonDefaults.transparentColors().copy(
                 content = colors.contentColor,
@@ -487,7 +502,7 @@ fun NumberPicker(
         value = value.coerceIn(range),
         onValueChange = onValueChange,
         valueRange = range,
-        label = label(value.coerceIn(range)),
+        label = "",
         enabled = enabled,
         wrap = wrapAround,
         textSize = 16.dp,
@@ -495,4 +510,72 @@ fun NumberPicker(
         verticalFading = true,
         formatter = { label(it) }
     )
+}
+
+@Composable
+fun BookaRangeSlider(
+    value: ClosedFloatingPointRange<Float>,
+    onValueChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    minSeparation: Float = 0f,
+    steps: Int = 0,
+    showTickMarks: Boolean = false,
+    onValueChangeFinished: () -> Unit = {}
+) {
+    val maxStart = (valueRange.endInclusive - minSeparation).coerceAtLeast(valueRange.start)
+    val safeStart = value.start.coerceIn(valueRange.start, maxStart)
+    val safeEnd = value.endInclusive.coerceIn((safeStart + minSeparation).coerceAtMost(valueRange.endInclusive), valueRange.endInclusive)
+    val safeValue = safeStart..safeEnd
+    if (!BookaTheme.isCoui) {
+        MiuixRangeSlider(
+            value = safeValue,
+            onValueChange = { raw ->
+                val adjusted = if (raw.endInclusive - raw.start < minSeparation) {
+                    val startMoved = kotlin.math.abs(raw.start - safeValue.start) >=
+                        kotlin.math.abs(raw.endInclusive - safeValue.endInclusive)
+                    if (startMoved) {
+                        val s = raw.start.coerceIn(
+                            valueRange.start,
+                            (safeValue.endInclusive - minSeparation).coerceAtLeast(valueRange.start)
+                        )
+                        s..safeValue.endInclusive
+                    } else {
+                        val e = raw.endInclusive.coerceIn(
+                            (safeValue.start + minSeparation).coerceAtMost(valueRange.endInclusive),
+                            valueRange.endInclusive
+                        )
+                        safeValue.start..e
+                    }
+                } else {
+                    val clampedStart = raw.start.coerceIn(valueRange.start, maxStart)
+                    val clampedEnd = raw.endInclusive.coerceIn(
+                        (clampedStart + minSeparation).coerceAtMost(valueRange.endInclusive),
+                        valueRange.endInclusive
+                    )
+                    clampedStart..clampedEnd
+                }
+                onValueChange(adjusted)
+            },
+            modifier = modifier,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            showKeyPoints = showTickMarks
+        )
+    } else {
+        CouiRangeSlider(
+            modifier = modifier,
+            value = safeValue,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            minSeparation = minSeparation,
+            steps = steps,
+            showTickMarks = showTickMarks,
+            enabled = enabled,
+            onValueChangeFinished = onValueChangeFinished
+        )
+    }
 }

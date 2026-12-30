@@ -65,9 +65,14 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Checkbox
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.SwitchPreference
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.sheet.CouiSheetButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -884,6 +889,14 @@ private fun AaMembersDialog(
         show = show,
         title = "成员管理 (${members.size})",
         onDismissRequest = onDismiss,
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.tap(hostView)
+                onDismiss()
+            },
+            label = "完成",
+            enabled = show
+        ),
         endAction = {
             Text(
                 text = "完成",
@@ -1083,27 +1096,59 @@ private fun AaMembersDialog(
     val isDeletingMe = displayDelMember != null && displayDelMember.memberId == myMemberId
     val canConfirmDelete = deleteConfirmInput.trim() == "确认删除"
 
-    WindowDialog(
-        show = deletingMember != null,
-        title = "删除成员「${displayDelMember?.nickname.orEmpty()}」",
-        summary = buildString {
-            if (relatedExpenseCount > 0) {
-                append("该成员已关联 $relatedExpenseCount 笔历史账单，删除后不影响历史结算与账单记录，但无法再被选为新账单的买单人或参与人。")
-            } else {
-                append("删除后该成员将从当前 AA 账本中移除并同步至其他设备。")
-            }
-            if (isDeletingMe) {
-                append("\n删除当前设备视角后，视角将自动切换至其他成员。")
-            }
-        },
-        onDismissRequest = {
-            deletingMember = null
-            deleteConfirmInput = ""
+    val delSummary = buildString {
+        if (relatedExpenseCount > 0) {
+            append("该成员已关联 $relatedExpenseCount 笔历史账单，删除后不影响历史结算与账单记录，但无法再被选为新账单的买单人或参与人。")
+        } else {
+            append("删除后该成员将从当前 AA 账本中移除并同步至其他设备。")
         }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        if (isDeletingMe) {
+            append("\n删除当前设备视角后，视角将自动切换至其他成员。")
+        }
+    }
+    val onDismissDeleteMember = {
+        deletingMember = null
+        deleteConfirmInput = ""
+    }
+    val onConfirmDeleteMember: () -> Unit = {
+        val targetDel = deletingMember
+        if (targetDel != null) {
+            if (deleteConfirmInput.trim() != "确认删除") {
+                HapticUtils.reject(hostView)
+                MiuixToastHelper.showShort(context, "请输入「确认删除」")
+            } else {
+                deletingMember = null
+                deleteConfirmInput = ""
+                onRemoveMember(targetDel)
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+            content = MiuixTheme.colorScheme.error,
+            disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+        )
+        CouiActionDialogHost(
+            visible = deletingMember != null,
+            title = "删除成员「${displayDelMember?.nickname.orEmpty()}」",
+            message = delSummary,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismissDeleteMember,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确认删除",
+                        onClick = onConfirmDeleteMember,
+                        enabled = canConfirmDelete,
+                        style = CouiButtonStyle.Secondary,
+                        colors = destructiveColors
+                    )
+                )
+            ),
+            onDismissRequest = onDismissDeleteMember
         ) {
             TextField(
                 value = deleteConfirmInput,
@@ -1112,38 +1157,45 @@ private fun AaMembersDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
+        }
+    } else {
+        WindowDialog(
+            show = deletingMember != null,
+            title = "删除成员「${displayDelMember?.nickname.orEmpty()}」",
+            summary = delSummary,
+            onDismissRequest = onDismissDeleteMember
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = {
-                        deletingMember = null
-                        deleteConfirmInput = ""
-                    },
-                    modifier = Modifier.weight(1f)
+                TextField(
+                    value = deleteConfirmInput,
+                    onValueChange = { deleteConfirmInput = it.replace("\n", "") },
+                    label = "请输入「确认删除」以继续",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(
-                    text = "确认删除",
-                    enabled = canConfirmDelete,
-                    onClick = {
-                        val targetDel = deletingMember ?: return@TextButton
-                        if (deleteConfirmInput.trim() != "确认删除") {
-                            HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context, "请输入「确认删除」")
-                            return@TextButton
-                        }
-                        deletingMember = null
-                        deleteConfirmInput = ""
-                        onRemoveMember(targetDel)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        color = MiuixTheme.colorScheme.errorContainer,
-                        textColor = MiuixTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismissDeleteMember,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确认删除",
+                        enabled = canConfirmDelete,
+                        onClick = onConfirmDeleteMember,
+                        colors = ButtonDefaults.textButtonColors(
+                            color = MiuixTheme.colorScheme.errorContainer,
+                            textColor = MiuixTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1175,6 +1227,21 @@ private fun AaSettlementDialog(
         show = show,
         title = "AA 结算 · $ledgerName",
         onDismissRequest = onDismiss,
+        trailingButton = if (settlement.transfers.isNotEmpty()) {
+            CouiSheetButton(
+                onClick = {
+                    val sb = StringBuilder()
+                    sb.append("【$ledgerName AA 结算清单】\n")
+                    sb.append("行程总支出：$currency${AaSplitCalculator.formatCents(settlement.totalExpenseCents)}\n")
+                    settlement.transfers.forEach { t ->
+                        sb.append("${t.fromName} → ${t.toName} $currency${AaSplitCalculator.formatCents(t.amountCents)}\n")
+                    }
+                    onCopySummary(sb.toString().trim())
+                },
+                label = "复制清单",
+                enabled = show
+            )
+        } else null,
         endAction = {
             if (settlement.transfers.isNotEmpty()) {
                 Row(
@@ -1732,16 +1799,11 @@ private fun AaBatchImportSheet(
         }
     }
 
-    WindowDialog(
-        show = editingCategoryItemId != null && displayEditItem != null,
-        title = "调整分类 · ${displayEditItem?.title.orEmpty()}",
-        onDismissRequest = { editingCategoryItemId = null }
-    ) {
+    val editCatBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 380.dp)
-                .bookaVerticalScroll(rememberScrollState()),
+                .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 380.dp).bookaVerticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
@@ -1801,36 +1863,69 @@ private fun AaBatchImportSheet(
                     }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { editingCategoryItemId = null },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onConfirmEditCat = {
+        val id = editingCategoryItemId
+        if (id != null && pickedCat.isNotEmpty()) {
+            items = items.map { it ->
+                if (it.expenseId == id) {
+                    it.copy(
+                        matchedCategory = pickedCat,
+                        matchedSubCategory = pickedSub,
+                        matchSource = "manual"
+                    )
+                } else it
+            }
+        }
+        editingCategoryItemId = null
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = editingCategoryItemId != null && displayEditItem != null,
+            title = "调整分类 · ${displayEditItem?.title.orEmpty()}",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { editingCategoryItemId = null },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = onConfirmEditCat,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-                TextButton(
-                    text = "确定",
-                    onClick = {
-                        val id = editingCategoryItemId
-                        if (id != null && pickedCat.isNotEmpty()) {
-                            items = items.map { it ->
-                                if (it.expenseId == id) {
-                                    it.copy(
-                                        matchedCategory = pickedCat,
-                                        matchedSubCategory = pickedSub,
-                                        matchSource = "manual"
-                                    )
-                                } else it
-                            }
-                        }
-                        editingCategoryItemId = null
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+            ),
+            onDismissRequest = { editingCategoryItemId = null }
+        ) {
+            editCatBody()
+        }
+    } else {
+        WindowDialog(
+            show = editingCategoryItemId != null && displayEditItem != null,
+            title = "调整分类 · ${displayEditItem?.title.orEmpty()}",
+            onDismissRequest = { editingCategoryItemId = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                editCatBody()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { editingCategoryItemId = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        onClick = onConfirmEditCat,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

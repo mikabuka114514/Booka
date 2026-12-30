@@ -56,8 +56,12 @@ import com.example.budgetapp.reimbursement.ReimbursementPayoutCalculator
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -362,48 +366,76 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             if (archiveTarget != null) lastArchiveTarget = archiveTarget
         }
         val archiving = archiveTarget ?: lastArchiveTarget
-        WindowDialog(
-            show = archiveTarget != null,
-            title = "归档报销单",
-            summary = "归档后「${archiving?.title ?: ""}」将从列表隐藏，关联记录会保留。",
-            onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!archiveSubmitting) archiveTarget = null },
-                    enabled = !archiveSubmitting,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = if (archiveSubmitting) "归档中…" else "确认归档",
-                    onClick = {
-                        val current = archiving ?: return@TextButton
-                        if (archiveSubmitting) return@TextButton
-                        archiveSubmitting = true
-                        val id = current.id
-                        manager.archiveClaim(
-                            id,
-                            object : ReimbursementClaimManager.Callback {
-                                override fun onResult(result: ReimbursementClaimManager.Result) {
-                                    archiveSubmitting = false
-                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                    toastClaim(context, result.message)
-                                    if (result.ok) {
-                                        archiveTarget = null
-                                        if (selectedId == id) selectedId = null
-                                    }
-                                }
+        val archiveSummary = "归档后「${archiving?.title ?: ""}」将从列表隐藏，关联记录会保留。"
+        val onConfirmArchive = {
+            val current = archiving
+            if (current != null && !archiveSubmitting) {
+                archiveSubmitting = true
+                val id = current.id
+                manager.archiveClaim(
+                    id,
+                    object : ReimbursementClaimManager.Callback {
+                        override fun onResult(result: ReimbursementClaimManager.Result) {
+                            archiveSubmitting = false
+                            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                            toastClaim(context, result.message)
+                            if (result.ok) {
+                                archiveTarget = null
+                                if (selectedId == id) selectedId = null
                             }
-                        )
-                    },
-                    enabled = !archiveSubmitting,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
+                        }
+                    }
                 )
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = archiveTarget != null,
+                title = "归档报销单",
+                message = archiveSummary,
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { if (!archiveSubmitting) archiveTarget = null },
+                            enabled = !archiveSubmitting,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = if (archiveSubmitting) "归档中…" else "确认归档",
+                            onClick = onConfirmArchive,
+                            enabled = !archiveSubmitting,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
+            )
+        } else {
+            WindowDialog(
+                show = archiveTarget != null,
+                title = "归档报销单",
+                summary = archiveSummary,
+                onDismissRequest = { if (!archiveSubmitting) archiveTarget = null }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { if (!archiveSubmitting) archiveTarget = null },
+                        enabled = !archiveSubmitting,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = if (archiveSubmitting) "归档中…" else "确认归档",
+                        onClick = onConfirmArchive,
+                        enabled = !archiveSubmitting,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -412,46 +444,79 @@ internal fun MiuixReimbursementClaimsScreen(onBack: () -> Unit) {
             if (revokeRequest != null) lastRevokeRequest = revokeRequest
         }
         val revoke = revokeRequest ?: lastRevokeRequest
-        WindowDialog(
-            show = revokeRequest != null,
-            title = "撤销此到账",
-            summary = revoke?.let {
-                "回滚本次到账 ${formatClaimMoneyFromCents(it.payout.amountCents, it.summary.currencySymbol)} 的分摊与余额，不影响其他记录。"
-            },
-            onDismissRequest = { if (!revoking) revokeRequest = null }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!revoking) revokeRequest = null },
-                    enabled = !revoking,
-                    modifier = Modifier.weight(1f)
+        val revokeSummary = revoke?.let {
+            "回滚本次到账 ${formatClaimMoneyFromCents(it.payout.amountCents, it.summary.currencySymbol)} 的分摊与余额，不影响其他记录。"
+        }
+        val onConfirmRevoke = {
+            val current = revoke
+            if (current != null && !revoking) {
+                revoking = true
+                manager.revokePayout(
+                    current.payout.id,
+                    object : ReimbursementClaimManager.Callback {
+                        override fun onResult(result: ReimbursementClaimManager.Result) {
+                            revoking = false
+                            if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
+                            toastClaim(context, result.message)
+                            if (result.ok) revokeRequest = null
+                        }
+                    }
                 )
-                TextButton(
-                    text = if (revoking) "撤销中…" else "确认撤销",
-                    onClick = {
-                        val current = revoke ?: return@TextButton
-                        if (revoking) return@TextButton
-                        revoking = true
-                        manager.revokePayout(
-                            current.payout.id,
-                            object : ReimbursementClaimManager.Callback {
-                                override fun onResult(result: ReimbursementClaimManager.Result) {
-                                    revoking = false
-                                    if (result.ok) HapticUtils.confirm(hostView) else HapticUtils.reject(hostView)
-                                    toastClaim(context, result.message)
-                                    if (result.ok) revokeRequest = null
-                                }
-                            }
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            val destructiveColors = CouiButtonDefaults.secondaryColors().copy(
+                content = MiuixTheme.colorScheme.error,
+                disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
+            )
+            CouiActionDialogHost(
+                visible = revokeRequest != null,
+                title = "撤销此到账",
+                message = revokeSummary,
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { if (!revoking) revokeRequest = null },
+                            enabled = !revoking,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = if (revoking) "撤销中…" else "确认撤销",
+                            onClick = onConfirmRevoke,
+                            enabled = !revoking,
+                            style = CouiButtonStyle.Secondary,
+                            colors = destructiveColors
                         )
-                    },
-                    enabled = !revoking,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                    )
+                ),
+                onDismissRequest = { if (!revoking) revokeRequest = null }
+            )
+        } else {
+            WindowDialog(
+                show = revokeRequest != null,
+                title = "撤销此到账",
+                summary = revokeSummary,
+                onDismissRequest = { if (!revoking) revokeRequest = null }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { if (!revoking) revokeRequest = null },
+                        enabled = !revoking,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = if (revoking) "撤销中…" else "确认撤销",
+                        onClick = onConfirmRevoke,
+                        enabled = !revoking,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1223,17 +1288,13 @@ private fun ClaimMetadataDialog(
     }
     var note by remember(initial?.id, show) { mutableStateOf(initial?.note ?: "") }
     val isCreate = initial == null
-
-    WindowDialog(
-        show = show,
-        title = if (isCreate) "新建报销单" else "编辑报销单",
-        summary = if (isCreate) {
-            "报销单把同一笔报销的支出归集在一起，后续可整单登记到账并按账单依次分摊。"
-        } else {
-            "修改标题、报销对象、币种或备注，不影响已关联的账单与到账记录。"
-        },
-        onDismissRequest = { if (!submitting) onDismiss() }
-    ) {
+    val claimTitle = if (isCreate) "新建报销单" else "编辑报销单"
+    val claimSummary = if (isCreate) {
+        "报销单把同一笔报销的支出归集在一起，后续可整单登记到账并按账单依次分摊。"
+    } else {
+        "修改标题、报销对象、币种或备注，不影响已关联的账单与到账记录。"
+    }
+    val claimFields: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextField(
                 value = title,
@@ -1263,40 +1324,80 @@ private fun ClaimMetadataDialog(
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    enabled = !submitting,
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onSubmitClaim: () -> Unit = {
+        if (!submitting) {
+            val error = ReimbursementClaimCalculator.validateTitle(title)
+            if (error != null) {
+                toastClaim(context, error)
+            } else {
+                onSubmit(
+                    title.trim(),
+                    payer.trim(),
+                    currency.trim().ifEmpty { "¥" },
+                    note.trim()
                 )
-                TextButton(
-                    text = when {
-                        submitting -> "保存中…"
-                        isCreate -> "创建报销单"
-                        else -> "保存修改"
-                    },
-                    onClick = {
-                        if (submitting) return@TextButton
-                        val error = ReimbursementClaimCalculator.validateTitle(title)
-                        if (error != null) {
-                            toastClaim(context, error)
-                            return@TextButton
-                        }
-                        onSubmit(
-                            title.trim(),
-                            payer.trim(),
-                            currency.trim().ifEmpty { "¥" },
-                            note.trim()
-                        )
-                    },
-                    enabled = !submitting,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
+            }
+        }
+    }
+    val submitLabel = when {
+        submitting -> "保存中…"
+        isCreate -> "创建报销单"
+        else -> "保存修改"
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = claimTitle,
+            message = claimSummary,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        enabled = !submitting,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = submitLabel,
+                        onClick = onSubmitClaim,
+                        enabled = !submitting,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
+            ),
+            onDismissRequest = { if (!submitting) onDismiss() }
+        ) {
+            claimFields()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = claimTitle,
+            summary = claimSummary,
+            onDismissRequest = { if (!submitting) onDismiss() }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                claimFields()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        enabled = !submitting,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = submitLabel,
+                        onClick = onSubmitClaim,
+                        enabled = !submitting,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

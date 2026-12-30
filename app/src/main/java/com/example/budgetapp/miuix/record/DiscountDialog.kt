@@ -18,12 +18,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.miuix.TextButton
 import com.example.budgetapp.miuix.TextField
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import com.example.budgetapp.util.DiscountCalculator
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.util.Locale
 
 private fun sanitizeDiscountDecimal(input: String): String {
@@ -95,12 +98,23 @@ internal fun DiscountThreeFieldDialog(
         errorText = result.error
     }
 
-    WindowDialog(
-        show = show,
-        title = "优惠金额",
-        summary = "任意填写两项自动计算第三项，保存为实付金额与优惠前原价",
-        onDismissRequest = onDismiss
-    ) {
+    val onClearDiscount = {
+        onConfirm(
+            0.0,
+            finalText.trim().toDoubleOrNull()?.let { DiscountCalculator.round2(it) } ?: initialFinal
+        )
+    }
+    val onSubmitDiscount = {
+        val o = originalText.trim().toDoubleOrNull() ?: 0.0
+        val f = finalText.trim().toDoubleOrNull() ?: 0.0
+        val errMsg = DiscountCalculator.validate(o, 0.0, f)
+        when {
+            errMsg != null -> errorText = errMsg
+            f <= 0.004 -> errorText = "请输入大于 0 的优惠后金额"
+            else -> onConfirm(DiscountCalculator.normalizeOriginal(f, o), DiscountCalculator.round2(f))
+        }
+    }
+    val fieldsContent: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextField(
                 value = originalText,
@@ -147,43 +161,68 @@ internal fun DiscountThreeFieldDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "清除优惠",
-                    onClick = {
-                        onConfirm(0.0, finalText.trim().toDoubleOrNull()?.let { DiscountCalculator.round2(it) }
-                            ?: initialFinal)
-                    },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "优惠金额",
+            message = "任意填写两项自动计算第三项，保存为实付金额与优惠前原价",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = onSubmitDiscount,
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "清除优惠",
+                        onClick = onClearDiscount,
+                        style = CouiButtonStyle.Secondary
+                    )
                 )
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val o = originalText.trim().toDoubleOrNull() ?: 0.0
-                        val f = finalText.trim().toDoubleOrNull() ?: 0.0
-                        val errMsg = DiscountCalculator.validate(o, 0.0, f)
-                        if (errMsg != null) {
-                            errorText = errMsg
-                            return@TextButton
-                        }
-                        if (f <= 0.004) {
-                            errorText = "请输入大于 0 的优惠后金额"
-                            return@TextButton
-                        }
-                        val normalized = DiscountCalculator.normalizeOriginal(f, o)
-                        onConfirm(normalized, DiscountCalculator.round2(f))
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            fieldsContent()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "优惠金额",
+            summary = "任意填写两项自动计算第三项，保存为实付金额与优惠前原价",
+            onDismissRequest = onDismiss
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                fieldsContent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "清除优惠",
+                        onClick = onClearDiscount,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onSubmitDiscount,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

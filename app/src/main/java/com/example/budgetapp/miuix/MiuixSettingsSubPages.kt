@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -93,6 +94,7 @@ import com.example.budgetapp.util.RecordEntryGesturePrefs
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.util.ReleaseHighlightRules
 import com.example.budgetapp.util.ReleaseHighlightsManager
+import com.example.budgetapp.design.BookaGroupEdge
 import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.LinearProgressIndicator as BookaLinearProgressIndicator
@@ -1526,7 +1528,7 @@ private fun CouiAboutScreen(
 ) {
     val cleanVersion = versionName.trimStart('v', 'V')
     val dark = CouiTheme.isDark
-    val pageColors = CouiPageDefaults.themeColors(dark)
+    val pageColors = CouiPageDefaults.themeColors()
     val compactStatsInfo = remember(statsInfo) {
         statsInfo
             .replace("已坚持记账 ", "已坚持 ")
@@ -1554,11 +1556,11 @@ private fun CouiAboutScreen(
             }
             item(key = "coui_about_meta") {
                 CouiGroup(colors = pageColors) {
-                    CouiAboutInfoRow(label = "应用版本", value = versionName)
+                    CouiAboutInfoRow(label = "应用版本", value = versionName, groupEdge = BookaGroupEdge.First)
                     CouiDivider()
-                    CouiAboutInfoRow(label = "界面设计系统", value = "COUI-Kit 17.0.3-alpha2")
+                    CouiAboutInfoRow(label = "界面设计系统", value = "COUI-Kit 17.0.3", groupEdge = BookaGroupEdge.Middle)
                     CouiDivider()
-                    CouiAboutInfoRow(label = "记账统计", value = compactStatsInfo)
+                    CouiAboutInfoRow(label = "记账统计", value = compactStatsInfo, groupEdge = BookaGroupEdge.Last)
                 }
             }
             item(key = "coui_about_devs") {
@@ -1568,15 +1570,17 @@ private fun CouiAboutScreen(
                         name = UpdateChecker.DEVELOPER_NAME,
                         handle = "@" + UpdateChecker.DEVELOPER_HANDLE + " · GitHub",
                         url = UpdateChecker.DEVELOPER_PROFILE_URL,
-                        context = context
+                        context = context,
+                        groupEdge = BookaGroupEdge.First
                     )
-                    CouiDivider()
+                    CouiDivider(startIndent = CouiPageDefaults.contentPadding + 48.dp + 12.dp)
                     CouiAboutDeveloperRow(
                         avatarRes = R.drawable.dev_chuncui24_avatar,
                         name = "chuncui24",
                         handle = "@chuncui24 · GitHub",
                         url = "https://github.com/chuncui24",
-                        context = context
+                        context = context,
+                        groupEdge = BookaGroupEdge.Last
                     )
                 }
             }
@@ -1675,9 +1679,21 @@ private fun CouiAboutScreen(
 }
 
 @Composable
-private fun CouiAboutInfoRow(label: String, value: String) {
-    val pageColors = CouiPageDefaults.themeColors(CouiTheme.isDark)
+private fun CouiAboutInfoRow(
+    label: String,
+    value: String,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single
+) {
+    val pageColors = CouiPageDefaults.themeColors()
+    val isEdge = groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last
     CouiItem(
+        modifier = if (isEdge) Modifier.defaultMinSize(minHeight = CouiPageDefaults.rowMinHeight + 2.dp) else Modifier,
+        contentPadding = PaddingValues(
+            start = CouiPageDefaults.contentPadding,
+            end = CouiPageDefaults.contentPadding,
+            top = if (groupEdge == BookaGroupEdge.First) 14.dp else 12.dp,
+            bottom = if (groupEdge == BookaGroupEdge.Last) 14.dp else 12.dp
+        ),
         title = {
             CouiText(
                 text = label,
@@ -1706,11 +1722,19 @@ private fun CouiAboutDeveloperRow(
     name: String,
     handle: String,
     url: String,
-    context: Context
+    context: Context,
+    groupEdge: BookaGroupEdge = BookaGroupEdge.Single
 ) {
-    val dark = CouiTheme.isDark
-    val pageColors = CouiPageDefaults.themeColors(dark)
+    val pageColors = CouiPageDefaults.themeColors()
+    val isEdge = groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last
     CouiItem(
+        modifier = if (isEdge) Modifier.defaultMinSize(minHeight = CouiPageDefaults.rowMinHeight + 2.dp) else Modifier,
+        contentPadding = PaddingValues(
+            start = CouiPageDefaults.contentPadding,
+            end = CouiPageDefaults.contentPadding,
+            top = if (groupEdge == BookaGroupEdge.First) 14.dp else 12.dp,
+            bottom = if (groupEdge == BookaGroupEdge.Last) 14.dp else 12.dp
+        ),
         onClick = {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -1746,7 +1770,7 @@ private fun CouiAboutDeveloperRow(
             Icon(
                 imageVector = com.itos.coui.icons.CouiIcons.Outlined.Next,
                 contentDescription = null,
-                tint = Color(if (dark) 0x4DFFFFFF else 0x42000000),
+                tint = Color(if (CouiTheme.isDark) 0x4DFFFFFF else 0x42000000),
                 modifier = Modifier.size(18.dp)
             )
         }

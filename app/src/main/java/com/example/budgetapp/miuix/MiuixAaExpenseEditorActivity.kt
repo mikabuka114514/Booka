@@ -61,6 +61,7 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.ArrowPreference
@@ -1155,38 +1156,58 @@ private fun MiuixAaExpenseEditorScreen(
                     )
                 }
             }
-            // 删除确认弹窗（原生 Miuix WindowDialog + 自定义壁纸实时毛玻璃）
-            WindowDialog(
-                show = showDeleteConfirm && existingExpense != null,
-                title = "删除 AA 账单",
-                summary = "删除这笔 AA 账单并从行程结算中移除？",
-                onDismissRequest = { showDeleteConfirm = false }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // 删除确认弹窗（原生 Miuix WindowDialog / COUI CouiConfirmDialog）
+            if (MiuixTheme.isCoui) {
+                CouiConfirmDialog(
+                    visible = showDeleteConfirm && existingExpense != null,
+                    title = "删除 AA 账单",
+                    message = "删除这笔 AA 账单并从行程结算中移除？",
+                    confirmText = "确认删除",
+                    cancelText = "取消",
+                    isDestructive = true,
+                    onConfirm = {
+                        val target = existingExpense ?: return@CouiConfirmDialog
+                        HapticUtils.confirm(hostView)
+                        viewModel.softDeleteAaExpense(target.expenseId)
+                        MiuixToastHelper.showShort(context, "已删除账单")
+                        showDeleteConfirm = false
+                        onFinish()
+                    },
+                    onDismissRequest = { showDeleteConfirm = false }
+                )
+            } else {
+                WindowDialog(
+                    show = showDeleteConfirm && existingExpense != null,
+                    title = "删除 AA 账单",
+                    summary = "删除这笔 AA 账单并从行程结算中移除？",
+                    onDismissRequest = { showDeleteConfirm = false }
                 ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showDeleteConfirm = false },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "确认删除",
-                        onClick = {
-                            val target = existingExpense ?: return@TextButton
-                            HapticUtils.confirm(hostView)
-                            viewModel.softDeleteAaExpense(target.expenseId)
-                            MiuixToastHelper.showShort(context, "已删除账单")
-                            showDeleteConfirm = false
-                            onFinish()
-                        },
-                        colors = ButtonDefaults.textButtonColors(
-                            color = MiuixTheme.colorScheme.errorContainer,
-                            textColor = MiuixTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showDeleteConfirm = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "确认删除",
+                            onClick = {
+                                val target = existingExpense ?: return@TextButton
+                                HapticUtils.confirm(hostView)
+                                viewModel.softDeleteAaExpense(target.expenseId)
+                                MiuixToastHelper.showShort(context, "已删除账单")
+                                showDeleteConfirm = false
+                                onFinish()
+                            },
+                            colors = ButtonDefaults.textButtonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                textColor = MiuixTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

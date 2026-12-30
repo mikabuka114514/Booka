@@ -55,6 +55,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -363,12 +367,7 @@ private fun MiuixDateDetailScreen(
                 r * h
             }
 
-            WindowDialog(
-                show = showOvertimeDialog,
-                title = "记录加班",
-                summary = String.format(Locale.CHINA, "预计加班收入：+%.2f", previewPay),
-                onDismissRequest = { showOvertimeDialog = false }
-            ) {
+            val overtimeFields: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextField(
                         value = rateText,
@@ -386,84 +385,142 @@ private fun MiuixDateDetailScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+            val onSaveOvertime: () -> Unit = {
+                val r = rateText.toDoubleOrNull()
+                val h = hoursText.toDoubleOrNull()
+                if (r == null || h == null || r <= 0 || h <= 0) {
+                    MiuixToastHelper.showShort(context, "请输入有效的时薪和时长")
+                } else {
+                    val cal = Calendar.getInstance().apply {
+                        set(date.year, date.monthValue - 1, date.dayOfMonth)
+                    }
+                    val tx = Transaction(
+                        cal.timeInMillis,
+                        1,
+                        "加班",
+                        r * h,
+                        String.format(Locale.CHINA, "时长: %.1f 小时 (时薪 %.2f)", h, r),
+                        ""
+                    )
+                    tx.currencySymbol = prefs.getString("default_currency_symbol", "¥") ?: "¥"
+                    tx.ledgerId = com.example.budgetapp.util.LedgerManager.resolveInAppDefaultTargetLedgerId(
+                        context, allLedgers
+                    )
+                    viewModel.addTransaction(tx)
+                    showOvertimeDialog = false
+                    MiuixToastHelper.showShort(context, "已记录加班")
+                }
+            }
+            val overtimeSummary = String.format(Locale.CHINA, "预计加班收入：+%.2f", previewPay)
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showOvertimeDialog,
+                    title = "记录加班",
+                    message = overtimeSummary,
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(
+                                text = "取消",
+                                onClick = { showOvertimeDialog = false },
+                                style = CouiButtonStyle.Secondary
+                            ),
+                            CouiDialogAction(
+                                text = "保存",
+                                onClick = onSaveOvertime,
+                                style = CouiButtonStyle.Primary
+                            )
+                        )
+                    ),
+                    onDismissRequest = { showOvertimeDialog = false }
+                ) {
+                    overtimeFields()
+                }
+            } else {
+                WindowDialog(
+                    show = showOvertimeDialog,
+                    title = "记录加班",
+                    summary = overtimeSummary,
+                    onDismissRequest = { showOvertimeDialog = false }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        overtimeFields()
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TextButton(
+                                text = "取消",
+                                onClick = { showOvertimeDialog = false },
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                text = "保存",
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                onClick = onSaveOvertime,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Delete Transfer Confirmation Dialog
+            if (MiuixTheme.isCoui) {
+                CouiConfirmDialog(
+                    visible = deletingTransfer != null,
+                    title = "删除资产转移记录",
+                    message = "确定要删除这条资产转移记录吗？",
+                    confirmText = "删除",
+                    cancelText = "取消",
+                    isDestructive = true,
+                    onConfirm = {
+                        val targetTransfer = deletingTransfer ?: return@CouiConfirmDialog
+                        viewModel.deleteTransaction(targetTransfer) { ok ->
+                            deletingTransfer = null
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "已删除")
+                            }
+                        }
+                    },
+                    onDismissRequest = { deletingTransfer = null }
+                )
+            } else {
+                WindowDialog(
+                    show = deletingTransfer != null,
+                    title = "删除资产转移记录",
+                    summary = "确定要删除这条资产转移记录吗？",
+                    onDismissRequest = { deletingTransfer = null }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         TextButton(
                             text = "取消",
-                            onClick = { showOvertimeDialog = false },
+                            onClick = { deletingTransfer = null },
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
-                            text = "保存",
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            text = "删除",
+                            colors = ButtonDefaults.textButtonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                textColor = MiuixTheme.colorScheme.onErrorContainer
+                            ),
                             onClick = {
-                                val r = rateText.toDoubleOrNull()
-                                val h = hoursText.toDoubleOrNull()
-                                if (r == null || h == null || r <= 0 || h <= 0) {
-                                    MiuixToastHelper.showShort(context, "请输入有效的时薪和时长")
-                                    return@TextButton
+                                val targetTransfer = deletingTransfer ?: return@TextButton
+                                viewModel.deleteTransaction(targetTransfer) { ok ->
+                                    deletingTransfer = null
+                                    if (ok == true) {
+                                        MiuixToastHelper.showShort(context, "已删除")
+                                    }
                                 }
-                                val cal = Calendar.getInstance().apply {
-                                    set(date.year, date.monthValue - 1, date.dayOfMonth)
-                                }
-                                val tx = Transaction(
-                                    cal.timeInMillis,
-                                    1,
-                                    "加班",
-                                    r * h,
-                                    String.format(Locale.CHINA, "时长: %.1f 小时 (时薪 %.2f)", h, r),
-                                    ""
-                                )
-                                tx.currencySymbol = prefs.getString("default_currency_symbol", "¥") ?: "¥"
-                                tx.ledgerId = com.example.budgetapp.util.LedgerManager.resolveInAppDefaultTargetLedgerId(
-                                    context, allLedgers
-                                )
-                                viewModel.addTransaction(tx)
-                                showOvertimeDialog = false
-                                MiuixToastHelper.showShort(context, "已记录加班")
                             },
                             modifier = Modifier.weight(1f)
                         )
                     }
-                }
-            }
-
-            // Delete Transfer Confirmation Dialog
-            WindowDialog(
-                show = deletingTransfer != null,
-                title = "删除资产转移记录",
-                summary = "确定要删除这条资产转移记录吗？",
-                onDismissRequest = { deletingTransfer = null }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { deletingTransfer = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "删除",
-                        colors = ButtonDefaults.textButtonColors(
-                            color = MiuixTheme.colorScheme.errorContainer,
-                            textColor = MiuixTheme.colorScheme.onErrorContainer
-                        ),
-                        onClick = {
-                            val targetTransfer = deletingTransfer ?: return@TextButton
-                            viewModel.deleteTransaction(targetTransfer) { ok ->
-                                deletingTransfer = null
-                                if (ok == true) {
-                                    MiuixToastHelper.showShort(context, "已删除")
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }

@@ -49,8 +49,11 @@ import com.example.budgetapp.miuix.assets.AssetPresetIcon
 import com.example.budgetapp.util.AssetIconCatalog
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 private val IconPickerTabEasing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
@@ -91,12 +94,7 @@ fun AssetIconPickerDialog(
     val tabAnimMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(hostView.context, 260)
     val tabExitMs = com.example.budgetapp.util.MotionPolicy.durationOrZero(hostView.context, 120)
 
-    WindowDialog(
-        show = show,
-        title = "选择账户图标",
-        summary = "可直接挑选分类图标与银行图标，也可自定义 SVG",
-        onDismissRequest = onDismiss
-    ) {
+    val pickerBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -142,33 +140,85 @@ fun AssetIconPickerDialog(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "自定义 SVG…",
-                    onClick = {
-                        HapticUtils.tap(hostView)
-                        onCustomSvg()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                if (hasAnyIcon) {
-                    TextButton(
-                        text = "清除图标",
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "选择账户图标",
+            message = "可直接挑选分类图标与银行图标，也可自定义 SVG",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "自定义 SVG…",
                         onClick = {
                             HapticUtils.tap(hostView)
-                            onSelected("")
+                            onCustomSvg()
+                        },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    if (hasAnyIcon) {
+                        CouiDialogAction(
+                            text = "清除图标",
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                onSelected("")
+                            },
+                            style = CouiButtonStyle.Secondary
+                        )
+                    } else {
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = onDismiss,
+                            style = CouiButtonStyle.Secondary
+                        )
+                    }
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            pickerBody()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "选择账户图标",
+            summary = "可直接挑选分类图标与银行图标，也可自定义 SVG",
+            onDismissRequest = onDismiss
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                pickerBody()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "自定义 SVG…",
+                        onClick = {
+                            HapticUtils.tap(hostView)
+                            onCustomSvg()
                         },
                         modifier = Modifier.weight(1f)
                     )
-                } else {
-                    TextButton(
-                        text = "取消",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (hasAnyIcon) {
+                        TextButton(
+                            text = "清除图标",
+                            onClick = {
+                                HapticUtils.tap(hostView)
+                                onSelected("")
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        TextButton(
+                            text = "取消",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

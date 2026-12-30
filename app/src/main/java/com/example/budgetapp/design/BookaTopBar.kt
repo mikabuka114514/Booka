@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,6 +28,7 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import com.itos.coui.topappbar.LargeTopAppBar as CouiLargeTopAppBar
 import com.itos.coui.topappbar.TopAppBar as CouiTopAppBar
@@ -105,7 +106,7 @@ fun GlassTopAppBar(
             val titleText = largeTitle ?: title
             val titleA = titleAlpha?.invoke() ?: 1f
             val couiColors = CouiTheme.colorScheme
-            // 使用 COUI 官方 TopAppBarSurface 绘制渐进模糊底栏，内部显式补 statusBarsPadding() 以避让状态栏。
+            // 使用 COUI 官方 TopAppBarSurface 绘制渐进模糊底栏，内部使用官方 windowInsets 避让状态栏与横向安全区。
             CouiTopAppBarSurface(
                 modifier = modifier.fillMaxWidth()
             ) {
@@ -114,7 +115,7 @@ fun GlassTopAppBar(
                         modifier = Modifier
                             .then(contentModifier)
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .windowInsetsPadding(CouiTopAppBarDefaults.windowInsets)
                             .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.Top
                     ) {

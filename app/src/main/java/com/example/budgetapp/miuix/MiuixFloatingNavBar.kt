@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -81,7 +82,8 @@ import com.example.budgetapp.design.BookaTheme as MiuixTheme
 data class MiuixNavTab(
     val destinationId: Int,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val selectedIcon: ImageVector = icon
 )
 
 private val OutlinedNavStroke = SolidColor(Color.Black)
@@ -180,6 +182,144 @@ private val NavStatsOutlined: ImageVector by lazy {
             lineTo(12f, 6f)
             moveTo(17f, 16.5f)
             lineTo(17f, 9f)
+        }
+    }.build()
+}
+
+private val NavHomeFilled: ImageVector by lazy {
+    ImageVector.Builder("NavHomeFilled", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = OutlinedNavStroke, pathFillType = PathFillType.EvenOdd) {
+            moveTo(12f, 3f)
+            lineTo(21f, 10.5f)
+            lineTo(19f, 10.5f)
+            lineTo(19f, 19.5f)
+            curveTo(19f, 20.33f, 18.33f, 21f, 17.5f, 21f)
+            lineTo(6.5f, 21f)
+            curveTo(5.67f, 21f, 5f, 20.33f, 5f, 19.5f)
+            lineTo(5f, 10.5f)
+            lineTo(3f, 10.5f)
+            close()
+            moveTo(9.5f, 21f)
+            lineTo(9.5f, 14.5f)
+            lineTo(14.5f, 14.5f)
+            lineTo(14.5f, 21f)
+            close()
+        }
+    }.build()
+}
+
+private val NavWalletFilled: ImageVector by lazy {
+    ImageVector.Builder("NavWalletFilled", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = OutlinedNavStroke, pathFillType = PathFillType.EvenOdd) {
+            moveTo(6f, 4.5f)
+            lineTo(18f, 4.5f)
+            curveTo(19.38f, 4.5f, 20.5f, 5.62f, 20.5f, 7f)
+            lineTo(20.5f, 17f)
+            curveTo(20.5f, 18.38f, 19.38f, 19.5f, 18f, 19.5f)
+            lineTo(6f, 19.5f)
+            curveTo(4.62f, 19.5f, 3.5f, 18.38f, 3.5f, 17f)
+            lineTo(3.5f, 7f)
+            curveTo(3.5f, 5.62f, 4.62f, 4.5f, 6f, 4.5f)
+            close()
+            moveTo(15.2f, 10.4f)
+            lineTo(20.5f, 10.4f)
+            lineTo(20.5f, 13.6f)
+            lineTo(15.2f, 13.6f)
+            curveTo(14.32f, 13.6f, 13.6f, 12.88f, 13.6f, 12f)
+            curveTo(13.6f, 11.12f, 14.32f, 10.4f, 15.2f, 10.4f)
+            close()
+        }
+    }.build()
+}
+
+private val NavCardFilled: ImageVector by lazy {
+    ImageVector.Builder("NavCardFilled", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = OutlinedNavStroke, pathFillType = PathFillType.EvenOdd) {
+            moveTo(5.5f, 4.5f)
+            lineTo(18.5f, 4.5f)
+            curveTo(19.88f, 4.5f, 21f, 5.62f, 21f, 7f)
+            lineTo(21f, 17f)
+            curveTo(21f, 18.38f, 19.88f, 19.5f, 18.5f, 19.5f)
+            lineTo(5.5f, 19.5f)
+            curveTo(4.12f, 19.5f, 3f, 18.38f, 3f, 17f)
+            lineTo(3f, 7f)
+            curveTo(3f, 5.62f, 4.12f, 4.5f, 5.5f, 4.5f)
+            close()
+            moveTo(3f, 8.6f)
+            lineTo(21f, 8.6f)
+            lineTo(21f, 10.8f)
+            lineTo(3f, 10.8f)
+            close()
+            moveTo(6.5f, 13.8f)
+            lineTo(11.5f, 13.8f)
+            lineTo(11.5f, 15.6f)
+            lineTo(6.5f, 15.6f)
+            close()
+        }
+    }.build()
+}
+
+private val NavNotesFilled: ImageVector by lazy {
+    ImageVector.Builder("NavNotesFilled", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = OutlinedNavStroke, pathFillType = PathFillType.EvenOdd) {
+            moveTo(6f, 3f)
+            lineTo(18f, 3f)
+            curveTo(19.1f, 3f, 20f, 3.9f, 20f, 5f)
+            lineTo(20f, 19f)
+            curveTo(20f, 20.1f, 19.1f, 21f, 18f, 21f)
+            lineTo(6f, 21f)
+            curveTo(4.9f, 21f, 4f, 20.1f, 4f, 19f)
+            lineTo(4f, 5f)
+            curveTo(4f, 3.9f, 4.9f, 3f, 6f, 3f)
+            close()
+            moveTo(7.5f, 7.6f)
+            lineTo(16.5f, 7.6f)
+            lineTo(16.5f, 9.2f)
+            lineTo(7.5f, 9.2f)
+            close()
+            moveTo(7.5f, 11.4f)
+            lineTo(16.5f, 11.4f)
+            lineTo(16.5f, 13f)
+            lineTo(7.5f, 13f)
+            close()
+            moveTo(7.5f, 15.2f)
+            lineTo(13.5f, 15.2f)
+            lineTo(13.5f, 16.8f)
+            lineTo(7.5f, 16.8f)
+            close()
+        }
+    }.build()
+}
+
+private val NavStatsFilled: ImageVector by lazy {
+    ImageVector.Builder("NavStatsFilled", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = OutlinedNavStroke) {
+            moveTo(6f, 11.2f)
+            curveTo(6f, 10.65f, 6.45f, 10.2f, 7f, 10.2f)
+            lineTo(7.8f, 10.2f)
+            curveTo(8.35f, 10.2f, 8.8f, 10.65f, 8.8f, 11.2f)
+            lineTo(8.8f, 19f)
+            lineTo(6f, 19f)
+            close()
+            moveTo(10.6f, 6f)
+            curveTo(10.6f, 5.45f, 11.05f, 5f, 11.6f, 5f)
+            lineTo(12.4f, 5f)
+            curveTo(12.95f, 5f, 13.4f, 5.45f, 13.4f, 6f)
+            lineTo(13.4f, 19f)
+            lineTo(10.6f, 19f)
+            close()
+            moveTo(15.2f, 8.8f)
+            curveTo(15.2f, 8.25f, 15.65f, 7.8f, 16.2f, 7.8f)
+            lineTo(17f, 7.8f)
+            curveTo(17.55f, 7.8f, 18f, 8.25f, 18f, 8.8f)
+            lineTo(18f, 19f)
+            lineTo(15.2f, 19f)
+            close()
+            moveTo(3.5f, 18.8f)
+            lineTo(20.5f, 18.8f)
+            lineTo(20.5f, 20.4f)
+            lineTo(3.5f, 20.4f)
+            close()
         }
     }.build()
 }
@@ -287,17 +427,17 @@ class MiuixFloatingNavController(
             showDetails: Boolean,
             recordLabel: String = "首页"
         ): List<MiuixNavTab> = buildList {
-            add(MiuixNavTab(R.id.nav_record, recordLabel.ifBlank { "首页" }, NavHomeOutlined))
+            add(MiuixNavTab(R.id.nav_record, recordLabel.ifBlank { "首页" }, NavHomeOutlined, NavHomeFilled))
             if (showBudget) {
-                add(MiuixNavTab(R.id.nav_budget, "预算", NavWalletOutlined))
+                add(MiuixNavTab(R.id.nav_budget, "预算", NavWalletOutlined, NavWalletFilled))
             }
             if (showAssets) {
-                add(MiuixNavTab(R.id.nav_assets, "资产", NavCardOutlined))
+                add(MiuixNavTab(R.id.nav_assets, "资产", NavCardOutlined, NavCardFilled))
             }
             if (showDetails) {
-                add(MiuixNavTab(R.id.nav_details, "明细", NavNotesOutlined))
+                add(MiuixNavTab(R.id.nav_details, "明细", NavNotesOutlined, NavNotesFilled))
             }
-            add(MiuixNavTab(R.id.nav_stats, "统计", NavStatsOutlined))
+            add(MiuixNavTab(R.id.nav_stats, "统计", NavStatsOutlined, NavStatsFilled))
         }
     }
 }
@@ -445,33 +585,32 @@ private fun CouiBookaFloatingNavBar(
                 CouiNavigationItem(
                     title = tab.label,
                     icon = tab.icon,
-                    selectedIcon = tab.icon
+                    selectedIcon = tab.selectedIcon
                 )
             }
         }
         val showTrailing = trailingOnClick != null || hasTrailing
-        val rightAction = if (showTrailing) {
-            CouiNavigationBarAction(
-                icon = CouiIcons.Filled.Add,
-                contentDescription = "记一笔",
-                visible = true,
-                onClick = trailingOnClick,
-                style = CouiNavigationBarDefaults.coloredActionStyle()
-            )
-        } else null
+        // 保留 CouiNavigationBarAction 实例并通过 visible 控制显隐，保留官方收起/展开动画。
+        val rightAction = CouiNavigationBarAction(
+            icon = CouiIcons.Filled.Add,
+            contentDescription = "记一笔",
+            visible = showTrailing,
+            onClick = trailingOnClick,
+            style = CouiNavigationBarDefaults.coloredActionStyle()
+        )
 
         Box(modifier = modifier.fillMaxWidth()) {
             CouiNavigationBar(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(tabs, rightAction != null, trailingOnLongClick) {
+                    .pointerInput(tabs, showTrailing, trailingOnLongClick) {
                         val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                         coroutineScope {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                 val tabCount = tabs.size.coerceAtLeast(1)
-                                val trailingReservePx = if (rightAction != null) 72.dp.toPx() else 0f
-                                val hitTrailing = rightAction != null && down.position.x >= size.width.toFloat() - trailingReservePx
+                                val trailingReservePx = if (showTrailing) 72.dp.toPx() else 0f
+                                val hitTrailing = showTrailing && down.position.x >= size.width.toFloat() - trailingReservePx
                                 val tabsWidth = (size.width.toFloat() - trailingReservePx).coerceAtLeast(1f)
                                 val idx = ((down.position.x / tabsWidth) * tabCount)
                                     .toInt()
@@ -506,7 +645,7 @@ private fun CouiBookaFloatingNavBar(
                     onSelect(target.destinationId)
                 }
             )
-            if (rightAction != null && trailingOnBounds != null) {
+            if (showTrailing && trailingOnBounds != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

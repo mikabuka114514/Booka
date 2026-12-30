@@ -59,7 +59,6 @@ import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.picker.CalendarPicker
-import com.itos.coui.picker.CouiCalendarDefaults
 import com.itos.coui.picker.CouiPickerDefaults
 import com.itos.coui.picker.WheelPicker
 import com.itos.coui.picker.couiPickerSelectionLines
@@ -918,8 +917,6 @@ private fun CouiDatePickerSheet(
                 draftDate = picked.coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
                 HapticUtils.tick(hostView)
             },
-            dark = isDark,
-            accent = CouiTheme.colorScheme.accent,
             previousDescription = "上个月",
             nextDescription = "下个月",
             changeMonthDescription = "选择年月",
@@ -928,8 +925,7 @@ private fun CouiDatePickerSheet(
             dayLabel = "日",
             minDate = CouiMinPickerDate,
             maxDate = CouiMaxPickerDate,
-            today = LocalDate.now(),
-            colors = CouiCalendarDefaults.colors(isDark)
+            today = LocalDate.now()
         )
     }
 }
@@ -1069,8 +1065,7 @@ private fun CouiDateTimePickerSheet(
                     .padding(horizontal = 20.dp),
                 labels = listOf("日期", "时间"),
                 selectedIndex = tabIndex,
-                onSelected = { tabIndex = it },
-                dark = isDark
+                onSelected = { tabIndex = it }
             )
             Spacer(modifier = Modifier.height(8.dp))
             if (tabIndex == 0) {
@@ -1083,8 +1078,6 @@ private fun CouiDateTimePickerSheet(
                         draftDate = picked.coerceIn(CouiMinPickerDate, CouiMaxPickerDate)
                         HapticUtils.tick(hostView)
                     },
-                    dark = isDark,
-                    accent = CouiTheme.colorScheme.accent,
                     previousDescription = "上个月",
                     nextDescription = "下个月",
                     changeMonthDescription = "选择年月",
@@ -1093,8 +1086,7 @@ private fun CouiDateTimePickerSheet(
                     dayLabel = "日",
                     minDate = CouiMinPickerDate,
                     maxDate = CouiMaxPickerDate,
-                    today = LocalDate.now(),
-                    colors = CouiCalendarDefaults.colors(isDark)
+                    today = LocalDate.now()
                 )
             } else {
                 CouiTimeWheelRow(

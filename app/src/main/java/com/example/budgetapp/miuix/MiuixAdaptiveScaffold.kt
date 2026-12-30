@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -83,6 +84,7 @@ import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.rememberCouiImeInsets
+import com.itos.coui.sheet.CouiSheetButton
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import com.itos.coui.scroll.couiVerticalScroll
@@ -148,7 +150,7 @@ internal fun rememberBookaOverscrollEffect(): OverscrollEffect? =
     else rememberOverscrollEffect()
 
 /**
- * 双主题列表惯性行为扩展点：COUI-Kit 17.0.3-alpha2 的 `rememberCouiScrollFlingBehavior` 为 internal，
+ * 双主题列表惯性行为扩展点：COUI-Kit 17.0.3 的 `rememberCouiScrollFlingBehavior` 为 internal，
  * 暂回落默认惯性曲线，待官方公开后在此单点接入（避免 internal 抑制）。
  */
 @Composable
@@ -656,7 +658,12 @@ fun MiuixAdaptiveScaffold(
                         largeScrollBehavior.state.contentPadding(innerPadding, density)
                     }
                 } else innerPadding
-                Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bgColor)
+                        .consumeWindowInsets(innerPadding)
+                ) {
                     content(resolvedPadding, listState)
                 }
             }
@@ -898,6 +905,9 @@ fun WindowBottomSheet(
     endAction: (@Composable () -> Unit)? = null,
     allowDismiss: Boolean = true,
     backgroundColor: Color? = null,
+    scrollableContent: Boolean = false,
+    leadingButton: CouiSheetButton? = null,
+    trailingButton: CouiSheetButton? = null,
     onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -910,6 +920,9 @@ fun WindowBottomSheet(
             endAction = endAction,
             allowDismiss = allowDismiss,
             backgroundColor = backgroundColor,
+            scrollableContent = scrollableContent,
+            leadingButton = leadingButton,
+            trailingButton = trailingButton,
             onDismissRequest = onDismissRequest ?: {}
         ) {
             CompositionLocalProvider(LocalMiuixInGlassSurface provides true) {

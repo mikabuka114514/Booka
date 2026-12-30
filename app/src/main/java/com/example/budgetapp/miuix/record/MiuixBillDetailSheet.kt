@@ -45,6 +45,9 @@ import com.example.budgetapp.miuix.MiuixTagBadge
 import com.example.budgetapp.miuix.MiuixToastHelper
 import com.example.budgetapp.miuix.MiuixTopBarActionIconSize
 import com.example.budgetapp.miuix.WindowBottomSheet
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.sheet.CouiSheetButton
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.bookaVerticalScroll
 import com.example.budgetapp.refund.RefundMatchEngine
@@ -58,6 +61,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.Text
@@ -138,6 +142,19 @@ internal fun MiuixBillDetailSheet(
         show = bill != null,
         title = "账单详情",
         backgroundColor = if (isDark) Color.Black else null,
+        leadingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.tap(hostView)
+                onDismiss()
+            },
+            icon = {
+                CouiIcon(
+                    imageVector = CouiIcons.Outlined.Close,
+                    contentDescription = "关闭"
+                )
+            },
+            enabled = bill != null
+        ),
         startAction = {
             // 使用官方 GlassIconButton：在 GlassBottomSheet 标题栏内自动继承抽屉的玻璃材质、44dp 尺寸与按压反馈
             GlassIconButton(
@@ -224,37 +241,59 @@ internal fun MiuixBillDetailSheet(
         if (showDeleteConfirm && tx != null) lastDeleteTx = tx
     }
     val deleteTx = if (showDeleteConfirm && tx != null) tx else lastDeleteTx
-    WindowDialog(
-        show = showDeleteConfirm && tx != null,
-        title = "删除账单",
-        summary = "确定要删除这条记录吗？删除后将无法恢复。",
-        onDismissRequest = { showDeleteConfirm = false }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            GlassDialogButton(
-                onClick = { showDeleteConfirm = false },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("取消", style = MiuixTheme.textStyles.button)
-            }
-            GlassDialogButton(
-                onClick = {
-                    val target = deleteTx ?: return@GlassDialogButton
-                    viewModel.deleteTransaction(target) { ok ->
-                        showDeleteConfirm = false
-                        if (ok == true) {
-                            MiuixToastHelper.showShort(context, "账单已删除")
-                            onDismiss()
-                        }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showDeleteConfirm && tx != null,
+            title = "删除账单",
+            message = "确定要删除这条记录吗？删除后将无法恢复。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deleteTx ?: return@CouiConfirmDialog
+                viewModel.deleteTransaction(target) { ok ->
+                    showDeleteConfirm = false
+                    if (ok == true) {
+                        MiuixToastHelper.showShort(context, "账单已删除")
+                        onDismiss()
                     }
-                },
-                modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Destructive
+                }
+            },
+            onDismissRequest = { showDeleteConfirm = false }
+        )
+    } else {
+        WindowDialog(
+            show = showDeleteConfirm && tx != null,
+            title = "删除账单",
+            summary = "确定要删除这条记录吗？删除后将无法恢复。",
+            onDismissRequest = { showDeleteConfirm = false }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("删除", style = MiuixTheme.textStyles.button)
+                GlassDialogButton(
+                    onClick = { showDeleteConfirm = false },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        val target = deleteTx ?: return@GlassDialogButton
+                        viewModel.deleteTransaction(target) { ok ->
+                            showDeleteConfirm = false
+                            if (ok == true) {
+                                MiuixToastHelper.showShort(context, "账单已删除")
+                                onDismiss()
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive
+                ) {
+                    Text("删除", style = MiuixTheme.textStyles.button)
+                }
             }
         }
     }
@@ -289,41 +328,56 @@ internal fun MiuixBillDetailSheet(
             )
         )
     } else null
-    WindowDialog(
-        show = refundOffsetTarget != null && tx != null,
-        title = "抵扣原单",
-        summary = refundSummary?.third,
-        onDismissRequest = { refundOffsetTarget = null }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            GlassDialogButton(
-                onClick = { refundOffsetTarget = null },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("取消", style = MiuixTheme.textStyles.button)
+    val onConfirmOffset: () -> Unit = {
+        val refundId = activeRefundTx?.id
+        val summaryTriple = refundSummary
+        if (refundId != null && summaryTriple != null) {
+            refundOffsetTarget = null
+            HapticUtils.confirm(hostView)
+            viewModel.offsetRefundToOriginal(summaryTriple.first.id, refundId, summaryTriple.second) { ok ->
+                if (ok == true) {
+                    MiuixToastHelper.showShort(context, "已抵扣原单")
+                    onDismiss()
+                } else {
+                    MiuixToastHelper.showShort(context, "抵扣失败，请稍后重试")
+                }
             }
-            GlassDialogButton(
-                onClick = {
-                    val refundId = activeRefundTx?.id ?: return@GlassDialogButton
-                    val summaryTriple = refundSummary ?: return@GlassDialogButton
-                    refundOffsetTarget = null
-                    HapticUtils.confirm(hostView)
-                    viewModel.offsetRefundToOriginal(summaryTriple.first.id, refundId, summaryTriple.second) { ok ->
-                        if (ok == true) {
-                            MiuixToastHelper.showShort(context, "已抵扣原单")
-                            onDismiss()
-                        } else {
-                            MiuixToastHelper.showShort(context, "抵扣失败，请稍后重试")
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Primary
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = refundOffsetTarget != null && tx != null,
+            title = "抵扣原单",
+            message = refundSummary?.third,
+            confirmText = "确认抵扣",
+            cancelText = "取消",
+            onConfirm = onConfirmOffset,
+            onDismissRequest = { refundOffsetTarget = null }
+        )
+    } else {
+        WindowDialog(
+            show = refundOffsetTarget != null && tx != null,
+            title = "抵扣原单",
+            summary = refundSummary?.third,
+            onDismissRequest = { refundOffsetTarget = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("确认抵扣", style = MiuixTheme.textStyles.button)
+                GlassDialogButton(
+                    onClick = { refundOffsetTarget = null },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("取消", style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = onConfirmOffset,
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary
+                ) {
+                    Text("确认抵扣", style = MiuixTheme.textStyles.button)
+                }
             }
         }
     }

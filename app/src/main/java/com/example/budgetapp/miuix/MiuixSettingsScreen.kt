@@ -2,7 +2,9 @@ package com.example.budgetapp.miuix
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +12,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
@@ -25,8 +28,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.Role
+import com.itos.coui.effect.couiButtonFeedback
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -42,11 +54,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Scaffold as CouiScaffold
+import com.itos.coui.layout.rememberCouiImeInsets
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
+import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
+import com.itos.coui.topappbar.TopAppBar as CouiTopAppBar
+import com.itos.coui.topappbar.TopAppBarButton as CouiTopAppBarButton
+import com.itos.coui.topappbar.TopAppBarSearch as CouiTopAppBarSearch
+import com.itos.coui.topappbar.TopAppBarSearchButton as CouiTopAppBarSearchButton
+import com.itos.coui.topappbar.rememberCouiTopAppBarSearchState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
 import top.yukonga.miuix.kmp.icon.symbol.Ai
@@ -226,6 +255,8 @@ fun MiuixSettingsScreen(
     var colorSource by remember { mutableIntStateOf(ThemeConfig.getMiuixColorSource(context)) }
     var paletteStyleIndex by remember { mutableIntStateOf(ThemeConfig.getMiuixPaletteStyleIndex(context)) }
     var searchExpanded by remember { mutableStateOf(false) }
+    var couiSearchQuery by remember { mutableStateOf("") }
+    var couiSearchFocusPending by remember { mutableStateOf(false) }
     var topBarHiddenIconCount by remember { mutableIntStateOf(TopBarIconPrefs.hiddenCount(context)) }
     // 设置页顶部「新版本新功能」卡片：汇总 v5.0.0（含）到当前版本更新日志里的新功能（release_highlights.json / 缓存），
     // 关闭后按「版本号 + 新功能内容」签名记住，下一次有新功能时签名变化自动重新出现。
@@ -365,29 +396,26 @@ fun MiuixSettingsScreen(
             }
             when (route) {
                 MiuixSettingsRoute.Root -> {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                    MiuixAdaptiveScaffold(
-                        title = "设置",
-                        onBack = onBack,
-                        colorMode = colorMode,
-                        listState = rootListState,
-                        useLargeTitle = true,
-                        couiScrollBehavior = rootCouiScrollBehavior,
-                        actions = {
-                            MiuixTopBarCircleButton(
-                                symbol = MiuixIcons.Symbol.Search,
-                                contentDescription = "搜索设置",
-                                onClick = { searchExpanded = true },
-                                modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
-                            )
-                        }
-                    ) { paddingValues, listState ->
+                    val useCouiTopBarSearch = MiuixTheme.isCoui &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    val topBarSearchRenderer = remember(useCouiTopBarSearch) {
+                        if (useCouiTopBarSearch) {
+                            runCatching { CouiFloatingRenderer.standalone() }.getOrNull()
+                        } else null
+                    }
+                    val rootSettingsList: @Composable (PaddingValues, LazyListState, Boolean) -> Unit =
+                        { paddingValues, listState, locked ->
                         val rootOverscroll = rememberBookaOverscrollEffect()
                         LazyColumn(
                             state = listState,
+                            userScrollEnabled = !locked,
                             overscrollEffect = rootOverscroll,
                             flingBehavior = rememberBookaScrollFlingBehavior(rootOverscroll),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .consumeWindowInsets(paddingValues)
+                                .focusProperties { canFocus = !locked }
+                                .then(if (locked) Modifier.clearAndSetSemantics {} else Modifier),
                             contentPadding = PaddingValues(
                                 start = 12.dp,
                                 end = 12.dp,
@@ -971,12 +999,166 @@ fun MiuixSettingsScreen(
                                 }
                             }
                         }
-                    }
-                    MiuixSettingsSearchOverlay(
-                        expanded = searchExpanded,
-                        onDismissRequest = { searchExpanded = false },
-                        onOpenRoute = { route -> navState.push(route) }
-                    )
+                        }
+                    if (useCouiTopBarSearch && topBarSearchRenderer != null) {
+                        val pageColors = CouiPageDefaults.themeColors()
+                        val topBarSearchState = rememberCouiTopAppBarSearchState(
+                            expanded = searchExpanded,
+                            renderer = topBarSearchRenderer
+                        )
+                        val toolbarSearchStyle = CouiTopAppBarButtonDefaults.style(search = true)
+                        val closeCouiSearch = {
+                            couiSearchFocusPending = false
+                            couiSearchQuery = ""
+                            searchExpanded = false
+                        }
+                        BackHandler(enabled = searchExpanded) { closeCouiSearch() }
+                        CouiScaffold(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(pageColors.background)
+                                .windowInsetsPadding(rememberCouiImeInsets()),
+                            containerColor = pageColors.background,
+                            topBar = {
+                                CouiTopAppBar(
+                                    navigationIcon = {
+                                        CouiTopAppBarButton(
+                                            onClick = {
+                                                if (searchExpanded) closeCouiSearch() else onBack()
+                                            }
+                                        ) {
+                                            CouiIcon(
+                                                imageVector = CouiIcons.Outlined.Back,
+                                                contentDescription = "返回"
+                                            )
+                                        }
+                                    },
+                                    title = {
+                                        CouiTopAppBarSearch(
+                                            state = topBarSearchState,
+                                            style = toolbarSearchStyle,
+                                            query = couiSearchQuery,
+                                            onQueryChange = { couiSearchQuery = it },
+                                            onSearch = {},
+                                            placeholder = "搜索设置",
+                                            focusPending = couiSearchFocusPending,
+                                            onFocused = { couiSearchFocusPending = false },
+                                            trailingIcon = {
+                                                if (couiSearchQuery.isNotEmpty()) {
+                                                    val clearSource = remember { MutableInteractionSource() }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(32.dp)
+                                                            .clip(CircleShape)
+                                                            .couiButtonFeedback(
+                                                                com.itos.coui.theme.CouiTheme.isDark,
+                                                                clearSource,
+                                                                enabled = true,
+                                                                list = false
+                                                            )
+                                                            .clickable(
+                                                                interactionSource = clearSource,
+                                                                indication = null,
+                                                                role = Role.Button
+                                                            ) { couiSearchQuery = "" },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        CouiIcon(
+                                                            modifier = Modifier.size(16.dp),
+                                                            imageVector = CouiIcons.Outlined.Close,
+                                                            contentDescription = "清除"
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            title = {
+                                                CouiText(
+                                                    text = "设置",
+                                                    kind = CouiTextKind.TopBar,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        )
+                                    },
+                                    actions = {
+                                        CouiTopAppBarSearchButton(
+                                            state = topBarSearchState,
+                                            style = toolbarSearchStyle,
+                                            onClick = {
+                                                searchExpanded = true
+                                                couiSearchFocusPending = true
+                                            },
+                                            contentDescription = "搜索设置"
+                                        )
+                                    }
+                                )
+                            }
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(pageColors.background)
+                            ) {
+                                rootSettingsList(innerPadding, rootListState, searchExpanded)
+                                AnimatedVisibility(
+                                    visible = searchExpanded,
+                                    enter = fadeIn(animationSpec = tween(180)),
+                                    exit = fadeOut(animationSpec = tween(140))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(pageColors.background)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = {}
+                                            )
+                                    ) {
+                                        CouiSettingsSearchResultsList(
+                                            keyword = couiSearchQuery.trim(),
+                                            pageColors = pageColors,
+                                            contentPadding = PaddingValues(
+                                                top = innerPadding.calculateTopPadding() + 8.dp,
+                                                bottom = innerPadding.calculateBottomPadding() + 16.dp
+                                            ),
+                                            onSelectRoute = { target, searchTerm ->
+                                                closeCouiSearch()
+                                                MiuixSettingsFocus.request(target, searchTerm)
+                                                navState.push(target)
+                                            },
+                                            onClearSearch = closeCouiSearch
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            MiuixAdaptiveScaffold(
+                                title = "设置",
+                                onBack = onBack,
+                                colorMode = colorMode,
+                                listState = rootListState,
+                                useLargeTitle = true,
+                                couiScrollBehavior = rootCouiScrollBehavior,
+                                actions = {
+                                    MiuixTopBarCircleButton(
+                                        symbol = MiuixIcons.Symbol.Search,
+                                        contentDescription = "搜索设置",
+                                        onClick = { searchExpanded = true },
+                                        modifier = Modifier.padding(end = MiuixTopBarActionEdgePadding)
+                                    )
+                                }
+                            ) { paddingValues, listState ->
+                                rootSettingsList(paddingValues, listState, false)
+                            }
+                            MiuixSettingsSearchOverlay(
+                                expanded = searchExpanded,
+                                onDismissRequest = { searchExpanded = false },
+                                onOpenRoute = { route -> navState.push(route) }
+                            )
+                        }
                     }
                 }
 
@@ -1591,69 +1773,24 @@ private fun CouiSettingsSearchOverlay(
                 .couiBackdrop(searchBackdrop)
                 .background(pageColors.background)
         ) {
-            val searchOverscroll = rememberBookaOverscrollEffect()
-            LazyColumn(
-                state = resultsListState,
-                overscrollEffect = searchOverscroll,
-                flingBehavior = rememberBookaScrollFlingBehavior(searchOverscroll),
-                modifier = Modifier.fillMaxSize(),
+            CouiSettingsSearchResultsList(
+                keyword = keyword,
+                pageColors = pageColors,
                 contentPadding = PaddingValues(
                     top = statusBarTop + 72.dp,
                     bottom = navigationBarBottom + 16.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (keyword.isEmpty()) {
-                    item {
-                        com.itos.coui.layout.Group(title = "搜索设置", colors = pageColors) {
-                            BasicComponent(
-                                title = "输入关键词搜索设置项",
-                                summary = "可搜索：分类、预算、AI 记账、WebDAV、日志等"
-                            )
-                        }
-                    }
-                } else {
-                    val miuixOnlyTitleKeywords = listOf(
-                        "配色来源", "调色板", "种子色", "顶栏样式", "液态玻璃", "平滑圆角",
-                        "边缘高光", "TiltLight"
-                    )
-                    val results = MiuixSettingsSearchIndex.search(keyword).filter { entry ->
-                        miuixOnlyTitleKeywords.none { entry.title.contains(it, ignoreCase = true) }
-                    }
-                    item {
-                        com.itos.coui.layout.Group(title = "搜索结果（${results.size}）", colors = pageColors) {
-                            if (results.isEmpty()) {
-                                BasicComponent(
-                                    title = "未找到匹配的设置项",
-                                    summary = "试试搜索：分类、预算、AI、WebDAV、日志"
-                                )
-                            } else {
-                                results.forEachIndexed { idx, entry ->
-                                    if (idx > 0) com.example.budgetapp.design.HorizontalDivider()
-                                    ArrowPreference(
-                                        title = entry.title,
-                                        summary = entry.path,
-                                        onClick = {
-                                            when (val action = entry.action) {
-                                                is SettingsSearchAction.Route -> {
-                                                    query = ""
-                                                    onDismissRequest()
-                                                    MiuixSettingsFocus.request(action.route, "${entry.title} $keyword")
-                                                    onOpenRoute(action.route)
-                                                }
-                                                SettingsSearchAction.ClearSearch -> {
-                                                    query = ""
-                                                    onDismissRequest()
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                onSelectRoute = { target, searchTerm ->
+                    query = ""
+                    onDismissRequest()
+                    MiuixSettingsFocus.request(target, searchTerm)
+                    onOpenRoute(target)
+                },
+                onClearSearch = {
+                    query = ""
+                    onDismissRequest()
                 }
-            }
+            )
         }
         com.itos.coui.search.SearchBar(
             modifier = Modifier
@@ -1674,5 +1811,72 @@ private fun CouiSettingsSearchOverlay(
             clearDescription = "清除",
             backdrop = searchBackdrop
         )
+    }
+}
+
+@Composable
+private fun CouiSettingsSearchResultsList(
+    keyword: String,
+    pageColors: com.itos.coui.layout.CouiPageColors,
+    contentPadding: PaddingValues,
+    onSelectRoute: (MiuixSettingsRoute, String) -> Unit,
+    onClearSearch: () -> Unit
+) {
+    val resultsListState = rememberLazyListState()
+    val searchOverscroll = rememberBookaOverscrollEffect()
+    LazyColumn(
+        state = resultsListState,
+        overscrollEffect = searchOverscroll,
+        flingBehavior = rememberBookaScrollFlingBehavior(searchOverscroll),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (keyword.isEmpty()) {
+            item {
+                com.itos.coui.layout.Group(title = "搜索设置", colors = pageColors) {
+                    BasicComponent(
+                        title = "输入关键词搜索设置项",
+                        summary = "可搜索：分类、预算、AI 记账、WebDAV、日志等"
+                    )
+                }
+            }
+        } else {
+            val miuixOnlyTitleKeywords = listOf(
+                "配色来源", "调色板", "种子色", "顶栏样式", "液态玻璃", "平滑圆角",
+                "边缘高光", "TiltLight"
+            )
+            val results = MiuixSettingsSearchIndex.search(keyword).filter { entry ->
+                miuixOnlyTitleKeywords.none { entry.title.contains(it, ignoreCase = true) }
+            }
+            item {
+                com.itos.coui.layout.Group(title = "搜索结果（${results.size}）", colors = pageColors) {
+                    if (results.isEmpty()) {
+                        BasicComponent(
+                            title = "未找到匹配的设置项",
+                            summary = "试试搜索：分类、预算、AI、WebDAV、日志"
+                        )
+                    } else {
+                        results.forEachIndexed { idx, entry ->
+                            if (idx > 0) com.example.budgetapp.design.HorizontalDivider()
+                            ArrowPreference(
+                                title = entry.title,
+                                summary = entry.path,
+                                onClick = {
+                                    when (val action = entry.action) {
+                                        is SettingsSearchAction.Route -> {
+                                            onSelectRoute(action.route, "${entry.title} $keyword")
+                                        }
+                                        SettingsSearchAction.ClearSearch -> {
+                                            onClearSearch()
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

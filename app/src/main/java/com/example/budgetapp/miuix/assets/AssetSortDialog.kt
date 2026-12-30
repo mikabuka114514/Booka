@@ -57,8 +57,11 @@ import com.example.budgetapp.miuix.bookaVerticalScroll
 import com.example.budgetapp.util.HapticUtils
 import kotlinx.coroutines.isActive
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.util.Locale
 
 private val SortRowHeight = 52.dp
@@ -148,12 +151,7 @@ internal fun AssetSortDialog(
         }
     }
 
-    WindowDialog(
-        show = show,
-        title = "账户排序",
-        summary = "拖动右侧把手调整顺序，或用下方按钮一键排序",
-        onDismissRequest = onDismiss
-    ) {
+    val sortBodyContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -215,24 +213,63 @@ internal fun AssetSortDialog(
                     }
                 }
             }
-            Row(
+        }
+    }
+    val onConfirmSort = {
+        HapticUtils.confirm(hostView)
+        onConfirm(ordered.toList())
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "账户排序",
+            message = "拖动右侧把手调整顺序，或用下方按钮一键排序",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "完成",
+                        onClick = onConfirmSort,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            sortBodyContent()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "账户排序",
+            summary = "拖动右侧把手调整顺序，或用下方按钮一键排序",
+            onDismissRequest = onDismiss
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "完成",
-                    onClick = {
-                        HapticUtils.confirm(hostView)
-                        onConfirm(ordered.toList())
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                sortBodyContent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "完成",
+                        onClick = onConfirmSort,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

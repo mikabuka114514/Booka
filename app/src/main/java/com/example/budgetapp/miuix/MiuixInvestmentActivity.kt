@@ -51,7 +51,11 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import org.json.JSONObject
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
@@ -403,16 +407,13 @@ internal fun MiuixInvestmentScreen(
     val quantity = quantityText.trim().toDoubleOrNull() ?: 0.0
     val price = priceText.trim().toDoubleOrNull() ?: 0.0
     val amount = amountText.trim().toDoubleOrNull() ?: (quantity * price)
-    WindowDialog(
-        show = dialogAccountId > 0,
-        title = if (isBuy) "记录买入" else "记录卖出",
-        summary = if (isBuy) {
-            "买入会按移动加权平均法更新持仓单位成本；账户金额增加「成交金额 + 费用」。"
-        } else {
-            "卖出会按当前单位成本结转，并计算已实现盈亏；账户金额扣除「成交金额 - 费用」。"
-        },
-        onDismissRequest = { dialogAccountId = 0 }
-    ) {
+    val tradeTitle = if (isBuy) "记录买入" else "记录卖出"
+    val tradeSummary = if (isBuy) {
+        "买入会按移动加权平均法更新持仓单位成本；账户金额增加「成交金额 + 费用」。"
+    } else {
+        "卖出会按当前单位成本结转，并计算已实现盈亏；账户金额扣除「成交金额 - 费用」。"
+    }
+    val tradeFields: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextField(
@@ -457,42 +458,78 @@ internal fun MiuixInvestmentScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { dialogAccountId = 0 },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onSaveTrade: () -> Unit = {
+        val trade = InvestmentTrade().apply {
+            accountId = dialogAccountId
+            direction = dialogDirection
+            tradeTime = System.currentTimeMillis()
+            this.quantity = quantity
+            this.price = price
+            this.amount = amount
+            fee = feeText.trim().toDoubleOrNull() ?: 0.0
+            note = noteText.trim()
+        }
+        viewModel.recordInvestmentTrade(trade) { outcome ->
+            if (outcome?.ok == true) {
+                dialogAccountId = 0
+                HapticUtils.confirm(hostView)
+                MiuixToastHelper.showShort(context, "已记录")
+            } else {
+                HapticUtils.reject(hostView)
+                MiuixToastHelper.showShort(context, outcome?.message ?: "记录失败")
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = dialogAccountId > 0,
+            title = tradeTitle,
+            message = tradeSummary,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { dialogAccountId = 0 },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveTrade,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-                TextButton(
-                    text = "保存",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val trade = InvestmentTrade().apply {
-                            accountId = dialogAccountId
-                            direction = dialogDirection
-                            tradeTime = System.currentTimeMillis()
-                            this.quantity = quantity
-                            this.price = price
-                            this.amount = amount
-                            fee = feeText.trim().toDoubleOrNull() ?: 0.0
-                            note = noteText.trim()
-                        }
-                        viewModel.recordInvestmentTrade(trade) { outcome ->
-                            if (outcome?.ok == true) {
-                                dialogAccountId = 0
-                                HapticUtils.confirm(hostView)
-                                MiuixToastHelper.showShort(context, "已记录")
-                            } else {
-                                HapticUtils.reject(hostView)
-                                MiuixToastHelper.showShort(context, outcome?.message ?: "记录失败")
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            ),
+            onDismissRequest = { dialogAccountId = 0 }
+        ) {
+            tradeFields()
+        }
+    } else {
+        WindowDialog(
+            show = dialogAccountId > 0,
+            title = tradeTitle,
+            summary = tradeSummary,
+            onDismissRequest = { dialogAccountId = 0 }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tradeFields()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { dialogAccountId = 0 },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "保存",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onSaveTrade,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -503,40 +540,63 @@ internal fun MiuixInvestmentScreen(
         if (deleteTarget != null) lastDeleteTarget = deleteTarget
     }
     val activeDeleteTrade = deleteTarget ?: lastDeleteTarget
-    WindowDialog(
-        show = deleteTarget != null,
-        title = "删除这笔台账",
-        summary = "删除后会按剩余台账重算持仓数量、单位成本与账户金额，已实现盈亏也会一并回退。",
-        onDismissRequest = { deleteTarget = null }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TextButton(
-                text = "取消",
-                onClick = { deleteTarget = null },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "删除",
-                colors = ButtonDefaults.textButtonColors(
-                    color = MiuixTheme.colorScheme.errorContainer,
-                    textColor = MiuixTheme.colorScheme.onErrorContainer
-                ),
-                onClick = {
-                    val tradeId = activeDeleteTrade?.id ?: return@TextButton
-                    deleteTarget = null
-                    viewModel.deleteInvestmentTrade(tradeId) { outcome ->
-                        if (outcome?.ok == true) {
-                            MiuixToastHelper.showShort(context, "已删除")
-                        } else {
-                            MiuixToastHelper.showShort(context, outcome?.message ?: "删除失败")
-                        }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = deleteTarget != null,
+            title = "删除这笔台账",
+            message = "删除后会按剩余台账重算持仓数量、单位成本与账户金额，已实现盈亏也会一并回退。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val tradeId = activeDeleteTrade?.id ?: return@CouiConfirmDialog
+                deleteTarget = null
+                viewModel.deleteInvestmentTrade(tradeId) { outcome ->
+                    if (outcome?.ok == true) {
+                        MiuixToastHelper.showShort(context, "已删除")
+                    } else {
+                        MiuixToastHelper.showShort(context, outcome?.message ?: "删除失败")
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
+                }
+            },
+            onDismissRequest = { deleteTarget = null }
+        )
+    } else {
+        WindowDialog(
+            show = deleteTarget != null,
+            title = "删除这笔台账",
+            summary = "删除后会按剩余台账重算持仓数量、单位成本与账户金额，已实现盈亏也会一并回退。",
+            onDismissRequest = { deleteTarget = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { deleteTarget = null },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "删除",
+                    colors = ButtonDefaults.textButtonColors(
+                        color = MiuixTheme.colorScheme.errorContainer,
+                        textColor = MiuixTheme.colorScheme.onErrorContainer
+                    ),
+                    onClick = {
+                        val tradeId = activeDeleteTrade?.id ?: return@TextButton
+                        deleteTarget = null
+                        viewModel.deleteInvestmentTrade(tradeId) { outcome ->
+                            if (outcome?.ok == true) {
+                                MiuixToastHelper.showShort(context, "已删除")
+                            } else {
+                                MiuixToastHelper.showShort(context, outcome?.message ?: "删除失败")
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

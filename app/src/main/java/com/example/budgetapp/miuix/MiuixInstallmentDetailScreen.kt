@@ -41,9 +41,13 @@ import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.LinearProgressIndicator
 import com.example.budgetapp.design.ProgressIndicatorDefaults
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -325,42 +329,62 @@ private fun MiuixInstallmentDetailScreen(
         }
     )
 
-    WindowDialog(
-        show = showDeleteDialog && account != null,
-        title = "删除分期",
-        onDismissRequest = { showDeleteDialog = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showDeleteDialog && account != null,
+            title = "删除分期",
+            message = "确定要删除分期 \"${account?.name.orEmpty()}\" 吗？\n所有还款记录将被删除。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = account ?: return@CouiConfirmDialog
+                viewModel.deleteAsset(target)
+                BackupManager.triggerAutoUploadIfEnabled(context)
+                MiuixToastHelper.showShort(context, "分期已删除")
+                showDeleteDialog = false
+                onBack()
+            },
+            onDismissRequest = { showDeleteDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showDeleteDialog && account != null,
+            title = "删除分期",
+            onDismissRequest = { showDeleteDialog = false }
         ) {
-            Text(
-                text = "确定要删除分期 \"${account?.name.orEmpty()}\" 吗？\n所有还款记录将被删除。",
-                fontSize = 14.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            )
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showDeleteDialog = false },
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "确定要删除分期 \"${account?.name.orEmpty()}\" 吗？\n所有还款记录将被删除。",
+                    fontSize = 14.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
-                TextButton(
-                    text = "删除",
-                    onClick = {
-                        val target = account ?: return@TextButton
-                        viewModel.deleteAsset(target)
-                        BackupManager.triggerAutoUploadIfEnabled(context)
-                        MiuixToastHelper.showShort(context, "分期已删除")
-                        showDeleteDialog = false
-                        onBack()
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showDeleteDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "删除",
+                        onClick = {
+                            val target = account ?: return@TextButton
+                            viewModel.deleteAsset(target)
+                            BackupManager.triggerAutoUploadIfEnabled(context)
+                            MiuixToastHelper.showShort(context, "分期已删除")
+                            showDeleteDialog = false
+                            onBack()
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
             }
         }
     }
@@ -388,11 +412,7 @@ private fun EditInstallmentDialog(
         p * a
     }
 
-    WindowDialog(
-        show = show,
-        title = "修改分期",
-        onDismissRequest = onDismiss
-    ) {
+    val editFields: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -426,31 +446,68 @@ private fun EditInstallmentDialog(
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.primary
             )
-            Row(
+        }
+    }
+    val onSaveInstallment: () -> Unit = {
+        val name = nameText.trim()
+        val periods = periodsText.trim().toIntOrNull()
+        val amount = amountText.trim().toDoubleOrNull()
+        when {
+            name.isEmpty() -> MiuixToastHelper.showShort(context, "请输入分期对象名称")
+            periods == null || periods <= 0 -> MiuixToastHelper.showShort(context, "总期数必须大于0")
+            amount == null || amount <= 0.0 -> MiuixToastHelper.showShort(context, "每期金额必须大于0")
+            else -> onSave(name, periods, amount)
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "修改分期",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveInstallment,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            editFields()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "修改分期",
+            onDismissRequest = onDismiss
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "保存",
-                    onClick = {
-                        val name = nameText.trim()
-                        val periods = periodsText.trim().toIntOrNull()
-                        val amount = amountText.trim().toDoubleOrNull()
-                        when {
-                            name.isEmpty() -> MiuixToastHelper.showShort(context, "请输入分期对象名称")
-                            periods == null || periods <= 0 -> MiuixToastHelper.showShort(context, "总期数必须大于0")
-                            amount == null || amount <= 0.0 -> MiuixToastHelper.showShort(context, "每期金额必须大于0")
-                            else -> onSave(name, periods, amount)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
+                editFields()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "保存",
+                        onClick = onSaveInstallment,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
             }
         }
     }

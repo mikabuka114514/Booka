@@ -48,8 +48,12 @@ import com.example.budgetapp.aa.AaSyncEngine
 import com.example.budgetapp.database.LedgerEntity
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.sheet.CouiSheetButton
 
 /**
  * 自定义 AA 同步服务器配置弹窗（原生 Miuix WindowDialog，仅保存本机）
@@ -72,12 +76,7 @@ fun AaServerConfigDialog(
         }
     }
 
-    WindowDialog(
-        show = show,
-        title = "AA 同步服务器设置",
-        summary = "填写 Cloudflare Worker 自定义域名（仅存本机）。",
-        onDismissRequest = onDismiss
-    ) {
+    val serverFields: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -96,29 +95,68 @@ fun AaServerConfigDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
+        }
+    }
+    val onSaveServerConfig: () -> Unit = {
+        val normalized = AaSyncConfig.normalizeBaseUrl(serverUrl)
+        AaSyncConfig.setServerUrl(context, normalized)
+        AaSyncConfig.setCreatePasscode(context, passcode)
+        HapticUtils.confirm(hostView)
+        MiuixToastHelper.showShort(context, if (normalized.isEmpty()) "已清空同步服务器地址" else "同步服务器配置已保存")
+        onSaved()
+        onDismiss()
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "AA 同步服务器设置",
+            message = "填写 Cloudflare Worker 自定义域名（仅存本机）。",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveServerConfig,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            serverFields()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "AA 同步服务器设置",
+            summary = "填写 Cloudflare Worker 自定义域名（仅存本机）。",
+            onDismissRequest = onDismiss
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "保存",
-                    onClick = {
-                        val normalized = AaSyncConfig.normalizeBaseUrl(serverUrl)
-                        AaSyncConfig.setServerUrl(context, normalized)
-                        AaSyncConfig.setCreatePasscode(context, passcode)
-                        HapticUtils.confirm(hostView)
-                        MiuixToastHelper.showShort(context, if (normalized.isEmpty()) "已清空同步服务器地址" else "同步服务器配置已保存")
-                        onSaved()
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                serverFields()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "保存",
+                        onClick = onSaveServerConfig,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -223,21 +261,11 @@ fun AaJoinRoomDialog(
         }
     }
 
-    WindowDialog(
-        show = show,
-        title = "加入多人 AA 账本",
-        summary = "粘贴邀请链接或相册识码，认领已有成员或新建昵称加入。",
-        onDismissRequest = { if (!joining) onDismiss() }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    val joinBodyContent: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 400.dp)
-                    .bookaVerticalScroll(rememberScrollState()),
+                    .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 400.dp).bookaVerticalScroll(rememberScrollState())),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -496,63 +524,105 @@ fun AaJoinRoomDialog(
                     )
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { if (!joining) onDismiss() },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = if (joining) "加入中..." else "确认加入",
-                    onClick = {
-                        if (joining) return@TextButton
-                        if (!AaSyncConfig.isConfigured(context)) {
-                            MiuixToastHelper.showShort(context, "请先配置同步服务器地址")
-                            onOpenServerConfig()
-                            return@TextButton
-                        }
-                        val invite = parsedInvite
-                        if (invite == null) {
-                            HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context, "请先输入或识别有效的邀请口令")
-                            return@TextButton
-                        }
-                        val claimId = if (useExistingMember) selectedMemberId else null
-                        val cleanNick = if (useExistingMember) {
-                            remoteMembers.firstOrNull { it.memberId == claimId }?.nickname.orEmpty()
-                        } else {
-                            nickname.trim()
-                        }
-                        if (useExistingMember && claimId.isNullOrBlank()) {
+    }
+    val onConfirmJoin: () -> Unit = {
+        if (!joining) {
+            if (!AaSyncConfig.isConfigured(context)) {
+                MiuixToastHelper.showShort(context, "请先配置同步服务器地址")
+                onOpenServerConfig()
+            } else {
+                val invite = parsedInvite
+                if (invite == null) {
+                    HapticUtils.reject(hostView)
+                    MiuixToastHelper.showShort(context, "请先输入或识别有效的邀请口令")
+                } else {
+                    val claimId = if (useExistingMember) selectedMemberId else null
+                    val cleanNick = if (useExistingMember) {
+                        remoteMembers.firstOrNull { it.memberId == claimId }?.nickname.orEmpty()
+                    } else {
+                        nickname.trim()
+                    }
+                    when {
+                        useExistingMember && claimId.isNullOrBlank() -> {
                             HapticUtils.reject(hostView)
                             MiuixToastHelper.showShort(context, "请选择一个已有成员，或切换为新建昵称")
-                            return@TextButton
                         }
-                        if (!useExistingMember && cleanNick.isEmpty()) {
+                        !useExistingMember && cleanNick.isEmpty() -> {
                             HapticUtils.reject(hostView)
                             MiuixToastHelper.showShort(context, "请输入你在行程中的昵称")
-                            return@TextButton
                         }
-                        joining = true
-                        AaSyncEngine.joinRoom(context, invite, cleanNick, claimId) { result ->
-                            joining = false
-                            result.onSuccess { newLedgerId ->
-                                HapticUtils.confirm(hostView)
-                                MiuixToastHelper.showShort(context, "已加入 AA 账本「${invite.ledgerName}」")
-                                onJoined(newLedgerId)
-                            }.onFailure { err ->
-                                HapticUtils.reject(hostView)
-                                MiuixToastHelper.showLong(context, "加入失败：${err.message}")
+                        else -> {
+                            joining = true
+                            AaSyncEngine.joinRoom(context, invite, cleanNick, claimId) { result ->
+                                joining = false
+                                result.onSuccess { newLedgerId ->
+                                    HapticUtils.confirm(hostView)
+                                    MiuixToastHelper.showShort(context, "已加入 AA 账本「${invite.ledgerName}」")
+                                    onJoined(newLedgerId)
+                                }.onFailure { err ->
+                                    HapticUtils.reject(hostView)
+                                    MiuixToastHelper.showLong(context, "加入失败：${err.message}")
+                                }
                             }
                         }
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
+                    }
+                }
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "加入多人 AA 账本",
+            message = "粘贴邀请链接或相册识码，认领已有成员或新建昵称加入。",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { if (!joining) onDismiss() },
+                        enabled = !joining,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = if (joining) "加入中..." else "确认加入",
+                        onClick = onConfirmJoin,
+                        enabled = !joining,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
+            ),
+            onDismissRequest = { if (!joining) onDismiss() }
+        ) {
+            joinBodyContent()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "加入多人 AA 账本",
+            summary = "粘贴邀请链接或相册识码，认领已有成员或新建昵称加入。",
+            onDismissRequest = { if (!joining) onDismiss() }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                joinBodyContent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { if (!joining) onDismiss() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = if (joining) "加入中..." else "确认加入",
+                        onClick = onConfirmJoin,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -599,6 +669,14 @@ fun AaRoomSyncDialog(
         title = if (isSynced) "多人同步 · 已开启" else "开启多人同步",
         allowDismiss = !busy,
         onDismissRequest = { if (!busy) onDismiss() },
+        trailingButton = CouiSheetButton(
+            onClick = {
+                HapticUtils.tap(hostView)
+                onOpenServerConfig()
+            },
+            label = "服务器",
+            enabled = show && ledger != null
+        ),
         endAction = {
             Text(
                 text = "服务器",

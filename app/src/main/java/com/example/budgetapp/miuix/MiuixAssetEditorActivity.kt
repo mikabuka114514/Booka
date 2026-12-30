@@ -76,11 +76,15 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.GlassDropdownPreference
 import com.example.budgetapp.design.SwitchPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -1219,191 +1223,269 @@ private fun MiuixAssetEditorScreen(
 
         // 合并重复账户弹窗：同类型同币种目标选择 + 二次确认
         val mergeSource = existing
-        WindowDialog(
-            show = showMergeDialog && mergeSource != null,
-            title = "合并到其他账户",
-            summary = mergeSource?.let { src ->
-                "将把「${src.name}」合并到所选目标账户：余额相加，账单/转账/报销到账账户与周期规则迁移到目标，" +
-                    "每日资产快照同一天合并；目标账户原有名称与设置保留，来源账户将被删除。合并成功后可 5 分钟内撤销。" +
-                    "理财、分期、被存钱计划引用或两账户之间有互转账单时会被拒绝。"
-            } ?: "",
-            onDismissRequest = { if (!mergeBusy) showMergeDialog = false }
-        ) {
-            if (mergeSource != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (mergeCandidates.isEmpty()) {
-                        Text(
-                            text = "没有同类型、同币种的可合并账户，请先创建目标账户。",
-                            fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.error
-                        )
-                    } else {
-                        Text(
-                            text = "选择目标账户（当前来源余额 ${mergeSource.currencySymbol.ifBlank { "¥" }}${String.format(Locale.CHINA, "%.2f", mergeSource.amount)}）",
-                            fontSize = 12.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                        mergeCandidates.forEach { candidate ->
-                            val selected = candidate.id == mergeTargetId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                        else MiuixTheme.colorScheme.secondaryContainer
-                                    )
-                                    .clickable(enabled = !mergeBusy) { mergeTargetId = candidate.id }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = candidate.name.ifBlank { "未命名账户" },
-                                        fontSize = 14.sp,
-                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                        color = MiuixTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "余额 ${candidate.currencySymbol.ifBlank { "¥" }}${String.format(Locale.CHINA, "%.2f", candidate.amount)}",
-                                        fontSize = 11.5.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                    )
-                                }
-                                Text(
-                                    text = if (selected) "已选择" else "选择",
-                                    fontSize = 12.5.sp,
-                                    color = if (selected) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                )
-                            }
+        var lastMergeSource by remember { mutableStateOf(mergeSource) }
+        if (mergeSource != null) lastMergeSource = mergeSource
+        val activeMergeSource = mergeSource ?: lastMergeSource
+        val mergeSummary = activeMergeSource?.let { src ->
+            "将把「${src.name}」合并到所选目标账户：余额相加，账单/转账/报销到账账户与周期规则迁移到目标，" +
+                "每日资产快照同一天合并；目标账户原有名称与设置保留，来源账户将被删除。合并成功后可 5 分钟内撤销。" +
+                "理财、分期、被存钱计划引用或两账户之间有互转账单时会被拒绝。"
+        } ?: ""
+        val onConfirmMergeAsset: () -> Unit = {
+            val src = activeMergeSource
+            if (src != null && !mergeBusy) {
+                val targetId = mergeTargetId
+                if (targetId <= 0) {
+                    MiuixToastHelper.showShort(context, "请选择目标账户")
+                } else {
+                    mergeBusy = true
+                    AccountMergeManager.merge(context, src.id, targetId) { result ->
+                        mergeBusy = false
+                        if (result.success) {
+                            HapticUtils.confirm(hostView)
+                            showMergeDialog = false
+                            mergeSuccessMessage = result.message
+                        } else {
+                            HapticUtils.reject(hostView)
+                            MiuixToastHelper.showLong(context, result.message)
                         }
                     }
                 }
+            }
+        }
+        val mergeBodyContent: @Composable (com.example.budgetapp.database.AssetAccount) -> Unit = { src ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 320.dp).bookaVerticalScroll(rememberScrollState())),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (mergeCandidates.isEmpty()) {
+                    Text(
+                        text = "没有同类型、同币种的可合并账户，请先创建目标账户。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.error
+                    )
+                } else {
+                    Text(
+                        text = "选择目标账户（当前来源余额 ${src.currencySymbol.ifBlank { "¥" }}${String.format(Locale.CHINA, "%.2f", src.amount)}）",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    mergeCandidates.forEach { candidate ->
+                        val selected = candidate.id == mergeTargetId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else MiuixTheme.colorScheme.secondaryContainer
+                                )
+                                .clickable(enabled = !mergeBusy) { mergeTargetId = candidate.id }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = candidate.name.ifBlank { "未命名账户" },
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "余额 ${candidate.currencySymbol.ifBlank { "¥" }}${String.format(Locale.CHINA, "%.2f", candidate.amount)}",
+                                    fontSize = 11.5.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            Text(
+                                text = if (selected) "已选择" else "选择",
+                                fontSize = 12.5.sp,
+                                color = if (selected) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showMergeDialog && mergeSource != null,
+                title = "合并到其他账户",
+                message = mergeSummary,
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { if (!mergeBusy) showMergeDialog = false },
+                            enabled = !mergeBusy,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = if (mergeBusy) "合并中…" else "确认合并",
+                            onClick = onConfirmMergeAsset,
+                            enabled = !mergeBusy && mergeCandidates.isNotEmpty() && mergeTargetId > 0,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = { if (!mergeBusy) showMergeDialog = false },
+                content = activeMergeSource?.let { src -> { mergeBodyContent(src) } }
+            )
+        } else {
+            WindowDialog(
+                show = showMergeDialog && mergeSource != null,
+                title = "合并到其他账户",
+                summary = mergeSummary,
+                onDismissRequest = { if (!mergeBusy) showMergeDialog = false }
+            ) {
+                if (mergeSource != null) {
+                    mergeBodyContent(mergeSource)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { if (!mergeBusy) showMergeDialog = false },
+                            modifier = Modifier.weight(1f),
+                            enabled = !mergeBusy
+                        )
+                        TextButton(
+                            text = if (mergeBusy) "合并中…" else "确认合并",
+                            onClick = onConfirmMergeAsset,
+                            modifier = Modifier.weight(1f),
+                            enabled = !mergeBusy && mergeCandidates.isNotEmpty() && mergeTargetId > 0,
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                }
+            }
+        }
+
+        // 合并成功：提供 5 分钟内撤销入口
+        var lastMergeSuccessMessage by remember { mutableStateOf<String?>(null) }
+        if (mergeSuccessMessage != null) lastMergeSuccessMessage = mergeSuccessMessage
+        val onUndoMerge = {
+            if (!mergeBusy) {
+                mergeBusy = true
+                AccountMergeManager.undoLastMerge(context) { result ->
+                    mergeBusy = false
+                    MiuixToastHelper.showLong(context, result.message)
+                    if (result.success) {
+                        HapticUtils.confirm(hostView)
+                        mergeSuccessMessage = null
+                    } else {
+                        HapticUtils.reject(hostView)
+                    }
+                }
+            }
+        }
+        val onDismissMergeSuccess: () -> Unit = {
+            mergeSuccessMessage = null
+            hostView.post { onFinish() }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = mergeSuccessMessage != null,
+                title = "合并成功",
+                message = mergeSuccessMessage ?: lastMergeSuccessMessage ?: "",
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "撤销合并",
+                            onClick = onUndoMerge,
+                            enabled = !mergeBusy,
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "完成",
+                            onClick = onDismissMergeSuccess,
+                            enabled = !mergeBusy,
+                            style = CouiButtonStyle.Primary
+                        )
+                    )
+                ),
+                onDismissRequest = onDismissMergeSuccess
+            )
+        } else {
+            WindowDialog(
+                show = mergeSuccessMessage != null,
+                title = "合并成功",
+                summary = mergeSuccessMessage ?: "",
+                onDismissRequest = onDismissMergeSuccess
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TextButton(
-                        text = "取消",
-                        onClick = { if (!mergeBusy) showMergeDialog = false },
+                        text = "撤销合并",
+                        onClick = onUndoMerge,
                         modifier = Modifier.weight(1f),
                         enabled = !mergeBusy
                     )
                     TextButton(
-                        text = if (mergeBusy) "合并中…" else "确认合并",
-                        onClick = {
-                            if (mergeBusy) return@TextButton
-                            val targetId = mergeTargetId
-                            if (targetId <= 0) {
-                                MiuixToastHelper.showShort(context, "请选择目标账户")
-                                return@TextButton
-                            }
-                            mergeBusy = true
-                            AccountMergeManager.merge(context, mergeSource.id, targetId) { result ->
-                                mergeBusy = false
-                                if (result.success) {
-                                    HapticUtils.confirm(hostView)
-                                    showMergeDialog = false
-                                    mergeSuccessMessage = result.message
-                                } else {
-                                    HapticUtils.reject(hostView)
-                                    MiuixToastHelper.showLong(context, result.message)
-                                }
-                            }
-                        },
+                        text = "完成",
+                        onClick = onDismissMergeSuccess,
                         modifier = Modifier.weight(1f),
-                        enabled = !mergeBusy && mergeCandidates.isNotEmpty() && mergeTargetId > 0,
+                        enabled = !mergeBusy,
                         colors = ButtonDefaults.textButtonColorsPrimary()
                     )
                 }
             }
         }
 
-        // 合并成功：提供 5 分钟内撤销入口
-        WindowDialog(
-            show = mergeSuccessMessage != null,
-            title = "合并成功",
-            summary = mergeSuccessMessage ?: "",
-            onDismissRequest = {
-                mergeSuccessMessage = null
+        val onConfirmDeleteAsset: () -> Unit = {
+            val target = existing
+            if (target != null) {
+                HapticUtils.confirm(hostView)
+                viewModel.deleteAsset(target)
+                showDeleteDialog.value = false
                 hostView.post { onFinish() }
             }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    text = "撤销合并",
-                    onClick = {
-                        if (mergeBusy) return@TextButton
-                        mergeBusy = true
-                        AccountMergeManager.undoLastMerge(context) { result ->
-                            mergeBusy = false
-                            MiuixToastHelper.showLong(context, result.message)
-                            if (result.success) {
-                                HapticUtils.confirm(hostView)
-                                mergeSuccessMessage = null
-                            } else {
-                                HapticUtils.reject(hostView)
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !mergeBusy
-                )
-                TextButton(
-                    text = "完成",
-                    onClick = {
-                        mergeSuccessMessage = null
-                        hostView.post { onFinish() }
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !mergeBusy,
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
-            }
         }
-
-        WindowDialog(
-            show = showDeleteDialog.value && existing != null,
-            title = "删除账户",
-            summary = "删除「${existing?.name.orEmpty()}」？相关账单可能无法正确显示。",
-            onDismissRequest = { showDeleteDialog.value = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showDeleteDialog.value && existing != null,
+                title = "删除账户",
+                message = "删除「${existing?.name.orEmpty()}」？相关账单可能无法正确显示。",
+                confirmText = "删除",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = onConfirmDeleteAsset,
+                onDismissRequest = { showDeleteDialog.value = false }
+            )
+        } else {
+            WindowDialog(
+                show = showDeleteDialog.value && existing != null,
+                title = "删除账户",
+                summary = "删除「${existing?.name.orEmpty()}」？相关账单可能无法正确显示。",
+                onDismissRequest = { showDeleteDialog.value = false }
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showDeleteDialog.value = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "删除",
-                    onClick = {
-                        val target = existing ?: return@TextButton
-                        HapticUtils.confirm(hostView)
-                        viewModel.deleteAsset(target)
-                        showDeleteDialog.value = false
-                        hostView.post { onFinish() }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        color = MiuixTheme.colorScheme.errorContainer,
-                        textColor = MiuixTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showDeleteDialog.value = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "删除",
+                        onClick = onConfirmDeleteAsset,
+                        colors = ButtonDefaults.textButtonColors(
+                            color = MiuixTheme.colorScheme.errorContainer,
+                            textColor = MiuixTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 

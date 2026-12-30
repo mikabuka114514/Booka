@@ -42,10 +42,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiLoadingDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.LinearProgressIndicator
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 /**
  * Miuix「预设分类」开关交互状态控制器：
@@ -268,82 +273,157 @@ internal fun MiuixPresetCategoryDialogs(
     val navigator = LocalMiuixSettingsNavigator.current
     // 1. 加载中弹窗
     val loadingText = controller.loadingMessage
-    WindowDialog(
-        show = loadingText != null,
-        title = "请稍候",
-        onDismissRequest = { /* 处理中禁止误触关闭 */ }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    var lastLoadingText by remember { mutableStateOf("请稍候…") }
+    if (!loadingText.isNullOrBlank()) lastLoadingText = loadingText
+    if (MiuixTheme.isCoui) {
+        CouiLoadingDialogHost(
+            visible = loadingText != null,
+            message = loadingText?.ifBlank { "请稍候…" } ?: lastLoadingText,
+            onDismissRequest = null
+        )
+    } else {
+        WindowDialog(
+            show = loadingText != null,
+            title = "请稍候",
+            onDismissRequest = { /* 处理中禁止误触关闭 */ }
         ) {
-            Text(
-                text = loadingText ?: "",
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            )
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = loadingText ?: "",
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 
     // 2. 开启确认引导弹窗（有历史账单时）
     val guideInfo = controller.enableGuideInfo
-    WindowDialog(
-        show = guideInfo != null,
-        title = "启用预设分类并迁移历史账单",
-        onDismissRequest = { controller.dismissEnableGuide() }
-    ) {
-        if (guideInfo != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "检测到本机共有 ${guideInfo.txCount} 笔历史收支账单（去重后 ${guideInfo.distinctGroupCount} 组分类组合）。",
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "开启后将用全领域标准预设分类（支出 20 类 / 收入 10 类）覆盖现有分类，并先在本地完成数据清洗与隐私脱敏（抹除手机号/敏感收款人），再生成迁移方案供你逐项预览与微调。",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                if (guideInfo.aiReady) {
-                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                        MiuixSwitchPreference(
-                            title = "同时细化模糊分类账单",
-                            summary = "对「购物/收入/转账」等宽泛旧分类中有明确商户名的账单进一步细分",
-                            checked = controller.refineAmbiguous,
-                            onCheckedChange = { controller.refineAmbiguous = it }
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "提示：当前未配置文本 AI 模型，将自动使用本地同义词字典生成迁移方案，你仍可在预览页手动微调。",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.primary
-                    )
-                }
-                Text(
-                    text = "迁移前会自动保存本地快照，随时关闭开关即可无损回滚。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
+    var lastGuideInfo by remember { mutableStateOf(guideInfo) }
+    if (guideInfo != null) lastGuideInfo = guideInfo
+    val activeGuideInfo = guideInfo ?: lastGuideInfo
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = guideInfo != null,
+            title = "启用预设分类并迁移历史账单",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
                         text = "取消",
                         onClick = { controller.dismissEnableGuide() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
                         text = "生成迁移方案",
                         onClick = { controller.startAnalyze() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        style = CouiButtonStyle.Primary
                     )
+                )
+            ),
+            onDismissRequest = { controller.dismissEnableGuide() },
+            content = if (activeGuideInfo != null) {
+                {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "检测到本机共有 ${activeGuideInfo.txCount} 笔历史收支账单（去重后 ${activeGuideInfo.distinctGroupCount} 组分类组合）。",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "开启后将用全领域标准预设分类（支出 20 类 / 收入 10 类）覆盖现有分类，并先在本地完成数据清洗与隐私脱敏（抹除手机号/敏感收款人），再生成迁移方案供你逐项预览与微调。",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        if (activeGuideInfo.aiReady) {
+                            MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                                MiuixSwitchPreference(
+                                    title = "同时细化模糊分类账单",
+                                    summary = "对「购物/收入/转账」等宽泛旧分类中有明确商户名的账单进一步细分",
+                                    checked = controller.refineAmbiguous,
+                                    onCheckedChange = { controller.refineAmbiguous = it }
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "提示：当前未配置文本 AI 模型，将自动使用本地同义词字典生成迁移方案，你仍可在预览页手动微调。",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = "迁移前会自动保存本地快照，随时关闭开关即可无损回滚。",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            } else null
+        )
+    } else {
+        WindowDialog(
+            show = guideInfo != null,
+            title = "启用预设分类并迁移历史账单",
+            onDismissRequest = { controller.dismissEnableGuide() }
+        ) {
+            if (guideInfo != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "检测到本机共有 ${guideInfo.txCount} 笔历史收支账单（去重后 ${guideInfo.distinctGroupCount} 组分类组合）。",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "开启后将用全领域标准预设分类（支出 20 类 / 收入 10 类）覆盖现有分类，并先在本地完成数据清洗与隐私脱敏（抹除手机号/敏感收款人），再生成迁移方案供你逐项预览与微调。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    if (guideInfo.aiReady) {
+                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                            MiuixSwitchPreference(
+                                title = "同时细化模糊分类账单",
+                                summary = "对「购物/收入/转账」等宽泛旧分类中有明确商户名的账单进一步细分",
+                                checked = controller.refineAmbiguous,
+                                onCheckedChange = { controller.refineAmbiguous = it }
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "提示：当前未配置文本 AI 模型，将自动使用本地同义词字典生成迁移方案，你仍可在预览页手动微调。",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "迁移前会自动保存本地快照，随时关闭开关即可无损回滚。",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { controller.dismissEnableGuide() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "生成迁移方案",
+                            onClick = { controller.startAnalyze() },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                 }
             }
         }
@@ -351,39 +431,36 @@ internal fun MiuixPresetCategoryDialogs(
 
     // 3. 迁移预览与手动微调弹窗
     val plan = controller.previewPlan
+    var lastPlan by remember { mutableStateOf(plan) }
+    if (plan != null) lastPlan = plan
+    val activePlan = plan ?: lastPlan
     val ver = controller.previewVersion
-    WindowDialog(
-        show = plan != null,
-        title = "迁移方案预览（共 ${plan?.totalTxCount ?: 0} 笔）",
-        onDismissRequest = { controller.dismissPreview() }
-    ) {
-        if (plan != null) {
-            // 读取 ver 以确保微调后立即重组刷新
-            val ignoredVersion = ver
+    val previewBody: @Composable (CategoryPresetMigrationEngine.MigrationPlan) -> Unit = { p ->
+        // 读取 ver 以确保微调后立即重组刷新
+        val ignoredVersion = ver
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = p.summary,
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 360.dp).bookaVerticalScroll(rememberScrollState())),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = plan.summary,
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    text = "分类级映射（${p.categoryMappings.size} 组，点击可修改）",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.primary
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "分类级映射（${plan.categoryMappings.size} 组，点击可修改）",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary
-                    )
-                    plan.categoryMappings.forEach { item ->
+                p.categoryMappings.forEach { item ->
                         val typeLabel = if (item.type == 1) "收入" else "支出"
                         val oldLabel = if (item.oldSubCategory.isNotEmpty()) {
                             "${item.oldCategory} · ${item.oldSubCategory}"
@@ -436,17 +513,17 @@ internal fun MiuixPresetCategoryDialogs(
                         }
                     }
 
-                    if (plan.merchantRefinements.isNotEmpty()) {
+                    if (p.merchantRefinements.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "模糊商户细化（${plan.merchantRefinements.size} 组，点右侧可切换启用/跳过）",
+                            text = "模糊商户细化（${p.merchantRefinements.size} 组，点右侧可切换启用/跳过）",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.primary
                         )
-                        plan.merchantRefinements.forEach { ref ->
+                        p.merchantRefinements.forEach { ref ->
                             val newLabel = if (ref.newSubCategory.isNotEmpty()) {
                                 "${ref.newCategory} · ${ref.newSubCategory}"
                             } else {
@@ -492,23 +569,58 @@ internal fun MiuixPresetCategoryDialogs(
                             }
                         }
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = plan != null,
+            title = "迁移方案预览（共 ${activePlan?.totalTxCount ?: 0} 笔）",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
                         text = "取消",
                         onClick = { controller.dismissPreview() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
                         text = "确认覆盖并迁移",
                         onClick = { controller.confirmApplyMigration() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        style = CouiButtonStyle.Primary
                     )
+                )
+            ),
+            onDismissRequest = { controller.dismissPreview() },
+            content = activePlan?.let { p -> { previewBody(p) } }
+        )
+    } else {
+        WindowDialog(
+            show = plan != null,
+            title = "迁移方案预览（共 ${plan?.totalTxCount ?: 0} 笔）",
+            onDismissRequest = { controller.dismissPreview() }
+        ) {
+            if (plan != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    previewBody(plan)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { controller.dismissPreview() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "确认覆盖并迁移",
+                            onClick = { controller.confirmApplyMigration() },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                 }
             }
         }
@@ -525,12 +637,7 @@ internal fun MiuixPresetCategoryDialogs(
     var pickedCat by remember(editGroup, editMerchant) { mutableStateOf(initCat) }
     var pickedSub by remember(editGroup, editMerchant) { mutableStateOf(initSub) }
 
-    WindowDialog(
-        show = showPicker,
-        title = if (pickingType == 1) "选择目标收入分类" else "选择目标支出分类",
-        onDismissRequest = { controller.dismissManualPick() }
-    ) {
-        if (showPicker) {
+    val manualPickBody: @Composable () -> Unit = {
             val tree = if (pickingType == 1) {
                 CategoryPresetDefinitions.getPresetIncomeTree()
             } else {
@@ -539,16 +646,11 @@ internal fun MiuixPresetCategoryDialogs(
             val subOptions = tree[pickedCat].orEmpty()
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 320.dp).bookaVerticalScroll(rememberScrollState())),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
                     Text(
                         text = "一级分类",
                         fontSize = 13.sp,
@@ -635,27 +737,63 @@ internal fun MiuixPresetCategoryDialogs(
                             }
                         }
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
+            }
+    }
+    val pickTitle = if (pickingType == 1) "选择目标收入分类" else "选择目标支出分类"
+    val onConfirmPick = {
+        if (pickedCat.isNotEmpty()) {
+            controller.applyManualPick(pickedCat, pickedSub)
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showPicker,
+            title = pickTitle,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
                         text = "取消",
                         onClick = { controller.dismissManualPick() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
                         text = "确定",
-                        onClick = {
-                            if (pickedCat.isNotEmpty()) {
-                                controller.applyManualPick(pickedCat, pickedSub)
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        onClick = onConfirmPick,
+                        style = CouiButtonStyle.Primary
                     )
+                )
+            ),
+            onDismissRequest = { controller.dismissManualPick() },
+            content = if (showPicker) { { manualPickBody() } } else null
+        )
+    } else {
+        WindowDialog(
+            show = showPicker,
+            title = pickTitle,
+            onDismissRequest = { controller.dismissManualPick() }
+        ) {
+            if (showPicker) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    manualPickBody()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { controller.dismissManualPick() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "确定",
+                            onClick = onConfirmPick,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                 }
             }
         }
@@ -663,46 +801,81 @@ internal fun MiuixPresetCategoryDialogs(
 
     // 5. 关闭开关回滚确认弹窗
     val rollbackCount = controller.disableRollbackCount
-    WindowDialog(
-        show = rollbackCount != null,
-        title = "关闭预设分类",
-        onDismissRequest = { controller.dismissDisableDialog() }
-    ) {
-        if (rollbackCount != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "检测到开启预设分类时迁移了 $rollbackCount 笔历史账单，请选择关闭方式：",
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "• 还原并回滚历史账单：恢复原有分类列表，并将未手动改动的已迁移账单还原为原分类（开启期间新记账单不受影响）。\n• 仅恢复分类列表：历史账单保持当前分类不变。",
-                    fontSize = 12.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                TextButton(
-                    text = "还原分类并回滚历史账单（推荐）",
-                    onClick = { controller.performDisable(rollbackTransactions = true) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
+    var lastRollbackCount by remember { mutableStateOf(rollbackCount) }
+    if (rollbackCount != null) lastRollbackCount = rollbackCount
+    val activeRollbackCount = rollbackCount ?: lastRollbackCount
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = rollbackCount != null,
+            title = "关闭预设分类",
+            message = activeRollbackCount?.let {
+                "检测到开启预设分类时迁移了 $it 笔历史账单，请选择关闭方式：\n\n• 还原并回滚历史账单：恢复原有分类列表，并将未手动改动的已迁移账单还原为原分类（开启期间新记账单不受影响）。\n• 仅恢复分类列表：历史账单保持当前分类不变。"
+            },
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "还原分类并回滚历史账单（推荐）",
+                        onClick = { controller.performDisable(rollbackTransactions = true) },
+                        style = CouiButtonStyle.Primary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
                         text = "取消",
                         onClick = { controller.dismissDisableDialog() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
                         text = "仅恢复分类列表",
                         onClick = { controller.performDisable(rollbackTransactions = false) },
-                        modifier = Modifier.weight(1f)
+                        style = CouiButtonStyle.Secondary
                     )
+                )
+            ),
+            onDismissRequest = { controller.dismissDisableDialog() }
+        )
+    } else {
+        WindowDialog(
+            show = rollbackCount != null,
+            title = "关闭预设分类",
+            onDismissRequest = { controller.dismissDisableDialog() }
+        ) {
+            if (rollbackCount != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "检测到开启预设分类时迁移了 $rollbackCount 笔历史账单，请选择关闭方式：",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "• 还原并回滚历史账单：恢复原有分类列表，并将未手动改动的已迁移账单还原为原分类（开启期间新记账单不受影响）。\n• 仅恢复分类列表：历史账单保持当前分类不变。",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    TextButton(
+                        text = "还原分类并回滚历史账单（推荐）",
+                        onClick = { controller.performDisable(rollbackTransactions = true) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { controller.dismissDisableDialog() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "仅恢复分类列表",
+                            onClick = { controller.performDisable(rollbackTransactions = false) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -710,47 +883,68 @@ internal fun MiuixPresetCategoryDialogs(
 
     // 6. 迁移完成引导向量重学弹窗
     val applyRes = controller.applyResultDialog
-    WindowDialog(
-        show = applyRes != null,
-        title = "预设分类已启用",
-        onDismissRequest = { controller.dismissApplyResult() }
-    ) {
-        if (applyRes != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "已完成覆盖并重定向 ${applyRes.updatedTxCount} 笔历史账单" +
+    var lastApplyRes by remember { mutableStateOf(applyRes) }
+    if (applyRes != null) lastApplyRes = applyRes
+    val activeApplyRes = applyRes ?: lastApplyRes
+    val onOpenVectorLearning = {
+        controller.dismissApplyResult()
+        navigator?.invoke(MiuixSettingsRoute.VectorLearning)
+            ?: context.startActivity(Intent(context, VectorLearningActivity::class.java))
+    }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = applyRes != null,
+            title = "预设分类已启用",
+            message = activeApplyRes?.let { res ->
+                "已完成覆盖并重定向 ${res.updatedTxCount} 笔历史账单" +
+                    (if (res.updatedRuleCount > 0) "、${res.updatedRuleCount} 条周期规则" else "") +
+                    (if (res.updatedAiRuleCount > 0) "、${res.updatedAiRuleCount} 条 AI 规则" else "") +
+                    "。\n\n旧的本地向量分类样本已自动清空。建议前往「向量模型学习」用新分类重新学习本机账单，离线自动记账会更精准。"
+            },
+            confirmText = "去重新学习",
+            cancelText = "稍后再说",
+            onConfirm = onOpenVectorLearning,
+            onDismissRequest = { controller.dismissApplyResult() }
+        )
+    } else {
+        WindowDialog(
+            show = applyRes != null,
+            title = "预设分类已启用",
+            onDismissRequest = { controller.dismissApplyResult() }
+        ) {
+            if (applyRes != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "已完成覆盖并重定向 ${applyRes.updatedTxCount} 笔历史账单" +
                             (if (applyRes.updatedRuleCount > 0) "、${applyRes.updatedRuleCount} 条周期规则" else "") +
                             (if (applyRes.updatedAiRuleCount > 0) "、${applyRes.updatedAiRuleCount} 条 AI 规则" else "") + "。",
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "旧的本地向量分类样本已自动清空。建议前往「向量模型学习」用新分类重新学习本机账单，离线自动记账会更精准。",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        text = "稍后再说",
-                        onClick = { controller.dismissApplyResult() },
-                        modifier = Modifier.weight(1f)
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface
                     )
-                    TextButton(
-                        text = "去重新学习",
-                        onClick = {
-                            controller.dismissApplyResult()
-                            navigator?.invoke(MiuixSettingsRoute.VectorLearning)
-                                ?: context.startActivity(Intent(context, VectorLearningActivity::class.java))
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    Text(
+                        text = "旧的本地向量分类样本已自动清空。建议前往「向量模型学习」用新分类重新学习本机账单，离线自动记账会更精准。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "稍后再说",
+                            onClick = { controller.dismissApplyResult() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "去重新学习",
+                            onClick = onOpenVectorLearning,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                 }
             }
         }

@@ -32,6 +32,7 @@ import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.util.TagManager
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
@@ -345,73 +346,87 @@ internal fun MiuixLedgerIsolationScreen(
         }
     }
 
-    WindowDialog(
-        show = pendingDelete,
-        title = "彻底删除所选项目？",
-        summary = "这会从全账本删除所选的 ${selected.size} 个项目（分类会从分类预设移除，标签会从关联账单移除，商户规则会被删除），不可撤销。",
-        onDismissRequest = { pendingDelete = false }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(
-                text = "取消",
-                onClick = { pendingDelete = false },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = "全账本删除",
-                onClick = {
-                    val targets = selected
-                    pendingDelete = false
-                    selected = emptySet()
-                    when (kindTab) {
-                        0 -> {
-                            val ex = targets.filter { expenseCats.contains(it) }
-                            if (ex.isNotEmpty()) {
-                                CategoryManager.saveExpenseCategories(
-                                    context, expenseCats.filterNot { targets.contains(it) }
-                                )
-                            }
-                            val inc = targets.filter { incomeCats.contains(it) }
-                            if (inc.isNotEmpty()) {
-                                CategoryManager.saveIncomeCategories(
-                                    context, incomeCats.filterNot { targets.contains(it) }
-                                )
-                            }
-                        }
-                        1 -> {
-                            val snapshot = allTransactions.filter { tx ->
-                                targets.any { TagManager.hasTag(tx, it) }
-                            }
-                            AppDatabase.databaseWriteExecutor.execute {
-                                val dao = AppDatabase.getDatabase(context).transactionDao()
-                                for (tx in snapshot) {
-                                    val remaining = TagManager.parseTags(tx.tags)
-                                        .filterNot { tag -> targets.any { it.equals(tag, ignoreCase = true) } }
-                                    tx.tags = TagManager.encodeTags(remaining)
-                                    dao.update(tx)
-                                }
-                                targets.forEach { tag ->
-                                    TagManager.removeRecentTag(context, tag)
-                                    LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_TAG, tag)
-                                }
-                                BackupManager.triggerAutoUploadIfEnabled(context)
-                            }
-                        }
-                        else -> {
-                            val rules = AiCategoryRuleManager.getRules(context)
-                                .filterNot { rule -> targets.contains(rule.keyword?.trim()) }
-                            AiCategoryRuleManager.replaceAllRules(context, rules)
-                            targets.forEach { kw ->
-                                LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_MERCHANT, kw)
-                            }
-                        }
+    val onConfirmDeleteAll = {
+        val targets = selected
+        pendingDelete = false
+        selected = emptySet()
+        when (kindTab) {
+            0 -> {
+                val ex = targets.filter { expenseCats.contains(it) }
+                if (ex.isNotEmpty()) {
+                    CategoryManager.saveExpenseCategories(
+                        context, expenseCats.filterNot { targets.contains(it) }
+                    )
+                }
+                val inc = targets.filter { incomeCats.contains(it) }
+                if (inc.isNotEmpty()) {
+                    CategoryManager.saveIncomeCategories(
+                        context, incomeCats.filterNot { targets.contains(it) }
+                    )
+                }
+            }
+            1 -> {
+                val snapshot = allTransactions.filter { tx ->
+                    targets.any { TagManager.hasTag(tx, it) }
+                }
+                AppDatabase.databaseWriteExecutor.execute {
+                    val dao = AppDatabase.getDatabase(context).transactionDao()
+                    for (tx in snapshot) {
+                        val remaining = TagManager.parseTags(tx.tags)
+                            .filterNot { tag -> targets.any { it.equals(tag, ignoreCase = true) } }
+                        tx.tags = TagManager.encodeTags(remaining)
+                        dao.update(tx)
                     }
-                    refresh++
-                    MiuixToastHelper.showShort(context, "已从全账本删除 ${targets.size} 个项目")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f)
-            )
+                    targets.forEach { tag ->
+                        TagManager.removeRecentTag(context, tag)
+                        LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_TAG, tag)
+                    }
+                    BackupManager.triggerAutoUploadIfEnabled(context)
+                }
+            }
+            else -> {
+                val rules = AiCategoryRuleManager.getRules(context)
+                    .filterNot { rule -> targets.contains(rule.keyword?.trim()) }
+                AiCategoryRuleManager.replaceAllRules(context, rules)
+                targets.forEach { kw ->
+                    LedgerItemScope.removeFromScope(context, LedgerItemScope.KIND_MERCHANT, kw)
+                }
+            }
+        }
+        refresh++
+        MiuixToastHelper.showShort(context, "已从全账本删除 ${targets.size} 个项目")
+    }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = pendingDelete,
+            title = "彻底删除所选项目？",
+            message = "这会从全账本删除所选的 ${selected.size} 个项目（分类会从分类预设移除，标签会从关联账单移除，商户规则会被删除），不可撤销。",
+            confirmText = "全账本删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = onConfirmDeleteAll,
+            onDismissRequest = { pendingDelete = false }
+        )
+    } else {
+        WindowDialog(
+            show = pendingDelete,
+            title = "彻底删除所选项目？",
+            summary = "这会从全账本删除所选的 ${selected.size} 个项目（分类会从分类预设移除，标签会从关联账单移除，商户规则会被删除），不可撤销。",
+            onDismissRequest = { pendingDelete = false }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = "取消",
+                    onClick = { pendingDelete = false },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "全账本删除",
+                    onClick = onConfirmDeleteAll,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

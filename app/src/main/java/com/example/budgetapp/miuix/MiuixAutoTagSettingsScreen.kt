@@ -37,11 +37,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.budgetapp.util.autotrack.AutoTagStore
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.IconButton
 import com.example.budgetapp.design.Symbol
 import com.example.budgetapp.design.Text
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -241,16 +244,9 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showEditor,
-        title = if (editingRule == null) "新增分类规则" else "编辑分类规则",
-        onDismissRequest = { showEditor = false }
-    ) {
+    val editorFields: @Composable () -> Unit = {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .bookaVerticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             TextField(
@@ -283,62 +279,104 @@ internal fun MiuixAutoTagSettingsScreen(onBack: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        }
+    }
+    val onSaveRule: () -> Unit = {
+        val trimmedKeyword = keyword.trim()
+        val trimmedCategory = category.trim()
+        when {
+            trimmedKeyword.isEmpty() -> {
+                MiuixToastHelper.showShort(context, "关键词不能为空")
+                showEditor = false
+            }
+            trimmedCategory.isEmpty() -> {
+                MiuixToastHelper.showShort(context, "分类不能为空")
+                showEditor = false
+            }
+            else -> {
+                val newRule = AutoTagStore.Rule().apply {
+                    remarkKey = trimmedKeyword
+                    category = trimmedCategory
+                    minNum = parseAutoTagDouble(minText, 0.0)
+                    maxNum = parseAutoTagDouble(maxText, Double.MAX_VALUE)
+                }
+                val current = AutoTagStore.getRules(context)
+                val old = editingRule
+                if (old != null) {
+                    for (i in current.indices) {
+                        val rule = current[i]
+                        if (rule.remarkKey == old.remarkKey
+                            && rule.category == old.category
+                            && Math.abs(rule.minNum - old.minNum) < 1e-6
+                        ) {
+                            current[i] = newRule
+                            break
+                        }
+                    }
+                } else {
+                    current.add(newRule)
+                }
+                AutoTagStore.saveRules(context, current)
+                refreshTick++
+                showEditor = false
+                MiuixToastHelper.showShort(context, "已保存")
+            }
+        }
+    }
+    val editorTitle = if (editingRule == null) "新增分类规则" else "编辑分类规则"
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showEditor,
+            title = editorTitle,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showEditor = false },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveRule,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = { showEditor = false }
+        ) {
+            editorFields()
+        }
+    } else {
+        WindowDialog(
+            show = showEditor,
+            title = editorTitle,
+            onDismissRequest = { showEditor = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .bookaVerticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    text = "取消",
-                    onClick = { showEditor = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "保存",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val trimmedKeyword = keyword.trim()
-                        val trimmedCategory = category.trim()
-                        if (trimmedKeyword.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "关键词不能为空")
-                            showEditor = false
-                            return@TextButton
-                        }
-                        if (trimmedCategory.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "分类不能为空")
-                            showEditor = false
-                            return@TextButton
-                        }
-
-                        val newRule = AutoTagStore.Rule().apply {
-                            remarkKey = trimmedKeyword
-                            category = trimmedCategory
-                            minNum = parseAutoTagDouble(minText, 0.0)
-                            maxNum = parseAutoTagDouble(maxText, Double.MAX_VALUE)
-                        }
-                        val current = AutoTagStore.getRules(context)
-                        val old = editingRule
-                        if (old != null) {
-                            for (i in current.indices) {
-                                val rule = current[i]
-                                if (rule.remarkKey == old.remarkKey
-                                    && rule.category == old.category
-                                    && Math.abs(rule.minNum - old.minNum) < 1e-6
-                                ) {
-                                    current[i] = newRule
-                                    break
-                                }
-                            }
-                        } else {
-                            current.add(newRule)
-                        }
-                        AutoTagStore.saveRules(context, current)
-                        refreshTick++
-                        showEditor = false
-                        MiuixToastHelper.showShort(context, "已保存")
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                editorFields()
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = { showEditor = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "保存",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onSaveRule,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

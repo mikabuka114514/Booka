@@ -60,8 +60,11 @@ import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import com.example.budgetapp.validation.OpenItemValidationPolicy
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.GlassDropdownPreference
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -916,12 +919,8 @@ private fun DebtLentDetailScreen(
             "${a.name} ($s${String.format(Locale.US, "%.2f", a.amount)})"
         }
 
-        WindowDialog(
-            show = showQuickSettleDialog,
-            title = actionTitle,
-            summary = if (isLiability) "从资产账户向「${account.name}」还款" else "从「${account.name}」收回款项至资产账户",
-            onDismissRequest = { showQuickSettleDialog.value = false }
-        ) {
+        val settleSummary = if (isLiability) "从资产账户向「${account.name}」还款" else "从「${account.name}」收回款项至资产账户"
+        val settleBody: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (assetNames.isNotEmpty()) {
                     MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
@@ -947,29 +946,86 @@ private fun DebtLentDetailScreen(
                         val sb = StringBuilder()
                         var dot = false
                         for (c in s) {
-                                if (c in '0'..'9') sb.append(c)
-                                else if (c == '.' && !dot) {
-                                    dot = true
-                                    if (sb.isEmpty()) sb.append('0')
-                                    sb.append(c)
-                                }
+                            if (c in '0'..'9') sb.append(c)
+                            else if (c == '.' && !dot) {
+                                dot = true
+                                if (sb.isEmpty()) sb.append('0')
+                                sb.append(c)
                             }
-                            settleAmountText = sb.toString()
-                        },
-                        label = "${if (isLiability) "还款" else "收款"}金额 ($sym)",
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        }
+                        settleAmountText = sb.toString()
+                    },
+                    label = "${if (isLiability) "还款" else "收款"}金额 ($sym)",
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                    TextField(
-                        value = settleNoteText,
-                        onValueChange = { settleNoteText = it },
-                        label = "备注（选填）",
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                TextField(
+                    value = settleNoteText,
+                    onValueChange = { settleNoteText = it },
+                    label = "备注（选填）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        val onConfirmSettle: () -> Unit = {
+            val chosenNormal = normalAssets.getOrNull(selectedNormalIdx)
+            val amount = settleAmountText.trim().toDoubleOrNull()
+            val settleError = OpenItemValidationPolicy.validateSettlement(
+                chosenNormal != null,
+                amount
+            )
+            if (settleError != null) {
+                HapticUtils.reject(hostView)
+                MiuixToastHelper.showShort(context, settleError)
+            } else {
+                val finalNote = settleNoteText.trim().ifEmpty {
+                    if (isLiability) "偿还${account.name}" else "收回${account.name}"
+                }
+                if (isLiability) {
+                    viewModel.transferAsset(chosenNormal!!, account, amount!!, 0.0, finalNote)
+                } else {
+                    viewModel.transferAsset(account, chosenNormal!!, amount!!, 0.0, finalNote)
+                }
+                HapticUtils.confirm(hostView)
+                MiuixToastHelper.showShort(context, if (isLiability) "还款记录已保存" else "收款记录已保存")
+                showQuickSettleDialog.value = false
+            }
+        }
+        if (MiuixTheme.isCoui) {
+            CouiActionDialogHost(
+                visible = showQuickSettleDialog.value,
+                title = actionTitle,
+                message = settleSummary,
+                actionRows = listOf(
+                    listOf(
+                        CouiDialogAction(
+                            text = "取消",
+                            onClick = { showQuickSettleDialog.value = false },
+                            style = CouiButtonStyle.Secondary
+                        ),
+                        CouiDialogAction(
+                            text = "确认",
+                            onClick = onConfirmSettle,
+                            style = CouiButtonStyle.Primary
+                        )
                     )
-
+                ),
+                onDismissRequest = { showQuickSettleDialog.value = false }
+            ) {
+                settleBody()
+            }
+        } else {
+            WindowDialog(
+                show = showQuickSettleDialog,
+                title = actionTitle,
+                summary = settleSummary,
+                onDismissRequest = { showQuickSettleDialog.value = false }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    settleBody()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -981,36 +1037,14 @@ private fun DebtLentDetailScreen(
                         )
                         TextButton(
                             text = "确认",
-                            onClick = {
-                                val chosenNormal = normalAssets.getOrNull(selectedNormalIdx)
-                                val amount = settleAmountText.trim().toDoubleOrNull()
-                                val settleError = OpenItemValidationPolicy.validateSettlement(
-                                    chosenNormal != null,
-                                    amount
-                                )
-                                if (settleError != null) {
-                                    HapticUtils.reject(hostView)
-                                    MiuixToastHelper.showShort(context, settleError)
-                                    return@TextButton
-                                }
-                                val finalNote = settleNoteText.trim().ifEmpty {
-                                    if (isLiability) "偿还${account.name}" else "收回${account.name}"
-                                }
-                                if (isLiability) {
-                                    viewModel.transferAsset(chosenNormal!!, account, amount!!, 0.0, finalNote)
-                                } else {
-                                    viewModel.transferAsset(account, chosenNormal!!, amount!!, 0.0, finalNote)
-                                }
-                                HapticUtils.confirm(hostView)
-                                MiuixToastHelper.showShort(context, if (isLiability) "还款记录已保存" else "收款记录已保存")
-                                showQuickSettleDialog.value = false
-                            },
+                            onClick = onConfirmSettle,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
+        }
         }
 
         // 全屏多图查看器

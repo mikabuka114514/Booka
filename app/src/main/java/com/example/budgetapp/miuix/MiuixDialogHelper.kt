@@ -72,6 +72,55 @@ class CustomViewDialog internal constructor(
             setContent {
                 BudgetMiuixTheme {
                     LaunchedEffect(Unit) { visible = true }
+                    if (MiuixTheme.isCoui && confirmText != null) {
+                        if (view == null) {
+                            CouiConfirmDialog(
+                                visible = visible,
+                                title = title,
+                                message = summary?.ifEmpty { null },
+                                confirmText = confirmText,
+                                cancelText = cancelText,
+                                onConfirm = {
+                                    dismiss()
+                                    onConfirm?.run()
+                                },
+                                onDismissRequest = { if (cancelable) dismiss() }
+                            )
+                        } else {
+                            CouiActionDialogHost(
+                                visible = visible,
+                                title = title,
+                                message = summary?.ifEmpty { null },
+                                actionRows = listOf(
+                                    buildList {
+                                        if (cancelText != null) {
+                                            add(
+                                                CouiDialogAction(
+                                                    text = cancelText,
+                                                    onClick = { dismiss() },
+                                                    style = CouiButtonStyle.Secondary
+                                                )
+                                            )
+                                        }
+                                        add(
+                                            CouiDialogAction(
+                                                text = confirmText,
+                                                onClick = {
+                                                    dismiss()
+                                                    onConfirm?.run()
+                                                },
+                                                style = CouiButtonStyle.Primary
+                                            )
+                                        )
+                                    }
+                                ),
+                                onDismissRequest = { if (cancelable) dismiss() }
+                            ) {
+                                AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        return@BudgetMiuixTheme
+                    }
                     WindowDialog(
                         show = visible,
                         title = title,

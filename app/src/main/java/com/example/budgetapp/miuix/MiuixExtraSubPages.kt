@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,7 @@ import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiInputDialogHost
 import com.example.budgetapp.design.Icon
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
@@ -192,122 +195,200 @@ fun MiuixAssetCategorySettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showAddDialog,
-        title = "添加资产分类",
-        onDismissRequest = { showAddDialog = false }
-    ) {
-        TextField(
-            value = inputText,
-            onValueChange = { inputText = it },
-            label = "分类名称",
-            singleLine = true
+    val onAddAssetCategory: (String) -> Unit = { raw ->
+        val name = raw.trim()
+        when {
+            name.isEmpty() -> MiuixToastHelper.showShort(context, "请输入资产分类名称")
+            categories.contains(name) -> MiuixToastHelper.showShort(context, "该资产分类已存在")
+            else -> {
+                val updated = categories + name
+                AssetCategoryManager.saveCategories(context, updated)
+                categories = updated
+                showAddDialog = false
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val addDraft = rememberTextFieldState()
+        LaunchedEffect(showAddDialog) {
+            if (showAddDialog) {
+                addDraft.edit {
+                    replace(0, length, inputText)
+                    selection = TextRange(inputText.length)
+                }
+            }
+        }
+        CouiInputDialogHost(
+            visible = showAddDialog,
+            state = addDraft,
+            title = "添加资产分类",
+            placeholder = "分类名称",
+            confirmText = "添加",
+            cancelText = "取消",
+            onConfirm = { onAddAssetCategory(addDraft.text.toString()) },
+            onDismissRequest = { showAddDialog = false }
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "添加",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    val name = inputText.trim()
-                    if (name.isEmpty()) {
-                        MiuixToastHelper.showShort(context, "请输入资产分类名称")
-                        return@TextButton
-                    }
-                    if (categories.contains(name)) {
-                        MiuixToastHelper.showShort(context, "该资产分类已存在")
-                        return@TextButton
-                    }
-                    val updated = categories + name
-                    AssetCategoryManager.saveCategories(context, updated)
-                    categories = updated
-                    showAddDialog = false
-                },
-                modifier = Modifier.weight(1f)
+    } else {
+        WindowDialog(
+            show = showAddDialog,
+            title = "添加资产分类",
+            onDismissRequest = { showAddDialog = false }
+        ) {
+            TextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                label = "分类名称",
+                singleLine = true
             )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "添加",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { onAddAssetCategory(inputText) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
-    WindowDialog(
-        show = editingCategory != null,
-        title = "编辑资产分类",
-        onDismissRequest = { editingCategory = null }
-    ) {
-        TextField(
-            value = inputText,
-            onValueChange = { inputText = it },
-            label = "分类名称",
-            singleLine = true
+    val onDeleteEditingCategory = {
+        val target = editingCategory
+        editingCategory = null
+        deletingCategory = target
+    }
+    val onSaveEditingCategory: () -> Unit = {
+        val oldCat = editingCategory
+        val newCat = inputText.trim()
+        when {
+            oldCat == null -> Unit
+            newCat.isEmpty() -> MiuixToastHelper.showShort(context, "请输入资产分类名称")
+            newCat == oldCat -> editingCategory = null
+            categories.contains(newCat) -> MiuixToastHelper.showShort(context, "该资产分类已存在")
+            else -> {
+                val updated = categories.map { if (it == oldCat) newCat else it }
+                AssetCategoryManager.saveCategories(context, updated)
+                AppDatabase.databaseWriteExecutor.execute {
+                    AppDatabase.getDatabase(context.applicationContext)
+                        .assetAccountDao()
+                        .updateAssetCategoryName(oldCat, newCat)
+                }
+                categories = updated
+                editingCategory = null
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        val destructiveColors = com.itos.coui.button.CouiButtonDefaults.secondaryColors().copy(
+            content = MiuixTheme.colorScheme.error,
+            disabledContent = MiuixTheme.colorScheme.error.copy(alpha = 0.38f)
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = editingCategory
-                    editingCategory = null
-                    deletingCategory = target
-                },
-                modifier = Modifier.weight(1f)
+        CouiActionDialogHost(
+            visible = editingCategory != null,
+            title = "编辑资产分类",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "删除",
+                        onClick = onDeleteEditingCategory,
+                        style = CouiButtonStyle.Secondary,
+                        colors = destructiveColors
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveEditingCategory,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = { editingCategory = null }
+        ) {
+            TextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                label = "分类名称",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
-            TextButton(
-                text = "保存",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    val oldCat = editingCategory ?: return@TextButton
-                    val newCat = inputText.trim()
-                    if (newCat.isEmpty()) {
-                        MiuixToastHelper.showShort(context, "请输入资产分类名称")
-                        return@TextButton
-                    }
-                    if (newCat == oldCat) {
-                        editingCategory = null
-                        return@TextButton
-                    }
-                    if (categories.contains(newCat)) {
-                        MiuixToastHelper.showShort(context, "该资产分类已存在")
-                        return@TextButton
-                    }
-                    val updated = categories.map { if (it == oldCat) newCat else it }
-                    AssetCategoryManager.saveCategories(context, updated)
-                    AppDatabase.databaseWriteExecutor.execute {
-                        AppDatabase.getDatabase(context.applicationContext)
-                            .assetAccountDao()
-                            .updateAssetCategoryName(oldCat, newCat)
-                    }
-                    categories = updated
-                    editingCategory = null
-                },
-                modifier = Modifier.weight(1f)
+        }
+    } else {
+        WindowDialog(
+            show = editingCategory != null,
+            title = "编辑资产分类",
+            onDismissRequest = { editingCategory = null }
+        ) {
+            TextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                label = "分类名称",
+                singleLine = true
             )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = "删除",
+                    onClick = onDeleteEditingCategory,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    text = "保存",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onSaveEditingCategory,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
-    WindowDialog(
-        show = deletingCategory != null,
-        title = "删除资产分类",
-        summary = "确定要删除 \"${deletingCategory.orEmpty()}\" 吗？已使用该分类的资产会清空分类。",
-        onDismissRequest = { deletingCategory = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { deletingCategory = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = deletingCategory ?: return@TextButton
-                    val updated = categories.filterNot { it == target }
-                    AssetCategoryManager.saveCategories(context, updated)
-                    AppDatabase.databaseWriteExecutor.execute {
-                        AppDatabase.getDatabase(context.applicationContext)
-                            .assetAccountDao()
-                            .clearAssetCategory(target)
-                    }
-                    categories = updated
-                    deletingCategory = null
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = deletingCategory != null,
+            title = "删除资产分类",
+            message = "确定要删除 \"${deletingCategory.orEmpty()}\" 吗？已使用该分类的资产会清空分类。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deletingCategory ?: return@CouiConfirmDialog
+                val updated = categories.filterNot { it == target }
+                AssetCategoryManager.saveCategories(context, updated)
+                AppDatabase.databaseWriteExecutor.execute {
+                    AppDatabase.getDatabase(context.applicationContext)
+                        .assetAccountDao()
+                        .clearAssetCategory(target)
+                }
+                categories = updated
+                deletingCategory = null
+            },
+            onDismissRequest = { deletingCategory = null }
+        )
+    } else {
+        WindowDialog(
+            show = deletingCategory != null,
+            title = "删除资产分类",
+            summary = "确定要删除 \"${deletingCategory.orEmpty()}\" 吗？已使用该分类的资产会清空分类。",
+            onDismissRequest = { deletingCategory = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { deletingCategory = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = deletingCategory ?: return@TextButton
+                        val updated = categories.filterNot { it == target }
+                        AssetCategoryManager.saveCategories(context, updated)
+                        AppDatabase.databaseWriteExecutor.execute {
+                            AppDatabase.getDatabase(context.applicationContext)
+                                .assetAccountDao()
+                                .clearAssetCategory(target)
+                        }
+                        categories = updated
+                        deletingCategory = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -480,25 +561,44 @@ fun MiuixKeywordSettingScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = deletingItem != null,
-        title = "删除关键字",
-        summary = "确定删除关键字“${deletingItem?.keyword.orEmpty()}”？",
-        onDismissRequest = { deletingItem = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { deletingItem = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = deletingItem ?: return@TextButton
-                    KeywordManager.removeKeyword(context, currentPkg, target.type, target.keyword)
-                    refreshTick++
-                    MiuixToastHelper.showShort(context, "已删除")
-                    deletingItem = null
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = deletingItem != null,
+            title = "删除关键字",
+            message = "确定删除关键字“${deletingItem?.keyword.orEmpty()}”？",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deletingItem ?: return@CouiConfirmDialog
+                KeywordManager.removeKeyword(context, currentPkg, target.type, target.keyword)
+                refreshTick++
+                MiuixToastHelper.showShort(context, "已删除")
+                deletingItem = null
+            },
+            onDismissRequest = { deletingItem = null }
+        )
+    } else {
+        WindowDialog(
+            show = deletingItem != null,
+            title = "删除关键字",
+            summary = "确定删除关键字“${deletingItem?.keyword.orEmpty()}”？",
+            onDismissRequest = { deletingItem = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { deletingItem = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = deletingItem ?: return@TextButton
+                        KeywordManager.removeKeyword(context, currentPkg, target.type, target.keyword)
+                        refreshTick++
+                        MiuixToastHelper.showShort(context, "已删除")
+                        deletingItem = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -978,11 +1078,8 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = showEditor,
-        title = if (editingIndex >= 0) "编辑规则" else "添加规则",
-        onDismissRequest = { showEditor = false }
-    ) {
+    val ruleEditorTitle = if (editingIndex >= 0) "编辑规则" else "添加规则"
+    val ruleEditorBody: @Composable () -> Unit = {
         val currentCats = if (isExpense) expenseCategories else incomeCategories
         val batchCount = if (BatchInputParser.isBatchInput(keywordInput)) {
             BatchInputParser.parseKeywords(keywordInput).size
@@ -1033,8 +1130,7 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .bookaVerticalScroll(rememberScrollState())
+                    .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 260.dp).bookaVerticalScroll(rememberScrollState()))
             ) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1072,40 +1168,63 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(text = "取消", onClick = { showEditor = false }, modifier = Modifier.weight(1f))
-                TextButton(
-                    text = "确定",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val parsed = BatchInputParser.parseKeywords(keywordInput.trim())
-                        val validation = RuleValidator.validate(context, parsed, editingIndex)
-                        if (!validation.isValid) {
-                            MiuixToastHelper.showShort(context, validation.errorMessage)
-                            return@TextButton
-                        }
-                        if (selectedCategory.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "请选择分类")
-                            return@TextButton
-                        }
-                        if (validation.duplicateKeywords.isNotEmpty()) {
-                            duplicateWarning = validation
-                            return@TextButton
-                        }
-                        saveValidKeywords(validation.validKeywords)
-                    },
-                    modifier = Modifier.weight(1f)
+        }
+    }
+    val onConfirmRuleEditor: () -> Unit = {
+        val parsed = BatchInputParser.parseKeywords(keywordInput.trim())
+        val validation = RuleValidator.validate(context, parsed, editingIndex)
+        when {
+            !validation.isValid -> MiuixToastHelper.showShort(context, validation.errorMessage)
+            selectedCategory.isEmpty() -> MiuixToastHelper.showShort(context, "请选择分类")
+            validation.duplicateKeywords.isNotEmpty() -> duplicateWarning = validation
+            else -> saveValidKeywords(validation.validKeywords)
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = showEditor,
+            title = ruleEditorTitle,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = { showEditor = false },
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "确定",
+                        onClick = onConfirmRuleEditor,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
+            ),
+            onDismissRequest = { showEditor = false }
+        ) {
+            ruleEditorBody()
+        }
+    } else {
+        WindowDialog(
+            show = showEditor,
+            title = ruleEditorTitle,
+            onDismissRequest = { showEditor = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ruleEditorBody()
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(text = "取消", onClick = { showEditor = false }, modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = "确定",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onConfirmRuleEditor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
-    WindowDialog(
-        show = subPickerCategory != null,
-        title = "${subPickerCategory.orEmpty()} - 选择细分",
-        onDismissRequest = { subPickerCategory = null }
-    ) {
+    val subPickerBody: @Composable () -> Unit = {
         val cat = subPickerCategory.orEmpty()
         val subs = remember(cat) { if (cat.isEmpty()) emptyList() else CategoryManager.getSubCategories(context, cat) }
         if (subs.isEmpty()) {
@@ -1143,50 +1262,108 @@ fun MiuixAiCategoryRuleScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        TextButton(text = "关闭", onClick = { subPickerCategory = null }, modifier = Modifier.fillMaxWidth())
     }
-
-    WindowDialog(
-        show = duplicateWarning != null,
-        title = "存在重复关键字",
-        summary = "以下关键字已存在：${duplicateWarning?.duplicateKeywords?.joinToString(", ").orEmpty()}",
-        onDismissRequest = { duplicateWarning = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { duplicateWarning = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "跳过重复并保存",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    val v = duplicateWarning
-                    duplicateWarning = null
-                    if (v != null) saveValidKeywords(v.validKeywords)
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = subPickerCategory != null,
+            title = "${subPickerCategory.orEmpty()} - 选择细分",
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "关闭",
+                        onClick = { subPickerCategory = null },
+                        style = CouiButtonStyle.Secondary
+                    )
+                )
+            ),
+            onDismissRequest = { subPickerCategory = null }
+        ) {
+            subPickerBody()
+        }
+    } else {
+        WindowDialog(
+            show = subPickerCategory != null,
+            title = "${subPickerCategory.orEmpty()} - 选择细分",
+            onDismissRequest = { subPickerCategory = null }
+        ) {
+            subPickerBody()
+            Spacer(modifier = Modifier.height(14.dp))
+            TextButton(text = "关闭", onClick = { subPickerCategory = null }, modifier = Modifier.fillMaxWidth())
         }
     }
 
-    WindowDialog(
-        show = deletingTarget != null,
-        title = "删除规则",
-        summary = "确定要删除规则 \"${deletingTarget?.first?.keyword.orEmpty()}\" 吗？",
-        onDismissRequest = { deletingTarget = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { deletingTarget = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = deletingTarget ?: return@TextButton
-                    AiCategoryRuleManager.deleteRule(context, target.second)
-                    refreshTick++
-                    MiuixToastHelper.showShort(context, "规则已删除")
-                    deletingTarget = null
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = duplicateWarning != null,
+            title = "存在重复关键字",
+            message = "以下关键字已存在：${duplicateWarning?.duplicateKeywords?.joinToString(", ").orEmpty()}",
+            confirmText = "跳过重复并保存",
+            cancelText = "取消",
+            onConfirm = {
+                val v = duplicateWarning
+                duplicateWarning = null
+                if (v != null) saveValidKeywords(v.validKeywords)
+            },
+            onDismissRequest = { duplicateWarning = null }
+        )
+        CouiConfirmDialog(
+            visible = deletingTarget != null,
+            title = "删除规则",
+            message = "确定要删除规则 \"${deletingTarget?.first?.keyword.orEmpty()}\" 吗？",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deletingTarget ?: return@CouiConfirmDialog
+                AiCategoryRuleManager.deleteRule(context, target.second)
+                refreshTick++
+                MiuixToastHelper.showShort(context, "规则已删除")
+                deletingTarget = null
+            },
+            onDismissRequest = { deletingTarget = null }
+        )
+    } else {
+        WindowDialog(
+            show = duplicateWarning != null,
+            title = "存在重复关键字",
+            summary = "以下关键字已存在：${duplicateWarning?.duplicateKeywords?.joinToString(", ").orEmpty()}",
+            onDismissRequest = { duplicateWarning = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { duplicateWarning = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "跳过重复并保存",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        val v = duplicateWarning
+                        duplicateWarning = null
+                        if (v != null) saveValidKeywords(v.validKeywords)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        WindowDialog(
+            show = deletingTarget != null,
+            title = "删除规则",
+            summary = "确定要删除规则 \"${deletingTarget?.first?.keyword.orEmpty()}\" 吗？",
+            onDismissRequest = { deletingTarget = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { deletingTarget = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = deletingTarget ?: return@TextButton
+                        AiCategoryRuleManager.deleteRule(context, target.second)
+                        refreshTick++
+                        MiuixToastHelper.showShort(context, "规则已删除")
+                        deletingTarget = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -1358,85 +1535,133 @@ fun MiuixAiPromptEditorScreen(
         }
     }
 
-    WindowDialog(
-        show = showClearDialog,
-        title = "清空内容",
-        summary = "确定要清空当前编辑器中的提示词内容吗？",
-        onDismissRequest = { showClearDialog = false }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { showClearDialog = false }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "清空",
-                onClick = {
-                    bridge.promptState.value = ""
-                    MiuixToastHelper.showShort(context, "已清空编辑器内容")
-                    showClearDialog = false
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-
-    WindowDialog(
-        show = showRestoreDialog,
-        title = "恢复默认提示词",
-        summary = "清除自定义提示词并恢复默认模板？",
-        onDismissRequest = { showRestoreDialog = false }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { showRestoreDialog = false }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "恢复默认",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = {
-                    PromptManager.clearCustomPrompt(context)
-                    bridge.promptState.value = PromptTemplate.buildEditableTemplate()
-                    bridge.isCustomState.value = false
-                    MiuixToastHelper.showShort(context, "已恢复默认提示词")
-                    showRestoreDialog = false
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-
-    WindowDialog(
-        show = showRulesDialog,
-        title = "提示词编辑说明",
-        onDismissRequest = {
-            PromptManager.markRulesShown(context)
-            showRulesDialog = false
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 320.dp)
-                .bookaVerticalScroll(rememberScrollState())
-        ) {
-            Text(
-                text = "编辑器中显示的是可自由编辑的静态规则模板。\n\n" +
-                    "以下动态内容会在 AI 识别时自动注入，无需手动维护：\n" +
-                    "• 当前系统时间\n" +
-                    "• 支出/收入分类与二级分类列表\n" +
-                    "• 可用资产账户列表\n" +
-                    "• JSON 输出示例\n\n" +
-                    "⚠️ 请保持 JSON 输出格式要求完整，否则可能导致识别失败。",
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        TextButton(
-            text = "我知道了",
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            onClick = {
+    val rulesText = "编辑器中显示的是可自由编辑的静态规则模板。\n\n" +
+        "以下动态内容会在 AI 识别时自动注入，无需手动维护：\n" +
+        "• 当前系统时间\n" +
+        "• 支出/收入分类与二级分类列表\n" +
+        "• 可用资产账户列表\n" +
+        "• JSON 输出示例\n\n" +
+        "⚠️ 请保持 JSON 输出格式要求完整，否则可能导致识别失败。"
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showClearDialog,
+            title = "清空内容",
+            message = "确定要清空当前编辑器中的提示词内容吗？",
+            confirmText = "清空",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                bridge.promptState.value = ""
+                MiuixToastHelper.showShort(context, "已清空编辑器内容")
+                showClearDialog = false
+            },
+            onDismissRequest = { showClearDialog = false }
+        )
+        CouiConfirmDialog(
+            visible = showRestoreDialog,
+            title = "恢复默认提示词",
+            message = "清除自定义提示词并恢复默认模板？",
+            confirmText = "恢复默认",
+            cancelText = "取消",
+            onConfirm = {
+                PromptManager.clearCustomPrompt(context)
+                bridge.promptState.value = PromptTemplate.buildEditableTemplate()
+                bridge.isCustomState.value = false
+                MiuixToastHelper.showShort(context, "已恢复默认提示词")
+                showRestoreDialog = false
+            },
+            onDismissRequest = { showRestoreDialog = false }
+        )
+        CouiConfirmDialog(
+            visible = showRulesDialog,
+            title = "提示词编辑说明",
+            message = rulesText,
+            confirmText = "我知道了",
+            cancelText = null,
+            onConfirm = {
                 PromptManager.markRulesShown(context)
                 showRulesDialog = false
             },
-            modifier = Modifier.fillMaxWidth()
+            onDismissRequest = {
+                PromptManager.markRulesShown(context)
+                showRulesDialog = false
+            }
         )
+    } else {
+        WindowDialog(
+            show = showClearDialog,
+            title = "清空内容",
+            summary = "确定要清空当前编辑器中的提示词内容吗？",
+            onDismissRequest = { showClearDialog = false }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { showClearDialog = false }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "清空",
+                    onClick = {
+                        bridge.promptState.value = ""
+                        MiuixToastHelper.showShort(context, "已清空编辑器内容")
+                        showClearDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        WindowDialog(
+            show = showRestoreDialog,
+            title = "恢复默认提示词",
+            summary = "清除自定义提示词并恢复默认模板？",
+            onDismissRequest = { showRestoreDialog = false }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { showRestoreDialog = false }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "恢复默认",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        PromptManager.clearCustomPrompt(context)
+                        bridge.promptState.value = PromptTemplate.buildEditableTemplate()
+                        bridge.isCustomState.value = false
+                        MiuixToastHelper.showShort(context, "已恢复默认提示词")
+                        showRestoreDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        WindowDialog(
+            show = showRulesDialog,
+            title = "提示词编辑说明",
+            onDismissRequest = {
+                PromptManager.markRulesShown(context)
+                showRulesDialog = false
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .bookaVerticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = rulesText,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            TextButton(
+                text = "我知道了",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    PromptManager.markRulesShown(context)
+                    showRulesDialog = false
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

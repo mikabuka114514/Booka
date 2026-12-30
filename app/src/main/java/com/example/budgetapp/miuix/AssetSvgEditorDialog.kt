@@ -32,8 +32,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.budgetapp.util.AssetIconHelper
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 /**
  * 资产自定义 SVG 图标编辑弹窗（Miuix 玻璃弹窗）。
@@ -81,12 +84,31 @@ fun AssetSvgEditorDialog(
         "为「$assetName」设置自定义图标，粘贴 SVG 源码后会自动解析并预览。"
     }
 
-    WindowDialog(
-        show = show,
-        title = "自定义 SVG 图标",
-        summary = summary,
-        onDismissRequest = onDismiss
-    ) {
+    val onOpenIconfont = {
+        try {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.iconfont.cn/")
+            )
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(context, "无法打开浏览器")
+        }
+    }
+    val onSaveSvg: () -> Unit = {
+        if (normalized.isNotEmpty() &&
+            AssetIconHelper.createSvgDrawable(context, normalized) == null
+        ) {
+            HapticUtils.reject(hostView)
+            MiuixToastHelper.showShort(context, "SVG 解析失败，请检查代码")
+        } else {
+            HapticUtils.confirm(hostView)
+            onSaved(normalized)
+            onDismiss()
+        }
+    }
+    val svgEditorBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -146,61 +168,88 @@ fun AssetSvgEditorDialog(
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth()
             )
-
-            Row(
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "自定义 SVG 图标",
+            message = summary,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "获取图标",
+                        onClick = onOpenIconfont,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "清空",
+                        onClick = { svgCode = "" },
+                        enabled = svgCode.isNotEmpty(),
+                        style = CouiButtonStyle.Secondary
+                    )
+                ),
+                listOf(
+                    CouiDialogAction(
+                        text = "取消",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "保存",
+                        onClick = onSaveSvg,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            svgEditorBody()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "自定义 SVG 图标",
+            summary = summary,
+            onDismissRequest = onDismiss
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TextButton(
-                    text = "获取图标",
-                    onClick = {
-                        try {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://www.iconfont.cn/")
-                            )
-                            context.startActivity(intent)
-                        } catch (e: Exception) {
-                            HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context, "无法打开浏览器")
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "清空",
-                    onClick = { svgCode = "" },
-                    enabled = svgCode.isNotEmpty(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "保存",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        if (normalized.isNotEmpty() &&
-                            AssetIconHelper.createSvgDrawable(context, normalized) == null
-                        ) {
-                            HapticUtils.reject(hostView)
-                            MiuixToastHelper.showShort(context, "SVG 解析失败，请检查代码")
-                            return@TextButton
-                        }
-                        HapticUtils.confirm(hostView)
-                        onSaved(normalized)
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                svgEditorBody()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "获取图标",
+                        onClick = onOpenIconfont,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "清空",
+                        onClick = { svgCode = "" },
+                        enabled = svgCode.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "保存",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onSaveSvg,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

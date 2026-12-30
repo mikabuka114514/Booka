@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import android.app.Activity
+import android.os.Build
 import com.example.budgetapp.assets.AssetAccountManageRules
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.chip.ChipTabRow as CouiChipTabRow
+import com.itos.coui.chip.CouiChipTabItem
 import com.example.budgetapp.assets.AssetAccountSortRules
 import com.example.budgetapp.assets.CardFaceCodec
 import com.example.budgetapp.database.AssetAccount
@@ -590,33 +596,85 @@ fun MiuixAssetsPage(
                         if (state.currentType == 0 && isCategoryFilterEnabled) {
                             item {
                                 val filterOptions = remember(assetCategories) { listOf("全部") + assetCategories }
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(vertical = 2.dp)
-                                ) {
-                                    items(filterOptions, key = { it }) { label ->
-                                        val selected = label == state.selectedCategoryFilter
+                                if (MiuixTheme.isCoui && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    val chipBackdrop = rememberCouiBackdrop()
+                                    val chipItems = remember(filterOptions) {
+                                        filterOptions.map { label -> CouiChipTabItem(key = label, label = label) }
+                                    }
+                                    val safeSelectedKey = if (state.selectedCategoryFilter in filterOptions) {
+                                        state.selectedCategoryFilter
+                                    } else {
+                                        filterOptions.first()
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .layout { measurable, constraints ->
+                                                val bleedPx = 16.dp.roundToPx()
+                                                val expandedConstraints = if (constraints.hasBoundedWidth) {
+                                                    constraints.copy(
+                                                        minWidth = constraints.minWidth + bleedPx * 2,
+                                                        maxWidth = constraints.maxWidth + bleedPx * 2
+                                                    )
+                                                } else constraints
+                                                val placeable = measurable.measure(expandedConstraints)
+                                                layout(
+                                                    width = (placeable.width - bleedPx * 2).coerceAtLeast(0),
+                                                    height = placeable.height
+                                                ) {
+                                                    placeable.placeRelative(-bleedPx, 0)
+                                                }
+                                            }
+                                    ) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(
-                                                    if (selected) MiuixTheme.colorScheme.primary
-                                                    else MiuixTheme.colorScheme.surfaceContainerHigh
+                                                .matchParentSize()
+                                                .couiBackdrop(chipBackdrop)
+                                                .background(MiuixTheme.colorScheme.background)
+                                        )
+                                        CouiChipTabRow(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            items = chipItems,
+                                            selectedKey = safeSelectedKey,
+                                            onSelectedKeyChange = { key ->
+                                                val label = key as? String ?: return@CouiChipTabRow
+                                                HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                                state.selectedCategoryFilter = label
+                                            },
+                                            backdrop = chipBackdrop
+                                        )
+                                    }
+                                } else {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        items(filterOptions, key = { it }) { label ->
+                                            val selected = label == state.selectedCategoryFilter
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(
+                                                        if (selected) MiuixTheme.colorScheme.primary
+                                                        else MiuixTheme.colorScheme.surfaceContainerHigh
+                                                    )
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
+                                                            state.selectedCategoryFilter = label
+                                                        }
+                                                    )
+                                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
                                                 )
-                                                .combinedClickable(
-                                                    onClick = {
-                                                        HapticUtils.tap(hostView, HapticUtils.Scope.BUTTON_ACTION)
-                                                        state.selectedCategoryFilter = label
-                                                    }
-                                                )
-                                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-                                            )
+                                            }
                                         }
                                     }
                                 }

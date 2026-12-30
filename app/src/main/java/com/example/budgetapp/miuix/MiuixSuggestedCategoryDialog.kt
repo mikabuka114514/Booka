@@ -17,8 +17,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.util.CategoryManager
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 /**
  * AI 建议新建分类的 Miuix 确认弹窗。
@@ -38,20 +41,21 @@ fun MiuixSuggestedCategoryDialog(
     var categoryName by remember(suggestedCategory) { mutableStateOf(suggestedCategory.trim()) }
     var subCategoryName by remember(suggestedSubCategory) { mutableStateOf(suggestedSubCategory.trim()) }
 
-    WindowDialog(
-        show = show,
-        title = "AI 建议新建分类",
-        onDismissRequest = onDismiss
-    ) {
+    val onCreateAndUse = {
+        val cat = categoryName.trim()
+        val sub = subCategoryName.trim()
+        if (cat.isEmpty()) {
+            MiuixToastHelper.showShort(context, "一级分类名称不能为空")
+        } else {
+            saveCustomCategory(context, type, cat, sub)
+            onCreated(cat, sub)
+        }
+    }
+    val formFields: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = if (reason.isNotBlank()) "原因：$reason" else "现有分类没有非常合适的匹配，是否新建以下分类？",
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            )
             TextField(
                 value = categoryName,
                 onValueChange = { categoryName = it },
@@ -66,29 +70,63 @@ fun MiuixSuggestedCategoryDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
+        }
+    }
+    val summaryText = if (reason.isNotBlank()) "原因：$reason" else "现有分类没有非常合适的匹配，是否新建以下分类？"
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "AI 建议新建分类",
+            message = summaryText,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "暂不创建",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Secondary
+                    ),
+                    CouiDialogAction(
+                        text = "创建并使用",
+                        onClick = onCreateAndUse,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            formFields()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "AI 建议新建分类",
+            onDismissRequest = onDismiss
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(
-                    text = "暂不创建",
-                    onClick = onDismiss
+                Text(
+                    text = summaryText,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
-                Spacer(Modifier.width(8.dp))
-                TextButton(
-                    text = "创建并使用",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        val cat = categoryName.trim()
-                        val sub = subCategoryName.trim()
-                        if (cat.isEmpty()) {
-                            MiuixToastHelper.showShort(context, "一级分类名称不能为空")
-                            return@TextButton
-                        }
-                        saveCustomCategory(context, type, cat, sub)
-                        onCreated(cat, sub)
-                    }
-                )
+                formFields()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        text = "暂不创建",
+                        onClick = onDismiss
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        text = "创建并使用",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onCreateAndUse
+                    )
+                }
             }
         }
     }

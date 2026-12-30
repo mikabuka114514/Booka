@@ -3,6 +3,7 @@ package com.example.budgetapp.miuix
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.animateContentSize
@@ -51,11 +52,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,6 +77,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -109,6 +114,9 @@ import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
 import com.example.budgetapp.design.COUI_DIALOG_ENTER_EASING
 import com.example.budgetapp.design.COUI_DIALOG_ENTER_MS
+import com.example.budgetapp.design.CouiActionDialogHost
+import com.example.budgetapp.design.CouiConfirmDialog
+import com.example.budgetapp.design.CouiSingleChoiceDialogHost
 import com.example.budgetapp.design.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.example.budgetapp.design.Scaffold
@@ -129,6 +137,14 @@ import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiSingleChoiceItem
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.icons.CouiIcons
+import com.itos.coui.layout.rememberCouiImeInsets
+import com.itos.coui.messageinput.CouiMessageInputAction
+import com.itos.coui.messageinput.MessageInputBar as CouiMessageInputBar
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -247,6 +263,32 @@ private fun MiuixAiChatScreen(
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
+    var tapRecordingActive by remember { mutableStateOf(false) }
+    val useCouiMessageInput = MiuixTheme.isCoui &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val couiInputRenderer = remember(useCouiMessageInput) {
+        if (useCouiMessageInput) {
+            runCatching { CouiFloatingRenderer.standalone() }.getOrNull()
+        } else null
+    }
+    val showCouiMessageInput = useCouiMessageInput && couiInputRenderer != null
+    val couiInputState = rememberTextFieldState(state.inputText)
+
+    LaunchedEffect(state.isRecordingVoice) {
+        if (!state.isRecordingVoice) tapRecordingActive = false
+    }
+    LaunchedEffect(couiInputState, showCouiMessageInput) {
+        if (!showCouiMessageInput) return@LaunchedEffect
+        snapshotFlow { couiInputState.text.toString() }.collect { current ->
+            if (state.inputText != current) state.inputText = current
+        }
+    }
+    LaunchedEffect(state.inputText, showCouiMessageInput) {
+        if (!showCouiMessageInput) return@LaunchedEffect
+        if (couiInputState.text.toString() != state.inputText) {
+            couiInputState.setTextAndPlaceCursorAtEnd(state.inputText)
+        }
+    }
 
     val allLedgers by viewModel.allLedgers.observeAsState(emptyList())
     val multiLedgerEnabled by viewModel.multiLedgerEnabled.observeAsState(false)
@@ -261,6 +303,10 @@ private fun MiuixAiChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
+            .then(
+                if (MiuixTheme.isCoui) Modifier.windowInsetsPadding(rememberCouiImeInsets())
+                else Modifier
+            )
     ) {
         CompositionLocalProvider(
             LocalMiuixBackdrop provides chatBackdrop,
@@ -268,6 +314,49 @@ private fun MiuixAiChatScreen(
         ) {
             Scaffold(
                 containerColor = bgColor,
+                bottomBar = {
+                    if (showCouiMessageInput) {
+                        val canSend = couiInputState.text.isNotBlank()
+                        val submitCouiMessage: () -> Unit = {
+                            val trimmed = couiInputState.text.toString().trim()
+                            if (trimmed.isNotEmpty()) {
+                                couiInputState.setTextAndPlaceCursorAtEnd("")
+                                state.inputText = ""
+                                callbacks.onSendText(trimmed)
+                            }
+                        }
+                        CouiMessageInputBar(
+                            modifier = Modifier.fillMaxWidth(),
+                            state = couiInputState,
+                            onSubmit = submitCouiMessage,
+                            renderer = couiInputRenderer,
+                            placeholder = "输入记账或提问...",
+                            leadingAction = CouiMessageInputAction(
+                                icon = rememberVectorPainter(CouiIcons.Outlined.Photo),
+                                contentDescription = "选择图片",
+                                onClick = {
+                                    HapticUtils.tap(hostView)
+                                    callbacks.onPickImage()
+                                }
+                            ),
+                            trailingAction = CouiMessageInputAction(
+                                icon = rememberVectorPainter(CouiIcons.Filled.Microphone),
+                                contentDescription = "语音记账",
+                                onClick = {
+                                    HapticUtils.tap(hostView)
+                                    tapRecordingActive = true
+                                    callbacks.onVoiceDown()
+                                }
+                            ),
+                            primaryAction = CouiMessageInputAction(
+                                icon = rememberVectorPainter(CouiIcons.Filled.Send),
+                                contentDescription = "发送",
+                                onClick = submitCouiMessage,
+                                enabled = canSend
+                            )
+                        )
+                    }
+                },
                 topBar = {
                     GlassTopAppBar(
                         title = "AI 记账",
@@ -328,7 +417,7 @@ private fun MiuixAiChatScreen(
                             .fillMaxSize()
                             .miuixLayerBackdrop(chatBackdrop)
                             .background(bgColor)
-                            .bookaImePadding()
+                            .then(if (MiuixTheme.isCoui) Modifier else Modifier.bookaImePadding())
                     ) {
                         LazyColumn(
                             state = listState,
@@ -345,7 +434,7 @@ private fun MiuixAiChatScreen(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = innerPadding.calculateTopPadding() + 8.dp,
-                                bottom = 12.dp
+                                bottom = if (showCouiMessageInput) innerPadding.calculateBottomPadding() + 12.dp else 12.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -384,27 +473,29 @@ private fun MiuixAiChatScreen(
                             }
                         }
 
-                        AiChatBottomInputBar(
-                            text = state.inputText,
-                            onTextChange = { state.inputText = it },
-                            onSend = {
-                                val trimmed = state.inputText.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    state.inputText = ""
-                                    callbacks.onSendText(trimmed)
-                                }
-                            },
-                            onPickImage = {
-                                HapticUtils.tap(hostView)
-                                callbacks.onPickImage()
-                            },
-                            onVoiceDown = {
-                                HapticUtils.tap(hostView)
-                                callbacks.onVoiceDown()
-                            },
-                            onVoiceMove = callbacks::onVoiceMove,
-                            onVoiceUp = callbacks::onVoiceUp
-                        )
+                        if (!showCouiMessageInput) {
+                            AiChatBottomInputBar(
+                                text = state.inputText,
+                                onTextChange = { state.inputText = it },
+                                onSend = {
+                                    val trimmed = state.inputText.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        state.inputText = ""
+                                        callbacks.onSendText(trimmed)
+                                    }
+                                },
+                                onPickImage = {
+                                    HapticUtils.tap(hostView)
+                                    callbacks.onPickImage()
+                                },
+                                onVoiceDown = {
+                                    HapticUtils.tap(hostView)
+                                    callbacks.onVoiceDown()
+                                },
+                                onVoiceMove = callbacks::onVoiceMove,
+                                onVoiceUp = callbacks::onVoiceUp
+                            )
+                        }
                     }
                 }
             }
@@ -453,7 +544,11 @@ private fun MiuixAiChatScreen(
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
-                            text = if (state.isCancelingVoice) "松开手指，取消发送" else "松开发送，上滑取消",
+                            text = when {
+                                tapRecordingActive -> "正在录音，点击发送或取消"
+                                state.isCancelingVoice -> "松开手指，取消发送"
+                                else -> "松开发送，上滑取消"
+                            },
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (state.isCancelingVoice) {
@@ -462,43 +557,83 @@ private fun MiuixAiChatScreen(
                                 MiuixTheme.colorScheme.onSurface
                             }
                         )
+                        if (tapRecordingActive) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                TextButton(
+                                    text = "取消",
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        tapRecordingActive = false
+                                        callbacks.onVoiceUp(true)
+                                    }
+                                )
+                                TextButton(
+                                    text = "发送",
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    onClick = {
+                                        HapticUtils.tap(hostView)
+                                        tapRecordingActive = false
+                                        callbacks.onVoiceUp(false)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        WindowDialog(
-            show = showClearDialog,
-            title = "清空聊天记录",
-            onDismissRequest = { showClearDialog = false }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showClearDialog,
+                title = "清空聊天记录",
+                message = "确定要删除所有本地保存的 AI 对话记录吗？",
+                confirmText = "删除",
+                cancelText = "取消",
+                isDestructive = true,
+                onConfirm = {
+                    showClearDialog = false
+                    callbacks.onClearHistoryConfirm()
+                },
+                onDismissRequest = { showClearDialog = false }
+            )
+        } else {
+            WindowDialog(
+                show = showClearDialog,
+                title = "清空聊天记录",
+                onDismissRequest = { showClearDialog = false }
             ) {
-                Text(
-                    text = "确定要删除所有本地保存的 AI 对话记录吗？",
-                    fontSize = 14.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showClearDialog = false },
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = "确定要删除所有本地保存的 AI 对话记录吗？",
+                        fontSize = 14.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
-                    TextButton(
-                        text = "删除",
-                        onClick = {
-                            showClearDialog = false
-                            callbacks.onClearHistoryConfirm()
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showClearDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "删除",
+                            onClick = {
+                                showClearDialog = false
+                                callbacks.onClearHistoryConfirm()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
                 }
             }
         }
@@ -1146,119 +1281,158 @@ internal fun AiDraftCard(
     val subs = remember(parentForSub) {
         if (parentForSub != null) CategoryManager.getSubCategories(context, parentForSub).orEmpty() else emptyList()
     }
-    WindowDialog(
-        show = subCatDialogParent != null,
-        title = "${parentForSub.orEmpty()} · 二级分类",
-        onDismissRequest = { subCatDialogParent = null }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    val subCatBody: @Composable () -> Unit = {
+        if (subs.isEmpty()) {
+            Text("暂无二级分类", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                subs.forEach { sub ->
+                    val selected = editSubCategory == sub
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .clickable {
+                                editSubCategory = sub
+                                subCatDialogParent = null
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = sub,
+                            fontSize = 13.5.sp,
+                            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = subCatDialogParent != null,
+            title = "${parentForSub.orEmpty()} · 二级分类",
+            actionRows = listOf(listOf(CouiDialogAction(text = "关闭", onClick = { subCatDialogParent = null }, style = CouiButtonStyle.Secondary))),
+            onDismissRequest = { subCatDialogParent = null },
+            content = { subCatBody() }
+        )
+    } else {
+        WindowDialog(
+            show = subCatDialogParent != null,
+            title = "${parentForSub.orEmpty()} · 二级分类",
+            onDismissRequest = { subCatDialogParent = null }
         ) {
-            if (subs.isEmpty()) {
-                Text("暂无二级分类", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    subs.forEach { sub ->
-                        val selected = editSubCategory == sub
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.surfaceContainerHigh
-                                )
-                                .clickable {
-                                    editSubCategory = sub
-                                    subCatDialogParent = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                subCatBody()
+                TextButton(text = "关闭", onClick = { subCatDialogParent = null }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    if (MiuixTheme.isCoui) {
+        CouiSingleChoiceDialogHost(
+            visible = showAssetDialog,
+            title = "选择资产账户",
+            items = selectableAssets.map { acc ->
+                val label = if (acc.id != 0) {
+                    "${acc.name.orEmpty()} (${String.format(Locale.CHINA, "¥%.2f", acc.amount)})"
+                } else {
+                    acc.name.orEmpty()
+                }
+                CouiSingleChoiceItem(acc.id, label)
+            },
+            selectedValue = editAssetId,
+            onItemSelected = { id ->
+                editAssetId = id
+                showAssetDialog = false
+            },
+            onDismissRequest = { showAssetDialog = false }
+        )
+
+        CouiSingleChoiceDialogHost(
+            visible = showLedgerDialog,
+            title = "选择账本",
+            items = allLedgers.map { ledger -> CouiSingleChoiceItem(ledger.id, ledger.name.orEmpty()) },
+            selectedValue = editLedgerId,
+            onItemSelected = { id ->
+                editLedgerId = id
+                showLedgerDialog = false
+            },
+            onDismissRequest = { showLedgerDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showAssetDialog,
+            title = "选择资产账户",
+            onDismissRequest = { showAssetDialog = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                selectableAssets.forEach { acc ->
+                    val selected = acc.id == editAssetId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MiuixTheme.colorScheme.primaryContainer
+                                else MiuixTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .clickable {
+                                editAssetId = acc.id
+                                showAssetDialog = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(acc.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+                        if (acc.id != 0) {
                             Text(
-                                text = sub,
-                                fontSize = 13.5.sp,
-                                color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+                                String.format(Locale.CHINA, "¥%.2f", acc.amount),
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
                 }
             }
-            TextButton(
-                text = "关闭",
-                onClick = { subCatDialogParent = null },
-                modifier = Modifier.fillMaxWidth()
-            )
         }
-    }
 
-    WindowDialog(
-        show = showAssetDialog,
-        title = "选择资产账户",
-        onDismissRequest = { showAssetDialog = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        WindowDialog(
+            show = showLedgerDialog,
+            title = "选择账本",
+            onDismissRequest = { showLedgerDialog = false }
         ) {
-            selectableAssets.forEach { acc ->
-                val selected = acc.id == editAssetId
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selected) MiuixTheme.colorScheme.primaryContainer
-                            else MiuixTheme.colorScheme.surfaceContainerHigh
-                        )
-                        .clickable {
-                            editAssetId = acc.id
-                            showAssetDialog = false
-                        }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(acc.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
-                    if (acc.id != 0) {
-                        Text(
-                            String.format(Locale.CHINA, "¥%.2f", acc.amount),
-                            fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                allLedgers.forEach { ledger ->
+                    val selected = ledger.id == editLedgerId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MiuixTheme.colorScheme.primaryContainer
+                                else MiuixTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .clickable {
+                                editLedgerId = ledger.id
+                                showLedgerDialog = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp)
+                    ) {
+                        Text(ledger.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
                     }
-                }
-            }
-        }
-    }
-
-    WindowDialog(
-        show = showLedgerDialog,
-        title = "选择账本",
-        onDismissRequest = { showLedgerDialog = false }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            allLedgers.forEach { ledger ->
-                val selected = ledger.id == editLedgerId
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selected) MiuixTheme.colorScheme.primaryContainer
-                            else MiuixTheme.colorScheme.surfaceContainerHigh
-                        )
-                        .clickable {
-                            editLedgerId = ledger.id
-                            showLedgerDialog = false
-                        }
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
-                ) {
-                    Text(ledger.name.orEmpty(), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
                 }
             }
         }

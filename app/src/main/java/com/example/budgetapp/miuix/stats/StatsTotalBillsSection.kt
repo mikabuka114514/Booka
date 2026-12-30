@@ -30,11 +30,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.miuix.FinanceColors
 import com.example.budgetapp.miuix.WindowDialog
 import com.example.budgetapp.miuix.bookaVerticalScroll
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 import java.util.Locale
 
 /**
@@ -314,12 +317,8 @@ internal fun AnnualBillsCompareDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MiuixTheme.colorScheme
-    WindowDialog(
-        show = show,
-        title = "历年总账单对比",
-        summary = "全部有效账本年份的收支笔数与结余变化（已排除不计统计与资产互转）",
-        onDismissRequest = onDismiss
-    ) {
+    val summaryText = "全部有效账本年份的收支笔数与结余变化（已排除不计统计与资产互转）"
+    val annualBody: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (loading) {
                 Text(
@@ -341,8 +340,7 @@ internal fun AnnualBillsCompareDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 400.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
+                        .then(if (MiuixTheme.isCoui) Modifier else Modifier.heightIn(max = 400.dp).bookaVerticalScroll(rememberScrollState())),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     years.forEach { y ->
@@ -387,6 +385,34 @@ internal fun AnnualBillsCompareDialog(
                     }
                 }
             }
+        }
+    }
+    if (MiuixTheme.isCoui) {
+        CouiActionDialogHost(
+            visible = show,
+            title = "历年总账单对比",
+            message = summaryText,
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "知道了",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Primary
+                    )
+                )
+            ),
+            onDismissRequest = onDismiss
+        ) {
+            annualBody()
+        }
+    } else {
+        WindowDialog(
+            show = show,
+            title = "历年总账单对比",
+            summary = summaryText,
+            onDismissRequest = onDismiss
+        ) {
+            annualBody()
         }
     }
 }

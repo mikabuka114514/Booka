@@ -55,6 +55,7 @@ import com.example.budgetapp.vector.VectorConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.delay
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.Icon
 import com.example.budgetapp.design.Symbol
 import com.example.budgetapp.design.LinearProgressIndicator
@@ -406,36 +407,66 @@ fun MiuixVectorLearningScreen(
         }
     }
 
-    WindowDialog(
-        show = showClearDialog,
-        title = "清空向量库",
-        summary = "删除全部已学样本与锚点，不可撤销；清空后需重新学习。",
-        onDismissRequest = { showClearDialog = false }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { showClearDialog = false }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "清空",
-                onClick = {
-                    showClearDialog = false
-                    val app = context.applicationContext
-                    AppDatabase.databaseWriteExecutor.execute {
-                        try {
-                            CategoryVectorStore.get(app).clearAll()
-                            bridge.storeRefreshTick.intValue++
-                            bridge.resultTitle.value = null
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                MiuixToastHelper.showShort(context, "向量库已清空")
-                            }
-                        } catch (e: Throwable) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                MiuixToastHelper.showLong(context, "清空失败：${e.message}")
-                            }
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = showClearDialog,
+            title = "清空向量库",
+            message = "删除全部已学样本与锚点，不可撤销；清空后需重新学习。",
+            confirmText = "清空",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                showClearDialog = false
+                val app = context.applicationContext
+                AppDatabase.databaseWriteExecutor.execute {
+                    try {
+                        CategoryVectorStore.get(app).clearAll()
+                        bridge.storeRefreshTick.intValue++
+                        bridge.resultTitle.value = null
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            MiuixToastHelper.showShort(context, "向量库已清空")
+                        }
+                    } catch (e: Throwable) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            MiuixToastHelper.showLong(context, "清空失败：${e.message}")
                         }
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
+                }
+            },
+            onDismissRequest = { showClearDialog = false }
+        )
+    } else {
+        WindowDialog(
+            show = showClearDialog,
+            title = "清空向量库",
+            summary = "删除全部已学样本与锚点，不可撤销；清空后需重新学习。",
+            onDismissRequest = { showClearDialog = false }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { showClearDialog = false }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "清空",
+                    onClick = {
+                        showClearDialog = false
+                        val app = context.applicationContext
+                        AppDatabase.databaseWriteExecutor.execute {
+                            try {
+                                CategoryVectorStore.get(app).clearAll()
+                                bridge.storeRefreshTick.intValue++
+                                bridge.resultTitle.value = null
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    MiuixToastHelper.showShort(context, "向量库已清空")
+                                }
+                            } catch (e: Throwable) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    MiuixToastHelper.showLong(context, "清空失败：${e.message}")
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -716,24 +747,42 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
         }
     }
 
-    WindowDialog(
-        show = deletingGoal != null,
-        title = "删除目标记录",
-        summary = "删除历史记录“${deletingGoal?.name.orEmpty()}”？删除后无法恢复。",
-        onDismissRequest = { deletingGoal = null }
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = "取消", onClick = { deletingGoal = null }, modifier = Modifier.weight(1f))
-            TextButton(
-                text = "删除",
-                onClick = {
-                    val target = deletingGoal ?: return@TextButton
-                    viewModel.deleteGoal(target)
-                    MiuixToastHelper.showShort(context, "已删除目标记录")
-                    deletingGoal = null
-                },
-                modifier = Modifier.weight(1f)
-            )
+    if (MiuixTheme.isCoui) {
+        CouiConfirmDialog(
+            visible = deletingGoal != null,
+            title = "删除目标记录",
+            message = "删除历史记录“${deletingGoal?.name.orEmpty()}”？删除后无法恢复。",
+            confirmText = "删除",
+            cancelText = "取消",
+            isDestructive = true,
+            onConfirm = {
+                val target = deletingGoal ?: return@CouiConfirmDialog
+                viewModel.deleteGoal(target)
+                MiuixToastHelper.showShort(context, "已删除目标记录")
+                deletingGoal = null
+            },
+            onDismissRequest = { deletingGoal = null }
+        )
+    } else {
+        WindowDialog(
+            show = deletingGoal != null,
+            title = "删除目标记录",
+            summary = "删除历史记录“${deletingGoal?.name.orEmpty()}”？删除后无法恢复。",
+            onDismissRequest = { deletingGoal = null }
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = "取消", onClick = { deletingGoal = null }, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = "删除",
+                    onClick = {
+                        val target = deletingGoal ?: return@TextButton
+                        viewModel.deleteGoal(target)
+                        MiuixToastHelper.showShort(context, "已删除目标记录")
+                        deletingGoal = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

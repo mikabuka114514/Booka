@@ -33,9 +33,12 @@ import com.example.budgetapp.util.UpdateChecker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiActionDialogHost
 import com.example.budgetapp.design.Text
 import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.BookaTheme as MiuixTheme
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.dialog.CouiDialogAction
 
 /**
  * 版本亮点与自动检测更新设置页：
@@ -373,65 +376,117 @@ internal fun ReleaseHighlightsDialog(
         if (highlight != null) lastHighlight = highlight
     }
     val displayHighlight = highlight ?: lastHighlight
-    WindowDialog(
-        show = show && highlight != null,
-        title = displayHighlight?.title?.ifBlank { "版本亮点" } ?: "版本亮点",
-        onDismissRequest = onDismiss
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (displayHighlight != null && displayHighlight.summary.isNotBlank()) {
-                Text(
-                    text = displayHighlight.summary,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    color = MiuixTheme.colorScheme.onSurface
+    val dialogTitle = displayHighlight?.title?.ifBlank { "版本亮点" } ?: "版本亮点"
+    if (MiuixTheme.isCoui) {
+        val highlightItems = displayHighlight?.items.orEmpty()
+        CouiActionDialogHost(
+            visible = show && highlight != null,
+            title = dialogTitle,
+            message = when {
+                displayHighlight != null && displayHighlight.summary.isNotBlank() -> displayHighlight.summary
+                highlightItems.isEmpty() -> "暂无更新日志"
+                else -> null
+            },
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = "知道了",
+                        onClick = onDismiss,
+                        style = CouiButtonStyle.Primary
+                    )
                 )
-            }
-            val highlightItems = displayHighlight?.items.orEmpty()
-            if (highlightItems.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .bookaVerticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    highlightItems.forEach { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "•",
-                                fontSize = 13.5.sp,
-                                lineHeight = 21.sp,
-                                color = MiuixTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = item,
-                                fontSize = 13.5.sp,
-                                lineHeight = 21.sp,
-                                color = MiuixTheme.colorScheme.onSurface
-                            )
+            ),
+            onDismissRequest = onDismiss,
+            content = if (highlightItems.isNotEmpty()) {
+                {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        highlightItems.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "•",
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = item,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
-            } else if (displayHighlight?.summary.isNullOrBlank()) {
-                Text(
-                    text = "暂无更新日志",
-                    fontSize = 13.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            } else null
+        )
+    } else {
+        WindowDialog(
+            show = show && highlight != null,
+            title = dialogTitle,
+            onDismissRequest = onDismiss
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (displayHighlight != null && displayHighlight.summary.isNotBlank()) {
+                    Text(
+                        text = displayHighlight.summary,
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                }
+                val highlightItems = displayHighlight?.items.orEmpty()
+                if (highlightItems.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .bookaVerticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        highlightItems.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "•",
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = item,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                } else if (displayHighlight?.summary.isNullOrBlank()) {
+                    Text(
+                        text = "暂无更新日志",
+                        fontSize = 13.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+                TextButton(
+                    text = "知道了",
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-            TextButton(
-                text = "知道了",
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }

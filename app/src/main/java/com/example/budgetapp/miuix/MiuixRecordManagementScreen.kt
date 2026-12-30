@@ -19,8 +19,10 @@ import com.example.budgetapp.aa.AaSyncConfig
 import com.example.budgetapp.util.HapticUtils
 import com.example.budgetapp.util.LedgerManager
 import com.example.budgetapp.design.ButtonDefaults
+import com.example.budgetapp.design.CouiConfirmDialog
 import com.example.budgetapp.design.ArrowPreference
 import com.example.budgetapp.design.SwitchPreference
+import com.example.budgetapp.design.BookaTheme as MiuixTheme
 
 /**
  * 记账管理：从记账页「更多」菜单或长按底部「记账」进入。
@@ -131,31 +133,44 @@ internal fun MiuixRecordManagementScreen(onBack: () -> Unit) {
             }
         }
 
-        WindowDialog(
-            show = showMultiLedgerHintDialog,
-            title = "已开启多账本",
-            summary = "长按底部导航栏「记账」图标，即可随时切换或管理账本。现在去管理账本吗？",
-            onDismissRequest = { showMultiLedgerHintDialog = false }
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val onOpenLedgerManager = {
+            showMultiLedgerHintDialog = false
+            navigator?.invoke(MiuixSettingsRoute.LedgerManager)
+                ?: MiuixLedgerManagerActivity.start(context)
+        }
+        if (MiuixTheme.isCoui) {
+            CouiConfirmDialog(
+                visible = showMultiLedgerHintDialog,
+                title = "已开启多账本",
+                message = "长按底部导航栏「记账」图标，即可随时切换或管理账本。现在去管理账本吗？",
+                confirmText = "去管理账本",
+                cancelText = "知道了",
+                onConfirm = onOpenLedgerManager,
+                onDismissRequest = { showMultiLedgerHintDialog = false }
+            )
+        } else {
+            WindowDialog(
+                show = showMultiLedgerHintDialog,
+                title = "已开启多账本",
+                summary = "长按底部导航栏「记账」图标，即可随时切换或管理账本。现在去管理账本吗？",
+                onDismissRequest = { showMultiLedgerHintDialog = false }
             ) {
-                TextButton(
-                    text = "知道了",
-                    onClick = { showMultiLedgerHintDialog = false },
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    text = "去管理账本",
-                    onClick = {
-                        showMultiLedgerHintDialog = false
-                        navigator?.invoke(MiuixSettingsRoute.LedgerManager)
-                            ?: MiuixLedgerManagerActivity.start(context)
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(
+                        text = "知道了",
+                        onClick = { showMultiLedgerHintDialog = false },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = "去管理账本",
+                        onClick = onOpenLedgerManager,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 

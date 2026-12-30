@@ -92,6 +92,7 @@ import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.Card
+import com.example.budgetapp.design.CouiConfirmDialog
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import com.example.budgetapp.design.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -534,38 +535,59 @@ fun MiuixDetailsPage(
                 if (deletingTransfer != null) lastDeletingTransfer = deletingTransfer
             }
             val deleteTargetTx = deletingTransfer ?: lastDeletingTransfer
-            WindowDialog(
-                show = deletingTransfer != null,
-                title = "删除记录",
-                summary = "确定要删除这条资产转移记录吗？",
-                onDismissRequest = { deletingTransfer = null }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { deletingTransfer = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        text = "删除",
-                        colors = ButtonDefaults.textButtonColors(
-                            color = MiuixTheme.colorScheme.errorContainer,
-                            textColor = MiuixTheme.colorScheme.onErrorContainer
-                        ),
-                        onClick = {
-                            val tx = deleteTargetTx ?: return@TextButton
-                            viewModel.deleteTransaction(tx) { ok ->
-                                if (ok == true) {
-                                    com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
-                                }
-                                deletingTransfer = null
+            if (MiuixTheme.isCoui) {
+                CouiConfirmDialog(
+                    visible = deletingTransfer != null,
+                    title = "删除记录",
+                    message = "确定要删除这条资产转移记录吗？",
+                    confirmText = "删除",
+                    cancelText = "取消",
+                    isDestructive = true,
+                    onConfirm = {
+                        val tx = deleteTargetTx ?: return@CouiConfirmDialog
+                        viewModel.deleteTransaction(tx) { ok ->
+                            if (ok == true) {
+                                com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
                             }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                            deletingTransfer = null
+                        }
+                    },
+                    onDismissRequest = { deletingTransfer = null }
+                )
+            } else {
+                WindowDialog(
+                    show = deletingTransfer != null,
+                    title = "删除记录",
+                    summary = "确定要删除这条资产转移记录吗？",
+                    onDismissRequest = { deletingTransfer = null }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { deletingTransfer = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            text = "删除",
+                            colors = ButtonDefaults.textButtonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                textColor = MiuixTheme.colorScheme.onErrorContainer
+                            ),
+                            onClick = {
+                                val tx = deleteTargetTx ?: return@TextButton
+                                viewModel.deleteTransaction(tx) { ok ->
+                                    if (ok == true) {
+                                        com.example.budgetapp.miuix.MiuixToastHelper.showShort(context, "转移记录已删除")
+                                    }
+                                    deletingTransfer = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

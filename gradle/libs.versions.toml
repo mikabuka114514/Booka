@@ -2,7 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 miuix = "0.9.5-rc07"
-coui = "17.0.3-alpha2"
+coui = "17.0.3"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
@@ -29,8 +29,8 @@ miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-a
 miuix-squircle = { group = "top.yukonga.miuix.kmp", name = "miuix-squircle-android", version.ref = "miuix" }
 miuix-icons-symbol = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-symbol-android", version.ref = "miuix" }
 miuix-nav = { group = "top.yukonga.miuix.kmp", name = "miuix-nav-android", version.ref = "miuix" }
-coui = { group = "com.github.itoseo.coui-kit", name = "coui", version.ref = "coui" }
-coui-icons = { group = "com.github.itoseo.coui-kit", name = "coui-icons", version.ref = "coui" }
+coui = { group = "io.github.itoseo", name = "coui", version.ref = "coui" }
+coui-icons = { group = "io.github.itoseo", name = "coui-icons", version.ref = "coui" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1707,89 +1707,106 @@ internal fun MiuixAutoRenewalScreen(onBack: () -> Unit) {
                 }
             }
 
-            WindowDialog(
-                show = showDialog,
-                title = if (editing == null) "新增续费提醒" else "修改续费提醒",
-                onDismissRequest = { showDialog = false }
-            ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TabRow(
-                            tabs = listOf("每月", "每年", "自定义"),
-                            selectedTabIndex = periodIdx,
-                            onTabSelected = { periodIdx = it }
-                        )
-                        TextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = "项目名称（如：Apple Music、视频会员）",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        TextField(
-                            value = amount,
-                            onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$"))) amount = it },
-                            label = "续费金额 (¥)",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            if (periodIdx != 0) {
-                                TextField(
-                                    value = monthStr,
-                                    onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) monthStr = it },
-                                    label = "月份 (1-12)",
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+            val renewalBody: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TabRow(
+                        tabs = listOf("每月", "每年", "自定义"),
+                        selectedTabIndex = periodIdx,
+                        onTabSelected = { periodIdx = it }
+                    )
+                    TextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = "项目名称（如：Apple Music、视频会员）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextField(
+                        value = amount,
+                        onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$"))) amount = it },
+                        label = "续费金额 (¥)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (periodIdx != 0) {
                             TextField(
-                                value = dayStr,
-                                onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) dayStr = it },
-                                label = "日期 (1-31)",
+                                value = monthStr,
+                                onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) monthStr = it },
+                                label = "月份 (1-12)",
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        TextField(
+                            value = dayStr,
+                            onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) dayStr = it },
+                            label = "日期 (1-31)",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            val onSaveRenewal: () -> Unit = {
+                val amt = amount.toFloatOrNull()
+                if (name.isBlank() || amt == null || amt <= 0f) {
+                    MiuixToastHelper.showShort(context, "请填写有效名称和金额")
+                } else {
+                    val saveItem = editing ?: RenewalItem()
+                    saveItem.`object` = name.trim()
+                    saveItem.amount = amt
+                    saveItem.period = when (periodIdx) {
+                        1 -> "Year"
+                        2 -> "Custom"
+                        else -> "Month"
+                    }
+                    saveItem.year = cal.get(Calendar.YEAR)
+                    saveItem.month = (monthStr.toIntOrNull() ?: 1).coerceIn(1, 12)
+                    saveItem.day = (dayStr.toIntOrNull() ?: 1).coerceIn(1, 31)
+                    if (periodIdx == 2) {
+                        saveItem.durationValue = saveItem.durationValue.coerceAtLeast(1)
+                        if (saveItem.durationUnit.isNullOrEmpty()) saveItem.durationUnit = "Month"
+                    }
+                    val next = itemsList.toMutableList()
+                    if (editIndex < 0) next.add(saveItem) else next[editIndex] = saveItem
+                    config.saveRenewalList(next)
+                    itemsList = next
+                    showDialog = false
+                }
+            }
+            val renewalTitle = if (editing == null) "新增续费提醒" else "修改续费提醒"
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showDialog,
+                    title = renewalTitle,
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(text = "取消", onClick = { showDialog = false }, style = CouiButtonStyle.Secondary),
+                            CouiDialogAction(text = "保存", onClick = onSaveRenewal, style = CouiButtonStyle.Primary)
+                        )
+                    ),
+                    onDismissRequest = { showDialog = false },
+                    content = { renewalBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = showDialog,
+                    title = renewalTitle,
+                    onDismissRequest = { showDialog = false }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        renewalBody()
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TextButton(text = "取消", onClick = { showDialog = false }, modifier = Modifier.weight(1f))
-                            TextButton(
-                                text = "保存",
-                                onClick = {
-                                    val amt = amount.toFloatOrNull()
-                                    if (name.isBlank() || amt == null || amt <= 0f) {
-                                        MiuixToastHelper.showShort(context, "请填写有效名称和金额")
-                                        return@TextButton
-                                    }
-                                    val saveItem = editing ?: RenewalItem()
-                                    saveItem.`object` = name.trim()
-                                    saveItem.amount = amt
-                                    saveItem.period = when (periodIdx) {
-                                        1 -> "Year"
-                                        2 -> "Custom"
-                                        else -> "Month"
-                                    }
-                                    saveItem.year = cal.get(Calendar.YEAR)
-                                    saveItem.month = (monthStr.toIntOrNull() ?: 1).coerceIn(1, 12)
-                                    saveItem.day = (dayStr.toIntOrNull() ?: 1).coerceIn(1, 31)
-                                    if (periodIdx == 2) {
-                                        saveItem.durationValue = saveItem.durationValue.coerceAtLeast(1)
-                                        if (saveItem.durationUnit.isNullOrEmpty()) saveItem.durationUnit = "Month"
-                                    }
-                                    val next = itemsList.toMutableList()
-                                    if (editIndex < 0) next.add(saveItem) else next[editIndex] = saveItem
-                                    config.saveRenewalList(next)
-                                    itemsList = next
-                                    showDialog = false
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary()
-                            )
+                            TextButton(text = "保存", onClick = onSaveRenewal, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                         }
                     }
                 }
+            }
         }
 }
 
@@ -1979,141 +1996,135 @@ internal fun MiuixRecurringTransactionScreen(
                 }
             }
 
-            WindowDialog(
-                show = showDialog,
-                title = if (editing == null) "新增周期记账" else "编辑周期记账",
-                onDismissRequest = { showDialog = false }
-            ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bookaVerticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TabRow(
-                            tabs = listOf("支出", "收入"),
-                            selectedTabIndex = typeIdx,
-                            onTabSelected = { typeIdx = it }
-                        )
-                        TextField(
-                            value = amountStr,
-                            onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$"))) amountStr = it },
-                            label = "金额 (¥)",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
-                            if (cats.isNotEmpty()) {
-                                GlassDropdownPreference(
-                            backdrop = LocalMiuixBackdrop.current,
-                            title = "分类",
-                                    items = cats,
-                                    selectedIndex = catIdx.coerceIn(0, cats.lastIndex),
-                                    onSelectedIndexChange = { catIdx = it }
-                                )
-                            }
+            val recurringBody: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (MiuixTheme.isCoui) Modifier else Modifier.bookaVerticalScroll(rememberScrollState())),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TabRow(tabs = listOf("支出", "收入"), selectedTabIndex = typeIdx, onTabSelected = { typeIdx = it })
+                    TextField(
+                        value = amountStr,
+                        onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$"))) amountStr = it },
+                        label = "金额 (¥)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
+                        if (cats.isNotEmpty()) {
                             GlassDropdownPreference(
                                 backdrop = LocalMiuixBackdrop.current,
-                                title = "关联资产",
-                                items = assetLabels,
-                                selectedIndex = assetIdx.coerceIn(0, assetLabels.lastIndex),
-                                onSelectedIndexChange = { assetIdx = it }
-                            )
-                            GlassDropdownPreference(
-                            backdrop = LocalMiuixBackdrop.current,
-                            title = "周期单位",
-                                items = unitLabels,
-                                selectedIndex = unitIdx,
-                                onSelectedIndexChange = { unitIdx = it }
+                                title = "分类",
+                                items = cats,
+                                selectedIndex = catIdx.coerceIn(0, cats.lastIndex),
+                                onSelectedIndexChange = { catIdx = it }
                             )
                         }
-                        TextField(
-                            value = intervalStr,
-                            onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) intervalStr = it },
-                            label = "间隔步长（如：1 表示每1${unitLabels[unitIdx]}）",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        GlassDropdownPreference(
+                            backdrop = LocalMiuixBackdrop.current,
+                            title = "关联资产",
+                            items = assetLabels,
+                            selectedIndex = assetIdx.coerceIn(0, assetLabels.lastIndex),
+                            onSelectedIndexChange = { assetIdx = it }
                         )
-                        TextField(
-                            value = noteStr,
-                            onValueChange = { noteStr = it },
-                            label = "备注（选填）",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        GlassDropdownPreference(
+                            backdrop = LocalMiuixBackdrop.current,
+                            title = "周期单位",
+                            items = unitLabels,
+                            selectedIndex = unitIdx,
+                            onSelectedIndexChange = { unitIdx = it }
                         )
-                        TextField(
-                            value = locationStr,
-                            onValueChange = { locationStr = it },
-                            label = "位置 / 门店（选填）",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                    }
+                    TextField(
+                        value = intervalStr,
+                        onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) intervalStr = it },
+                        label = "间隔步长（如：1 表示每1${unitLabels[unitIdx]}）",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextField(value = noteStr, onValueChange = { noteStr = it }, label = "备注（选填）", singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = locationStr, onValueChange = { locationStr = it }, label = "位置 / 门店（选填）", singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = payerStr, onValueChange = { payerStr = it }, label = "付款人 / 角色（选填）", singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            val onSaveRecurring: () -> Unit = {
+                val amt = amountStr.toDoubleOrNull()
+                if (amt == null || amt <= 0.0) {
+                    MiuixToastHelper.showShort(context, "请输入有效金额")
+                } else {
+                    val rule = editing ?: RecurringRule().apply {
+                        startDate = System.currentTimeMillis()
+                        currencySymbol = "¥"
+                    }
+                    rule.type = typeIdx
+                    rule.amount = amt
+                    rule.category = cats.getOrElse(catIdx) { "其他" }
+                    rule.assetId = if (assetIdx <= 0) 0 else selectableAssets.getOrNull(assetIdx - 1)?.id ?: 0
+                    rule.periodUnit = unitKeys[unitIdx]
+                    rule.periodInterval = (intervalStr.toIntOrNull() ?: 1).coerceAtLeast(1)
+                    rule.note = noteStr.trim()
+                    rule.location = locationStr.trim()
+                    rule.payerLabel = payerStr.trim()
+                    AppDatabase.databaseWriteExecutor.execute {
+                        if (editing == null) {
+                            val newId = db.recurringRuleDao().insert(rule)
+                            rule.id = newId.toInt()
+                        } else {
+                            db.recurringRuleDao().update(rule)
+                            val unsettled = db.transactionDao().getUnsettledTransactionsByRuleSync(rule.id)
+                            unsettled?.forEach { tx ->
+                                tx.assetId = rule.assetId
+                                tx.amount = rule.amount
+                                tx.category = rule.category
+                                tx.type = rule.type
+                                tx.location = rule.location
+                                tx.payerLabel = rule.payerLabel
+                                db.transactionDao().update(tx)
+                            }
+                        }
+                        if (rule.isEnabled) {
+                            val cal = Calendar.getInstance()
+                            RecurringTransactionManager.generateMonthlyRecurringTransactions(
+                                context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)
+                            )
+                        }
+                        com.example.budgetapp.MyApplication.refreshRecurringTransactionWorker(context)
+                    }
+                    showDialog = false
+                    MiuixToastHelper.showShort(context, "周期规则已保存")
+                }
+            }
+            val recurringTitle = if (editing == null) "新增周期记账" else "编辑周期记账"
+            if (MiuixTheme.isCoui) {
+                CouiActionDialogHost(
+                    visible = showDialog,
+                    title = recurringTitle,
+                    actionRows = listOf(
+                        listOf(
+                            CouiDialogAction(text = "取消", onClick = { showDialog = false }, style = CouiButtonStyle.Secondary),
+                            CouiDialogAction(text = "保存", onClick = onSaveRecurring, style = CouiButtonStyle.Primary)
                         )
-                        TextField(
-                            value = payerStr,
-                            onValueChange = { payerStr = it },
-                            label = "付款人 / 角色（选填）",
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    ),
+                    onDismissRequest = { showDialog = false },
+                    content = { recurringBody() }
+                )
+            } else {
+                WindowDialog(
+                    show = showDialog,
+                    title = recurringTitle,
+                    onDismissRequest = { showDialog = false }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        recurringBody()
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TextButton(text = "取消", onClick = { showDialog = false }, modifier = Modifier.weight(1f))
-                            TextButton(
-                                text = "保存",
-                                onClick = {
-                                    val amt = amountStr.toDoubleOrNull()
-                                    if (amt == null || amt <= 0.0) {
-                                        MiuixToastHelper.showShort(context, "请输入有效金额")
-                                        return@TextButton
-                                    }
-                                    val rule = editing ?: RecurringRule().apply {
-                                        startDate = System.currentTimeMillis()
-                                        currencySymbol = "¥"
-                                    }
-                                    rule.type = typeIdx
-                                    rule.amount = amt
-                                    rule.category = cats.getOrElse(catIdx) { "其他" }
-                                    rule.assetId = if (assetIdx <= 0) 0 else selectableAssets.getOrNull(assetIdx - 1)?.id ?: 0
-                                    rule.periodUnit = unitKeys[unitIdx]
-                                    rule.periodInterval = (intervalStr.toIntOrNull() ?: 1).coerceAtLeast(1)
-                                    rule.note = noteStr.trim()
-                                    rule.location = locationStr.trim()
-                                    rule.payerLabel = payerStr.trim()
-                                    AppDatabase.databaseWriteExecutor.execute {
-                                        if (editing == null) {
-                                            val newId = db.recurringRuleDao().insert(rule)
-                                            rule.id = newId.toInt()
-                                        } else {
-                                            db.recurringRuleDao().update(rule)
-                                            // 同步更新该规则尚未生效的预生成账单的关联资产与金额
-                                            val unsettled = db.transactionDao().getUnsettledTransactionsByRuleSync(rule.id)
-                                            unsettled?.forEach { tx ->
-                                                tx.assetId = rule.assetId
-                                                tx.amount = rule.amount
-                                                tx.category = rule.category
-                                                tx.type = rule.type
-                                                tx.location = rule.location
-                                                tx.payerLabel = rule.payerLabel
-                                                db.transactionDao().update(tx)
-                                            }
-                                        }
-                                        if (rule.isEnabled) {
-                                            val cal = Calendar.getInstance()
-                                            RecurringTransactionManager.generateMonthlyRecurringTransactions(
-                                                context, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)
-                                            )
-                                        }
-                                        com.example.budgetapp.MyApplication.refreshRecurringTransactionWorker(context)
-                                    }
-                                    showDialog = false
-                                    MiuixToastHelper.showShort(context, "周期规则已保存")
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColorsPrimary()
-                            )
+                            TextButton(text = "保存", onClick = onSaveRecurring, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                         }
                     }
                 }
+            }
         }
 }
