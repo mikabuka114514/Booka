@@ -59,6 +59,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -260,7 +261,8 @@ private fun MiuixAiChatScreen(
     val bgColor = MiuixTheme.colorScheme.background
     val chatBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
     val blurActive = LocalMiuixBlurActive.current
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val isCoui = MiuixTheme.isCoui
+    val scrollBehavior = if (isCoui) null else MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
     var showClearDialog by remember { mutableStateOf(false) }
     var tapRecordingActive by remember { mutableStateOf(false) }
@@ -316,13 +318,17 @@ private fun MiuixAiChatScreen(
                 containerColor = bgColor,
                 bottomBar = {
                     if (showCouiMessageInput) {
-                        val canSend = couiInputState.text.isNotBlank()
-                        val submitCouiMessage: () -> Unit = {
-                            val trimmed = couiInputState.text.toString().trim()
-                            if (trimmed.isNotEmpty()) {
-                                couiInputState.setTextAndPlaceCursorAtEnd("")
-                                state.inputText = ""
-                                callbacks.onSendText(trimmed)
+                        val canSend by remember(couiInputState) {
+                            derivedStateOf { couiInputState.text.isNotBlank() }
+                        }
+                        val submitCouiMessage: () -> Unit = remember(couiInputState, state, callbacks) {
+                            {
+                                val trimmed = couiInputState.text.toString().trim()
+                                if (trimmed.isNotEmpty()) {
+                                    couiInputState.setTextAndPlaceCursorAtEnd("")
+                                    state.inputText = ""
+                                    callbacks.onSendText(trimmed)
+                                }
                             }
                         }
                         CouiMessageInputBar(
@@ -363,7 +369,7 @@ private fun MiuixAiChatScreen(
                         backdrop = chatBackdrop,
                         scrollBehavior = scrollBehavior,
                         progressiveBlur = blurActive && chatBackdrop != null,
-                        stroke = rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
+                        stroke = if (isCoui) null else rememberOs4EdgeStroke(GlassTopAppBarDefaults.buttonStroke()),
                         navigationIcon = {
                             MiuixTopBarCircleButton(
                                 symbol = MiuixIcons.Symbol.ChevronBackward,
@@ -427,7 +433,7 @@ private fun MiuixAiChatScreen(
                                 .fillMaxWidth()
                                 .clipToBounds()
                                 .then(
-                        if (MiuixTheme.isCoui) Modifier
+                        if (scrollBehavior == null) Modifier
                         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                     ),
                             contentPadding = PaddingValues(

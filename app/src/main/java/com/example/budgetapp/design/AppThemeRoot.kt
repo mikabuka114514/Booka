@@ -72,6 +72,7 @@ fun AppThemeRoot(
     tiltLightEnabledOverride: Boolean? = null,
     couiAccentPresetOverride: Int? = null,
     couiContourGlowOverride: Boolean? = null,
+    isolateMenuBackdrop: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -167,7 +168,6 @@ fun AppThemeRoot(
                 }
                 CompositionLocalProvider(
                     LocalUiEngine provides ThemeConfig.UI_ENGINE_COUI,
-                    LocalCouiDarkTheme provides isDark,
                     LocalCouiContourGlowEnabled provides couiContourGlow,
                     LocalBookaColors provides couiBookaColors,
                     LocalBookaTextStyles provides couiBookaTextStyles,
@@ -183,7 +183,7 @@ fun AppThemeRoot(
                         movableContentBlock(Unit)
                     } else {
                         CompositionLocalProvider(LocalBookaCouiMenuBackdropProvided provides true) {
-                            ProvideCouiMenuBackdrop { windowSource ->
+                            ProvideCouiMenuBackdrop(isolateContent = isolateMenuBackdrop) { windowSource ->
                                 Box(modifier = Modifier.fillMaxSize().then(windowSource)) {
                                     movableContentBlock(Unit)
                                 }

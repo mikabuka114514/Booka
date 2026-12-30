@@ -41,6 +41,7 @@ import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
 import com.itos.coui.theme.CouiTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
@@ -590,41 +591,57 @@ private fun CouiBookaFloatingNavBar(
             }
         }
         val showTrailing = trailingOnClick != null || hasTrailing
+        val hasTrailingClick = trailingOnClick != null
+        val currentTabs = rememberUpdatedState(tabs)
+        val currentShowTrailing = rememberUpdatedState(showTrailing)
+        val currentTrailingOnClick = rememberUpdatedState(trailingOnClick)
+        val currentTrailingOnLongClick = rememberUpdatedState(trailingOnLongClick)
+        val currentOnRecordLongPress = rememberUpdatedState(onRecordLongPress)
         // 保留 CouiNavigationBarAction 实例并通过 visible 控制显隐，保留官方收起/展开动画。
-        val rightAction = CouiNavigationBarAction(
-            icon = CouiIcons.Filled.Add,
-            contentDescription = "记一笔",
-            visible = showTrailing,
-            onClick = trailingOnClick,
-            style = CouiNavigationBarDefaults.coloredActionStyle()
-        )
+        val addIcon = CouiIcons.Filled.Add
+        val rightActionStyle = CouiNavigationBarDefaults.coloredActionStyle()
+        val rightAction = remember(showTrailing, hasTrailingClick, rightActionStyle, addIcon) {
+            CouiNavigationBarAction(
+                icon = addIcon,
+                contentDescription = "记一笔",
+                visible = showTrailing,
+                onClick = if (hasTrailingClick) {
+                    { currentTrailingOnClick.value?.invoke() }
+                } else null,
+                style = rightActionStyle
+            )
+        }
 
         Box(modifier = modifier.fillMaxWidth()) {
             CouiNavigationBar(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(tabs, showTrailing, trailingOnLongClick) {
+                    .pointerInput(hostView) {
                         val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                         coroutineScope {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                val tabCount = tabs.size.coerceAtLeast(1)
-                                val trailingReservePx = if (showTrailing) 72.dp.toPx() else 0f
-                                val hitTrailing = showTrailing && down.position.x >= size.width.toFloat() - trailingReservePx
+                                val activeTabs = currentTabs.value
+                                val trailingVisible = currentShowTrailing.value
+                                val tabCount = activeTabs.size.coerceAtLeast(1)
+                                val trailingReservePx = if (trailingVisible) 72.dp.toPx() else 0f
+                                val hitTrailing = trailingVisible && down.position.x >= size.width.toFloat() - trailingReservePx
                                 val tabsWidth = (size.width.toFloat() - trailingReservePx).coerceAtLeast(1f)
                                 val idx = ((down.position.x / tabsWidth) * tabCount)
                                     .toInt()
                                     .coerceIn(0, tabCount - 1)
-                                val tab = tabs[idx]
+                                val tab = activeTabs[idx]
                                 var triggered = false
                                 val job = launch {
                                     delay(longPressTimeoutMs)
-                                    if (hitTrailing && trailingOnLongClick != null) {
+                                    val trailingLong = currentTrailingOnLongClick.value
+                                    val recordLong = currentOnRecordLongPress.value
+                                    if (hitTrailing && trailingLong != null) {
                                         triggered = true
-                                        trailingOnLongClick()
-                                    } else if (!hitTrailing && tab.destinationId == R.id.nav_record && onRecordLongPress != null) {
+                                        trailingLong()
+                                    } else if (!hitTrailing && tab.destinationId == R.id.nav_record && recordLong != null) {
                                         triggered = true
-                                        handleNavTabLongPress(hostView, tab.destinationId, onRecordLongPress)
+                                        handleNavTabLongPress(hostView, tab.destinationId, recordLong)
                                     }
                                 }
                                 val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)

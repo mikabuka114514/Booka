@@ -229,18 +229,28 @@ private fun resolveCouiTextStyle(
         base.color != Color.Unspecified -> base.color
         else -> BookaTheme.contentColor
     }
-    return base.merge(
-        TextStyle(
-            color = resolvedColor,
-            fontSize = fontSize,
-            fontStyle = fontStyle,
-            fontWeight = fontWeight,
-            fontFamily = fontFamily,
-            letterSpacing = letterSpacing,
-            textDecoration = textDecoration,
-            textAlign = textAlign ?: base.textAlign,
-            lineHeight = lineHeight
-        )
+    val hasNonColorOverride =
+        fontSize != TextUnit.Unspecified ||
+            fontStyle != null ||
+            fontWeight != null ||
+            fontFamily != null ||
+            letterSpacing != TextUnit.Unspecified ||
+            textDecoration != null ||
+            (textAlign != null && textAlign != base.textAlign) ||
+            lineHeight != TextUnit.Unspecified
+    if (!hasNonColorOverride) {
+        return if (resolvedColor == base.color) base else base.copy(color = resolvedColor)
+    }
+    return base.copy(
+        color = resolvedColor,
+        fontSize = if (fontSize != TextUnit.Unspecified) fontSize else base.fontSize,
+        fontStyle = fontStyle ?: base.fontStyle,
+        fontWeight = fontWeight ?: base.fontWeight,
+        fontFamily = fontFamily ?: base.fontFamily,
+        letterSpacing = if (letterSpacing != TextUnit.Unspecified) letterSpacing else base.letterSpacing,
+        textDecoration = textDecoration ?: base.textDecoration,
+        textAlign = textAlign ?: base.textAlign,
+        lineHeight = if (lineHeight != TextUnit.Unspecified) lineHeight else base.lineHeight
     )
 }
 

@@ -16,9 +16,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button as CouiButton
@@ -104,7 +104,6 @@ fun GlassTopAppBar(
         }
         if (largeTitle != null || subtitle != null) {
             val titleText = largeTitle ?: title
-            val titleA = titleAlpha?.invoke() ?: 1f
             val couiColors = CouiTheme.colorScheme
             // 使用 COUI 官方 TopAppBarSurface 绘制渐进模糊底栏，内部使用官方 windowInsets 避让状态栏与横向安全区。
             CouiTopAppBarSurface(
@@ -122,7 +121,13 @@ fun GlassTopAppBar(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .alpha(titleA.coerceIn(0f, 1f))
+                                .let { mod ->
+                                    if (titleAlpha != null) {
+                                        mod.graphicsLayer { alpha = titleAlpha().coerceIn(0f, 1f) }
+                                    } else {
+                                        mod
+                                    }
+                                }
                         ) {
                             CouiText(
                                 text = titleText,

@@ -859,6 +859,7 @@ private fun MiuixDateTimePickerSheetContent(
 
 private val CouiMinPickerDate: LocalDate = LocalDate.of(2000, 1, 1)
 private val CouiMaxPickerDate: LocalDate = LocalDate.of(2050, 12, 31)
+private val CouiDatePreviewFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
 
 @Composable
 private fun CouiDatePickerSheet(
@@ -925,7 +926,7 @@ private fun CouiDatePickerSheet(
             dayLabel = "日",
             minDate = CouiMinPickerDate,
             maxDate = CouiMaxPickerDate,
-            today = LocalDate.now()
+            today = remember { LocalDate.now() }
         )
     }
 }
@@ -1012,7 +1013,7 @@ private fun CouiDateTimePickerSheet(
     var tabIndex by remember { mutableIntStateOf(0) }
 
     val previewText = remember(draftDate, totalMinutes.intValue) {
-        val dateStr = draftDate.format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA))
+        val dateStr = draftDate.format(CouiDatePreviewFormatter)
         String.format(Locale.CHINA, "%s %02d:%02d", dateStr, totalMinutes.intValue / 60, totalMinutes.intValue % 60)
     }
 

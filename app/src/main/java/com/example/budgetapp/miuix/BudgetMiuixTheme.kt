@@ -102,6 +102,7 @@ fun BudgetMiuixTheme(
     paletteStyleIndexOverride: Int? = null,
     monetUsePaletteOverride: Boolean? = null,
     tiltLightEnabledOverride: Boolean? = null,
+    isolateMenuBackdrop: Boolean = true,
     content: @Composable () -> Unit
 ) {
     AppThemeRoot(
@@ -111,6 +112,7 @@ fun BudgetMiuixTheme(
         paletteStyleIndexOverride = paletteStyleIndexOverride,
         monetUsePaletteOverride = monetUsePaletteOverride,
         tiltLightEnabledOverride = tiltLightEnabledOverride,
+        isolateMenuBackdrop = isolateMenuBackdrop,
         content = content
     )
 }

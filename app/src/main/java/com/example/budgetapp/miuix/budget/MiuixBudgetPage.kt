@@ -197,7 +197,8 @@ fun MiuixBudgetPage(
         }
     }
 
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val isCoui = MiuixTheme.isCoui
+    val scrollBehavior = if (isCoui) null else MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
@@ -353,7 +354,7 @@ fun MiuixBudgetPage(
                     .background(bgColor)
                     .scrollEdgeHaptic()
                     .then(
-                        if (MiuixTheme.isCoui) Modifier
+                        if (scrollBehavior == null) Modifier
                         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                     )
             ) {
@@ -370,7 +371,7 @@ fun MiuixBudgetPage(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                             MiuixSlidingTabRow(
-                                tabs = listOf("详细预算", "存储目标"),
+                                tabs = remember { listOf("详细预算", "存储目标") },
                                 selectedTabIndex = pagerState.currentPage,
                                 onTabSelected = { idx ->
                                     scope.launch { pagerState.animateScrollToPage(idx) }

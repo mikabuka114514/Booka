@@ -1,8 +1,10 @@
 package com.example.budgetapp.design
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.itos.coui.icons.CouiIcons
+import java.util.Locale
 
 /**
  * 中立图标语义映射表（纯 Kotlin，可脱离 Android 在 JVM 上单测）。
@@ -110,7 +112,7 @@ internal object BookaIconMapping {
     )
 
     fun resolveCouiIconKey(symbolName: String): String? =
-        keyBySymbolName[symbolName.lowercase()]
+        keyBySymbolName[symbolName] ?: keyBySymbolName[symbolName.lowercase(Locale.ROOT)]
 
     /** 根据展示场景决定采用 Filled 还是 Outlined 变体（彩色徽章优先 Filled，工具栏/列表优先 Outlined）。 */
     fun shouldUseFilledVariant(key: String, preferFilled: Boolean): Boolean =
@@ -125,8 +127,11 @@ internal object BookaIconMapping {
 
 @Composable
 internal fun couiSymbolVector(name: String, filled: Boolean = false): ImageVector? {
-    val key = BookaIconMapping.resolveCouiIconKey(name) ?: return null
-    val useFilled = BookaIconMapping.shouldUseFilledVariant(key, preferFilled = filled)
+    val resolved = remember(name, filled) {
+        val key = BookaIconMapping.resolveCouiIconKey(name) ?: return@remember null
+        key to BookaIconMapping.shouldUseFilledVariant(key, preferFilled = filled)
+    } ?: return null
+    val (key, useFilled) = resolved
     return if (useFilled) {
         when (key) {
             "add" -> CouiIcons.Filled.Add

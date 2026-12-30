@@ -324,7 +324,8 @@ fun MiuixStatsPage(
         }
     }
 
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val isCoui = MiuixTheme.isCoui
+    val scrollBehavior = if (isCoui) null else MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
@@ -335,7 +336,9 @@ fun MiuixStatsPage(
         statsDateForPage(state.currentMode, state.anchorDate, pagerState.currentPage)
     }
     val collapsed by remember(scrollBehavior) {
-        androidx.compose.runtime.derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f }
+        androidx.compose.runtime.derivedStateOf {
+            scrollBehavior != null && scrollBehavior.state.collapsedFraction > 0.5f
+        }
     }
     val topBarTitle = if (collapsed) statsCompactPeriodTitle(state.currentMode, visibleDate) else "统计"
 
@@ -402,7 +405,7 @@ fun MiuixStatsPage(
                     .background(bgColor)
                     .scrollEdgeHaptic()
                     .then(
-                        if (MiuixTheme.isCoui) Modifier
+                        if (scrollBehavior == null) Modifier
                         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                     )
             ) {

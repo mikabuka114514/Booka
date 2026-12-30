@@ -253,33 +253,37 @@ private fun MiuixMainShell(
     }
 
     val recordState = remember { MiuixRecordTabState(context) }
-    val quickAddOnClick: () -> Unit = {
-        HapticUtils.tap(hostView)
-        val initialDate = if (controller.currentTabId == R.id.nav_record) {
-            recordState.dateSelection.date
-        } else {
-            java.time.LocalDate.now()
+    val quickAddOnClick: () -> Unit = remember(hostView, controller, recordState) {
+        {
+            HapticUtils.tap(hostView)
+            val initialDate = if (controller.currentTabId == R.id.nav_record) {
+                recordState.dateSelection.date
+            } else {
+                java.time.LocalDate.now()
+            }
+            // 走页内 QuickRecordSheet 原位展开成整屏，而不是跨 Activity 窗口平移跳转
+            recordState.openQuickRecord(initialDate)
         }
-        // 走页内 QuickRecordSheet 原位展开成整屏，而不是跨 Activity 窗口平移跳转
-        recordState.openQuickRecord(initialDate)
     }
-    val quickAddOnLongClick: () -> Unit = {
-        when (RecordEntryGesturePrefs.get(context)) {
-            RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
-                HapticUtils.longPress(hostView)
-                if (AiConfig.load(context).isEnabledAndReady) {
-                    AiChatActivity.startFromBounds(context, null)
-                } else {
-                    MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
+    val quickAddOnLongClick: () -> Unit = remember(context, hostView) {
+        {
+            when (RecordEntryGesturePrefs.get(context)) {
+                RecordEntryGesturePrefs.ACTION_AI_CHAT -> {
+                    HapticUtils.longPress(hostView)
+                    if (AiConfig.load(context).isEnabledAndReady) {
+                        AiChatActivity.startFromBounds(context, null)
+                    } else {
+                        MiuixToastHelper.showShort(context, "请先在设置中启用 AI 记账，并至少填写 Base URL、API Key、文本模型。")
+                    }
                 }
-            }
-            RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
-                HapticUtils.longPress(hostView)
-                MiuixEntryTemplateManagerActivity.start(context)
-            }
-            else -> {
-                HapticUtils.longPress(hostView)
-                MiuixVoiceBookkeepingActivity.start(context)
+                RecordEntryGesturePrefs.ACTION_TEMPLATE -> {
+                    HapticUtils.longPress(hostView)
+                    MiuixEntryTemplateManagerActivity.start(context)
+                }
+                else -> {
+                    HapticUtils.longPress(hostView)
+                    MiuixVoiceBookkeepingActivity.start(context)
+                }
             }
         }
     }
@@ -383,32 +387,36 @@ private fun MiuixMainShell(
         }
     }
 
-    BudgetMiuixTheme {
+    BudgetMiuixTheme(isolateMenuBackdrop = false) {
         BackHandler(enabled = controller.currentTabId == R.id.nav_budget) {
             controller.selectTab(R.id.nav_record)
         }
         val bgColor = MiuixTheme.colorScheme.background
-        val rootBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
-        val couiBodyBackdrop = if (MiuixTheme.isCoui) rememberCouiBackdrop() else null
+        val isCoui = MiuixTheme.isCoui
+        val rootBackdrop = if (isCoui) null else rememberMiuixBackdrop(backgroundColor = bgColor)
+        val couiBodyBackdrop = if (isCoui) rememberCouiBackdrop() else null
 
         CompositionLocalProvider(
             LocalMiuixBackdrop provides rootBackdrop,
             LocalMiuixInRootScaffold provides true
         ) {
-            Scaffold(containerColor = bgColor) { _ ->
+            val shellContent: @Composable () -> Unit = {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 // 宽屏（平板横屏/桌面窗口）：Miuix 使用官方 GlassNavigationRail 侧栏；COUI 统一使用 COUI 底栏，避免混入 Miuix 侧栏。
-                val wideLayout = isMiuixWideLayout(maxWidth, maxHeight) && !MiuixTheme.isCoui
+                val wideLayout = isMiuixWideLayout(maxWidth, maxHeight) && !isCoui
                 val expandRail = maxWidth >= MiuixWideRailExpandBreakpoint
-                val railState = rememberGlassNavigationRailState(initialExpanded = expandRail)
-                var previousExpandRail by rememberSaveable { mutableStateOf(expandRail) }
-                LaunchedEffect(expandRail) {
-                    // 仅在跨过宽度断点时覆盖用户手动展开/收起的选择
-                    if (previousExpandRail != expandRail) {
-                        railState.expanded = expandRail
-                        previousExpandRail = expandRail
+                val railState = if (!isCoui) {
+                    val state = rememberGlassNavigationRailState(initialExpanded = expandRail)
+                    var previousExpandRail by rememberSaveable { mutableStateOf(expandRail) }
+                    LaunchedEffect(expandRail) {
+                        // 仅在跨过宽度断点时覆盖用户手动展开/收起的选择
+                        if (previousExpandRail != expandRail) {
+                            state.expanded = expandRail
+                            previousExpandRail = expandRail
+                        }
                     }
-                }
+                    state
+                } else null
                 val tabBottomClearance = if (wideLayout) {
                     with(density) { navInset.toDp() + 24.dp }
                 } else {
@@ -428,7 +436,7 @@ private fun MiuixMainShell(
                         .background(bgColor)
                         .then(if (privacyMasked) Modifier.blur(18.dp) else Modifier)
                         .then(
-                            if (wideLayout) {
+                            if (wideLayout && railState != null) {
                                 Modifier.windowInsetsPadding(MiuixRailStartInsets(railState))
                             } else {
                                 Modifier
@@ -552,7 +560,7 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
                 )
                 }
 
-            if (wideLayout) {
+            if (wideLayout && railState != null) {
                 // 宽屏侧栏：沿用同一套手绘描边导航图标；折叠为顶部胶囊，展开为起始侧栏并让正文避让
                 val railItems = remember(visibleTabs) {
                     visibleTabs.map { tab -> GlassNavigationItem(icon = tab.icon, label = tab.label) }
@@ -702,6 +710,17 @@ trailingAction = if (quickAddPlacement == QuickAddButtonPlacement.DOCK_SIDE) {
             if (privacyMasked) {
                 AppLockPrivacyOverlay(modifier = Modifier.fillMaxSize())
             }
+            }
+            // COUI 弹窗与面板均走独立窗口与 ProvideCouiMenuBackdrop，不依赖外层 Miuix Scaffold，
+            // 跳过空栏位 CouiScaffold 以避免与主壳/Tab 内层叠加多余容器与潜在录制层。
+            if (isCoui) {
+                Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+                    shellContent()
+                }
+            } else {
+                Scaffold(containerColor = bgColor) { _ ->
+                    shellContent()
+                }
             }
         }
     }

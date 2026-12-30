@@ -56,14 +56,29 @@ private fun Modifier.applyGroupEdgeMinHeight(edge: BookaGroupEdge): Modifier =
         this
     }
 
-private fun groupEdgePadding(edge: BookaGroupEdge): PaddingValues {
-    val h = CouiPageDefaults.contentPadding
-    return PaddingValues(
-        start = h,
-        end = h,
-        top = if (edge == BookaGroupEdge.First) 14.dp else 12.dp,
-        bottom = if (edge == BookaGroupEdge.Last) 14.dp else 12.dp
-    )
+private val GroupEdgePaddingFirst = PaddingValues(
+    start = CouiPageDefaults.contentPadding,
+    end = CouiPageDefaults.contentPadding,
+    top = 14.dp,
+    bottom = 12.dp
+)
+
+private val GroupEdgePaddingLast = PaddingValues(
+    start = CouiPageDefaults.contentPadding,
+    end = CouiPageDefaults.contentPadding,
+    top = 12.dp,
+    bottom = 14.dp
+)
+
+private val GroupEdgePaddingDefault = PaddingValues(
+    horizontal = CouiPageDefaults.contentPadding,
+    vertical = 12.dp
+)
+
+private fun groupEdgePadding(edge: BookaGroupEdge): PaddingValues = when (edge) {
+    BookaGroupEdge.First -> GroupEdgePaddingFirst
+    BookaGroupEdge.Last -> GroupEdgePaddingLast
+    else -> GroupEdgePaddingDefault
 }
 
 @Composable
@@ -93,11 +108,7 @@ fun ArrowPreference(
             modifier = modifier.applyGroupEdgeMinHeight(groupEdge),
             enabled = enabled,
             onClick = onClick,
-            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
-                groupEdgePadding(groupEdge)
-            } else {
-                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
-            },
+            contentPadding = groupEdgePadding(groupEdge),
             icon = startAction,
             title = {
                 CouiText(
@@ -177,11 +188,7 @@ fun SwitchPreference(
                     onCheckedChange(target)
                 },
             enabled = interactive,
-            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
-                groupEdgePadding(groupEdge)
-            } else {
-                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
-            },
+            contentPadding = groupEdgePadding(groupEdge),
             icon = startAction,
             title = {
                 CouiText(
@@ -253,11 +260,7 @@ fun RadioButtonPreference(
                     onClick = onClick
                 ),
             enabled = enabled,
-            contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
-                groupEdgePadding(groupEdge)
-            } else {
-                PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
-            },
+            contentPadding = groupEdgePadding(groupEdge),
             icon = startAction,
             title = {
                 CouiText(
@@ -318,12 +321,14 @@ fun GlassDropdownPreference(
         val source = remember { MutableInteractionSource() }
         var expanded by remember { mutableStateOf(false) }
         val safeSelected = selectedIndex.coerceIn(0, items.lastIndex.coerceAtLeast(0))
-        val menuItems = items.mapIndexed { index, label ->
-            CouiMenuItem(
-                value = index,
-                text = label,
-                selected = index == safeSelected
-            )
+        val menuItems = remember(items, safeSelected) {
+            items.mapIndexed { index, label ->
+                CouiMenuItem(
+                    value = index,
+                    text = label,
+                    selected = index == safeSelected
+                )
+            }
         }
         // 官方 COUI 设置行菜单：保持 Menu 常驻以保留退场动画，展开期间 hoverLocked 高亮触发行。
         Box(modifier = modifier) {
@@ -347,11 +352,7 @@ fun GlassDropdownPreference(
                         anchor.open { expanded = true }
                     },
                 enabled = enabled,
-                contentPadding = if (groupEdge == BookaGroupEdge.First || groupEdge == BookaGroupEdge.Last) {
-                    groupEdgePadding(groupEdge)
-                } else {
-                    PaddingValues(horizontal = CouiPageDefaults.contentPadding, vertical = 12.dp)
-                },
+                contentPadding = groupEdgePadding(groupEdge),
                 icon = startAction,
                 title = {
                     CouiText(

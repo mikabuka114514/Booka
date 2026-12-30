@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,13 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -401,30 +398,33 @@ fun LinearProgressIndicator(
                 trackColor = colors.backgroundColor
             )
         } else {
-            val animatedFraction = if (fraction == null) {
+            val animatedState = if (fraction == null) {
                 val transition = rememberInfiniteTransition(label = "coui_linear_progress")
-                val v by transition.animateFloat(
+                transition.animateFloat(
                     initialValue = 0.15f,
                     targetValue = 0.85f,
                     animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
                     label = "coui_linear_progress_value"
                 )
-                v
-            } else fraction
-            Box(
+            } else null
+            Canvas(
                 modifier = modifier
                     .fillMaxWidth()
                     .height(height)
-                    .clip(RoundedCornerShape(height / 2))
-                    .background(colors.backgroundColor)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedFraction)
-                        .height(height)
-                        .clip(RoundedCornerShape(height / 2))
-                        .background(colors.foregroundColor)
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(
+                    color = colors.backgroundColor,
+                    cornerRadius = radius
                 )
+                val f = (animatedState?.value ?: fraction ?: 0f).coerceIn(0f, 1f)
+                if (f > 0f) {
+                    drawRoundRect(
+                        color = colors.foregroundColor,
+                        size = Size(size.width * f, size.height),
+                        cornerRadius = radius
+                    )
+                }
             }
         }
     }
@@ -445,7 +445,7 @@ fun InfiniteProgressIndicator(
     } else {
         val resolved = if (color == Color.Unspecified) CouiTheme.colorScheme.controlAccent else color
         val transition = rememberInfiniteTransition(label = "coui_infinite_progress")
-        val angle by transition.animateFloat(
+        val angleState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
@@ -457,7 +457,7 @@ fun InfiniteProgressIndicator(
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(
                 color = resolved,
-                startAngle = angle,
+                startAngle = angleState.value,
                 sweepAngle = 260f,
                 useCenter = false,
                 topLeft = Offset(inset, inset),

@@ -70,8 +70,9 @@ fun CouiConfirmDialog(
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
+    val materialSupported = CouiDialogDefaults.isMaterialSupported()
+    val material = if (materialSupported && backdrop != null) {
+        remember(dark) { CouiDialogDefaults.material(dark) }
     } else null
     val confirmColors = if (isDestructive) {
         CouiButtonDefaults.secondaryColors().copy(
@@ -113,8 +114,9 @@ fun CouiActionDialogHost(
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
+    val materialSupported = CouiDialogDefaults.isMaterialSupported()
+    val material = if (materialSupported && backdrop != null) {
+        remember(dark) { CouiDialogDefaults.material(dark) }
     } else null
     if (content != null) {
         CouiDialog(
@@ -167,8 +169,9 @@ fun CouiInputDialogHost(
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
+    val materialSupported = CouiDialogDefaults.isMaterialSupported()
+    val material = if (materialSupported && backdrop != null) {
+        remember(dark) { CouiDialogDefaults.material(dark) }
     } else null
     CouiInputDialog(
         state = state,
@@ -203,8 +206,9 @@ fun CouiLoadingDialogHost(
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
+    val materialSupported = CouiDialogDefaults.isMaterialSupported()
+    val material = if (materialSupported && backdrop != null) {
+        remember(dark) { CouiDialogDefaults.material(dark) }
     } else null
     CouiLoadingDialog(
         visible = visible,
@@ -256,8 +260,9 @@ fun CouiWindowDialogHost(
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val dark = CouiTheme.isDark
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
+    val materialSupported = CouiDialogDefaults.isMaterialSupported()
+    val material = if (materialSupported && backdrop != null) {
+        remember(dark) { CouiDialogDefaults.material(dark) }
     } else null
     CouiDialog(
         visible = visible,

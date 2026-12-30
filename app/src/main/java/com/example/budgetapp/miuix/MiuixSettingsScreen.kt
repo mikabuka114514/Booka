@@ -292,7 +292,9 @@ fun MiuixSettingsScreen(
 
     val navState = rememberMiuixNavStackState<MiuixSettingsRoute>(initialRoute)
     val rootListState = rememberLazyListState()
-    val rootCouiScrollBehavior = if (MiuixTheme.isCoui) {
+    val rootCouiScrollBehavior = if (
+        MiuixTheme.isCoui && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    ) {
         com.itos.coui.topappbar.CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(rootListState)
     } else null
     val financeViewModel = remember(activity) {
@@ -1954,14 +1956,13 @@ private fun CouiSettingsSearchOverlay(
     onOpenRoute: (MiuixSettingsRoute) -> Unit
 ) {
     val searchState = com.itos.coui.search.rememberCouiSearchBarState(expanded = expanded)
+    val searchActive = searchState.active || expanded
+    if (!searchActive) return
     var query by remember { mutableStateOf("") }
-    val resultsListState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pageColors = com.itos.coui.layout.CouiPageDefaults.themeColors()
     val searchBackdrop = rememberCouiBackdrop()
-    val searchActive = searchState.active || expanded
-    if (!searchActive) return
     androidx.activity.compose.BackHandler(enabled = expanded) {
         query = ""
         onDismissRequest()

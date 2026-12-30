@@ -237,12 +237,14 @@ fun MiuixDetailsPage(
 
     val showQuickButton = remember(refreshTick) { appPrefs.getBoolean("details_quick_button", true) }
     val showCurrency = remember(refreshTick) { appPrefs.getBoolean("enable_currency", false) }
+    val showReconciledBadge = remember(refreshTick) { appPrefs.getBoolean("key_show_reconciled_badge", true) }
     val unifiedRemarkMode = remember(refreshTick) { ThemeConfig.isUnifiedRemarkMode(context) }
     val singleLineRemark = remember(refreshTick) { ThemeConfig.isSingleLineRemarkEnabled(context) }
 
     var deletingTransfer by remember { mutableStateOf<Transaction?>(null) }
 
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val isCoui = MiuixTheme.isCoui
+    val scrollBehavior = if (isCoui) null else MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
@@ -271,7 +273,9 @@ fun MiuixDetailsPage(
         HashMap<Pair<Long, Long>, List<Transaction>>()
     }
     val collapsed by remember(scrollBehavior) {
-        androidx.compose.runtime.derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f }
+        androidx.compose.runtime.derivedStateOf {
+            scrollBehavior != null && scrollBehavior.state.collapsedFraction > 0.5f
+        }
     }
     val topBarTitle = if (collapsed) detailsCompactPeriodTitle(state.currentMode, visibleDate) else "明细"
 
@@ -361,7 +365,7 @@ fun MiuixDetailsPage(
                     .background(bgColor)
                     .scrollEdgeHaptic()
                     .then(
-                        if (MiuixTheme.isCoui) Modifier
+                        if (scrollBehavior == null) Modifier
                         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                     )
             ) {
@@ -372,7 +376,7 @@ fun MiuixDetailsPage(
                             .padding(top = innerPadding.calculateTopPadding())
                     ) {
                         MiuixSlidingTabRow(
-                            tabs = listOf("年", "月", "周"),
+                            tabs = DETAILS_PERIOD_TABS,
                             selectedTabIndex = state.currentMode,
                             onTabSelected = { newMode ->
                                 state.currentMode = newMode
@@ -508,6 +512,7 @@ fun MiuixDetailsPage(
                                 transactions = pageTransactions,
                                 assetMap = assetMap,
                                 showCurrency = showCurrency,
+                                showReconciledBadge = showReconciledBadge,
                                 unifiedRemarkMode = unifiedRemarkMode,
                                 singleLineRemark = singleLineRemark,
                                 bottomClearance = bottomClearance,
@@ -753,11 +758,14 @@ private fun DetailsPeriodNavigator(
     }
 }
 
+private val DETAILS_PERIOD_TABS = listOf("年", "月", "周")
+
 @Composable
 private fun DetailsPeriodContent(
     transactions: List<Transaction>?,
     assetMap: Map<Int, AssetAccount>,
     showCurrency: Boolean,
+    showReconciledBadge: Boolean,
     unifiedRemarkMode: Boolean,
     singleLineRemark: Boolean,
     bottomClearance: Dp,
@@ -915,6 +923,7 @@ private fun DetailsPeriodContent(
                                 expenseGreen = expenseGreen,
                                 incomeRed = incomeRed,
                                 showCurrency = showCurrency,
+                                showReconciledBadge = showReconciledBadge,
                                 unifiedRemarkMode = unifiedRemarkMode,
                                 singleLineRemark = singleLineRemark,
                                 onClick = { onTransactionClick(tx) },
@@ -942,6 +951,7 @@ private fun DetailsTransactionRow(
     expenseGreen: Color,
     incomeRed: Color,
     showCurrency: Boolean,
+    showReconciledBadge: Boolean,
     unifiedRemarkMode: Boolean,
     singleLineRemark: Boolean,
     onClick: () -> Unit,
@@ -987,10 +997,11 @@ private fun DetailsTransactionRow(
         }.joinToString(" · ")
     }
 
+    val accentColor = if (settled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (settled) 1f else 0.6f)
             .clickable(enabled = settled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1014,21 +1025,18 @@ private fun DetailsTransactionRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                val showReconciledBadge = androidx.compose.ui.platform.LocalContext.current
-                    .getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-                    .getBoolean("key_show_reconciled_badge", true)
                 if (transaction.reconciled && showReconciledBadge) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = if (settled) 0.14f else 0.08f))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "已核对",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.primary
+                            color = accentColor
                         )
                     }
                 }
@@ -1043,7 +1051,7 @@ private fun DetailsTransactionRow(
                             symbol = MiuixIcons.Symbol.MiuixImageIcon,
                             contentDescription = "查看照片",
                             modifier = Modifier.size(14.dp),
-                            tint = MiuixTheme.colorScheme.primary
+                            tint = accentColor
                         )
                     }
                 }
@@ -1118,7 +1126,11 @@ private fun DetailsTransactionRow(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (hasRemarkOrPhoto) expenseGreen else incomeRed)
+                        .background(
+                            if (!settled) MiuixTheme.colorScheme.disabledOnSurface
+                            else if (hasRemarkOrPhoto) expenseGreen
+                            else incomeRed
+                        )
                 )
             }
         }

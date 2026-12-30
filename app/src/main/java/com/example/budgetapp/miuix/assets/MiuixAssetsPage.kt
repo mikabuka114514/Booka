@@ -480,7 +480,8 @@ fun MiuixAssetsPage(
         )
     }
 
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val isCoui = MiuixTheme.isCoui
+    val scrollBehavior = if (isCoui) null else MiuixScrollBehavior(rememberTopAppBarState())
     val bgColor = MiuixTheme.colorScheme.background
     val tabBackdrop = rememberMiuixBackdrop(backgroundColor = bgColor)
 
@@ -550,7 +551,7 @@ fun MiuixAssetsPage(
                     // COUI 顶栏不消费 Miuix ScrollBehavior 的状态：未挂接 Miuix 顶栏时其
                     // nestedScrollConnection 会把上滑距离全部当作折叠消耗，列表永远滑不动。
                     .then(
-                        if (MiuixTheme.isCoui) Modifier
+                        if (scrollBehavior == null) Modifier
                         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                     )
             ) {
@@ -587,7 +588,7 @@ fun MiuixAssetsPage(
 
                         item {
                             MiuixSlidingTabRow(
-                                tabs = listOf("我的资产", "我的负债", "我的借出"),
+                                tabs = remember { listOf("我的资产", "我的负债", "我的借出") },
                                 selectedTabIndex = state.currentType,
                                 onTabSelected = { state.currentType = it }
                             )

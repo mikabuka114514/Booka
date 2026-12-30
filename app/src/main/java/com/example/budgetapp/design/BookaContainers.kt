@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +88,11 @@ fun Card(
             LocalCouiContentColor provides colors.contentColor,
             LocalBookaContentColor provides Color.Unspecified
         ) {
-            val shape = if (cornerRadius == CardDefaults.CornerRadius) CouiPageDefaults.shape else RoundedCornerShape(cornerRadius)
+            val shape = if (cornerRadius == CardDefaults.CornerRadius) {
+                CouiPageDefaults.shape
+            } else {
+                remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+            }
             Column(
                 modifier = modifier
                     .clip(shape)
