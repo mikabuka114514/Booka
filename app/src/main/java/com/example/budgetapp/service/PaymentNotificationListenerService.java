@@ -262,29 +262,48 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         req.realtime = true;
         req.receivedAt = now;
 
+        final boolean isBankPkg = BankAppCatalog.isBankApp(pkg);
         final boolean deferForPrimary = usedGenericSourceFallback
-                || ((gleanerEnabled || xiaoAiEnabled) && !BankAppCatalog.isBankApp(pkg));
+                || ((gleanerEnabled || xiaoAiEnabled) && !isBankPkg);
         final double checkAmount = amount;
         final int checkTxType = txType;
+        final boolean isRefundNotify = refundSuccess;
+        final String notifyCombined = combined;
         Runnable dispatch = () -> {
-            if (deferForPrimary) {
-                long checkNow = System.currentTimeMillis();
+            long checkNow = System.currentTimeMillis();
+            if (!isBankPkg) {
                 NotificationPaymentRules.CoordinationHit hit =
                         NotificationPaymentRules.matchRecentNonNotificationConfirm(
                                 pkg, checkAmount, checkTxType, checkNow);
                 if (hit != null) {
                     long ageMs = checkNow - hit.seenMs;
-                    android.util.Log.i(TAG, "skip notification via 3s coord: notifyPkg=" + pkg
+                    android.util.Log.i(TAG, "skip notification via coord: notifyPkg=" + pkg
                             + ", originPkg=" + hit.originPackage
                             + ", crossChannel=" + hit.viaChannel
+                            + ", deferred=" + deferForPrimary
                             + ", txType=" + checkTxType
                             + ", ageMs=" + ageMs);
                     log(ctx, pkg, hit.viaChannel
-                            ? "通知 3s 跨通道协同跳过：来源 " + hit.originPackage + " 已受理同通道同额确认"
-                            : "通知 3s 协同跳过：主模式已弹出同通道同额确认窗");
+                            ? "通知跨通道协同跳过：来源 " + hit.originPackage + " 已受理同通道同额确认"
+                            : "通知协同跳过：主模式已弹出同通道同额确认窗");
+                    return;
+                }
+            } else {
+                NotificationPaymentRules.CoordinationHit bankHit =
+                        NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                                notifyCombined, checkAmount, checkTxType, checkNow);
+                if (bankHit != null) {
+                    long ageMs = checkNow - bankHit.seenMs;
+                    android.util.Log.i(TAG, "skip bank notification via wallet coord: notifyPkg=" + pkg
+                            + ", originPkg=" + bankHit.originPackage
+                            + ", txType=" + checkTxType
+                            + ", ageMs=" + ageMs);
+                    log(ctx, pkg, "银行通知跨渠道协同跳过：来源 " + bankHit.originPackage + " 刚已通知同额交易");
                     return;
                 }
             }
+            NotificationPaymentRules.recordChannelNotificationConfirm(
+                    pkg, checkAmount, checkTxType, isRefundNotify, checkNow);
             AutoAccountingEngine.processAsync(ctx, req, results -> {
                 if (results == null) return;
                 for (AutoAccountingEngine.Result r : results) {

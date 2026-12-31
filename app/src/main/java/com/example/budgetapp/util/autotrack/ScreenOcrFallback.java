@@ -48,8 +48,8 @@ public final class ScreenOcrFallback {
      */
     public static final int OCR_TRIGGER_MIN_TEXT_LENGTH = 8;
 
-    /** 系统无障碍截屏调用间隔约 333ms；业务侧放宽到 600ms，避免短时间重复截屏。 */
-    private static final long MIN_REQUEST_INTERVAL_MS = 600L;
+    /** 系统无障碍截屏调用间隔：业务侧共享冷却放宽到 1500ms，避免 OCR 与无感 AI 接连截屏撞上 errorCode=3。 */
+    private static final long MIN_REQUEST_INTERVAL_MS = 1500L;
 
     /** 同一页面（包名 + Activity）的兜底冷却，防止窗口内容频繁变化时反复 OCR。 */
     private static final long SAME_PAGE_COOLDOWN_MS = 8000L;
@@ -77,6 +77,8 @@ public final class ScreenOcrFallback {
      */
     private static final java.util.List<Callback> sInFlightWaiters = new java.util.ArrayList<>();
     private static long sLastRequestTime = 0L;
+    /** 跨通道共享的最近一次 takeScreenshot 尝试时间（OCR 兜底与无感 AI 兜底共用）。 */
+    private static long sLastScreenshotAttemptElapsed = 0L;
     /** 按 pageKey 记录最近一次请求时间（有界），避免在两个非账单页之间来回切换时互相覆盖冷却槽位。 */
     private static final java.util.LinkedHashMap<String, Long> sPageTimes =
             new java.util.LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, false) {
@@ -212,7 +214,7 @@ public final class ScreenOcrFallback {
                     return true;
                 }
             }
-            if (now - sLastRequestTime < MIN_REQUEST_INTERVAL_MS) {
+            if (!isScreenshotIntervalSatisfied(now, sLastScreenshotAttemptElapsed, MIN_REQUEST_INTERVAL_MS)) {
                 Log.d(TAG, "OCR 兜底节流中（间隔不足 " + MIN_REQUEST_INTERVAL_MS + "ms）");
                 return true;
             }
@@ -239,6 +241,7 @@ public final class ScreenOcrFallback {
             sInFlightId = requestId;
             sInFlightSince = now;
             sLastRequestTime = now;
+            sLastScreenshotAttemptElapsed = now;
             if (!key.isEmpty()) sPageTimes.put(key, now);
         }
         if (expiredWaiters != null) {
@@ -530,12 +533,34 @@ public final class ScreenOcrFallback {
                     @Override
                     public void onFailure(int errorCode) {
                         Log.w(TAG, "无障碍截屏失败 errorCode=" + errorCode);
-                        // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
-                        markFailureIfCurrent(requestId, pageKey);
+                        if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                            // 系统截屏频控属于瞬时冷却，不误记 30s 页面失败退避。
+                            markSoftFailure(pageKey);
+                        } else {
+                            // FLAG_SECURE 等截屏拒绝同样计入该页失败退避（30s），不能只走 8s 冷却反复重试。
+                            markFailureIfCurrent(requestId, pageKey);
+                        }
                         logIfEnabled(service, packageName, "OCR 兜底截屏失败 errorCode=" + errorCode);
                         notifyFailureAll(requestId, callback, "无障碍截屏失败 errorCode=" + errorCode);
                     }
                 });
+    }
+
+    /** 纯函数：校验距离上一次任意无障碍截屏是否已满最小间隔。 */
+    static boolean isScreenshotIntervalSatisfied(long nowElapsedMs, long lastElapsedMs, long minIntervalMs) {
+        if (lastElapsedMs <= 0L || nowElapsedMs < lastElapsedMs) return true;
+        return nowElapsedMs - lastElapsedMs >= minIntervalMs;
+    }
+
+    /** 供无感 AI 兜底等通道共享的无障碍截屏冷却占位，防止接连 takeScreenshot 撞上 errorCode=3。 */
+    static boolean tryAcquireScreenshotSlot(long nowElapsedMs) {
+        synchronized (LOCK) {
+            if (!isScreenshotIntervalSatisfied(nowElapsedMs, sLastScreenshotAttemptElapsed, MIN_REQUEST_INTERVAL_MS)) {
+                return false;
+            }
+            sLastScreenshotAttemptElapsed = nowElapsedMs;
+            return true;
+        }
     }
 
     /** 软失败：不记 30s 失败退避，仅依赖请求时写入的同页冷却（8s）。 */

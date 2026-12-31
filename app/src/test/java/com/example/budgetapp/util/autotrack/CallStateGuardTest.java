@@ -28,4 +28,15 @@ public class CallStateGuardTest {
         assertFalse(CallStateGuard.isCallActivity(""));
         assertFalse(CallStateGuard.isCallActivity(null));
     }
+
+    @Test
+    public void audioModeCacheRefreshesAfterTtlOrClockReset() {
+        assertTrue(CallStateGuard.shouldRefreshAudioMode(1000L, -1L));
+        assertFalse(CallStateGuard.shouldRefreshAudioMode(1000L, 1000L));
+        assertFalse(CallStateGuard.shouldRefreshAudioMode(
+                1000L + CallStateGuard.AUDIO_MODE_CACHE_MS - 1L, 1000L));
+        assertTrue(CallStateGuard.shouldRefreshAudioMode(
+                1000L + CallStateGuard.AUDIO_MODE_CACHE_MS, 1000L));
+        assertTrue(CallStateGuard.shouldRefreshAudioMode(900L, 1000L));
+    }
 }

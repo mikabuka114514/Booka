@@ -151,4 +151,35 @@ public class NotificationPaymentRulesTest {
         assertTrue(NotificationPaymentRules.hasRecentNonNotificationConfirm(
                 ChannelRegistry.PKG_UNIONPAY_TSM, 50.00, 0, t0 + 3_000L));
     }
+
+    @Test
+    public void coordinatesWalletRefundOrPaymentWithExplicitChannelBankNotification() {
+        NotificationPaymentRules.resetCoordinationForTest();
+        long t0 = 300_000L;
+        // 支付宝退款通知 → 24s 后建行带「支付宝」标识的入账通知协同跳过
+        NotificationPaymentRules.recordChannelNotificationConfirm(
+                RecognitionRulePack.PKG_ALIPAY, 12.00, 1, true, t0);
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "收入提醒\n您尾号4085账户入账12.00元（支付宝）", 12.00, 1, t0 + 24_000L) != null);
+        // 银行通知未提及同渠道标识时绝不误抑
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "收入提醒\n您尾号4085账户转入12.00元", 12.00, 1, t0 + 24_000L) == null);
+        // 金额不一致或提及不同渠道时不抑制
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "收入提醒\n您尾号4085账户入账12.50元（支付宝）", 12.50, 1, t0 + 24_000L) == null);
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "收入提醒\n您尾号4085账户入账12.00元（财付通）", 12.00, 1, t0 + 24_000L) == null);
+        // 超过 30s 自动失效
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "收入提醒\n您尾号4085账户入账12.00元（支付宝）",
+                12.00, 1, t0 + NotificationPaymentRules.CHANNEL_NOTIFY_SUPPRESS_BANK_WINDOW_MS + 1L) == null);
+
+        // 非退款支出通知不抑制同金额银行入账
+        NotificationPaymentRules.recordChannelNotificationConfirm(
+                RecognitionRulePack.PKG_ALIPAY, 36.00, 0, false, t0);
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "动账提醒\n支付宝消费36.00元", 36.00, 0, t0 + 18_000L) != null);
+        assertTrue(NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                "动账提醒\n支付宝入账36.00元", 36.00, 1, t0 + 18_000L) == null);
+    }
 }

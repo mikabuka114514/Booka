@@ -10,6 +10,7 @@ import com.example.budgetapp.ai.LocalReceiptParser;
 import com.example.budgetapp.ai.OfflineScreenshotRecognizer;
 import com.example.budgetapp.ai.TransactionDraft;
 import com.example.budgetapp.database.Transaction;
+import com.example.budgetapp.recognition.CategoryTreeMapper;
 import com.example.budgetapp.recognition.DefaultCategoryRules;
 import com.example.budgetapp.util.AssistantConfig;
 import com.example.budgetapp.util.BookkeepingToastHelper;
@@ -171,6 +172,10 @@ public final class AutoAccountingEngine {
         public boolean realtime = true;
         /** 是否允许本次首轮识别调用云端 AI；自动记账来源默认关闭，确认窗 AI 按钮不经过此开关。 */
         public boolean allowAiClassification = false;
+        /** 无感 AI 兜底专用：AI 返回空数组或失败时直接静默结束，不再回退 LocalReceiptParser 硬猜低置信草稿。 */
+        public boolean skipLocalFallbackWhenAiEmpty = false;
+        /** 无感 AI 兜底专用：实时单页最多取焦点单笔交易，禁止一图拆出多笔确认弹窗。 */
+        public boolean singleBillOnly = false;
         public boolean affectsAssets = true;
         public boolean showNotification = true;
         public int assetIdHint = -1;
@@ -274,12 +279,19 @@ public final class AutoAccountingEngine {
         if (req.imageBytes != null && req.imageBytes.length > 0) {
             if (req.allowAiClassification) {
                 AutoAccountingClassifier.Classification vision =
-                        AutoAccountingClassifier.classifyImage(app, req.imageBytes, req.imageMime, req.appName);
+                        AutoAccountingClassifier.classifyImage(
+                                app, req.imageBytes, req.imageMime, req.appName, req.singleBillOnly);
                 if (vision.aiUsed && !vision.drafts.isEmpty()) {
                     aiDrafts = vision.drafts;
                     aiUsed = true;
                 } else if (!TextUtils.isEmpty(vision.error)) {
                     aiError = vision.error;
+                }
+                if (req.skipLocalFallbackWhenAiEmpty && !aiUsed) {
+                    Result r = ignored(TextUtils.isEmpty(aiError)
+                            ? "无感 AI 未识别到有效账单，已静默结束" : aiError);
+                    results.add(r);
+                    return results;
                 }
             }
             if (raw.isEmpty() && (!aiUsed || !AutoAccountingClassifier.isTextAiReady(app))) {
@@ -393,7 +405,7 @@ public final class AutoAccountingEngine {
             }
         }
 
-        boolean imageMulti = req.imageBytes != null && req.imageBytes.length > 0;
+        boolean imageMulti = req.imageBytes != null && req.imageBytes.length > 0 && !req.singleBillOnly;
         if (aiUsed && aiDrafts != null && !aiDrafts.isEmpty()) {
             List<TransactionDraft> chosen = imageMulti ? aiDrafts : Collections.singletonList(
                     pickMatchingDraft(aiDrafts, local, req));
@@ -905,12 +917,34 @@ public final class AutoAccountingEngine {
         String subCategory = trim(out.subCategory);
         Map<String, List<String>> tree = null;
         boolean categoryValid = false;
-        if (type == 2) {
+        if (type == 2 || (out.isTransfer && "内部转账".equals(category))) {
             categoryValid = true;
         } else if (type == 0 || type == 1) {
             try {
                 tree = DefaultCategoryRules.buildActiveTree(app, type);
                 categoryValid = AutoAccountingClassifier.isCategoryInTree(tree, category);
+                if (!categoryValid && tree != null && !tree.isEmpty()) {
+                    String[] mapped = CategoryTreeMapper.map(type, category, subCategory, tree);
+                    if (mapped != null && mapped.length >= 2
+                            && AutoAccountingClassifier.isCategoryInTree(tree, mapped[0])) {
+                        category = mapped[0];
+                        subCategory = mapped[1] == null ? "" : mapped[1].trim();
+                        out.category = category;
+                        out.subCategory = subCategory;
+                        categoryValid = true;
+                    } else {
+                        String[] fb = DecisionEngine.chooseFallbackCategory(type, tree);
+                        if (fb != null && fb.length >= 1
+                                && AutoAccountingClassifier.isCategoryInTree(tree, fb[0])) {
+                            category = fb[0];
+                            subCategory = fb.length >= 2 && fb[1] != null ? fb[1].trim() : "";
+                            out.category = category;
+                            out.subCategory = subCategory;
+                            out.categoryFallback = true;
+                            categoryValid = true;
+                        }
+                    }
+                }
             } catch (Throwable ignored) {}
         }
         boolean fallback = out.categoryFallback || (type != 2 && AutoAccountingClassifier.isFallbackBucket(app, type, category, subCategory));

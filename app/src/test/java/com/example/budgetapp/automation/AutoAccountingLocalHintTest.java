@@ -25,4 +25,16 @@ public class AutoAccountingLocalHintTest {
     @Test public void returnsEmptyWhenNothingUseful() {
         assertEquals("", AutoAccountingClassifier.buildLocalHint(-1, null, null, 0d, " ", null));
     }
+
+    @Test public void imagePromptEnforcesSingleBillAndAntiFalseAmountRules() {
+        String single = AutoAccountingClassifier.buildImagePrompt("支付宝", true);
+        assertTrue(single.contains("只识别当前页面焦点的一笔已完成交易"));
+        assertTrue(single.contains("12306"));
+        assertTrue(single.contains("原价"));
+        assertTrue(single.contains("待付款"));
+
+        String multi = AutoAccountingClassifier.buildImagePrompt("相册", false);
+        assertTrue(multi.contains("若截图含多条完整交易"));
+        assertTrue(multi.contains("12306"));
+    }
 }

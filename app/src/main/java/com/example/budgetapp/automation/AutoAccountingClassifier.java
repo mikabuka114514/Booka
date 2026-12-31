@@ -175,6 +175,11 @@ public final class AutoAccountingClassifier {
 
     public static Classification classifyImage(Context context, byte[] imageBytes, String mimeType,
                                                String sourceApp) {
+        return classifyImage(context, imageBytes, mimeType, sourceApp, false);
+    }
+
+    public static Classification classifyImage(Context context, byte[] imageBytes, String mimeType,
+                                               String sourceApp, boolean singleBillOnly) {
         Classification out = new Classification();
         if (!isVisionAiReady(context)) {
             out.error = "视觉 AI 未配置";
@@ -185,12 +190,7 @@ public final class AutoAccountingClassifier {
                 out.error = "图片为空";
                 return out;
             }
-            StringBuilder prompt = new StringBuilder();
-            prompt.append("请识别这张截图或凭证中的账单并分类。");
-            if (!TextUtils.isEmpty(sourceApp)) prompt.append(" 来源：").append(sourceApp.trim()).append("。");
-            prompt.append("\n若截图含多条完整交易，逐条返回 JSON；若只是一条账单，返回单元素数组；非账单返回 []。");
-            prompt.append("\n必须给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；有明确标签才填写每笔交易对应的 ID，无法区分时留空。");
-            prompt.append("\n无法看清的字段不要编造，降低 confidence。");
+            StringBuilder prompt = new StringBuilder(buildImagePrompt(sourceApp, singleBillOnly));
             appendHistory(prompt, context, "", "", -1);
             AiAccountingClient client = new AiAccountingClient();
             client.setConfig(AiConfig.load(context));
@@ -210,6 +210,25 @@ public final class AutoAccountingClassifier {
             out.error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             return out;
         }
+    }
+
+    /** 构建视觉识别提示词（包内可见，便于 JVM 单测）。 */
+    static String buildImagePrompt(String sourceApp, boolean singleBillOnly) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("请识别这张截图或凭证中的账单并分类。");
+        if (sourceApp != null && !sourceApp.trim().isEmpty()) {
+            prompt.append(" 来源：").append(sourceApp.trim()).append("。");
+        }
+        if (singleBillOnly) {
+            prompt.append("\n只识别当前页面焦点的一笔已完成交易，返回单元素数组；若无法确认焦点实付金额、存在多笔混杂流水无法区分焦点，或不是已完成账单，返回 []。");
+        } else {
+            prompt.append("\n若截图含多条完整交易，逐条返回 JSON；若只是一条账单，返回单元素数组；非账单返回 []。");
+        }
+        prompt.append("\n硬约束：amount 必须取真实成交/实付/实收/退款金额，绝不能把原价/划线价/优惠前金额/立减抵扣/账户余额/可用额度/累计收益/积分/订单号/流水号/手机号/车次号/商户编号/12306 当作 amount。");
+        prompt.append("\n聊天/广告/新闻/商品详情/首页卡片/账单列表/历史汇总/待付款/支付中/已取消/未确认完成页一律返回 []。");
+        prompt.append("\n必须给出 merchant、summary、amount、time、dateExplicit、type、category、subCategory、confidence、reason、candidates、status、orderId、transactionId；有明确标签才填写每笔交易对应的 ID，无法区分时留空。");
+        prompt.append("\n无法看清的字段不要编造，降低 confidence。");
+        return prompt.toString();
     }
 
     public interface ProgressListener {

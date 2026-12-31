@@ -454,4 +454,117 @@ class LocalReceiptParserTest {
             CategoryPresetDefinitions.getPresetIncomeTree(),
         ).isEmpty())
     }
+
+    @Test
+    fun ignoresStandaloneUnsignedIntegersLike12306() {
+        val only12306 = LocalReceiptParser.parseWithCategories(
+            "支付成功\n12306\n订单详情",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertTrue("纯整数 12306 不能误识为金额: $only12306", only12306.isEmpty())
+
+        val withRealAmount = LocalReceiptParser.parseWithCategories(
+            "支付成功\n12306\n实付金额\n29.50\n交易时间 2026-12-31 12:30:00",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertEquals(1, withRealAmount.size)
+        assertEquals(29.50, withRealAmount[0].amount, 0.001)
+    }
+
+    @Test
+    fun rejectsSpeedTestAndOtherNonBillPagesWithoutBillSignal() {
+        val speedTestText = """
+            Current network speed:50Mbps ~ 100Mbps,More than 20% of users the world!
+            Tips: AI speed test has shortened the speed test
+            duration
+            by 1s.
+            7.88
+            Download/
+            MB/s
+            Data used: 56 MB
+            9.40
+            Upload/MB/s
+            Data used: 72 MB
+            Latency/ms
+            18.0
+            Jitter/ms
+            14.0
+            Packet loss/%
+            0.0
+        """.trimIndent()
+        val speedDrafts = LocalReceiptParser.parseWithCategories(
+            speedTestText,
+            expenseCategories,
+            incomeCategories,
+        )
+        assertTrue("测速页不应误识别为账单: $speedDrafts", speedDrafts.isEmpty())
+
+        val nonBillNumeric = """
+            系统版本信息
+            单元 3
+            元素评分
+            7.88
+            12.34
+        """.trimIndent()
+        assertTrue(
+            "无货币/账单上下文的纯数字页不应误识别（含「单元/元素」字样）",
+            LocalReceiptParser.parseWithCategories(nonBillNumeric, expenseCategories, incomeCategories).isEmpty(),
+        )
+    }
+
+    @Test
+    fun skipsBareNumbersAdjacentToNonAmountUnitsEvenWithBillSignal() {
+        val text = """
+            支付说明
+            7.88
+            Download/
+            MB/s
+            9.40
+            Upload/MB/s
+            Latency/ms
+            18.0
+            Packet loss/%
+            0.0
+        """.trimIndent()
+        val drafts = LocalReceiptParser.parseWithCategories(text, expenseCategories, incomeCategories)
+        assertTrue("邻接非金额计量单位的裸数字不应被选为金额: $drafts", drafts.isEmpty())
+
+        val withRealAmount = """
+            支付成功
+            中国联通 宽带500Mbps
+            59.00
+            优惠20%
+            38.00
+        """.trimIndent()
+        val telecomDrafts = LocalReceiptParser.parseWithCategories(withRealAmount, expenseCategories, incomeCategories)
+        assertEquals(1, telecomDrafts.size)
+        assertEquals(59.00, telecomDrafts[0].amount, 0.001)
+    }
+
+    @Test
+    fun keepsMinimalOfflineBillSignalsWorking() {
+        val expense = LocalReceiptParser.parseWithCategories("支出\n35.50", expenseCategories, incomeCategories)
+        assertEquals(1, expense.size)
+        assertEquals(0, expense[0].type)
+        assertEquals(35.50, expense[0].amount, 0.001)
+
+        val income = LocalReceiptParser.parseWithCategories("收入\n+200.00", expenseCategories, incomeCategories)
+        assertEquals(1, income.size)
+        assertEquals(1, income[0].type)
+        assertEquals(200.00, income[0].amount, 0.001)
+
+        val group = LocalReceiptParser.parseWithCategories("群收款\n已支付 25.00", expenseCategories, incomeCategories)
+        assertEquals(1, group.size)
+        assertEquals(25.00, group[0].amount, 0.001)
+
+        val currencyOnly = LocalReceiptParser.parseWithCategories("¥35.50", expenseCategories, incomeCategories)
+        assertEquals(1, currencyOnly.size)
+        assertEquals(35.50, currencyOnly[0].amount, 0.001)
+
+        val rmbOnly = LocalReceiptParser.parseWithCategories("RMB 18.80", expenseCategories, incomeCategories)
+        assertEquals(1, rmbOnly.size)
+        assertEquals(18.80, rmbOnly[0].amount, 0.001)
+    }
 }

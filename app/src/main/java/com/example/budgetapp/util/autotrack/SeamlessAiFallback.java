@@ -44,6 +44,12 @@ public final class SeamlessAiFallback {
 
     /** 同一页面两次 AI 兜底触发的最小间隔。 */
     public static final long SAME_PAGE_COOLDOWN_MS = 20_000L;
+    /** 同页面 AI 兜底未识别出有效账单后的退避时长。 */
+    public static final long EMPTY_RESULT_BACKOFF_MS = 60_000L;
+    /** 同包名主链路刚弹出确认窗后，抑制无感 AI 兜底追触发的窗口。 */
+    public static final long RECENT_CONFIRM_SUPPRESS_MS = 10_000L;
+    /** 同包名不同页面类名（如 hidden_root 与 ocr_failed）连续触发 AI 兜底的最小间隔。 */
+    public static final long PACKAGE_MIN_COOLDOWN_MS = 10_000L;
     private static final int MAX_TRACKED_PAGES = 12;
     private static final long IN_FLIGHT_TIMEOUT_MS = 25_000L;
     private static final int MAX_IMAGE_SIDE = 1280;
@@ -59,6 +65,27 @@ public final class SeamlessAiFallback {
     private static boolean sInFlight = false;
     private static long sInFlightSince = 0L;
     private static final LinkedHashMap<String, Long> sPageTimes =
+            new LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_TRACKED_PAGES;
+                }
+            };
+    private static final LinkedHashMap<String, Long> sPageCooldownUntil =
+            new LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_TRACKED_PAGES;
+                }
+            };
+    private static final LinkedHashMap<String, Long> sRecentConfirmByPackage =
+            new LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_TRACKED_PAGES;
+                }
+            };
+    private static final LinkedHashMap<String, Long> sRecentTriggerByPackage =
             new LinkedHashMap<String, Long>(MAX_TRACKED_PAGES + 1, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
@@ -100,6 +127,29 @@ public final class SeamlessAiFallback {
         return nowElapsed - lastAttemptElapsed >= cooldownMs;
     }
 
+    /** 记录某包名刚已命中并请求弹出确认窗，短窗内抑制无感 AI 兜底追触发。 */
+    public static void notePackageConfirmed(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) return;
+        long now = SystemClock.elapsedRealtime();
+        synchronized (LOCK) {
+            sRecentConfirmByPackage.put(packageName.trim(), now);
+        }
+    }
+
+    /** 纯函数：同包名刚命中确认窗或刚触发过无感 AI 兜底时抑制重复触发。 */
+    static boolean shouldSuppressForPackage(long nowElapsed,
+                                            long lastConfirmElapsed,
+                                            long lastTriggerElapsed,
+                                            long confirmWindowMs,
+                                            long pkgCooldownMs) {
+        if (lastConfirmElapsed > 0L && nowElapsed >= lastConfirmElapsed
+                && nowElapsed - lastConfirmElapsed < confirmWindowMs) {
+            return true;
+        }
+        return lastTriggerElapsed > 0L && nowElapsed >= lastTriggerElapsed
+                && nowElapsed - lastTriggerElapsed < pkgCooldownMs;
+    }
+
     static String normalizeKey(String packageName, String pageKey) {
         String pkg = packageName == null ? "" : packageName.trim();
         String page = pageKey == null ? "" : pageKey.trim();
@@ -124,6 +174,7 @@ public final class SeamlessAiFallback {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
         if (!ScreenOcrFallback.canCaptureScreen(service)) return false;
 
+        final String pkgKey = packageName.trim();
         final String key = normalizeKey(packageName, pageKey);
         final long now = SystemClock.elapsedRealtime();
         final long inFlightSince;
@@ -132,15 +183,35 @@ public final class SeamlessAiFallback {
                 sInFlight = false;
                 sInFlightSince = 0L;
             }
+            Long lastConfirm = sRecentConfirmByPackage.get(pkgKey);
+            Long lastPkgTrigger = sRecentTriggerByPackage.get(pkgKey);
+            if (shouldSuppressForPackage(now,
+                    lastConfirm == null ? 0L : lastConfirm,
+                    lastPkgTrigger == null ? 0L : lastPkgTrigger,
+                    RECENT_CONFIRM_SUPPRESS_MS,
+                    PACKAGE_MIN_COOLDOWN_MS)) {
+                Log.d(TAG, "AI 兜底因同包名刚已确认或刚触发而跳过：" + pkgKey);
+                return true;
+            }
+            Long cooldownUntil = sPageCooldownUntil.get(key);
+            if (cooldownUntil != null && now < cooldownUntil) {
+                Log.d(TAG, "AI 兜底空结果退避中：" + key);
+                return true;
+            }
             Long last = sPageTimes.get(key);
             if (!shouldAttempt(true, true, true, sInFlight, now,
                     last == null ? 0L : last, SAME_PAGE_COOLDOWN_MS)) {
                 Log.d(TAG, "AI 兜底冷却或已有任务在途：" + key);
                 return true;
             }
+            if (!ScreenOcrFallback.tryAcquireScreenshotSlot(now)) {
+                Log.d(TAG, "AI 兜底等待共享截屏冷却：" + key);
+                return true;
+            }
             sInFlight = true;
             sInFlightSince = now;
             sPageTimes.put(key, now);
+            sRecentTriggerByPackage.put(pkgKey, now);
             inFlightSince = now;
         }
         performHaptic(app);
@@ -163,7 +234,7 @@ public final class SeamlessAiFallback {
                                 logIfEnabled(app, packageName, "无感 AI 兜底截屏失败，静默放弃");
                                 return;
                             }
-                            submitToEngine(service, app, packageName, appName, bytes, triggerSource);
+                            submitToEngine(service, app, packageName, appName, key, bytes, triggerSource);
                         }
 
                         @Override
@@ -251,6 +322,7 @@ public final class SeamlessAiFallback {
                                        final Context app,
                                        final String packageName,
                                        final String appName,
+                                       final String pageKey,
                                        final byte[] imageBytes,
                                        final String triggerSource) {
         try {
@@ -262,6 +334,8 @@ public final class SeamlessAiFallback {
             req.imageBytes = imageBytes;
             req.imageMime = "image/jpeg";
             req.allowAiClassification = true;
+            req.skipLocalFallbackWhenAiEmpty = true;
+            req.singleBillOnly = true;
             req.realtime = true;
             req.showNotification = false;
             req.receivedAt = System.currentTimeMillis();
@@ -285,6 +359,9 @@ public final class SeamlessAiFallback {
                     final boolean failed = aiFailed;
                     final String failReason = reason;
                     if (items.isEmpty()) {
+                        synchronized (LOCK) {
+                            sPageCooldownUntil.put(pageKey, SystemClock.elapsedRealtime() + EMPTY_RESULT_BACKOFF_MS);
+                        }
                         // 未识别出有效账单：静默收起，不打扰用户
                         logIfEnabled(app, packageName,
                                 "无感 AI 兜底未识别到有效账单，已静默结束"

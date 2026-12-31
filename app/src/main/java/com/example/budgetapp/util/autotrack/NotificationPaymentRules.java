@@ -22,6 +22,8 @@ public final class NotificationPaymentRules {
     public static final long DELAY_WAIT_MS = 3_000L;
     /** 无障碍确认窗弹出后抑制同通道同额同方向裸通知的窗口（毫秒）。 */
     public static final long A11Y_SUPPRESS_NOTIFY_WINDOW_MS = 6_000L;
+    /** 支付钱包通知派发后，抑制同金额且文本明确提及同渠道的银行动账通知窗口（毫秒）。 */
+    public static final long CHANNEL_NOTIFY_SUPPRESS_BANK_WINDOW_MS = 30_000L;
     private static final int MAX_RECENT_CONFIRMS = 32;
 
     // 支付宝通知规则
@@ -76,10 +78,32 @@ public final class NotificationPaymentRules {
         }
     }
 
+    private static final class ChannelNotifyEntry {
+        final long seenMs;
+        final String originPackage;
+        final int txType;
+        final boolean isRefund;
+
+        ChannelNotifyEntry(long seenMs, String originPackage, int txType, boolean isRefund) {
+            this.seenMs = seenMs;
+            this.originPackage = originPackage;
+            this.txType = txType;
+            this.isRefund = isRefund;
+        }
+    }
+
     private static final Map<String, CoordinationHit> RECENT_NON_NOTIFY_CONFIRMS =
             new LinkedHashMap<String, CoordinationHit>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, CoordinationHit> eldest) {
+                    return size() > MAX_RECENT_CONFIRMS;
+                }
+            };
+
+    private static final Map<String, ChannelNotifyEntry> RECENT_CHANNEL_NOTIFY_CONFIRMS =
+            new LinkedHashMap<String, ChannelNotifyEntry>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, ChannelNotifyEntry> eldest) {
                     return size() > MAX_RECENT_CONFIRMS;
                 }
             };
@@ -356,9 +380,58 @@ public final class NotificationPaymentRules {
         }
     }
 
+    /** 支付钱包通知派发后登记（仅支付宝/微信/云闪付），供后续带同渠道标识的银行动账通知短窗协同去重。 */
+    public static void recordChannelNotificationConfirm(
+            String packageName, double amount, int txType, boolean isRefund, long nowMs) {
+        if (packageName == null || !Double.isFinite(amount) || amount <= 0d) return;
+        String channel = PaymentSourceAppTracker.channelFromPackage(packageName.trim());
+        if (channel.isEmpty()) return;
+        String key = channel + "|" + Math.round(amount * 100d);
+        synchronized (RECENT_CHANNEL_NOTIFY_CONFIRMS) {
+            evictExpiredChannelNotifyLocked(nowMs);
+            RECENT_CHANNEL_NOTIFY_CONFIRMS.put(
+                    key, new ChannelNotifyEntry(nowMs, packageName.trim(), txType, isRefund));
+        }
+    }
+
+    /** 银行动账通知仅在文案明确提及同支付渠道、同金额且同方向（或钱包退款→银行入账）时匹配 30s 协同。 */
+    public static CoordinationHit matchRecentChannelNotificationForBank(
+            String notificationText, double amount, int txType, long nowMs) {
+        if (!Double.isFinite(amount) || amount <= 0d) return null;
+        String channel = resolvePaymentChannel(notificationText);
+        if (channel.isEmpty()) return null;
+        String key = channel + "|" + Math.round(amount * 100d);
+        synchronized (RECENT_CHANNEL_NOTIFY_CONFIRMS) {
+            evictExpiredChannelNotifyLocked(nowMs);
+            ChannelNotifyEntry entry = RECENT_CHANNEL_NOTIFY_CONFIRMS.get(key);
+            if (entry == null || nowMs < entry.seenMs
+                    || nowMs - entry.seenMs > CHANNEL_NOTIFY_SUPPRESS_BANK_WINDOW_MS) {
+                return null;
+            }
+            boolean sameDirection = entry.txType == txType;
+            boolean refundToIncome = entry.isRefund && txType == 1;
+            if (!sameDirection && !refundToIncome) return null;
+            return new CoordinationHit(entry.seenMs, entry.originPackage, true);
+        }
+    }
+
+    private static void evictExpiredChannelNotifyLocked(long nowMs) {
+        Iterator<Map.Entry<String, ChannelNotifyEntry>> it = RECENT_CHANNEL_NOTIFY_CONFIRMS.entrySet().iterator();
+        while (it.hasNext()) {
+            ChannelNotifyEntry entry = it.next().getValue();
+            if (entry == null || nowMs < entry.seenMs
+                    || nowMs - entry.seenMs > CHANNEL_NOTIFY_SUPPRESS_BANK_WINDOW_MS) {
+                it.remove();
+            }
+        }
+    }
+
     public static void resetCoordinationForTest() {
         synchronized (RECENT_NON_NOTIFY_CONFIRMS) {
             RECENT_NON_NOTIFY_CONFIRMS.clear();
+        }
+        synchronized (RECENT_CHANNEL_NOTIFY_CONFIRMS) {
+            RECENT_CHANNEL_NOTIFY_CONFIRMS.clear();
         }
     }
 

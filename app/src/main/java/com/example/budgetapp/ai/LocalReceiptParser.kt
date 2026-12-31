@@ -8,9 +8,11 @@ import com.example.budgetapp.recognition.ExplicitCategoryRules
 import com.example.budgetapp.recognition.LocalAutoTrackRulePack
 import com.example.budgetapp.recognition.CategoryTreeMapper
 import com.example.budgetapp.recognition.RecognitionRulePack
+import com.example.budgetapp.util.autotrack.BillVocabulary
 import com.example.budgetapp.util.autotrack.DecisionEngine
 import com.example.budgetapp.util.autotrack.LabelValueExtractor
 import com.example.budgetapp.util.autotrack.MerchantNameFilter
+import com.example.budgetapp.util.autotrack.UnifiedPipelinePrefilter
 import java.util.Calendar
 import kotlin.math.abs
 
@@ -34,6 +36,14 @@ object LocalReceiptParser {
     private val trailingParenRegex = Regex("""\s*[（(].*?[）)]\s*$""")
     private val trailingDoubleSpaceRegex = Regex("""\s{2,}.*$""")
     private val strictGroupedAmountRegex = Regex("""^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$""")
+    private val currencySignalRegex = Regex(
+        """[¥￥]|(?<![A-Za-z])(?:RMB|CNY)(?![A-Za-z])|\d\s*(?:元|块)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val nonAmountUnitRegex = Regex(
+        """(?<![A-Za-z0-9])(?:[KMGT]?B/s|[KMG]?bps|ms|[KMG]?Hz|dBm|fps|px|°C|℃)(?![A-Za-z])|(?<![A-Za-z0-9])(?<!\d\s)[KMGT]B(?![A-Za-z])|/%|(?:^|[\s(（])%(?:$|[\s)）])""",
+        RegexOption.IGNORE_CASE,
+    )
     /** 独立成行的带正号金额（如支付宝收入明细里的「+0.02」），用于无强收入短语时判方向。 */
     private val explicitPositiveAmountLineRegex = Regex(
         """^(?:[+＋]\s*(?:[¥￥]\s*)?\d[0-9,]*(?:\.\d{1,2})?\s*元?|[¥￥]\s*[+＋]\s*\d[0-9,]*(?:\.\d{1,2})?\s*元?)$"""
@@ -52,6 +62,10 @@ object LocalReceiptParser {
     private val expenseKeywords = listOf(
         "实付", "实付款", "合计", "总计", "应付", "支付金额", "付款金额", "交易金额",
         "订单金额", "收款金额", "到账金额", "退款金额", "消费金额", "金额", "付款成功", "支付成功",
+    )
+    private val offlineBillContextKeywords = listOf(
+        "账单", "交易", "支付", "付款", "收款", "转账", "退款", "消费", "充值", "提现",
+        "红包", "金额", "实付", "实收", "合计", "总计", "应付", "到账", "计入收支",
     )
     private val amountNoiseKeywords = listOf(
         "优惠", "立减", "折扣", "原价", "红包", "满减", "手续费", "余额", "可用额度", "积分",
@@ -188,6 +202,8 @@ object LocalReceiptParser {
     ): List<TransactionDraft> {
         val text = normalize(rawText)
         if (text.isBlank()) return emptyList()
+        val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (!hasBillSignal(text, lines)) return emptyList()
 
         val income = isIncome(text)
         // 群收款详情页优先取主状态「已支付/待支付」金额，避免把群收款总额「共¥240」当成本人支付金额。
@@ -285,6 +301,32 @@ object LocalReceiptParser {
             .trim()
     }
 
+    private fun hasBillSignal(text: String, lines: List<String>): Boolean {
+        if (currencySignalRegex.containsMatchIn(text)) return true
+        if (UnifiedPipelinePrefilter.shouldSubmitParse(null, text, lines, lines)) return true
+        if (BillVocabulary.containsAny(text, BillVocabulary.DIRECTION_WORDS)) return true
+        return offlineBillContextKeywords.any { text.contains(it) }
+    }
+
+    private fun hasAdjacentNonAmountUnit(lines: List<String>, index: Int): Boolean {
+        val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+        if (nonAmountUnitRegex.containsMatchIn(prevLine)) return true
+        var nextIndex = index + 1
+        while (nextIndex < lines.size && lines[nextIndex].isBlank()) nextIndex++
+        if (nextIndex >= lines.size) return false
+        val nextLine = lines[nextIndex].trim()
+        if (nonAmountUnitRegex.containsMatchIn(nextLine)) return true
+        // 处理 OCR 将「Download/MB/s」拆成「Download/」+「MB/s」两行的场景。
+        if (nextLine.endsWith("/")) {
+            var next2Index = nextIndex + 1
+            while (next2Index < lines.size && lines[next2Index].isBlank()) next2Index++
+            if (next2Index < lines.size && nonAmountUnitRegex.containsMatchIn(lines[next2Index].trim())) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun isIncome(text: String): Boolean {
         // 强收支方向词集中在 RecognitionRulePack：先剔除整行 UI 噪声（截图里的「我的消费图鉴」含「消费」、
         // 「计入收支」含「收支」），再做判定，避免把收入误判为支出。
@@ -344,13 +386,28 @@ object LocalReceiptParser {
                     parseAmount(match.groupValues[1])?.let { candidates += it to match.range.first }
                 }
             }
+            val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()
             if (candidates.isEmpty()) {
                 // OCR 经常把 ¥ 识别成 "-" 或直接漏掉；同时金额常被单独拆成一行。
-                // 仅当整行除了金额与货币符号外没有别的文字时，才把它当作金额候选。
+                // 仅当整行除了金额与货币符号外没有别的文字，且至少带货币符号/元/正负号/小数点之一时，
+                // 才把它当作金额候选，避免把「12306」等纯无符号整数误识为金额。
+                val hasCurrencyMarker = line.contains('¥') || line.contains('￥')
+                    || line.contains("RMB", ignoreCase = true) || line.contains("CNY", ignoreCase = true)
+                    || line.contains('元')
+                val prevIsAmountLabel = expenseKeywords.any { prevLine.contains(it) } ||
+                    RecognitionRulePack.containsStrongDirectionKeyword(prevLine)
                 val compactAmount = line.replace("¥", "").replace("￥", "")
                     .replace("RMB", "", ignoreCase = true).replace("CNY", "", ignoreCase = true)
                     .replace("元", "").replace(" ", "").replace("，", ",")
-                if (compactAmount.length in 1..16 &&
+                val hasSign = compactAmount.startsWith('+')
+                    || compactAmount.startsWith('-')
+                    || compactAmount.startsWith('−')
+                val hasDecimal = compactAmount.contains('.')
+                val skipForNonAmountUnit = !hasCurrencyMarker && !hasAmountLabel && !prevIsAmountLabel &&
+                    hasAdjacentNonAmountUnit(lines, index)
+                if (!skipForNonAmountUnit &&
+                    (hasCurrencyMarker || hasSign || hasDecimal) &&
+                    compactAmount.length in 1..16 &&
                     Regex("""^[+\-−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$""").matches(compactAmount)
                 ) {
                     parseAmount(compactAmount)?.let { candidates += it to 0 }
@@ -362,7 +419,6 @@ object LocalReceiptParser {
             // OCR 会把「支付方式」标签和右侧卡信息拆成上下两行，卡信息行末尾可能黏着「付款¥1.45」，
             // 该内嵌金额不是订单金额，重罚让独立的主金额（如「-4.45」）胜出；无其它候选时仍兜底可用。
             val compactLine = line.trimStart()
-            val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()
             val paymentMethodLabels = listOf("支付方式", "付款方式", "收款方式", "交易方式", "支付工具", "付款卡", "收款账户")
             val isPaymentMethodAmount = paymentMethodLabels.any { compactLine.startsWith(it) } ||
                 prevLine in paymentMethodLabels

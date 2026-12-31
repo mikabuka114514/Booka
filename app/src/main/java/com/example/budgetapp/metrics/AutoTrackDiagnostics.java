@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * 同时保留「最近一次扫描」快照与「最近一分钟事件/扫描频率」，供设置页诊断面板展示与一键复制脱敏摘要。</p>
  *
  * <p>性能：计数先聚合在内存，最多延迟 {@link #FLUSH_DELAY_MS} 合并落盘一次，
- * 避免高频页面每次扫描多次整包 JSON 序列化/写盘；进程被杀最多丢失最后 1.5s 计数。</p>
+ * 避免高频页面每次扫描多次整包 JSON 序列化/写盘；进程被杀最多丢失最后 30s 计数。</p>
  */
 public final class AutoTrackDiagnostics {
 
@@ -43,7 +43,7 @@ public final class AutoTrackDiagnostics {
     private static final int MAX_CHANNELS = 30;
     private static final int MAX_REJECT_KEYS_PER_CHANNEL = 12;
     private static final int MAX_REASON_LEN = 40;
-    private static final long FLUSH_DELAY_MS = 1500L;
+    private static final long FLUSH_DELAY_MS = 30_000L;
     /** 超过该时长未活跃的渠道在下次加载时自动清理，避免陈旧数据长期干扰判断。 */
     public static final long INACTIVE_TTL_MS = 14L * 24L * 60L * 60L * 1000L;
     /** 与 accessibility_service_config.xml 中 notificationTimeout 保持一致，仅用于摘要展示。 */

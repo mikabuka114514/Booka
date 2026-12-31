@@ -165,6 +165,10 @@ public class SelectToSpeakService extends AccessibilityService {
 
     /** 最近一分钟窗口内的事件回调数与实际扫描次数（仅用于诊断统计，无额外存储）。 */
     private static final long RATE_WINDOW_MS = 60_000L;
+    private static final long SKIP_LOG_THROTTLE_MS = 5_000L;
+    private static final java.util.Map<String, Long> SKIP_LOG_LAST_TIMES = new java.util.HashMap<>();
+    private android.content.BroadcastReceiver screenWakeReceiver;
+    private boolean screenWakeReceiverRegistered = false;
     private final java.util.concurrent.atomic.AtomicInteger eventCountMinute =
             new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger scanCountMinute =
@@ -1325,6 +1329,78 @@ public class SelectToSpeakService extends AccessibilityService {
             Log.e(TAG, "Service init failed", e);
         }
         restoreConfirmationRecovery(getApplicationContext());
+        registerScreenWakeReceiver();
+    }
+
+    private void registerScreenWakeReceiver() {
+        if (screenWakeReceiverRegistered) return;
+        try {
+            if (screenWakeReceiver == null) {
+                screenWakeReceiver = new android.content.BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, Intent intent) {
+                        if (intent == null) return;
+                        String action = intent.getAction();
+                        if (!Intent.ACTION_SCREEN_ON.equals(action)
+                                && !Intent.ACTION_USER_PRESENT.equals(action)) {
+                            return;
+                        }
+                        if (!isScreenReadyForConfirm(context)) return;
+                        synchronized (PENDING_CONFIRM_LOCK) {
+                            if (PENDING_CONFIRM_QUEUE.isEmpty()) return;
+                        }
+                        scheduleNextPendingConfirmation();
+                    }
+                };
+            }
+            android.content.IntentFilter filter = new android.content.IntentFilter();
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenWakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenWakeReceiver, filter);
+            }
+            screenWakeReceiverRegistered = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "registerScreenWakeReceiver failed", t);
+        }
+    }
+
+    private void unregisterScreenWakeReceiver() {
+        if (!screenWakeReceiverRegistered || screenWakeReceiver == null) return;
+        try {
+            unregisterReceiver(screenWakeReceiver);
+        } catch (Throwable ignored) {
+        } finally {
+            screenWakeReceiverRegistered = false;
+        }
+    }
+
+    private static boolean isScreenReadyForConfirm(Context context) {
+        if (context == null) return true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) context.getApplicationContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) return false;
+            android.app.KeyguardManager km = (android.app.KeyguardManager) context.getApplicationContext()
+                    .getSystemService(Context.KEYGUARD_SERVICE);
+            return km == null || !km.isKeyguardLocked();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static boolean shouldLogSkipThrottled(String key) {
+        long now = SystemClock.elapsedRealtime();
+        synchronized (SKIP_LOG_LAST_TIMES) {
+            Long last = SKIP_LOG_LAST_TIMES.get(key);
+            if (last != null && now >= last && now - last < SKIP_LOG_THROTTLE_MS) {
+                return false;
+            }
+            SKIP_LOG_LAST_TIMES.put(key, now);
+            return true;
+        }
     }
 
     @Override
@@ -3323,6 +3399,7 @@ public class SelectToSpeakService extends AccessibilityService {
     public static void openConfirmPopup(
             Context context, com.example.budgetapp.util.autotrack.AutoTrackConfirmItem item) {
         if (context == null || item == null) return;
+        com.example.budgetapp.util.autotrack.SeamlessAiFallback.notePackageConfirmed(item.packageName);
         if (!"NOTIFICATION".equalsIgnoreCase(item.sourceKind)) {
             String channelHint = ((item.payMethodRaw == null ? "" : item.payMethodRaw)
                     + " " + (item.appName == null ? "" : item.appName)).trim();
@@ -3345,6 +3422,7 @@ public class SelectToSpeakService extends AccessibilityService {
         long sinceLaunchSnapshot = 0L;
         int pendingCount = 0;
         boolean suppressed = false;
+        boolean screenReady = isScreenReadyForConfirm(appContext);
         synchronized (PENDING_CONFIRM_LOCK) {
             if (isSamePagePromptSuppressed(appContext, promptSig, suppressTtlMs, nowElapsed)) {
                 suppressed = true;
@@ -3358,7 +3436,7 @@ public class SelectToSpeakService extends AccessibilityService {
                 launchBlockedSnapshot = confirmLaunchBlocked;
                 sinceLaunchSnapshot = nowElapsed - lastWindowLaunchTime;
                 slotBusy = stateActiveSnapshot || activityVisibleSnapshot || windowShowingSnapshot;
-                boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty();
+                boolean currentDraftActive = slotBusy || !PENDING_CONFIRM_QUEUE.isEmpty() || !screenReady;
                 if (currentDraftActive) {
                     if (promptSig.equals(activeConfirmPromptSignature)
                             || PENDING_CONFIRM_QUEUE.contains(promptSig)) {
@@ -3397,9 +3475,13 @@ public class SelectToSpeakService extends AccessibilityService {
                         + ", canOverlay=" + canOverlay + "）");
                 logConfirmFlow(appContext, item, "openConfirmPopup 入队：待处理 " + pendingCount + " 笔");
                 if (!slotBusy) {
-                    // 防止无活动弹窗时队列被残留项永久堵死，立即调度消费队头。
-                    Log.i(TAG, "openConfirmPopup: 当前无活动弹窗，立即调度消费待确认队列");
-                    scheduleNextPendingConfirmation();
+                    if (screenReady) {
+                        // 防止无活动弹窗时队列被残留项永久堵死，立即调度消费队头。
+                        Log.i(TAG, "openConfirmPopup: 当前无活动弹窗，立即调度消费待确认队列");
+                        scheduleNextPendingConfirmation();
+                    } else {
+                        Log.i(TAG, "openConfirmPopup: 当前息屏或锁屏，账单已入队待亮屏解锁后展示");
+                    }
                 } else {
                     boolean needHandleRestore = stateActiveSnapshot
                             && !activityVisibleSnapshot
@@ -3447,6 +3529,14 @@ public class SelectToSpeakService extends AccessibilityService {
     }
 
     private static void dispatchNextPendingConfirmation() {
+        Context ctxCheck;
+        synchronized (PENDING_CONFIRM_LOCK) {
+            ctxCheck = pendingConfirmContext;
+        }
+        if (ctxCheck != null && !isScreenReadyForConfirm(ctxCheck)) {
+            Log.d(TAG, "dispatchNextPendingConfirmation: 当前息屏或锁屏，暂缓拉起确认弹窗");
+            return;
+        }
         Context appContext;
         AutoTrackConfirmQueue.Entry entry;
         synchronized (PENDING_CONFIRM_LOCK) {
@@ -6134,7 +6224,9 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.autotrack.TransactionStatusResolver.resolve(evidence.toString());
         if (!com.example.budgetapp.util.autotrack.TransactionStatusResolver.isTerminalSuccess(status)) {
             // 支付密码 / 确认付款页只证明用户正在付款，不能当成已完成的交易。
-            Log.i(TAG, "拼多多付款确认页未出现终态成功，跳过记账候选");
+            if (shouldLogSkipThrottled("pdd_prepay")) {
+                Log.i(TAG, "拼多多付款确认页未出现终态成功，跳过记账候选");
+            }
             return true;
         }
         return false;
@@ -7031,7 +7123,9 @@ public class SelectToSpeakService extends AccessibilityService {
                 com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.parse(lines);
         if (parsed == null) {
             if (com.example.budgetapp.util.autotrack.PinduoduoOrderDetailParser.looksLikeOrderDetailPage(lines)) {
-                Log.i(TAG, "拼多多订单详情未满足状态或唯一实付金额条件，跳过记账候选");
+                if (shouldLogSkipThrottled("pdd_order_detail")) {
+                    Log.i(TAG, "拼多多订单详情未满足状态或唯一实付金额条件，跳过记账候选");
+                }
                 return true;
             }
             return false;
@@ -7473,6 +7567,7 @@ public class SelectToSpeakService extends AccessibilityService {
 
     @Override public void onDestroy() {
         sInstance = null;
+        unregisterScreenWakeReceiver();
         try {
             maybeFlushRate(true);
             com.example.budgetapp.metrics.AutoTrackDiagnostics.flushNow(this);

@@ -60,6 +60,20 @@ public final class SeamlessScenePolicy {
             "支付中", "付款中", "处理中", "正在支付", "正在付款", "加载中", "正在加载", "请稍候"
     };
 
+    private static final String[] TERMINAL_SUCCESS_KEYWORDS = {
+            "支付成功", "付款成功", "交易成功", "支付完成", "付款完成", "已支付",
+            "收款成功", "收款到账", "等待卖家发货", "等待确认收货", "卖家已发货",
+            "退款成功", "退款到账", "已退款"
+    };
+
+    private static final String[] NON_TERMINAL_CHECKOUT_KEYWORDS = {
+            "待付款", "待支付", "等待付款", "确认付款", "确认支付",
+            "立即支付", "去支付", "未支付", "输入支付密码", "请输入密码"
+    };
+
+    private static final java.util.regex.Pattern STRICT_AMOUNT_PATTERN =
+            java.util.regex.Pattern.compile("(?:[¥￥$]\\s*\\d+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?\\s*元|\\d+\\.\\d{1,2})");
+
     private static final String[] HOME_NAV_TOKENS = {
             "微信", "通讯录", "发现", "我", "消息", "首页", "购物车", "我的", "搜索",
             "朋友圈", "小程序", "服务", "收付款", "扫一扫", "卡包", "表情", "设置",
@@ -122,6 +136,11 @@ public final class SeamlessScenePolicy {
         String joined = joinLower(lines);
         String cls = className == null ? "" : className;
 
+        boolean terminalSuccess = containsAny(joined, TERMINAL_SUCCESS_KEYWORDS);
+        if (!terminalSuccess && containsAny(joined, NON_TERMINAL_CHECKOUT_KEYWORDS)) {
+            return new Evaluation(Mode.DENY, "待付款/收银台未终态");
+        }
+
         boolean strong = containsAny(joined, STRONG_SCENE_KEYWORDS);
         if (!strong && containsAny(joined, TRANSITIONAL_KEYWORDS)) {
             return new Evaluation(Mode.TRANSITIONAL_RETRY, "支付/加载过渡中");
@@ -131,7 +150,7 @@ public final class SeamlessScenePolicy {
         }
 
         int structureHits = countMatches(joined, STRUCTURE_KEYWORDS);
-        boolean hasAmount = joined.matches("(?s).*[¥￥$]?\\s*\\d+(?:\\.\\d{1,2})?\\s*元?.*");
+        boolean hasAmount = STRICT_AMOUNT_PATTERN.matcher(joined).find();
         if (structureHits >= 2 || (structureHits >= 1 && hasAmount)) {
             return new Evaluation(Mode.CONFIRMED_SCENE, "命中账单结构字段");
         }

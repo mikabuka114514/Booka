@@ -88,4 +88,40 @@ public class SeamlessScenePolicyTest {
         assertEquals(SeamlessScenePolicy.MAX_SCENE_LINES,
                 SeamlessScenePolicy.boundedLines(Arrays.asList(lines)).size());
     }
+
+    @Test
+    public void bareIntegersWithSingleStructureKeywordAreDenied() {
+        SeamlessScenePolicy.Evaluation railway = SeamlessScenePolicy.evaluate(
+                ALIPAY, "com.alipay.mobile.nebulax.xriver.activity.XRiverActivity",
+                Arrays.asList("商品", "12306", "详情"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.DENY, railway.mode);
+
+        SeamlessScenePolicy.Evaluation timeOnly = SeamlessScenePolicy.evaluate(
+                ALIPAY, "com.alipay.mobile.SomeActivity",
+                Arrays.asList("花呗", "12:30", "立即查看"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.DENY, timeOnly.mode);
+
+        SeamlessScenePolicy.Evaluation decimalAmount = SeamlessScenePolicy.evaluate(
+                ALIPAY, "com.alipay.mobile.SomeActivity",
+                Arrays.asList("金额", "29.50", "返回"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.CONFIRMED_SCENE, decimalAmount.mode);
+    }
+
+    @Test
+    public void nonTerminalCheckoutPagesAreDeniedUnlessTerminalSuccessPresent() {
+        SeamlessScenePolicy.Evaluation unpaid = SeamlessScenePolicy.evaluate(
+                ALIPAY, "com.alipay.mobile.OrderDetail",
+                Arrays.asList("订单详情", "待付款", "实付款 ¥29.50", "立即支付"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.DENY, unpaid.mode);
+
+        SeamlessScenePolicy.Evaluation cashier = SeamlessScenePolicy.evaluate(
+                WECHAT, "com.tencent.mm.plugin.wallet.ui.PayUI",
+                Arrays.asList("确认支付", "¥12.00", "输入支付密码"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.DENY, cashier.mode);
+
+        SeamlessScenePolicy.Evaluation paidWithPromoButton = SeamlessScenePolicy.evaluate(
+                ALIPAY, "com.alipay.mobile.PaySuccess",
+                Arrays.asList("支付成功", "¥29.50", "去支付"), false, false);
+        assertEquals(SeamlessScenePolicy.Mode.CONFIRMED_SCENE, paidWithPromoButton.mode);
+    }
 }
