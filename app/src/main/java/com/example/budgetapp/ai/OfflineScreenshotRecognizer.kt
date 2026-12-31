@@ -30,6 +30,12 @@ object OfflineScreenshotRecognizer {
         @JvmField var overlayFilteredOutLines: Int = 0
         @JvmField var overlayOverlapMore: Int = 0
         @JvmField var overlayOverlapLess: Int = 0
+        @JvmField var fusionKeptNodes: Int = 0
+        @JvmField var fusionRejectedLowContrast: Int = 0
+        @JvmField var fusionRejectedOrphan: Int = 0
+        @JvmField var fusionRejectedConflict: Int = 0
+        @JvmField var fusionRejectedOversized: Int = 0
+        @JvmField var fusionDroppedOcr: Int = 0
     }
 
     /**
@@ -53,16 +59,40 @@ object OfflineScreenshotRecognizer {
     fun extractTextBlocking(context: Context, bitmap: Bitmap,
                             overlayScreenRects: List<IntArray>?,
                             screenW: Int, screenH: Int): TextOutcome {
+        return extractTextBlocking(context, bitmap, overlayScreenRects, screenW, screenH, null)
+    }
+
+    /**
+     * 执行离线取字并按需融合当前页面无障碍节点文本（在 OCR + Refiner 后、版面重建前执行）。
+     *
+     * @param overlayScreenRects 遮挡窗口的屏幕坐标矩形 {left, top, right, bottom}
+     * @param screenW 真实屏幕宽度（px）
+     * @param screenH 真实屏幕高度（px）
+     * @param nodeTextBoxes 可选的当前页面无障碍节点文本与屏幕坐标
+     */
+    @JvmStatic
+    fun extractTextBlocking(context: Context, bitmap: Bitmap,
+                            overlayScreenRects: List<IntArray>?,
+                            screenW: Int, screenH: Int,
+                            nodeTextBoxes: List<OcrNodeFusionHelper.NodeTextBox>?): TextOutcome {
         val started = System.currentTimeMillis()
         val outcome = TextOutcome()
         try {
             val appContext = context.applicationContext
-            val legacy = ScreenshotOcrHelper().extract(appContext, bitmap, overlayScreenRects, screenW, screenH)
+            val legacy = ScreenshotOcrHelper().extract(
+                appContext, bitmap, overlayScreenRects, screenW, screenH, nodeTextBoxes
+            )
             outcome.engineLabel = legacy.engineLabel ?: ScreenshotOcrHelper.ENGINE_MLKIT
             outcome.overlayFiltered = legacy.overlayFiltered
             outcome.overlayFilteredOutLines = legacy.overlayFilteredOutLines
             outcome.overlayOverlapMore = legacy.overlayOverlapMore
             outcome.overlayOverlapLess = legacy.overlayOverlapLess
+            outcome.fusionKeptNodes = legacy.fusionKeptNodes
+            outcome.fusionRejectedLowContrast = legacy.fusionRejectedLowContrast
+            outcome.fusionRejectedOrphan = legacy.fusionRejectedOrphan
+            outcome.fusionRejectedConflict = legacy.fusionRejectedConflict
+            outcome.fusionRejectedOversized = legacy.fusionRejectedOversized
+            outcome.fusionDroppedOcr = legacy.fusionDroppedOcr
             val text = legacy.rawText
             outcome.rawText = text.trim()
             if (outcome.rawText.isBlank()) {

@@ -167,15 +167,22 @@ public final class AccessibilityRootSelector {
         return out;
     }
 
-    /**
-     * 纯逻辑：不知道目标应用包名时（如快捷截屏），从当前窗口里选出面积最大的非本应用应用窗口作为主窗口，
-     * 再把位于其上的其他窗口（小窗/悬浮窗/系统栏）算作遮挡区。
-     * 小窗里的商品价格（如闲鱼小窗的「¥0.01 2人小刀价」）会被 OCR 误当成账单金额。
-     */
-    public static List<int[]> computeOverlayRectsForPrimaryApp(List<WindowSnapshot> windows,
-                                                                 String selfPackage) {
-        List<int[]> out = new ArrayList<>();
-        if (windows == null || windows.isEmpty()) return out;
+    /** 主应用窗口与对应上层遮挡区的同帧快照（仅 root 需由调用方在 API < 33 时 recycle）。 */
+    public static final class PrimaryWindowSelection {
+        public final AccessibilityNodeInfo root;
+        public final String packageName;
+        public final List<Rect> overlayRects;
+
+        public PrimaryWindowSelection(AccessibilityNodeInfo root, String packageName, List<Rect> overlayRects) {
+            this.root = root;
+            this.packageName = packageName == null ? "" : packageName;
+            this.overlayRects = overlayRects == null ? java.util.Collections.emptyList() : overlayRects;
+        }
+    }
+
+    /** 选出面积最大的非本应用 TYPE_APPLICATION 窗口作为主窗口（供遮挡与节点采集同口径复用）。 */
+    private static WindowSnapshot findPrimaryAppWindow(List<WindowSnapshot> windows, String selfPackage) {
+        if (windows == null || windows.isEmpty()) return null;
         WindowSnapshot primary = null;
         long primaryArea = -1L;
         for (WindowSnapshot w : windows) {
@@ -191,7 +198,18 @@ public final class AccessibilityRootSelector {
                 primaryArea = area;
             }
         }
-        if (primary == null) return out;
+        return primary;
+    }
+
+    /**
+     * 纯逻辑：不知道目标应用包名时（如快捷截屏），从当前窗口里选出面积最大的非本应用应用窗口作为主窗口，
+     * 再把位于其上的其他窗口（小窗/悬浮窗/系统栏）算作遮挡区。
+     * 小窗里的商品价格（如闲鱼小窗的「¥0.01 2人小刀价」）会被 OCR 误当成账单金额。
+     */
+    public static List<int[]> computeOverlayRectsForPrimaryApp(List<WindowSnapshot> windows,
+                                                                 String selfPackage) {
+        WindowSnapshot primary = findPrimaryAppWindow(windows, selfPackage);
+        if (primary == null) return new ArrayList<>();
         List<WindowSnapshot> marked = new ArrayList<>(windows.size());
         for (WindowSnapshot w : windows) {
             if (w == null) continue;
@@ -200,6 +218,87 @@ public final class AccessibilityRootSelector {
             marked.add(new WindowSnapshot(w.layer, target, w.left, w.top, w.right, w.bottom));
         }
         return computeOverlayRects(marked);
+    }
+
+    /**
+     * 单次 {@code getWindows()} 调用同时返回面积最大的主应用窗口根节点及其上层遮挡区，
+     * 保证快捷截屏的遮挡过滤与节点校对来自同一个主窗口（避免小窗获焦时串字）。
+     */
+    public static PrimaryWindowSelection pickPrimaryAppWindowAndOverlays(AccessibilityService service,
+                                                                         String selfPackage) {
+        if (service == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return new PrimaryWindowSelection(null, "", java.util.Collections.emptyList());
+        }
+        List<WindowSnapshot> snapshots = new ArrayList<>();
+        List<AccessibilityNodeInfo> retainedRoots = new ArrayList<>();
+        try {
+            List<AccessibilityWindowInfo> windows = service.getWindows();
+            if (windows == null || windows.isEmpty()) {
+                return new PrimaryWindowSelection(null, "", java.util.Collections.emptyList());
+            }
+            for (AccessibilityWindowInfo win : windows) {
+                if (win == null) continue;
+                AccessibilityNodeInfo root = null;
+                boolean kept = false;
+                try {
+                    String pkg = "";
+                    root = win.getRoot();
+                    if (root != null) {
+                        CharSequence p = root.getPackageName();
+                        pkg = p == null ? "" : p.toString();
+                    }
+                    Rect bounds = new Rect();
+                    try {
+                        win.getBoundsInScreen(bounds);
+                    } catch (Throwable ignored) {
+                    }
+                    WindowSnapshot snap = new WindowSnapshot(win.getLayer(), pkg, win.getType(),
+                            win.isActive(), bounds.left, bounds.top, bounds.right, bounds.bottom);
+                    snapshots.add(snap);
+                    retainedRoots.add(root);
+                    kept = true;
+                } catch (Throwable ignored) {
+                } finally {
+                    if (!kept) recycleQuietly(root);
+                    recycleWindowQuietly(win);
+                }
+            }
+            WindowSnapshot primary = findPrimaryAppWindow(snapshots, selfPackage);
+            if (primary == null) {
+                for (AccessibilityNodeInfo r : retainedRoots) recycleQuietly(r);
+                return new PrimaryWindowSelection(null, "", java.util.Collections.emptyList());
+            }
+            List<Rect> overlays = new ArrayList<>();
+            for (int[] r : computeOverlayRectsForPrimaryApp(snapshots, selfPackage)) {
+                overlays.add(new Rect(r[0], r[1], r[2], r[3]));
+            }
+            int bestIdx = -1;
+            int bestLayer = Integer.MIN_VALUE;
+            for (int i = 0; i < snapshots.size(); i++) {
+                WindowSnapshot s = snapshots.get(i);
+                AccessibilityNodeInfo r = retainedRoots.get(i);
+                if (r == null) continue;
+                if (s.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                        && primary.packageName.equals(s.packageName)
+                        && s.layer > bestLayer) {
+                    bestLayer = s.layer;
+                    bestIdx = i;
+                }
+            }
+            AccessibilityNodeInfo chosen = null;
+            for (int i = 0; i < retainedRoots.size(); i++) {
+                AccessibilityNodeInfo r = retainedRoots.get(i);
+                if (i == bestIdx) {
+                    chosen = r;
+                } else {
+                    recycleQuietly(r);
+                }
+            }
+            return new PrimaryWindowSelection(chosen, primary.packageName, overlays);
+        } catch (Throwable ignored) {
+            for (AccessibilityNodeInfo r : retainedRoots) recycleQuietly(r);
+            return new PrimaryWindowSelection(null, "", java.util.Collections.emptyList());
+        }
     }
 
     /**

@@ -735,10 +735,19 @@ internal fun MiuixAutoTrackHyperOsScreen(onBack: () -> Unit) {
     }
     val threeFingerItems = remember { listOf("默认", "转内置 AI", "跳截图识账") }
     val hyperAiStatus = remember(hyperAiEnabled, tick, aicrPkgVersion) {
+        val lastSummary = HyperAiConfig.getOcrSummary(context)
         when {
-            !hyperAiEnabled -> if (aicrPkgVersion != null) "已装 com.xiaomi.aicr $aicrPkgVersion" else "未检测到 com.xiaomi.aicr"
-            HyperAiOcrEngine.isAvailable() -> "系统 OCR 桥接已就绪"
-            else -> "需 LSPosed 勾选 com.xiaomi.aicr 并重启"
+            !hyperAiEnabled -> if (aicrPkgVersion != null) {
+                "已装 com.xiaomi.aicr $aicrPkgVersion · 未启用时使用离线 OCR"
+            } else {
+                "未检测到 com.xiaomi.aicr · 自动使用离线 OCR"
+            }
+            HyperAiOcrEngine.isLosslessBitmapSupported() ->
+                "无损 Bitmap 桥接已就绪（上限 1920px）\n$lastSummary"
+            HyperAiOcrEngine.isAvailable() ->
+                "桥接已就绪（JPEG 兼容模式，重启 com.xiaomi.aicr 后启用无损 1920px）\n$lastSummary"
+            else ->
+                "需 LSPosed 勾选 com.xiaomi.aicr 并重启（未就绪时自动回退离线 OCR）\n$lastSummary"
         }
     }
 
@@ -924,6 +933,7 @@ internal fun MiuixAutoTrackRecognitionScreen(onBack: () -> Unit) {
                     )
                     SwitchPreference(
                         title = "自动截图账单",
+                        summary = "留存凭证副本至私有目录（防缓存清理）；临时无损识别图 5 分钟自动清理；仅同帧主窗口保守校对重叠 OCR 错字（不插入孤立节点，避免误触发）",
                         startAction = { SettingsIconBadge(MiuixIcons.Symbol.Photos, Color(0xFF24B54B)) },
                         checked = autoScreenshotBill,
                         groupEdge = BookaGroupEdge.Middle,

@@ -23,6 +23,18 @@ public class OcrExtractResult {
     public final int overlayOverlapMore;
     /** 中心点法比重叠法多剔除的行数（仅观测）。 */
     public final int overlayOverlapLess;
+    /** 节点保守纠错实际改写的 OCR 行数（仅观测）。 */
+    public int fusionKeptNodes = 0;
+    /** 因对比度不足（<12）被拒收的不可见节点数（仅观测）。 */
+    public int fusionRejectedLowContrast = 0;
+    /** 被有效节点文本保守纠错替代的 OCR 行数（仅观测）。 */
+    public int fusionDroppedOcr = 0;
+    /** 未匹配到重叠 OCR 行而被跳过的孤立节点数（仅观测）。 */
+    public int fusionRejectedOrphan = 0;
+    /** 因相似度不足或高置信数字冲突而被拒收的节点数（仅观测）。 */
+    public int fusionRejectedConflict = 0;
+    /** 因框面积/宽高比例过大而被拒收的容器节点数（仅观测）。 */
+    public int fusionRejectedOversized = 0;
 
     public OcrExtractResult(
             String rawText,

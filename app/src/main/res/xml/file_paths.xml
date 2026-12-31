@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-files-path name="my_images" path="Pictures/" />
+    <files-path name="bill_photos" path="bill_photos/" />
     <cache-path name="captures" path="captures/" />
     <cache-path name="root_cache" path="." />
 </paths>

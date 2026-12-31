@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * 截取当前屏幕并把截图交给「AI 记账助手」：仅支持 Shizuku、Root 两条路径。
@@ -102,40 +103,80 @@ class ScreenCaptureService : Service() {
             toast(failureMessage)
             return
         }
-        var tempFile: File? = null
+        // 在 PNG 编码/落盘/异步识别之前立刻采集同帧主窗口快照，防止用户切页造成跨 App 串字。
+        val primarySnapshot = com.google.android.accessibility.selecttospeak.SelectToSpeakService
+            .capturePrimaryScreenSnapshot()
+        var tempOcrFile: File? = null
         try {
             val dir = File(cacheDir, CapturesDir).apply { mkdirs() }
-            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-            tempFile = file
-            val compressed = FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            pruneStaleCaptures(dir)
+            val token = UUID.randomUUID().toString().replace("-", "")
+
+            // OCR 输入优先走无损 PNG，避免首轮 JPEG q=92 与下游识别二次有损压缩叠加。
+            var ocrFile = File(dir, "capture_${token}.png")
+            var ocrMime = "image/png"
+            var compressed = FileOutputStream(ocrFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
-            if (!compressed || !file.exists() || file.length() <= 0L || file.length() > 10L * 1024L * 1024L) {
-                file.delete()
-                toast("截图编码失败，请重试")
-                return
+            if (!compressed || !ocrFile.exists() || ocrFile.length() <= 0L || ocrFile.length() > MAX_LOSSLESS_PNG_BYTES) {
+                try { ocrFile.delete() } catch (_: Throwable) {}
+                ocrFile = File(dir, "capture_${token}.jpg")
+                ocrMime = "image/jpeg"
+                compressed = FileOutputStream(ocrFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                }
+                if (!compressed || !ocrFile.exists() || ocrFile.length() <= 0L || ocrFile.length() > MAX_JPEG_BYTES) {
+                    try { ocrFile.delete() } catch (_: Throwable) {}
+                    toast("截图编码失败，请重试")
+                    return
+                }
+                Log.w(TAG, "Lossless PNG exceeded limit or failed, fallback to JPEG q=95 for OCR")
             }
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            tempOcrFile = ocrFile
+
+            val keepPhoto = com.example.budgetapp.util.AssistantConfig(applicationContext).isAutoScreenshotBillEnabled
+            var persistedPhotoUri: String? = null
+            if (keepPhoto) {
+                // 凭证附件写入 filesDir/bill_photos（免疫 cacheDir 系统回收），与临时 OCR 图解耦。
+                val photoDir = File(filesDir, BillPhotosDir).apply { mkdirs() }
+                val photoFile = File(photoDir, "bill_${token}.jpg")
+                val saved = try {
+                    FileOutputStream(photoFile).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    }
+                } catch (_: Throwable) {
+                    false
+                }
+                if (saved && photoFile.exists() && photoFile.length() > 0L) {
+                    persistedPhotoUri = FileProvider.getUriForFile(
+                        this, "$packageName.fileprovider", photoFile
+                    ).toString()
+                } else {
+                    try { photoFile.delete() } catch (_: Throwable) {}
+                    Log.w(TAG, "Failed to persist bill photo copy into filesDir/bill_photos")
+                    toast("凭证副本保存失败，本次仅继续识图")
+                }
+            }
+
             val req = com.example.budgetapp.automation.AutoAccountingEngine.Request()
             req.sourceKind = com.example.budgetapp.automation.AutoAccountingEngine.SOURCE_CAMERA_CAPTURE
             req.sourceName = "快捷截屏"
             req.packageName = packageName
             req.appName = "截屏"
-            req.imageBytes = file.readBytes()
-            req.imageMime = "image/jpeg"
-            val keepPhoto = com.example.budgetapp.util.AssistantConfig(applicationContext).isAutoScreenshotBillEnabled
-            req.photoPath = if (keepPhoto) uri.toString() else null
+            req.imageBytes = ocrFile.readBytes()
+            req.imageMime = ocrMime
+            req.photoPath = persistedPhotoUri
+            req.primaryScreenSnapshot = primarySnapshot
             req.realtime = true
             req.receivedAt = System.currentTimeMillis()
-            tempFile = null // 交由引擎或持久化引用消费
+            val fileToCleanup = ocrFile
+            tempOcrFile = null // 交由引擎回调清理
             com.example.budgetapp.automation.AutoAccountingEngine.processAsync(
                 applicationContext, req,
                 com.example.budgetapp.automation.AutoAccountingEngine.Callback { results ->
-                    if (!keepPhoto) {
-                        try {
-                            file.delete()
-                        } catch (_: Throwable) {
-                        }
+                    try {
+                        fileToCleanup.delete()
+                    } catch (_: Throwable) {
                     }
                     val confirmItem = results?.firstOrNull { it != null && it.confirmItem != null }?.confirmItem
                     if (confirmItem != null) {
@@ -147,11 +188,24 @@ class ScreenCaptureService : Service() {
                 }
             )
         } catch (t: Throwable) {
-            tempFile?.delete()
+            tempOcrFile?.delete()
             Log.e(TAG, "Auto recognize capture failed", t)
             toast("截图已生成但自动识别失败：${t.message ?: "未知错误"}")
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** 清理超过 5 分钟仍残留的临时截图，避免进程异常终止后堆积。 */
+    private fun pruneStaleCaptures(dir: File) {
+        try {
+            val cutoff = System.currentTimeMillis() - STALE_CAPTURE_MS
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) {
+                    try { f.delete() } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -197,6 +251,10 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "tally_screen_capture"
         private const val NOTIFICATION_ID = 1008
         const val CapturesDir = "captures"
+        const val BillPhotosDir = "bill_photos"
+        private const val STALE_CAPTURE_MS = 5L * 60L * 1000L
+        private const val MAX_LOSSLESS_PNG_BYTES = 15L * 1024L * 1024L
+        private const val MAX_JPEG_BYTES = 10L * 1024L * 1024L
 
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_RESULT_DATA = "data"

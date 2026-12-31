@@ -359,6 +359,7 @@ public final class AicrHook {
                 + ",serviceHooked=" + sServiceHooked
                 + ",instance=" + (sServiceInstance != null)
                 + ",binder=" + (sServiceBinder != null)
+                + ",bitmapOcr=true"
                 + ",state=" + sStatus;
     }
 
@@ -383,7 +384,7 @@ public final class AicrHook {
         }
     }
 
-    private static String handleOcr(byte[] jpeg) {
+    private static String handleOcr(byte[] jpeg, int origW, int origH) {
         if (jpeg == null || jpeg.length == 0) {
             return "{\"ok\":false,\"error\":\"empty image\"}";
         }
@@ -392,10 +393,36 @@ public final class AicrHook {
             if (bitmap == null) {
                 return "{\"ok\":false,\"error\":\"decode failed\"}";
             }
+            if (origW > 0 && origH > 0 && (bitmap.getWidth() != origW || bitmap.getHeight() != origH)) {
+                log("JPEG OCR scaled " + origW + "x" + origH + " -> " + bitmap.getWidth() + "x" + bitmap.getHeight()
+                        + " (client rescales coords)");
+            }
             // 不主动 recycle：系统 OCR 回调可能异步，交由 GC 回收更安全
             return AicrInvoker.recognize(bitmap);
         } catch (Throwable t) {
             log("handleOcr error: " + t);
+            return "{\"ok\":false,\"error\":\"" + escape(t.getClass().getSimpleName()) + "\"}";
+        }
+    }
+
+    private static String handleOcrBitmap(Bitmap bitmap, int origW, int origH) {
+        if (bitmap == null || bitmap.isRecycled()) {
+            return "{\"ok\":false,\"error\":\"empty bitmap\"}";
+        }
+        int w = bitmap.getWidth();
+        int h = bitmap.getHeight();
+        if (w <= 0 || h <= 0 || Math.max(w, h) > 4096) {
+            return "{\"ok\":false,\"error\":\"invalid bitmap size\"}";
+        }
+        try {
+            if (origW > 0 && origH > 0 && (w != origW || h != origH)) {
+                log("Bitmap OCR scaled " + origW + "x" + origH + " -> " + w + "x" + h
+                        + " (client rescales coords)");
+            }
+            // 不主动 recycle：系统 OCR 回调可能异步，交由 GC 回收更安全
+            return AicrInvoker.recognize(bitmap);
+        } catch (Throwable t) {
+            log("handleOcrBitmap error: " + t);
             return "{\"ok\":false,\"error\":\"" + escape(t.getClass().getSimpleName()) + "\"}";
         }
     }
@@ -433,8 +460,19 @@ public final class AicrHook {
                         int width = data.readInt();
                         int height = data.readInt();
                         byte[] jpeg = data.createByteArray();
-                        log("OCR request " + width + "x" + height + " bytes=" + (jpeg == null ? 0 : jpeg.length));
-                        String result = handleOcr(jpeg);
+                        log("OCR JPEG request " + width + "x" + height + " bytes=" + (jpeg == null ? 0 : jpeg.length));
+                        String result = handleOcr(jpeg, width, height);
+                        reply.writeString(result);
+                        return true;
+                    }
+                    case HyperAiProtocol.TRANSACT_OCR_BITMAP: {
+                        data.enforceInterface(HyperAiProtocol.DESCRIPTOR);
+                        int width = data.readInt();
+                        int height = data.readInt();
+                        Bitmap bitmap = data.readParcelable(Bitmap.class.getClassLoader());
+                        log("OCR Bitmap request orig=" + width + "x" + height
+                                + " got=" + (bitmap == null ? "null" : (bitmap.getWidth() + "x" + bitmap.getHeight())));
+                        String result = handleOcrBitmap(bitmap, width, height);
                         reply.writeString(result);
                         return true;
                     }

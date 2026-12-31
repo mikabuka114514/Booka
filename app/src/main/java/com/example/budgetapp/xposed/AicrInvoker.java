@@ -218,13 +218,11 @@ final class AicrInvoker {
                     if (loc != null) {
                         Object box = getFieldValue(loc, "box");
                         if (box instanceof float[]) {
-                            float[] f = (float[]) box;
-                            if (f.length >= 4) {
-                                l = Math.round(f[0]);
-                                t = Math.round(f[1]);
-                                r = Math.round(f[2]);
-                                b = Math.round(f[3]);
-                            }
+                            int[] rect = boxFloatsToAabb((float[]) box);
+                            l = rect[0];
+                            t = rect[1];
+                            r = rect[2];
+                            b = rect[3];
                         }
                     }
                     JSONObject o = new JSONObject();
@@ -274,6 +272,39 @@ final class AicrInvoker {
                 .append(" textLen=").append(total.length()).append('\n');
         AicrHook.logDiag("OCR result: lines=" + lines.length() + " textLen=" + total.length());
         return root.toString();
+    }
+
+    /**
+     * 将 location.box 转为整数 AABB：兼容 4 浮点 [l,t,r,b] 与 8 浮点四角多边形 [x1,y1..x4,y4]。
+     */
+    private static int[] boxFloatsToAabb(float[] f) {
+        if (f == null || f.length < 4) return new int[]{0, 0, 0, 0};
+        if (f.length >= 8) {
+            float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+            float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+            for (int k = 0; k + 1 < 8; k += 2) {
+                float x = f[k];
+                float y = f[k + 1];
+                if (!Float.isFinite(x) || !Float.isFinite(y)) continue;
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+            if (maxX > minX && maxY > minY) {
+                return new int[]{Math.round(minX), Math.round(minY), Math.round(maxX), Math.round(maxY)};
+            }
+        }
+        float x0 = f[0], y0 = f[1], x1 = f[2], y1 = f[3];
+        if (!Float.isFinite(x0) || !Float.isFinite(y0) || !Float.isFinite(x1) || !Float.isFinite(y1)) {
+            return new int[]{0, 0, 0, 0};
+        }
+        return new int[]{
+                Math.round(Math.min(x0, x1)),
+                Math.round(Math.min(y0, y1)),
+                Math.round(Math.max(x0, x1)),
+                Math.round(Math.max(y0, y1))
+        };
     }
 
     private static String asString(Object v) {

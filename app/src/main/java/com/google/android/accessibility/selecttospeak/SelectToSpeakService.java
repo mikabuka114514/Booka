@@ -1223,6 +1223,121 @@ public class SelectToSpeakService extends AccessibilityService {
         }
     }
 
+    /** 快捷截屏同帧快照：遮挡框、主窗口节点与时间戳均来自同一次 getWindows() 调用。 */
+    public static final class PrimaryScreenSnapshot {
+        public final String packageName;
+        public final List<int[]> overlayRects;
+        public final List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox> nodeTextBoxes;
+        public final long capturedAtMs;
+        public final boolean sensitiveBlocked;
+
+        public PrimaryScreenSnapshot(
+                String packageName,
+                List<int[]> overlayRects,
+                List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox> nodeTextBoxes,
+                long capturedAtMs,
+                boolean sensitiveBlocked) {
+            this.packageName = packageName == null ? "" : packageName;
+            this.overlayRects = overlayRects == null ? java.util.Collections.emptyList() : overlayRects;
+            this.nodeTextBoxes = nodeTextBoxes == null ? java.util.Collections.emptyList() : nodeTextBoxes;
+            this.capturedAtMs = capturedAtMs;
+            this.sensitiveBlocked = sensitiveBlocked;
+        }
+    }
+
+    /**
+     * 截屏瞬间调用：单次 {@code getWindows()} 同步取出主应用窗口、遮挡区与可见节点。
+     * fail-closed：敏感页/待重试时禁用节点采集（sensitiveBlocked=true），仅保留遮挡框供纯 OCR 过滤。
+     */
+    public static PrimaryScreenSnapshot capturePrimaryScreenSnapshot() {
+        long now = System.currentTimeMillis();
+        java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
+        SelectToSpeakService service = ref != null ? ref.get() : null;
+        if (service == null) return null;
+        com.example.budgetapp.util.autotrack.AccessibilityRootSelector.PrimaryWindowSelection sel = null;
+        try {
+            sel = com.example.budgetapp.util.autotrack.AccessibilityRootSelector
+                    .pickPrimaryAppWindowAndOverlays(service, service.getPackageName());
+            List<int[]> overlays = new ArrayList<>();
+            for (android.graphics.Rect r : sel.overlayRects) {
+                if (r != null && !r.isEmpty()) {
+                    overlays.add(new int[]{r.left, r.top, r.right, r.bottom});
+                }
+            }
+            if (sel.root == null) {
+                return new PrimaryScreenSnapshot(sel.packageName, overlays,
+                        java.util.Collections.emptyList(), now, false);
+            }
+            com.example.budgetapp.util.autotrack.SensitivePageGuard.Analysis sa =
+                    com.example.budgetapp.util.autotrack.SensitivePageGuard.analyzeSensitiveNode(sel.root);
+            if (sa.verdict != com.example.budgetapp.util.autotrack.SensitivePageGuard.Verdict.CLEAR) {
+                return new PrimaryScreenSnapshot(sel.packageName, overlays,
+                        java.util.Collections.emptyList(), now, true);
+            }
+            List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox> boxes = new ArrayList<>();
+            collectNodeTextBoxes(sel.root, 0, boxes, new int[]{0});
+            return new PrimaryScreenSnapshot(sel.packageName, overlays, boxes, now, false);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (sel != null && sel.root != null && android.os.Build.VERSION.SDK_INT < 33) {
+                try {
+                    sel.root.recycle();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /**
+     * 兼容旧入口：与 {@link #capturePrimaryScreenSnapshot()} 同口径返回主窗口可见节点。
+     */
+    public static List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox>
+    getCurrentScreenNodeTextBoxes() {
+        PrimaryScreenSnapshot snapshot = capturePrimaryScreenSnapshot();
+        return snapshot == null ? java.util.Collections.emptyList() : snapshot.nodeTextBoxes;
+    }
+
+    private static void collectNodeTextBoxes(
+            AccessibilityNodeInfo node, int depth,
+            List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox> out,
+            int[] visited) {
+        if (node == null || depth > 40 || visited[0] >= 800 || out.size() >= 200) return;
+        visited[0]++;
+        try {
+            if (node.isVisibleToUser()) {
+                CharSequence rawText = node.getText();
+                String text = rawText == null ? "" : rawText.toString().trim();
+                if (!text.isEmpty() && text.length() <= 120) {
+                    android.graphics.Rect rect = new android.graphics.Rect();
+                    node.getBoundsInScreen(rect);
+                    if (rect.right > rect.left + 4 && rect.bottom > rect.top + 4) {
+                        out.add(new com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox(
+                                text, rect.left, rect.top, rect.right, rect.bottom));
+                    }
+                }
+            }
+            int count = node.getChildCount();
+            for (int i = 0; i < count && visited[0] < 800 && out.size() < 200; i++) {
+                AccessibilityNodeInfo child = null;
+                try {
+                    child = node.getChild(i);
+                    if (child != null && !child.equals(node)) {
+                        collectNodeTextBoxes(child, depth + 1, out, visited);
+                    }
+                } finally {
+                    if (child != null && android.os.Build.VERSION.SDK_INT < 33) {
+                        try {
+                            child.recycle();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static boolean requestManualScreenshotScan() {
         java.lang.ref.WeakReference<SelectToSpeakService> ref = sInstance;
         SelectToSpeakService service = ref != null ? ref.get() : null;

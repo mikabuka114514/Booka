@@ -26,6 +26,8 @@ public final class HyperAiConfig {
     private static final String KEY_LAST_OCR_MS = "hyper_ai_last_ocr_ms";
     private static final String KEY_LAST_OCR_AT = "hyper_ai_last_ocr_at";
     private static final String KEY_LAST_OCR_ERROR = "hyper_ai_last_ocr_error";
+    private static final String KEY_LAST_OCR_TRANSPORT = "hyper_ai_last_ocr_transport";
+    private static final String KEY_LAST_OCR_FUSED = "hyper_ai_last_ocr_fused";
 
     /** 系统 OCR 引擎所在包 */
     public static final String TARGET_AICR_PKG = "com.xiaomi.aicr";
@@ -85,6 +87,13 @@ public final class HyperAiConfig {
     /** 记录一次截图 OCR 的结果，供设置页展示当前实际使用的引擎。 */
     public static void recordOcrResult(Context context, String engine, int lines,
                                        long elapsedMs, String error) {
+        recordOcrResult(context, engine, lines, elapsedMs, error, "", 0);
+    }
+
+    /** 记录一次截图 OCR 的结果（含传输通道与无障碍节点融合行数）。 */
+    public static void recordOcrResult(Context context, String engine, int lines,
+                                       long elapsedMs, String error,
+                                       String transport, int fusedNodes) {
         if (context == null) return;
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -93,10 +102,12 @@ public final class HyperAiConfig {
                 .putLong(KEY_LAST_OCR_MS, elapsedMs)
                 .putLong(KEY_LAST_OCR_AT, System.currentTimeMillis())
                 .putString(KEY_LAST_OCR_ERROR, error == null ? "" : error)
+                .putString(KEY_LAST_OCR_TRANSPORT, transport == null ? "" : transport)
+                .putInt(KEY_LAST_OCR_FUSED, Math.max(0, fusedNodes))
                 .apply();
     }
 
-    /** 设置页摘要：上次识图使用的引擎、行数与耗时。 */
+    /** 设置页摘要：上次识图使用的引擎、传输模式、行数、融合节点与耗时。 */
     public static String getOcrSummary(Context context) {
         if (context == null) return "尚无识图记录";
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
@@ -106,9 +117,15 @@ public final class HyperAiConfig {
         int lines = prefs.getInt(KEY_LAST_OCR_LINES, 0);
         long ms = prefs.getLong(KEY_LAST_OCR_MS, 0L);
         String error = prefs.getString(KEY_LAST_OCR_ERROR, "");
-        StringBuilder sb = new StringBuilder("上次：").append(engine)
-                .append(" · ").append(lines).append(" 行")
-                .append(" · ").append(ms).append(" ms");
+        String transport = prefs.getString(KEY_LAST_OCR_TRANSPORT, "");
+        int fused = prefs.getInt(KEY_LAST_OCR_FUSED, 0);
+        StringBuilder sb = new StringBuilder("上次：").append(engine);
+        if (transport != null && !transport.isEmpty()) {
+            sb.append("（").append(transport).append("）");
+        }
+        sb.append(" · ").append(lines).append(" 行");
+        if (fused > 0) sb.append(" · 校对 ").append(fused);
+        sb.append(" · ").append(ms).append(" ms");
         if (error != null && !error.isEmpty()) sb.append(" · 降级：").append(error);
         return sb.toString();
     }

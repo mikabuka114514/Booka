@@ -191,6 +191,8 @@ public final class AutoAccountingEngine {
         public boolean disableSourceFingerprint = false;
         /** 当前请求内的条目序号，用于区分同截图中的同额同方向流水。 */
         public int batchIndex = -1;
+        /** 快捷截屏瞬间同步采集的主窗口快照（包含同源遮挡框、节点框与时间戳），禁止延迟现抓。 */
+        public SelectToSpeakService.PrimaryScreenSnapshot primaryScreenSnapshot;
     }
 
     public static final class Result {
@@ -300,24 +302,46 @@ public final class AutoAccountingEngine {
                     bmp = BitmapFactory.decodeByteArray(req.imageBytes, 0, req.imageBytes.length);
                     if (bmp != null) {
                         List<int[]> overlayRects = null;
+                        List<com.example.budgetapp.ai.OcrNodeFusionHelper.NodeTextBox> nodeBoxes = null;
+                        String snapshotState = "无快照仅OCR";
                         int screenW = 0;
                         int screenH = 0;
                         if (SOURCE_CAMERA_CAPTURE.equals(req.sourceKind)) {
-                            // 快捷截屏没有前台包名：借主无障碍服务的窗口列表剔除小窗/悬浮窗文字，
-                            // 避免闲鱼小窗等商品价格被 OCR 当成账单金额。
-                            overlayRects = SelectToSpeakService.getCurrentScreenOverlayRects();
-                            screenW = bmp.getWidth();
-                            screenH = bmp.getHeight();
+                            // 仅使用截屏瞬间同步采集的同帧主窗口快照；禁止延迟现抓节点，避免切页串字误触发。
+                            SelectToSpeakService.PrimaryScreenSnapshot snap = req.primaryScreenSnapshot;
+                            if (snap != null) {
+                                overlayRects = snap.overlayRects;
+                                long ageMs = System.currentTimeMillis() - snap.capturedAtMs;
+                                if (snap.sensitiveBlocked) {
+                                    snapshotState = "敏感页已禁用节点校对";
+                                } else if (ageMs >= 0L && ageMs <= MAX_NODE_SNAPSHOT_AGE_MS) {
+                                    nodeBoxes = snap.nodeTextBoxes;
+                                    snapshotState = "同帧(" + ageMs + "ms)";
+                                } else {
+                                    snapshotState = "已过期丢弃(" + ageMs + "ms)";
+                                }
+                            } else {
+                                overlayRects = SelectToSpeakService.getCurrentScreenOverlayRects();
+                            }
+                            int[] realSize = getRealScreenSize(app, bmp.getWidth(), bmp.getHeight());
+                            screenW = realSize[0];
+                            screenH = realSize[1];
                         }
                         OfflineScreenshotRecognizer.TextOutcome ocr =
                                 OfflineScreenshotRecognizer.extractTextBlocking(app, bmp,
-                                        overlayRects, screenW, screenH);
+                                        overlayRects, screenW, screenH, nodeBoxes);
                         raw = ocr.rawText == null ? "" : ocr.rawText.trim();
                         if (TextUtils.isEmpty(raw) && !TextUtils.isEmpty(ocr.error)) aiError = ocr.error;
                         if (SOURCE_CAMERA_CAPTURE.equals(req.sourceKind)) {
-                            log(app, "快捷截屏 OCR 取字：遮挡过滤="
+                            log(app, "快捷截屏 OCR 取字[" + ocr.engineLabel + "]：遮挡过滤="
                                     + (ocr.overlayFiltered ? "生效" : "未生效")
                                     + "，剔除行数=" + ocr.overlayFilteredOutLines
+                                    + "，校对=" + ocr.fusionKeptNodes
+                                    + "，冲突拒收=" + ocr.fusionRejectedConflict
+                                    + "，孤立跳过=" + ocr.fusionRejectedOrphan
+                                    + "，过大框=" + ocr.fusionRejectedOversized
+                                    + "，低对比度=" + ocr.fusionRejectedLowContrast
+                                    + "，快照=" + snapshotState
                                     + "，剩余字符=" + raw.length());
                         }
                     }
@@ -1692,6 +1716,33 @@ public final class AutoAccountingEngine {
 
     private static boolean isBlank(String s) {
         return s == null || s.trim().isEmpty();
+    }
+
+    /** 节点校对快照最大允许时效（超过则丢弃节点文本，仅跑纯 OCR）。 */
+    private static final long MAX_NODE_SNAPSHOT_AGE_MS = 1500L;
+
+    /** 读取设备真实屏幕尺寸（px），确保屏幕坐标系下的遮挡框与节点框与缩放截屏准确对齐。 */
+    private static int[] getRealScreenSize(Context context, int fallbackW, int fallbackH) {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager)
+                    context.getSystemService(Context.WINDOW_SERVICE);
+            if (wm != null) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    android.graphics.Rect bounds = wm.getCurrentWindowMetrics().getBounds();
+                    if (bounds.width() > 0 && bounds.height() > 0) {
+                        return new int[]{bounds.width(), bounds.height()};
+                    }
+                } else {
+                    android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+                    wm.getDefaultDisplay().getRealMetrics(dm);
+                    if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                        return new int[]{dm.widthPixels, dm.heightPixels};
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new int[]{fallbackW, fallbackH};
     }
 
     private static String trim(String s) { return s == null ? "" : s.trim(); }

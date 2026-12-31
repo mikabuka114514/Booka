@@ -101,28 +101,46 @@ public final class OcrScreenCropper {
         return 0;
     }
 
+    /** 状态栏裁剪结果：同时返回位图与顶部实际裁掉的像素数，保证下游坐标换算同口径。 */
+    public static final class CropResult {
+        public final Bitmap bitmap;
+        public final int cropTop;
+
+        public CropResult(Bitmap bitmap, int cropTop) {
+            this.bitmap = bitmap;
+            this.cropTop = Math.max(0, cropTop);
+        }
+    }
+
     /**
      * 返回裁剪掉状态栏后的 Bitmap；无需裁剪或裁剪失败时原样返回 source（调用方不得 recycle 非原图）。
      * 返回新 Bitmap 时由调用方负责 recycle。
      */
     public static Bitmap cropStatusBar(Context context, Bitmap source) {
-        if (context == null || source == null || source.isRecycled()) return source;
+        return cropStatusBarWithOffset(context, source).bitmap;
+    }
+
+    /** 同 {@link #cropStatusBar}，同时返回实际裁剪的顶部像素高度 cropTop。 */
+    public static CropResult cropStatusBarWithOffset(Context context, Bitmap source) {
+        if (context == null || source == null || source.isRecycled()) {
+            return new CropResult(source, 0);
+        }
         try {
             int w = source.getWidth();
             int h = source.getHeight();
-            if (w <= 0 || h <= 0 || h <= w) return source; // 仅处理竖屏截图
+            if (w <= 0 || h <= 0 || h <= w) return new CropResult(source, 0); // 仅处理竖屏截图
             int statusBar = getStatusBarHeightPx(context);
             int screenH = getScreenHeightPx(context);
             int crop = resolveCropHeight(h, statusBar, screenH);
-            if (crop <= 0) return source;
+            if (crop <= 0) return new CropResult(source, 0);
             Bitmap cropped = Bitmap.createBitmap(source, 0, crop, w, h - crop);
-            if (cropped == null || cropped == source) return source;
+            if (cropped == null || cropped == source) return new CropResult(source, 0);
             Log.d(TAG, "OCR 前裁剪状态栏 " + crop + "px：" + w + "x" + h
                     + " -> " + cropped.getWidth() + "x" + cropped.getHeight());
-            return cropped;
+            return new CropResult(cropped, crop);
         } catch (Throwable t) {
             Log.w(TAG, "裁剪状态栏失败，按原图继续 OCR", t);
-            return source;
+            return new CropResult(source, 0);
         }
     }
 }

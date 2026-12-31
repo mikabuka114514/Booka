@@ -53,6 +53,21 @@ public class ScreenshotOcrHelper {
     public OcrExtractResult extract(Context context, Bitmap bitmap,
                                     List<int[]> overlayScreenRects,
                                     int screenW, int screenH) throws Exception {
+        return extract(context, bitmap, overlayScreenRects, screenW, screenH, null);
+    }
+
+    /**
+     * 带遮挡区过滤与可选无障碍节点融合的 OCR 取字。
+     *
+     * @param overlayScreenRects 位于目标应用窗口之上的其他窗口（悬浮窗/通知条）屏幕坐标矩形
+     * @param screenW            真实屏幕宽度（px），用于把屏幕坐标换算到位图坐标
+     * @param screenH            真实屏幕高度（px）
+     * @param nodeTextBoxes      可选的当前页面无障碍节点文本与屏幕坐标；非空时在 OCR + Refiner 后融合
+     */
+    public OcrExtractResult extract(Context context, Bitmap bitmap,
+                                    List<int[]> overlayScreenRects,
+                                    int screenW, int screenH,
+                                    List<OcrNodeFusionHelper.NodeTextBox> nodeTextBoxes) throws Exception {
         if (bitmap == null) throw new IllegalArgumentException("bitmap == null");
         long startedMs = System.currentTimeMillis();
         String hyperError = "";
@@ -65,8 +80,10 @@ public class ScreenshotOcrHelper {
         Bitmap ocrBitmap = null;
         TextRecognizer recognizer = null;
         try {
-            // OCR 前裁掉系统状态栏，避免时间/网速/VPN/电量等状态栏文字混入识别结果
-            ocrBitmap = OcrScreenCropper.cropStatusBar(context, sourceBitmap);
+            // OCR 前裁掉系统状态栏，并保留实际 cropTop 供遮挡过滤与节点融合同口径换算
+            OcrScreenCropper.CropResult cropResult = OcrScreenCropper.cropStatusBarWithOffset(context, sourceBitmap);
+            ocrBitmap = cropResult.bitmap;
+            int cropTop = cropResult.cropTop;
 
             List<OcrLineBox> boxes = null;
             String engineLabel = ENGINE_MLKIT;
@@ -159,7 +176,6 @@ public class ScreenshotOcrHelper {
             }
             if (boxes == null) boxes = new ArrayList<>();
 
-            int cropTop = Math.max(0, bitmap.getHeight() - ocrBitmap.getHeight());
             List<int[]> bmpRects = OcrOverlayFilter.mapScreenRectsToBitmap(
                     overlayScreenRects, screenW, screenH,
                     ocrBitmap.getWidth(), ocrBitmap.getHeight(), cropTop);
@@ -196,6 +212,13 @@ public class ScreenshotOcrHelper {
             int filteredOut = applyFilter ? Math.max(0, totalNonEmpty - keptNonEmpty) : 0;
             List<OcrLineBox> finalBoxes = applyFilter ? kept : boxes;
 
+            // 顺序约束：在 OCR（含 OcrTemplateRefiner 二次放大）与遮挡过滤之后、版面重建之前融合节点文本
+            OcrNodeFusionHelper.FusionResult fusion = OcrNodeFusionHelper.fuse(
+                    finalBoxes, nodeTextBoxes, ocrBitmap,
+                    applyFilter ? bmpRects : java.util.Collections.emptyList(),
+                    screenW, screenH, cropTop);
+            finalBoxes = fusion.boxes;
+
             String rawText = "";
             if (!finalBoxes.isEmpty()) {
                 // 按行框坐标重建「左标签 + 右值」的视觉行顺序，修正整列分块/上下行乱序输出
@@ -208,6 +231,9 @@ public class ScreenshotOcrHelper {
             boolean hasTradeKeyword = containsAny(normalizedText, TRADE_KEYWORDS);
             boolean hasIncomeKeyword = containsAny(normalizedText, INCOME_KEYWORDS);
             String confidenceHint = buildConfidenceHint(normalizedText, hasAmount, hasTradeKeyword);
+            if (fusion.keptNodes > 0) {
+                confidenceHint += "（已保守校对 " + fusion.keptNodes + " 条重叠 OCR 文本）";
+            }
             OcrExtractResult result = new OcrExtractResult(
                     rawText,
                     normalizedText,
@@ -216,16 +242,24 @@ public class ScreenshotOcrHelper {
                     amountCandidate,
                     hasTradeKeyword,
                     hasIncomeKeyword,
-                    boxes,
+                    finalBoxes,
                     applyFilter,
                     filteredOut,
                     overlapMore,
                     overlapLess
             );
             result.engineLabel = engineLabel;
+            result.fusionKeptNodes = fusion.keptNodes;
+            result.fusionRejectedLowContrast = fusion.rejectedLowContrast;
+            result.fusionRejectedOrphan = fusion.rejectedOrphan;
+            result.fusionRejectedConflict = fusion.rejectedConflict;
+            result.fusionRejectedOversized = fusion.rejectedOversized;
+            result.fusionDroppedOcr = fusion.droppedOcrOverlaps;
             HyperAiConfig.recordOcrResult(context, engineLabel,
                     countNonEmptyLines(finalBoxes), System.currentTimeMillis() - startedMs,
-                    hyperSuccess ? "" : hyperError);
+                    hyperSuccess ? "" : hyperError,
+                    hyperSuccess ? HyperAiOcrEngine.getLastTransport() : "",
+                    fusion.keptNodes);
             return result;
         } finally {
             if (recognizer != null) {
