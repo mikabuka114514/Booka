@@ -313,14 +313,11 @@ fun MiuixThemeSettingsScreen(onBack: () -> Unit) {
 
             item {
                 SmallTitle(text = "应用图标")
-                MiuixSubPageCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .settingsFocusTarget(focusedKey?.contains("应用图标") == true)
-                ) {
+                MiuixSubPageCard(modifier = Modifier.fillMaxWidth()) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .settingsFocusTarget(focusedKey?.contains("应用图标") == true)
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(12.dp)

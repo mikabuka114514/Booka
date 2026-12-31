@@ -111,7 +111,11 @@ fun Modifier.bookaSettingsFocusHighlight(
         label = "settings_focus_highlight_border"
     )
     if (bgColor.alpha <= 0f && borderColor.alpha <= 0f) return this
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (BookaTheme.isCoui) {
+        CouiPageDefaults.shape
+    } else {
+        RoundedCornerShape(CardDefaults.CornerRadius)
+    }
     return this
         .background(bgColor, shape)
         .border(1.5.dp, borderColor, shape)
