@@ -37,7 +37,7 @@ object LocalReceiptParser {
     private val trailingDoubleSpaceRegex = Regex("""\s{2,}.*$""")
     private val strictGroupedAmountRegex = Regex("""^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$""")
     private val currencySignalRegex = Regex(
-        """[¥￥]|(?<![A-Za-z])(?:RMB|CNY)(?![A-Za-z])|\d\s*(?:元|块)""",
+        """[¥￥]|(?<![A-Za-z])(?:RMB|CNY)(?![A-Za-z])|\d[ \t]*(?:元|块)""",
         RegexOption.IGNORE_CASE,
     )
     private val nonAmountUnitRegex = Regex(
