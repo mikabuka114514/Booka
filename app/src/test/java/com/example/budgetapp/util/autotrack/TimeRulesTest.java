@@ -63,12 +63,23 @@ public class TimeRulesTest {
     }
 
     @Test
-    public void parseTime_monthDayUsesCurrentYear() {
-        // 出处：附件1 R10，无年份时按当前年补齐
-        long t = TimeRules.parseTime("12-08 21:04");
+    public void parseTime_monthDayUsesReferenceYear() {
+        // 出处：附件1 R10，无年份时按参考时间的年份补齐；使用固定参考时间避免跨年日期边界导致单测随系统日期失败
+        Calendar ref = Calendar.getInstance();
+        ref.clear();
+        ref.set(2026, Calendar.DECEMBER, 31, 12, 0, 0);
+        long t = TimeRules.parseTimeWithPrecision("12-08 21:04", ref.getTimeInMillis())[0];
         assertTrue(t > 0);
-        assertEquals(Calendar.getInstance().get(Calendar.YEAR), cal(t).get(Calendar.YEAR));
+        assertEquals(2026, cal(t).get(Calendar.YEAR));
         assertEquals(Calendar.DECEMBER, cal(t).get(Calendar.MONTH));
+        assertEquals(8, cal(t).get(Calendar.DAY_OF_MONTH));
+
+        // 参考时间在次年 1 月、月日尚未到来时回退上一年，避免跨年账单被识别成未来时间
+        ref.clear();
+        ref.set(2027, Calendar.JANUARY, 1, 1, 0, 0);
+        long prevYear = TimeRules.parseTimeWithPrecision("12-08 21:04", ref.getTimeInMillis())[0];
+        assertTrue(prevYear > 0);
+        assertEquals(2026, cal(prevYear).get(Calendar.YEAR));
     }
 
     @Test
