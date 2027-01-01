@@ -31,7 +31,7 @@ app/src/main/java/com/example/budgetapp/
 
 为避免超出桌面端 24KB 规则截断上限，全文无损细则已按领域拆分至 `docs/agents/`：
 
-- [docs/agents/domain-and-data.md](docs/agents/domain-and-data.md)：数据库 v39–v51 约定与迁移、模板/存钱计划/资产快照/批量操作/报销单/导入批次/理财台账/退款抵扣/优惠与已核对/转账手续费/统计聚合/AI Base URL、P2 性能契约、发布包与 `PickerGuard` / Excel 导入约定。
+- [docs/agents/domain-and-data.md](docs/agents/domain-and-data.md)：数据库 v39–v52 约定与迁移、模板/存钱计划/资产快照/批量操作/报销单/导入批次/理财台账/退款抵扣/优惠与已核对/转账手续费/统计聚合/AI Base URL、P2 性能契约、发布包与 `PickerGuard` / Excel 导入约定。
 - [docs/agents/recognition-and-autotrack.md](docs/agents/recognition-and-autotrack.md)：识别规则、资产账户归一与匹配、剪贴板短信/无感 AI、多账本隔离与场景模板、分类兜底与增量学习、置信度门控与确认窗、敏感页守卫、Parser 注册表与共享页面快照、去重/执行器隔离/恢复快照、自动保存防重红线、支付方式与付款人记忆、通话跳过、微信 8.0.81+、支付宝 OCR、语音记账、日志噪声与 Miuix 弹窗约定。
 - [docs/agents/sync-and-build.md](docs/agents/sync-and-build.md)：代码与 UI 规范、WebDAV 自动同步机制与全部触发点、开发/提交流程、本机构建、正式签名与版本亮点同步。
 

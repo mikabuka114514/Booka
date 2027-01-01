@@ -36,7 +36,15 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- 自动记账需要识别支付/银行/账单类应用，按白名单策略在运行期判断包名，无法用静态 <queries> 穷举 -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- 短信自动记账为可选能力：声明非必需电话硬件，避免平板 / Chromebook 等无通信模块设备被应用商店过滤 -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <!-- 银行短信自动记账通道所需的短信权限（默认关闭，需用户在设置中开启）。
          依据：apk_analysis/work/base2_report.md R9（SMS_RECEIVED 广播）与 R26（机型权限适配）。 -->
@@ -60,12 +68,6 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.BudgetApp">
-
-        <!-- ONNX Runtime 1.22 的遥测初始化 Provider 在原生库加载前调用 JNI，启动时必然报
-             UnsatisfiedLinkError / Receiver not registered；遥测并非必需，移除该 Provider。 -->
-        <provider
-            android:name="ai.onnxruntime.TelemetryInitializer"
-            tools:node="remove" />
 
         <activity
             android:name=".MainActivity"

@@ -913,7 +913,7 @@ object MiuixImportDialogs {
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = String.format(Locale.getDefault(), "%s¥%.2f", sign, t.amount),
+                                    text = String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%s¥%.2f", sign, t.amount),
                                     color = amountColor,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold

@@ -1,5 +1,6 @@
 package com.example.budgetapp.xposed;
 
+import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -223,6 +224,8 @@ public final class WalletHook {
         }
     }
 
+    /** API 33+ 分支已显式传入 RECEIVER_EXPORTED（接收来自本应用记账进程的带令牌广播），低版本分支无 flag 参数。 */
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private static void registerFetchReceiver(Context appContext, ClassLoader classLoader) {
         if (!RECEIVER_REGISTERED.compareAndSet(false, true)) return;
 

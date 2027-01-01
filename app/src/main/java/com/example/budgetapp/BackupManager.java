@@ -90,6 +90,8 @@ public class BackupManager {
     private static final String KEY_WEBDAV_MOVE_UNSUPPORTED_SET = "webdav_move_unsupported_dirs";
     private static final String WEBDAV_TMP_DIR_NAME = "webdav_tmp";
     private static final long WEBDAV_TEMP_ZIP_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
+    /** 备份 JSON 解析字符上限（64M 字符）：防止超大文件 / ZIP 炸弹在 JSON 解析前把内存读爆。 */
+    private static final int MAX_BACKUP_JSON_CHARS = 64 * 1024 * 1024;
     /** 本地数据变更代数：每次用户数据变更触发自动同步时 +1，用于判断重试时能否复用上次未传成功的 zip。 */
     private static final AtomicLong DATA_DIRTY_GENERATION = new AtomicLong(0L);
     /** 上次自动上传未成功、留待 15s/60s 重试复用的临时 zip（上传成功或彻底放弃时立即删除）。 */
@@ -468,28 +470,23 @@ public class BackupManager {
             while ((entry = zis.getNextEntry()) != null) {
                 // 寻找压缩包内的 backup.json 或任何 .json 文件
                 if (entry.getName().endsWith(".json")) {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        sb.append(line);
-                    }
+                    sb.append(readBoundedText(new InputStreamReader(zis, StandardCharsets.UTF_8), "Verifin 备份 JSON "));
                     foundInZip = true;
                     break;
                 }
             }
         } catch (Exception e) {
+            // 体积超限必须原样抛出，不能被当成「不是 ZIP」继续按纯文本整文件读取
+            if (isBackupTooLarge(e)) throw e;
             // 解析 ZIP 失败，可能是个普通的文本文件，忽略此异常
         }
 
         // 2. 如果不是压缩包，或者压缩包里没找到 JSON，就作为普通文本直接读取
         if (!foundInZip) {
             sb.setLength(0); // 清空
-            try (InputStream is = context.getContentResolver().openInputStream(uri);
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
+            try (InputStream is = context.getContentResolver().openInputStream(uri)) {
+                if (is == null) throw new Exception("无法读取文件内容，或压缩包中未找到 JSON 数据");
+                sb.append(readBoundedText(new InputStreamReader(is, StandardCharsets.UTF_8), "Verifin 账单文件 "));
             }
         }
 
@@ -2545,13 +2542,9 @@ public class BackupManager {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 if (entry.getName().equals(JSON_FILE_NAME)) {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        sb.append(line);
-                    }
-                    BackupData data = new Gson().fromJson(sb.toString(), BackupData.class);
+                    String json = readBoundedText(
+                            new InputStreamReader(zis, StandardCharsets.UTF_8), "备份文件 ");
+                    BackupData data = new Gson().fromJson(json, BackupData.class);
                     if (data == null) {
                         throw new Exception("备份文件内容为空或格式错误");
                     }
@@ -2560,6 +2553,33 @@ public class BackupManager {
             }
         }
         throw new Exception("无法识别的备份文件：未找到数据文件 " + JSON_FILE_NAME);
+    }
+
+    /**
+     * 有界读取文本：超过 {@link #MAX_BACKUP_JSON_CHARS} 立即抛 {@link IOException}，
+     * 避免恶意 ZIP 炸弹 / 异常大的 WebDAV 响应或本地文件在 JSON 解析前耗尽内存。
+     * 注意：helper 会关闭传入的 Reader（连带关闭底层 ZIP 流），调用方无需重复关闭。
+     */
+    private static String readBoundedText(java.io.Reader rawReader, String label) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(rawReader)) {
+            char[] buf = new char[8192];
+            int n;
+            while ((n = reader.read(buf)) > 0) {
+                if (sb.length() + n > MAX_BACKUP_JSON_CHARS) {
+                    throw new IOException(label + "内容过大，已超过安全上限（"
+                            + (MAX_BACKUP_JSON_CHARS / (1024 * 1024)) + "M 字符），已拒绝解析");
+                }
+                sb.append(buf, 0, n);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 判断异常是否由 {@link #readBoundedText} 的体积上限触发。 */
+    private static boolean isBackupTooLarge(Throwable t) {
+        return t instanceof IOException && t.getMessage() != null
+                && t.getMessage().contains("已超过安全上限");
     }
 
     /** 备份导出/导入时需要剔除的敏感偏好键（密码、密钥、Token、房间口令等）——任何方向都不随备份流转。 */
@@ -3469,14 +3489,10 @@ public class BackupManager {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
                     if (entry.getName().equals(JSON_FILE_NAME)) {
-                        BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            sb.append(line);
-                        }
+                        String json = readBoundedText(
+                                new InputStreamReader(zis, StandardCharsets.UTF_8), "云端备份文件 ");
                         Gson gson = new Gson();
-                        BackupData data = gson.fromJson(sb.toString(), BackupData.class);
+                        BackupData data = gson.fromJson(json, BackupData.class);
                         if (data == null) {
                             throw new Exception("备份文件内容为空或格式无效。");
                         }

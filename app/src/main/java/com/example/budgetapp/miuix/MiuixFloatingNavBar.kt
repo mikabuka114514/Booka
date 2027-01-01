@@ -491,7 +491,7 @@ fun MiuixOs4FloatingNavBar(
         }
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()

@@ -120,10 +120,4 @@ public class AuthActivity extends AppCompatActivity {
         finish();
         overridePendingTransition(0, 0); // 取消关闭动画，体验更好
     }
-
-    @Override
-    public void onBackPressed() {
-        // 拦截返回键，按返回键直接退到手机桌面，防止绕过密码页
-        moveTaskToBack(true);
-    }
 }

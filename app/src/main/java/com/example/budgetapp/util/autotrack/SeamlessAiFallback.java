@@ -15,6 +15,8 @@ import android.util.Log;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import androidx.annotation.RequiresApi;
+
 import com.example.budgetapp.ai.AiConfig;
 import com.example.budgetapp.automation.AutoAccountingEngine;
 import com.example.budgetapp.util.AutoTrackLogManager;
@@ -260,6 +262,8 @@ public final class SeamlessAiFallback {
         }
     }
 
+    /** 仅在 API 30+ 的 takeScreenshot 回调里调用（调用前已校验 Build.VERSION.SDK_INT >= R）。 */
+    @RequiresApi(Build.VERSION_CODES.R)
     private static byte[] encodeScreenshot(AccessibilityService.ScreenshotResult screenshot) {
         if (screenshot == null) return null;
         HardwareBuffer buffer = null;

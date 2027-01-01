@@ -1,5 +1,6 @@
 package com.example.budgetapp.service;
 
+import android.annotation.SuppressLint;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.os.Build;
@@ -39,6 +40,7 @@ public class QuickAddTileService extends TileService {
         }
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private void launchQuickAdd() {
         Intent intent = new Intent(this, MiuixQuickAddActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

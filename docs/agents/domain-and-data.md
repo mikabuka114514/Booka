@@ -17,6 +17,7 @@
 - 预算对比/年度视图的预算读取统一走 `MonthlyBudget.resolve`，实际支出口径走 `BudgetMath.spentInMonth`；沿用上月预算只写所选月份独立预算（仅总额模式），设为默认月预算只写 `monthly_budget`，详细分类预算不做按月沿用。
 - 信用卡免息期计算统一走 `CreditCardInterestFreeCalculator`，账单日当天按本期账单保守处理；不包含银行宽限期，避免把估算值说成银行承诺。
 - 数据库 v51 的 `transactions.originalAmount`（优惠前金额，0=无优惠，实付仍存 `amount`）与 `transactions.reconciled`（已核对徽章，独立字段不影响余额/统计/预算）由 `MIGRATION_50_51` 只加列；优惠三字段联动一律走 `util/DiscountCalculator`（按分四舍五入，优惠前≥优惠后、优惠后>0），优惠与手续费暂不支持同时使用；复制交易/分期合成/导入导出/批量合并必须保留这两个字段。
+- 数据库 v52 的 `auto_track_fingerprints.bootCount` 由 `MIGRATION_51_52` 只加列（默认 -1，表示旧行按墙钟回退比较），用于避免设备重启 `elapsedRealtime` 归零后把跨重启的过期指纹误判为有效重复记录；新增指纹必须写入当前开机周期计数。
 - 转账手续费计算统一走 `util/TransferFeeCalculator`：支持固定金额与万分比费率、等效费率反算；默认手续费从转账金额扣除（转入实到 amount-fee），关闭后另记一笔转出账户 `转账手续费` 支出（`excludeFromBudget=true`）且转入全额到账；带手续费转账走 `FinanceViewModel.transferAssetWithFee` 单事务，常用转账组合统一由 `util/TransferPresetStore` 读写 `app_prefs` 的 `transfer_quick_presets_v1_json`（转账页与设置页「常用转账组合」共用）；设置页开关 `key_transfer_fee_separate_default` 控制手续费默认模式，`key_show_reconciled_badge` 控制已核对徽章显示，手动记查重复用 `TransactionDedupEngine` 的 `dedup_protection_enabled`。
 - 统计页「总账单」与历年对比/多维排行只在 `StatsAggregator` 聚合（排除 `excludeFromStats` 与资产互转）；历年对比弹窗数据按需后台查询，不常驻订阅全量账单。
 - 批量操作：`reconciled` 批量标记走 `ReconcileMarkerManager.setReconciled`；批量迁移账本走 `BulkTransactionManager.migrateLedger`（仅改 `ledgerId`、不改资产、跳过未结算）；多选导出走 `BatchTransactionExporter`（合并 Excel/逐笔 Excel/长图小票）。疑似重复提示 SQL 与 `SemanticDuplicateMatcher` 需同时匹配 `amount` 与 `originalAmount`，提示窗口为交易时间前后 2 分钟，仅提示不改自动保存事务。

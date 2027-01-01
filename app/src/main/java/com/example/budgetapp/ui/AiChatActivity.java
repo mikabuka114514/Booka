@@ -645,31 +645,55 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     private void handleImageUri(Uri uri) {
-        if (!ensureScreenshotReady()) {
+        if (uri == null || !ensureScreenshotReady()) {
             return;
         }
-        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
-            Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
-            if (bitmap == null) {
-                com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "无法读取图片。");
+        final Context appContext = getApplicationContext();
+        // 图片解码 / 缩放 / 压缩 / 照片备份落盘均为重 IO，放到后台线程，避免在 onCreate 处理分享或截图重定向时卡主线程。
+        new Thread(() -> {
+            final Bitmap scaledBitmap;
+            final byte[] jpegBytes;
+            final String savedPath;
+            try (InputStream inputStream = appContext.getContentResolver().openInputStream(uri)) {
+                if (inputStream == null) {
+                    runOnUiThread(() -> com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "无法读取图片。"));
+                    return;
+                }
+                Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
+                if (bitmap == null) {
+                    runOnUiThread(() -> com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "无法读取图片。"));
+                    return;
+                }
+                scaledBitmap = scaleBitmap(bitmap, 1080);
+                if (scaledBitmap != bitmap) {
+                    try {
+                        bitmap.recycle();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+                if (!scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)) {
+                    runOnUiThread(() -> com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "图片处理失败：无法压缩图片。"));
+                    return;
+                }
+                jpegBytes = outputStream.toByteArray();
+                // 保存截图到照片备注目录（如果功能已启用）
+                savedPath = screenshotAutoSaveManager.saveScreenshot(scaledBitmap);
+            } catch (Throwable e) {
+                final String detail = e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                runOnUiThread(() -> com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, "图片处理失败：" + detail));
                 return;
             }
-
-            Bitmap scaledBitmap = scaleBitmap(bitmap, 1080);
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream);
-
-            // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
-            // 收图后直接展示识别状态和结果卡片。
-            removePresetQuestionsIfPresent();
-
-            // 保存截图到照片备注目录（如果功能已启用）
-            currentScreenshotPath = screenshotAutoSaveManager.saveScreenshot(scaledBitmap);
-            
-            processImageAccounting(scaledBitmap, outputStream.toByteArray(), "image/jpeg");
-        } catch (Exception e) {
-            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "图片处理失败：" + e.getMessage());
-        }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                currentScreenshotPath = savedPath;
+                // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
+                // 收图后直接展示识别状态和结果卡片。
+                removePresetQuestionsIfPresent();
+                processImageAccounting(scaledBitmap, jpegBytes, "image/jpeg");
+            });
+        }, "ai-chat-image-decode").start();
     }
 
     private void removePresetQuestionsIfPresent() {

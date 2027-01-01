@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import com.example.budgetapp.util.PickerGuard
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
 import com.example.budgetapp.design.CouiActionDialogHost
@@ -298,21 +300,28 @@ private fun MiuixAssetEditorScreen(
     var offsetRepayDaysText by remember { mutableStateOf("20") }
     var repayHighlightHex by remember { mutableStateOf(CreditCardBillingHelper.DEFAULT_HIGHLIGHT_HEX) }
     var billHighlightHex by remember { mutableStateOf(CreditCardBillingHelper.DEFAULT_BILLING_HIGHLIGHT_HEX) }
+    val photoImportScope = rememberCoroutineScope()
 
     val multiPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val saved = mutableListOf<String>()
-        val photoDir = File(context.filesDir, "asset_photos").apply { mkdirs() }
-        uris.forEachIndexed { idx, uri ->
-            copyUriToAssetPhoto(context, uri, photoDir, idx)?.let { saved.add(it) }
-        }
-        if (saved.isNotEmpty()) {
-            photoPaths = photoPaths + saved
-            HapticUtils.confirm(hostView)
-        } else {
-            MiuixToastHelper.showShort(context, "图片读取失败，请重试")
+        // 多图读取 + 解码 + 缩放 + JPEG 压缩落盘，统一在后台 IO 线程执行，避免主线程 ANR
+        photoImportScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val photoDir = File(context.filesDir, "asset_photos").apply { mkdirs() }
+                val result = mutableListOf<String>()
+                uris.forEachIndexed { idx, uri ->
+                    copyUriToAssetPhoto(context, uri, photoDir, idx)?.let { result.add(it) }
+                }
+                result
+            }
+            if (saved.isNotEmpty()) {
+                photoPaths = photoPaths + saved
+                HapticUtils.confirm(hostView)
+            } else {
+                MiuixToastHelper.showShort(context, "图片读取失败，请重试")
+            }
         }
     }
 

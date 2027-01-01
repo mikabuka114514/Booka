@@ -712,7 +712,7 @@ fun MiuixBudgetHistoryScreen(viewModel: FinanceViewModel, onBack: () -> Unit) {
                                     )
                                     val sign = if (entry.surplus >= 0) "+ " else ""
                                     Text(
-                                        text = String.format(Locale.getDefault(), "%s%.2f", sign, entry.surplus),
+                                        text = String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%s%.2f", sign, entry.surplus),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = if (entry.surplus >= 0) MiuixTheme.colorScheme.primary else FinanceColors.incomeRed
