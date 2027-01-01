@@ -134,7 +134,7 @@
 
 ### P2：测试与发布流程问题
 
-- [BankStatementPdfSuiteTest.java](../../app/src/test/java/com/example/budgetapp/importbatch/BankStatementPdfSuiteTest.java) 仍硬编码 `C:/Users/Administrator/.gemini/.../scratch/...`；文件不存在时只打印 `[MISSING]` 或直接返回不失败，主报告方法只断言笔数，不适合作为 CI 门禁。建议把这 10 份合成样本搬到 `app/src/test/resources` 或统一到本目录，并改成可选/必跑明确分开的断言。
+- [BankStatementPdfSuiteTest.java](../../app/src/test/java/com/example/budgetapp/importbatch/BankStatementPdfSuiteTest.java) 曾硬编码本机绝对路径（现已改为 `-Dtally.bank.pdf.suite.dir` / 环境变量 `TALLY_BANK_PDF_SUITE_DIR` 指定语料目录）；文件不存在时只打印 `[MISSING]` 或直接返回不失败，主报告方法只断言笔数，不适合作为 CI 门禁。建议把这 10 份合成样本搬到 `app/src/test/resources` 或统一到本目录，并改成可选/必跑明确分开的断言。
 - 本次只能证明 JVM 版 PDFBox + `parseLines`/回退选择逻辑；PDFBox-Android 的真实抽取结果、`parsePdf` 的 `Context` 初始化、异常到 `WRONG_PASSWORD` 的路径、Release R8 混淆后的 PDFBox 反射依赖、系统选择器返回和导入事务都未在真机验证。
 
 ## 六、本轮代码改动

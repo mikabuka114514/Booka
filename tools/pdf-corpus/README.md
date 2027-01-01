@@ -39,7 +39,7 @@ python tools/pdf-corpus/compare.py --probe tools/pdf-corpus/results/probe.json `
   --json-out tools/pdf-corpus/results/summary.json
 ```
 
-> 本机若直接运行 `gradlew.bat` 报 JDK 版本错误，按仓库 AGENTS.md 设置 `JAVA_HOME=D:\AndroidToolchain\jdk21`、`ANDROID_HOME=D:\Android\sdk` 后再调用（等价于 `build.cmd` 的环境设置）。
+> 本机若直接运行 `gradlew.bat` 报 JDK 版本错误，按仓库 AGENTS.md 设置 `JAVA_HOME=<JDK 21 目录>`、`ANDROID_HOME=<Android SDK 目录>` 后再调用（等价于 `build.cmd` 的环境设置）。
 
 ## 覆盖边界
 

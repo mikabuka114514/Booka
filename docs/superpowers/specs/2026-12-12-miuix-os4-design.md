@@ -28,7 +28,7 @@
 - 不允许跨里程碑堆积不可编译代码；每个里程碑结束都必须完整编译通过并验证。
 
 ## 3. 关键约束
-- **工作区基线**：基于当前 `d:\Tally` 工作区（保留现有未提交改动）。
+- **工作区基线**：基于当前 `<repo>` 工作区（保留现有未提交改动）。
 - **SDK 兼容**：`minSdk = 26` + `<uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />`；所有调用 `miuix-blur` / `TiltLight` 的封装层在 API < 33 安全降级。
 - **混编要求**：项目为 Java 11 + Kotlin 2.5.0 混编，Room 仍使用 Java `annotationProcessor`，升级 AGP 9.x / Gradle 9.x 时必须验证 Room 注解处理与 ViewBinding/Compose 协同正常。
 - **跨应用透明浮窗约束**：`AutoTrackConfirmActivity` 浮于微信/支付宝等第三方 App 之上，无法通过应用内 `LayerBackdrop` 采集外部 App 画面；其 OS4 玻璃质感采用透明 Activity + 独立遮罩/卡片兄弟分层 + `Squircle` + `EdgeStroke` + Android 12+ 窗口级模糊或高通透玻璃材质实现，同时保留输入法优先返回、拖拽仅改遮罩 alpha 与边缘小把手最小化。

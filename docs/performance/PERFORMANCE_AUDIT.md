@@ -1,6 +1,6 @@
 # Booka 完整性能审计报告（PERFORMANCE_AUDIT）
 
-> 审计基准：`D:\Tally`，分支 `dev/main`，提交 `fe1c337876260dab0d316716933882893a925c82`（经 `ls-remote --symref origin HEAD` 核实与 GitHub `mikabuka114514/Booka` 默认分支最新提交完全一致，工作区干净无未提交改动）。
+> 审计基准：`<repo>`，分支 `dev/main`，提交 `fe1c337876260dab0d316716933882893a925c82`（经 `ls-remote --symref origin HEAD` 核实与 GitHub `mikabuka114514/Booka` 默认分支最新提交完全一致，工作区干净无未提交改动）。
 > 执行边界：仅第一阶段审计。未修改业务代码、未 commit/切分支/合并、未运行 Gradle 或测试、未连接真机做性能实测、未触发任何 CI（尤其未触碰被禁止的历史 `unit-tests` Job）。
 > 配套文件：架构与模块见 `PROJECT_OVERVIEW.md`、`PERFORMANCE_ARCHITECTURE.md`；25 条问题 18 字段完整卡片见 `PERFORMANCE_ISSUES.md`；P0–P4 落地计划见 `PERFORMANCE_OPTIMIZATION_PLAN.md`；测试方案与基线见 `PERFORMANCE_TEST_PLAN.md`、`PERFORMANCE_BASELINE.md`。
 

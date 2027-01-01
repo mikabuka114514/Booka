@@ -52,7 +52,7 @@ app/src/main/java/com/example/budgetapp/
 
 ### 同步、构建与提交
 - 数据变更后调用 `BackupManager.triggerAutoUploadIfEnabled(context)`（流式临时 zip 统一由 `WebDavUploadExecutor` 执行，禁止改回内存 `byte[]` 打包）。
-- **本机构建统一使用 `.\build.cmd`**（内部设 `JAVA_HOME=D:\AndroidToolchain\jdk21` 与 `ANDROID_HOME=D:\Android\sdk`；直接跑 `.\gradlew` 会因默认 JDK 非 21 报错）：
+- **本机构建统一使用 `.\build.cmd`**（内部设 `JAVA_HOME=<JDK 21 目录>` 与 `ANDROID_HOME=<Android SDK 目录>`；直接跑 `.\gradlew` 会因默认 JDK 非 21 报错）：
   - Debug：`.\build.cmd`（等价 `:app:assembleDebug`）
   - Release：`.\build.cmd :app:assembleRelease`（产物在 `app/build/outputs/apk/release/`）
   - 单测：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`

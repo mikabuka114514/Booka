@@ -19,14 +19,14 @@
 
 | 项目 | 实测结果（命令核验） |
 | --- | --- |
-| 本地路径 | `D:\Tally` |
+| 本地路径 | `<repo>` |
 | 远端仓库 | `origin` → `https://github.com/mikabuka114514/Booka.git` |
 | 当前分支 | `dev/main` |
 | 审计启动时 HEAD（15:30 快照；最新演进见下述时间线说明） | `fe1c337876260dab0d316716933882893a925c82`（`style(顶栏): 统一首页/明细/统计页顶栏按钮为标准更多与设置样式 (#10)`，提交时间 `2026-12-26T15:30:22+08:00`） |
 | 远端默认分支 | `git ls-remote --symref origin HEAD` 返回 `ref: refs/heads/dev/main HEAD`，HEAD 同为 `fe1c337876260dab0d316716933882893a925c82` |
 | 启动时本地与远端一致性 | 启动时（15:30）`dev/main` 跟踪 `origin/dev/main` 无 ahead/behind，`git status --short` 为空；审计期间推进情况见上方时间线说明 |
 | 其他远端分支（`ls-remote` 快照） | `master`：`09fd5e980b7ec4929ef9a56d20100f925d11ff2d`（非默认分支；本地 `master` 引用与远端分叉 ahead 16 / behind 14，不作为本次审计基准）；另有 `feature/autotrack-v2.0`、`feature/autotrack-v2.0-squashed`、`fix/autotrack-balance-switch`、`feat/bank-pdf-classification`、`fix/resume-assets-cardfaces`、`refactor/trim-bank-merchant-dict` |
-| 本地额外工作树提示 | 仓库 `.agents/worktrees/` 下存在多个并行工作树分支（`dsh-*`、`integration/all` 等）。**本次审计严格只读取 `D:\Tally` 主工作区在 `fe1c3378` 下的 Git 跟踪文件，未混入任何 worktree 或 `build/` 产物源码**。 |
+| 本地额外工作树提示 | 仓库 `.agents/worktrees/` 下存在多个并行工作树分支（`dsh-*`、`integration/all` 等）。**本次审计严格只读取 `<repo>` 主工作区在 `fe1c3378` 下的 Git 跟踪文件，未混入任何 worktree 或 `build/` 产物源码**。 |
 
 **结论：本次审计对象就是 GitHub 仓库默认分支 `dev/main` 最新提交 `fe1c3378` 的真实源码，访问无限制，不存在“未能读取远端代码”的情况。**
 
