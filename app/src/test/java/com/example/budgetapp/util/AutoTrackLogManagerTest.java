@@ -104,4 +104,24 @@ public class AutoTrackLogManagerTest {
         assertEquals(AutoTrackLogManager.MODULE_A11Y,
                 AutoTrackLogManager.inferModuleFromPackageOrTag("com.app.market", "AutoTrack", sample));
     }
+
+    @Test
+    public void inferLevelFromMessage_treatsFallbackReparseSuccessAsInfo() {
+        assertEquals(AutoTrackLogManager.LEVEL_INFO,
+                AutoTrackLogManager.inferLevelFromMessage("统一管道：仅 text 行提取失败，已回退含 contentDescription 行重解析成功"));
+        assertEquals(AutoTrackLogManager.LEVEL_ERROR,
+                AutoTrackLogManager.inferLevelFromMessage("统一管道：仅 text 行提取失败"));
+        assertEquals(AutoTrackLogManager.LEVEL_ERROR,
+                AutoTrackLogManager.inferLevelFromMessage("已回退含 contentDescription 行，但仍提取失败"));
+    }
+
+    @Test
+    public void vendorNoise_dropsMlKitCctTransportBackendLogs() {
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "TransportRuntime.CctTransportBackend",
+                "Couldn't open connection, returning with 500"));
+        assertTrue(AutoTrackLogManager.isVendorNoiseLine(
+                "TransportRuntime.CctTransportBackend",
+                "java.net.SocketTimeoutException: failed to connect to firebaselogging.googleapis.com after 30000ms"));
+    }
 }

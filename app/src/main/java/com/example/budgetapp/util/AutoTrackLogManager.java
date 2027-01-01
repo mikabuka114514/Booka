@@ -148,12 +148,16 @@ public class AutoTrackLogManager {
     private static final List<LogEntry> logs = new ArrayList<>();
     private static final LinkedHashSet<String> packages = new LinkedHashSet<>();
     private static volatile Runnable observer;
-    private static boolean isLoaded = false;
+    private static volatile boolean isLoaded = false;
+    private static volatile long clearGeneration = 0L;
     private static volatile Context appContext;
     private static volatile boolean captureStarted = false;
     private static volatile boolean crashHandlerInstalled = false;
     private static volatile java.lang.Process logcatProcess;
 
+    private static final Object loadLock = new Object();
+    private static final Object saveLock = new Object();
+    private static final Object saveScheduleLock = new Object();
     private static final ScheduledExecutorService saveExecutor = Executors.newSingleThreadScheduledExecutor();
     private static ScheduledFuture<?> pendingSaveTask;
     private static final AtomicLogFileWriter logFileWriter = new AtomicLogFileWriter();
@@ -193,8 +197,7 @@ public class AutoTrackLogManager {
             "FirstFrameSpeedUp", "RenderLite", "DesktopExperienceFlags", "ResMonitorStub",
             "Perf", "MI-PreRender", "FloatingWindowInternalStub", "EpFrameworkFactory",
             "CompatChangeReporter", "AppCompatDelegate", "ApplicationLoaders", "ShizukuProvider",
-            "TransportRuntime.JobInfoScheduler", "TransportRuntime.CctTransportBackend",
-            "TransportRuntime.SQLiteEventStore",
+            "TransportRuntime.JobInfoScheduler", "TransportRuntime.SQLiteEventStore",
             "JobService", "AssistStructure", "InteractionJankMonitor", "DynamiteModule",
             "native", "tflite", "Manager", "ServerFlag", "HidlServiceManagement",
             "PipelineManager", "DecoupledTextDelegate", "LB", "FlingPromotion",
@@ -376,6 +379,8 @@ public class AutoTrackLogManager {
         // 系统 QoS 设置线程优先级失败
         if ("XQos".equals(t)) return true;
         if (m.startsWith("XQos:")) return true;
+        // ML Kit 中文 OCR 自带的 datatransport 遥测在国内直连 firebaselogging.googleapis.com 超时刷屏（含 W/E 堆栈）
+        if ("TransportRuntime.CctTransportBackend".equals(t)) return true;
         // 已知无害的系统/厂商/框架 W/E 噪声
         if ("MI-PreRender".equals(t) || "LB".equals(t) || "FlingPromotion".equals(t)
                 || "FloatingWindowInternalStub".equals(t) || "EpFrameworkFactory".equals(t)
@@ -458,6 +463,10 @@ public class AutoTrackLogManager {
         }
         // 节点文本不足转 OCR 兜底属于正常降级流程，不计入报错
         if (message.contains("转 OCR 兜底")) {
+            return LEVEL_INFO;
+        }
+        // 仅 text 行提取失败后回退含 contentDescription 行重解析成功，属于正常降级成功，不计入报错
+        if (message.contains("已回退") && message.contains("重解析成功")) {
             return LEVEL_INFO;
         }
         String lower = message.toLowerCase(Locale.ROOT);
@@ -546,67 +555,91 @@ public class AutoTrackLogManager {
     // 日志写入、持久化与读取
     // =========================================================================
 
-    public static synchronized void loadLogsIfNeeded(Context context) {
+    public static void loadLogsIfNeeded(Context context) {
         if (isLoaded || context == null) return;
-        isLoaded = true;
-        appContext = context.getApplicationContext();
+        synchronized (loadLock) {
+            if (isLoaded) return;
+            Context ctx = context.getApplicationContext();
+            appContext = ctx;
+            long genBefore = clearGeneration;
 
-        // 先把磁盘旧日志读入临时列表；若在加载完成前已有新日志进入内存，旧日志必须放在前部以保持时间先后序
-        List<LogEntry> diskEntries = new ArrayList<>();
-        Set<String> diskPackages = new LinkedHashSet<>();
-        File logFile = new File(appContext.getFilesDir(), LOG_FILE_NAME);
-        if (logFile.exists()) {
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(logFile), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (line.trim().isEmpty()) continue;
-                    try {
-                        JSONObject obj = new JSONObject(line);
-                        String t = obj.optString("t", "");
+            // 先在类锁外把磁盘旧日志读入临时列表并完成 JSON 解析；避免阻塞主线程/无障碍线程写日志
+            List<LogEntry> diskEntries = new ArrayList<>();
+            Set<String> diskPackages = new LinkedHashSet<>();
+            File logFile = new File(ctx.getFilesDir(), LOG_FILE_NAME);
+            if (logFile.exists()) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(logFile), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (line.trim().isEmpty()) continue;
+                        try {
+                            JSONObject obj = new JSONObject(line);
+                            String t = obj.optString("t", "");
+                            String p = obj.optString("p", "");
+                            String m = obj.optString("m", "");
+                            String l = obj.optString("l", inferLevelFromMessage(m));
+                            String tag = obj.optString("g", p);
+                            String mod = obj.optString("mod", inferModuleFromPackageOrTag(p, tag, m));
+                            int count = obj.optInt("c", 1);
+                            diskEntries.add(new LogEntry(t, p, m, l, mod, tag, count));
+                            if (MODULE_A11Y.equals(mod) && !p.isEmpty()) {
+                                diskPackages.add(p);
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            // 一次性迁移旧 SharedPreferences 中的历史无障碍日志（解析同样在类锁外完成）
+            List<LogEntry> legacyEntries = new ArrayList<>();
+            Set<String> legacyPackages = new LinkedHashSet<>();
+            boolean legacyMigrated = false;
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String savedJson = prefs.getString(LEGACY_LOGS_KEY, null);
+            if (savedJson != null && !savedJson.isEmpty()) {
+                try {
+                    JSONArray array = new JSONArray(savedJson);
+                    for (int i = 0; i < array.length(); i++) {
+                        JSONObject obj = array.getJSONObject(i);
                         String p = obj.optString("p", "");
                         String m = obj.optString("m", "");
-                        String l = obj.optString("l", inferLevelFromMessage(m));
-                        String tag = obj.optString("g", p);
-                        String mod = obj.optString("mod", inferModuleFromPackageOrTag(p, tag, m));
-                        int count = obj.optInt("c", 1);
-                        diskEntries.add(new LogEntry(t, p, m, l, mod, tag, count));
-                        if (MODULE_A11Y.equals(mod) && !p.isEmpty()) {
-                            diskPackages.add(p);
-                        }
-                    } catch (Exception ignored) {
+                        legacyEntries.add(new LogEntry(obj.optString("t", ""), p, m, inferLevelFromMessage(m), MODULE_A11Y, p));
+                        if (!p.isEmpty()) legacyPackages.add(p);
                     }
+                    legacyMigrated = true;
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
             }
-        }
-        if (!diskEntries.isEmpty()) {
-            List<LogEntry> merged = new ArrayList<>(diskEntries.size() + logs.size());
-            merged.addAll(diskEntries);
-            merged.addAll(logs);
-            logs.clear();
-            logs.addAll(merged);
-            packages.addAll(diskPackages);
-        }
 
-        // 一次性迁移旧 SharedPreferences 中的历史无障碍日志
-        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String savedJson = prefs.getString(LEGACY_LOGS_KEY, null);
-        if (savedJson != null && !savedJson.isEmpty()) {
-            try {
-                JSONArray array = new JSONArray(savedJson);
-                for (int i = 0; i < array.length(); i++) {
-                    JSONObject obj = array.getJSONObject(i);
-                    String p = obj.optString("p", "");
-                    String m = obj.optString("m", "");
-                    logs.add(new LogEntry(obj.optString("t", ""), p, m, inferLevelFromMessage(m), MODULE_A11Y, p));
-                    if (!p.isEmpty()) packages.add(p);
+            boolean shouldCleanupLegacy = false;
+            synchronized (AutoTrackLogManager.class) {
+                // 若读取期间发生了 clearLogs，则丢弃旧磁盘结果，避免复活已清空日志
+                if (clearGeneration == genBefore) {
+                    if (!diskEntries.isEmpty()) {
+                        List<LogEntry> merged = new ArrayList<>(diskEntries.size() + logs.size());
+                        merged.addAll(diskEntries);
+                        merged.addAll(logs);
+                        logs.clear();
+                        logs.addAll(merged);
+                        packages.addAll(diskPackages);
+                    }
+                    if (!legacyEntries.isEmpty()) {
+                        logs.addAll(legacyEntries);
+                        packages.addAll(legacyPackages);
+                    }
+                    shouldCleanupLegacy = legacyMigrated;
+                    trimIfNeededLocked();
                 }
+                isLoaded = true;
+            }
+
+            if (shouldCleanupLegacy) {
                 prefs.edit().remove(LEGACY_LOGS_KEY).apply();
                 scheduleSave();
-            } catch (Exception ignored) {
             }
         }
-        trimIfNeededLocked();
     }
 
     public static void saveLogsToDisk(Context context) {
@@ -614,20 +647,32 @@ public class AutoTrackLogManager {
         scheduleSave();
     }
 
-    private static synchronized void scheduleSave() {
-        if (appContext == null) return;
-        if (pendingSaveTask != null && !pendingSaveTask.isDone()) return;
-        final Context ctx = appContext;
-        pendingSaveTask = saveExecutor.schedule(() -> saveLogsToDiskNow(ctx), 1500, TimeUnit.MILLISECONDS);
+    private static void scheduleSave() {
+        synchronized (saveScheduleLock) {
+            if (appContext == null) return;
+            if (pendingSaveTask != null && !pendingSaveTask.isDone()) return;
+            final Context ctx = appContext;
+            pendingSaveTask = saveExecutor.schedule(() -> saveLogsToDiskNow(ctx), 1500, TimeUnit.MILLISECONDS);
+        }
     }
 
     private static void saveLogsToDiskNow(Context context) {
         if (context == null) return;
-        List<String> jsonLines = new ArrayList<>();
-        synchronized (AutoTrackLogManager.class) {
-            int start = Math.max(0, logs.size() - MAX_LOGS);
-            for (int i = start; i < logs.size(); i++) {
-                LogEntry e = logs.get(i);
+        synchronized (saveLock) {
+            List<LogEntry> snapshot;
+            long gen;
+            // 类锁内仅拷贝快照，避免序列化 JSON 持锁阻塞日志写入
+            synchronized (AutoTrackLogManager.class) {
+                gen = clearGeneration;
+                int start = Math.max(0, logs.size() - MAX_LOGS);
+                snapshot = new ArrayList<>(logs.size() - start);
+                for (int i = start; i < logs.size(); i++) {
+                    LogEntry e = logs.get(i);
+                    snapshot.add(new LogEntry(e.time, e.packageName, e.message, e.level, e.module, e.tag, e.repeatCount));
+                }
+            }
+            List<String> jsonLines = new ArrayList<>(snapshot.size());
+            for (LogEntry e : snapshot) {
                 try {
                     JSONObject obj = new JSONObject();
                     obj.put("t", e.time);
@@ -643,12 +688,17 @@ public class AutoTrackLogManager {
                 } catch (Exception ignored) {
                 }
             }
-        }
-        File file = new File(context.getFilesDir(), LOG_FILE_NAME);
-        try {
-            // 原子替换 + 内容未变化跳过磁盘写入（由后台单线程执行，绝不先删目标再改名）
-            logFileWriter.writeIfChanged(file, jsonLines);
-        } catch (Exception ignored) {
+            File file = new File(context.getFilesDir(), LOG_FILE_NAME);
+            synchronized (logFileWriter) {
+                if (clearGeneration != gen) {
+                    return;
+                }
+                try {
+                    // 原子替换 + 内容未变化跳过磁盘写入（由后台单线程执行，绝不先删目标再改名）
+                    logFileWriter.writeIfChanged(file, jsonLines);
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
@@ -688,19 +738,19 @@ public class AutoTrackLogManager {
                 packages.add(sanitized.packageName);
             }
             // 相邻重复日志折叠：避免刷屏挤掉有价值的历史记录
+            boolean folded = false;
             if (!logs.isEmpty() && !MODULE_CRASH.equals(sanitized.module)) {
                 LogEntry last = logs.get(logs.size() - 1);
                 if (last.isSameContentAs(sanitized)) {
                     last.repeatCount += sanitized.repeatCount;
                     last.time = sanitized.time;
-                    scheduleSave();
-                    Runnable obs = observer;
-                    if (obs != null) obs.run();
-                    return;
+                    folded = true;
                 }
             }
-            logs.add(sanitized);
-            trimIfNeededLocked();
+            if (!folded) {
+                logs.add(sanitized);
+                trimIfNeededLocked();
+            }
         }
         scheduleSave();
         Runnable obs = observer;
@@ -720,11 +770,11 @@ public class AutoTrackLogManager {
     // 查询与多维筛选
     // =========================================================================
 
-    public static synchronized List<LogEntry> getLogs(Context context, String filterPackage) {
+    public static List<LogEntry> getLogs(Context context, String filterPackage) {
         return getFilteredLogs(context, LEVEL_ALL, MODULE_ALL, filterPackage, "");
     }
 
-    public static synchronized List<LogEntry> getFilteredLogs(
+    public static List<LogEntry> getFilteredLogs(
             Context context,
             String levelFilter,
             String moduleFilter,
@@ -737,8 +787,13 @@ public class AutoTrackLogManager {
                 && !"全部".equals(packageFilter) && !"全部应用".equals(packageFilter);
         boolean checkModule = moduleFilter != null && !moduleFilter.isEmpty() && !MODULE_ALL.equals(moduleFilter);
 
+        List<LogEntry> snapshot;
+        synchronized (AutoTrackLogManager.class) {
+            snapshot = new ArrayList<>(logs);
+        }
+
         List<LogEntry> result = new ArrayList<>();
-        for (LogEntry entry : logs) {
+        for (LogEntry entry : snapshot) {
             if (checkModule && !moduleFilter.equals(entry.module)) {
                 continue;
             }
@@ -784,17 +839,20 @@ public class AutoTrackLogManager {
         return count;
     }
 
-    public static synchronized List<String> getPackages(Context context) {
+    public static List<String> getPackages(Context context) {
         loadLogsIfNeeded(context);
         List<String> list = new ArrayList<>();
         list.add("全部");
-        list.addAll(packages);
+        synchronized (AutoTrackLogManager.class) {
+            list.addAll(packages);
+        }
         return list;
     }
 
     public static void clearLogs(Context context) {
         Context ctx = context != null ? context.getApplicationContext() : appContext;
         synchronized (AutoTrackLogManager.class) {
+            clearGeneration++;
             logs.clear();
             packages.clear();
         }
