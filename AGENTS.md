@@ -58,3 +58,11 @@ app/src/main/java/com/example/budgetapp/
   - 单测：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`
 - `keystore.properties`、`booka-release.jks`（alias: `booka`）、`build.cmd` 与 `gradle.properties` 不纳入 git 提交；**禁止在日志或回复中打印/保存签名密码**。
 - 提交 commit 信息直接写中文；不主动向上游仓库发起 PR。
+
+### 协作、验证与交接规范
+- **简短指令默认推进与取舍告知**：开发者发简短指令（如「解决 issue」「全都要」「发版」）时，可按仓库惯例采用合理默认项推进，但回复必须用 1–2 行写明**默认选了什么、未做什么、原因或潜在风险**。
+- **先定位给方案，关键变更再确认**：涉及多文件修改、跨线程/并发、数据库迁移或对外发布时，先输出精确定位（文件 + 行号）、修改方案与风险边界，确认后再改代码或发版。
+- **验证分级与环境边界如实汇报**：明确区分「已编译 / 单测通过 / Lint 通过 / 已真机实跑 / 环境阻塞」；无真机/AVD 时默认只跑编译与 `:app:testDebugUnitTest`，严禁将「仅编译通过」描述为「已验证无误」。Windows 下遇 `Gradle Test Executor exit value 5` 或 `AAPT2 Daemon startup failed` 时，优先排查残留 Daemon（`.\build.cmd --stop` 后重跑一次）。
+- **交接留底与脱敏红线**：每轮排查、多文件修复或重要改动后，在 `docs/` 下维护简洁留底 MD（日期、分支/commit、改动摘要、验证结果、**遗留风险清单**）；入库文档、测试与配置**严禁**写入本机绝对路径、个人用户名、签名密码或 secret 值。
+- **分支、PR 留档与发版**：修复与审查改动优先走分支 → 开 PR（主开发者发起时可直接批准并合并，仅作为改动留档）→ 本地 `dev/main` fast-forward 同步；发版走 `.github/workflows/android-ci.yml` 的 `workflow_dispatch`，触发前先核对远端已有 Release tag 序列（当前无 `v` 前缀，如 `5.1.0` → `5.1.1` → `5.1.2` → `5.1.3`）。
+- **需求暂存与回复风格**：任务中途顺口提的新需求先记入「已记录待办」，不混入当前修复/发版范围；回复保持结论先行、短列表、带 `file://` 链接，不复述原需求、不贴大段未改动代码。

@@ -71,6 +71,8 @@ com.example.budgetapp.BackupManager.triggerAutoUploadIfEnabled(context);
 5. **代码提交**: 提交代码并更新文档
 
 > 不主动向上游仓库发起 PR，由开发者定期批量提交；本地 `build.cmd` 与 `gradle.properties` 不纳入 git 提交。
+> 本仓内修复与审查改动优先走分支 → 开 PR（主开发者发起时可直接批准并合并，作为改动留档）→ 同步 `dev/main`；每轮重要排查/修复建议在 `docs/` 留底 MD（含改动、验证级别与遗留风险，禁止含本机绝对路径/用户名/密码）。
+> Release 发版走 `.github/workflows/android-ci.yml`（`workflow_dispatch`），触发前先核对远端 Release tag 序列（无 `v` 前缀，如 `5.1.0` → `5.1.1` → `5.1.2` → `5.1.3`）；本地 `.\build.cmd :app:assembleRelease` 仅用于试测打包。
 > 提交 commit 信息直接写中文（例如 `feat(自动记账): 确认弹窗新增疑似重复账单提示`）。
 
 ## 构建和运行
