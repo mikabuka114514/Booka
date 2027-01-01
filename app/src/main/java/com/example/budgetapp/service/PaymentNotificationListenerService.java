@@ -271,39 +271,10 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         final String notifyCombined = combined;
         Runnable dispatch = () -> {
             long checkNow = System.currentTimeMillis();
-            if (!isBankPkg) {
-                NotificationPaymentRules.CoordinationHit hit =
-                        NotificationPaymentRules.matchRecentNonNotificationConfirm(
-                                pkg, checkAmount, checkTxType, checkNow);
-                if (hit != null) {
-                    long ageMs = checkNow - hit.seenMs;
-                    android.util.Log.i(TAG, "skip notification via coord: notifyPkg=" + pkg
-                            + ", originPkg=" + hit.originPackage
-                            + ", crossChannel=" + hit.viaChannel
-                            + ", deferred=" + deferForPrimary
-                            + ", txType=" + checkTxType
-                            + ", ageMs=" + ageMs);
-                    log(ctx, pkg, hit.viaChannel
-                            ? "通知跨通道协同跳过：来源 " + hit.originPackage + " 已受理同通道同额确认"
-                            : "通知协同跳过：主模式已弹出同通道同额确认窗");
-                    return;
-                }
-            } else {
-                NotificationPaymentRules.CoordinationHit bankHit =
-                        NotificationPaymentRules.matchRecentChannelNotificationForBank(
-                                notifyCombined, checkAmount, checkTxType, checkNow);
-                if (bankHit != null) {
-                    long ageMs = checkNow - bankHit.seenMs;
-                    android.util.Log.i(TAG, "skip bank notification via wallet coord: notifyPkg=" + pkg
-                            + ", originPkg=" + bankHit.originPackage
-                            + ", txType=" + checkTxType
-                            + ", ageMs=" + ageMs);
-                    log(ctx, pkg, "银行通知跨渠道协同跳过：来源 " + bankHit.originPackage + " 刚已通知同额交易");
-                    return;
-                }
+            if (shouldSkipByCoordination(ctx, pkg, isBankPkg, notifyCombined,
+                    checkAmount, checkTxType, deferForPrimary, checkNow, false)) {
+                return;
             }
-            NotificationPaymentRules.recordChannelNotificationConfirm(
-                    pkg, checkAmount, checkTxType, isRefundNotify, checkNow);
             AutoAccountingEngine.processAsync(ctx, req, results -> {
                 if (results == null) return;
                 for (AutoAccountingEngine.Result r : results) {
@@ -315,8 +286,16 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
                             confirmItem.amountReviewWarning =
                                     "通知中没有明确的交易成功状态，但方向与结算金额已通过校验。请确认该笔交易确实已完成后再保存。";
                         }
-                        new Handler(Looper.getMainLooper()).post(
-                                () -> SelectToSpeakService.openConfirmPopup(ctx, confirmItem));
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            long postNow = System.currentTimeMillis();
+                            if (shouldSkipByCoordination(ctx, pkg, isBankPkg, notifyCombined,
+                                    checkAmount, checkTxType, deferForPrimary, postNow, true)) {
+                                return;
+                            }
+                            NotificationPaymentRules.recordChannelNotificationConfirm(
+                                    pkg, checkAmount, checkTxType, isRefundNotify, postNow);
+                            SelectToSpeakService.openConfirmPopup(ctx, confirmItem);
+                        });
                     }
                 }
             });
@@ -326,6 +305,50 @@ public class PaymentNotificationListenerService extends NotificationListenerServ
         } else {
             dispatch.run();
         }
+    }
+
+    private static boolean shouldSkipByCoordination(Context ctx,
+                                                    String pkg,
+                                                    boolean isBankPkg,
+                                                    String notifyCombined,
+                                                    double checkAmount,
+                                                    int checkTxType,
+                                                    boolean deferForPrimary,
+                                                    long nowMs,
+                                                    boolean beforePopup) {
+        String phase = beforePopup ? " (pre-popup)" : "";
+        if (!isBankPkg) {
+            NotificationPaymentRules.CoordinationHit hit =
+                    NotificationPaymentRules.matchRecentNonNotificationConfirm(
+                            pkg, checkAmount, checkTxType, nowMs);
+            if (hit != null) {
+                long ageMs = nowMs - hit.seenMs;
+                android.util.Log.i(TAG, "skip notification via coord" + phase + ": notifyPkg=" + pkg
+                        + ", originPkg=" + hit.originPackage
+                        + ", crossChannel=" + hit.viaChannel
+                        + ", deferred=" + deferForPrimary
+                        + ", txType=" + checkTxType
+                        + ", ageMs=" + ageMs);
+                log(ctx, pkg, hit.viaChannel
+                        ? "通知跨通道协同跳过" + phase + "：来源 " + hit.originPackage + " 已受理同通道同额确认"
+                        : "通知协同跳过" + phase + "：主模式已弹出同通道同额确认窗");
+                return true;
+            }
+            return false;
+        }
+        NotificationPaymentRules.CoordinationHit bankHit =
+                NotificationPaymentRules.matchRecentChannelNotificationForBank(
+                        notifyCombined, checkAmount, checkTxType, nowMs);
+        if (bankHit != null) {
+            long ageMs = nowMs - bankHit.seenMs;
+            android.util.Log.i(TAG, "skip bank notification via wallet coord" + phase + ": notifyPkg=" + pkg
+                    + ", originPkg=" + bankHit.originPackage
+                    + ", txType=" + checkTxType
+                    + ", ageMs=" + ageMs);
+            log(ctx, pkg, "银行通知跨渠道协同跳过" + phase + "：来源 " + bankHit.originPackage + " 刚已通知同额交易");
+            return true;
+        }
+        return false;
     }
 
     private static String matchedStateForHint(boolean refundSuccess, boolean statusNeedsReview, int direction) {

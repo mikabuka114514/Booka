@@ -471,6 +471,36 @@ class LocalReceiptParserTest {
         )
         assertEquals(1, withRealAmount.size)
         assertEquals(29.50, withRealAmount[0].amount, 0.001)
+
+        val labeled12306 = LocalReceiptParser.parseWithCategories(
+            "铁路12306 支付成功",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertTrue("带标签行中的纯整数 12306 不能误识为金额: $labeled12306", labeled12306.isEmpty())
+
+        val labeledYearOnly = LocalReceiptParser.parseWithCategories(
+            "2027年01月01日 支付成功",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertTrue("带标签行中的年份/日期数字不能误识为金额: $labeledYearOnly", labeledYearOnly.isEmpty())
+
+        val labeledYearWithRealAmount = LocalReceiptParser.parseWithCategories(
+            "2027年1月1日 支付成功 35",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertEquals(1, labeledYearWithRealAmount.size)
+        assertEquals(35.0, labeledYearWithRealAmount[0].amount, 0.001)
+
+        val realLarge12306Amount = LocalReceiptParser.parseWithCategories(
+            "实付金额 12306.00",
+            expenseCategories,
+            incomeCategories,
+        )
+        assertEquals(1, realLarge12306Amount.size)
+        assertEquals(12306.0, realLarge12306Amount[0].amount, 0.001)
     }
 
     @Test

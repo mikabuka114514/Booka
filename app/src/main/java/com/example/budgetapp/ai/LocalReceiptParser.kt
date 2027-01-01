@@ -379,11 +379,15 @@ object LocalReceiptParser {
             }
             if (candidates.isEmpty() && hasAmountLabel) {
                 plainNumberRegex.findAll(line).forEach { match ->
-                    // 跳过时间 12:30、日期 2026-01 里的数字。
+                    // 跳过时间 12:30、日期 2026-01 / 2027年 以及无货币/小数点的纯 12306。
+                    val rawNum = match.groupValues[1]
                     val before = line.substring(0, match.range.first).takeLast(1)
                     val after = line.substring(match.range.last + 1).take(1)
+                    val afterTrimmed = line.substring(match.range.last + 1).trimStart().take(1)
                     if (before == ":" || after == ":" || before == "-" || after == "-" || before == "/" || after == "/") return@forEach
-                    parseAmount(match.groupValues[1])?.let { candidates += it to match.range.first }
+                    if (afterTrimmed == "年" || afterTrimmed == "月" || afterTrimmed == "日" || afterTrimmed == "号") return@forEach
+                    if (rawNum == "12306") return@forEach
+                    parseAmount(rawNum)?.let { candidates += it to match.range.first }
                 }
             }
             val prevLine = lines.subList(0, index).lastOrNull { it.isNotBlank() }?.trim()?.trimEnd(':', '：').orEmpty()

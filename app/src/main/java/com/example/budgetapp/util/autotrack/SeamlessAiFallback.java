@@ -404,7 +404,8 @@ public final class SeamlessAiFallback {
             CharSequence pkg = root.getPackageName();
             if (pkg == null) return false;
             String current = pkg.toString();
-            return packageName.equals(current) || "com.example.budgetapp".equals(current);
+            String selfPkg = service.getPackageName();
+            return packageName.equals(current) || (selfPkg != null && selfPkg.equals(current));
         } catch (Throwable t) {
             return false;
         } finally {
