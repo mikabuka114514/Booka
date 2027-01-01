@@ -246,4 +246,62 @@ public class TransactionAmountResolverTest {
         assertTrue(propertyFee.hasActualPaid());
         assertEquals(20000L, propertyFee.actualPaid.getMinorUnits());
     }
+
+    @Test
+    public void douyinBillOrderAmountDoesNotInheritAutoPaySuccessAsPaidConflict() {
+        List<String> splitLines = Arrays.asList(
+                "广州公共交通",
+                "-2.90",
+                "自动付款成功",
+                "订单金额",
+                "¥ 3.00",
+                "抖音支付立减",
+                "¥ 0.10"
+        );
+        NormalizedTransaction.AmountBreakdown split = TransactionAmountResolver.resolve(
+                splitLines,
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertFalse(split.conflict);
+        assertTrue(split.hasActualPaid());
+        assertEquals(290L, split.actualPaid.getMinorUnits());
+        assertTrue(split.discount != null);
+        assertEquals(10L, split.discount.getMinorUnits());
+
+        List<String> sameLine = Arrays.asList(
+                "广州公共交通",
+                "-2.90",
+                "自动付款成功",
+                "订单金额 ¥ 3.00",
+                "抖音支付立减 ¥ 0.10"
+        );
+        NormalizedTransaction.AmountBreakdown inline = TransactionAmountResolver.resolve(
+                sameLine,
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertFalse(inline.conflict);
+        assertTrue(inline.hasActualPaid());
+        assertEquals(290L, inline.actualPaid.getMinorUnits());
+        assertTrue(inline.discount != null);
+        assertEquals(10L, inline.discount.getMinorUnits());
+    }
+
+    @Test
+    public void orderAmountWithoutDiscountStillFallsBackOnlyWhenNoDiscountExists() {
+        NormalizedTransaction.AmountBreakdown noDiscount = TransactionAmountResolver.resolve(
+                Arrays.asList("支付成功", "订单金额", "¥ 12.00"),
+                NormalizedTransaction.Status.SUCCESS,
+                NormalizedTransaction.Direction.EXPENSE);
+        assertFalse(noDiscount.conflict);
+        assertTrue(noDiscount.hasActualPaid());
+        assertEquals(1200L, noDiscount.actualPaid.getMinorUnits());
+
+        NormalizedTransaction.AmountBreakdown discountedNoSettlement =
+                TransactionAmountResolver.resolve(
+                        Arrays.asList("自动付款成功", "订单金额", "¥ 3.00", "抖音支付立减", "¥ 0.10"),
+                        NormalizedTransaction.Status.SUCCESS,
+                        NormalizedTransaction.Direction.EXPENSE);
+        assertFalse(discountedNoSettlement.conflict);
+        assertFalse(discountedNoSettlement.hasActualPaid());
+    }
 }

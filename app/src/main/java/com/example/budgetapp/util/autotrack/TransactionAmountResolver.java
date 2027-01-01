@@ -24,6 +24,9 @@ public final class TransactionAmountResolver {
     private static final String[] ORIGINAL_WORDS = {
             "原价", "商品原价", "订单原价", "划线价"
     };
+    private static final String[] ORDER_TOTAL_WORDS = {
+            "订单金额", "商品金额", "商品总价", "订单总额"
+    };
     private static final String[] COUPON_WORDS = {
             "优惠券", "立减券", "券抵扣", "优惠券抵扣", "平台券", "店铺券", "红包抵扣"
     };
@@ -205,12 +208,26 @@ public final class TransactionAmountResolver {
         if (containsAny(context, DISCOUNT_WORDS)) return NormalizedTransaction.AmountRole.DISCOUNT;
         if (containsAny(context, FEE_WORDS)) return NormalizedTransaction.AmountRole.FEE;
         if (containsAny(context, REFUND_WORDS)) return NormalizedTransaction.AmountRole.REFUND;
-        if (containsAny(context, RECEIVED_WORDS)
-                || (direction == NormalizedTransaction.Direction.INCOME && context.contains("收入"))) {
+        int orderTotalEnd = lastMatchEnd(context, ORDER_TOTAL_WORDS);
+        int receivedEnd = lastMatchEnd(context, RECEIVED_WORDS);
+        if (direction == NormalizedTransaction.Direction.INCOME) {
+            receivedEnd = Math.max(receivedEnd, lastTermEnd(context, "收入"));
+        }
+        int paidEnd = lastMatchEnd(context, PAID_WORDS);
+        if (direction == NormalizedTransaction.Direction.EXPENSE) {
+            paidEnd = Math.max(paidEnd, lastTermEnd(context, "支出"));
+        }
+        // Order-total labels (e.g. "订单金额") must not inherit an earlier status line
+        // such as "自动付款成功" as ACTUAL_PAID; keep them UNKNOWN so a single unlabelled
+        // no-discount order can still fall back conservatively while discounted bills never
+        // conflict with the real signed settlement amount.
+        if (orderTotalEnd >= 0 && orderTotalEnd > receivedEnd && orderTotalEnd > paidEnd) {
+            return NormalizedTransaction.AmountRole.UNKNOWN;
+        }
+        if (receivedEnd >= 0) {
             return NormalizedTransaction.AmountRole.ACTUAL_RECEIVED;
         }
-        if (containsAny(context, PAID_WORDS)
-                || (direction == NormalizedTransaction.Direction.EXPENSE && context.contains("支出"))) {
+        if (paidEnd >= 0) {
             return NormalizedTransaction.AmountRole.ACTUAL_PAID;
         }
         if (containsAny(context, GENERIC_SETTLED_WORDS)) {
@@ -285,6 +302,22 @@ public final class TransactionAmountResolver {
             if (term != null && !term.isEmpty() && text.contains(term)) return true;
         }
         return false;
+    }
+
+    private static int lastMatchEnd(String text, String[] terms) {
+        if (text == null || text.isEmpty()) return -1;
+        int best = -1;
+        for (String term : terms) {
+            int end = lastTermEnd(text, term);
+            if (end > best) best = end;
+        }
+        return best;
+    }
+
+    private static int lastTermEnd(String text, String term) {
+        if (text == null || text.isEmpty() || term == null || term.isEmpty()) return -1;
+        int idx = text.lastIndexOf(term);
+        return idx >= 0 ? idx + term.length() : -1;
     }
 
     private static boolean isNonPaidRole(NormalizedTransaction.AmountRole role) {
