@@ -75,6 +75,7 @@ import com.example.budgetapp.util.PickerGuard
 import com.example.budgetapp.util.ThemeConfig
 import com.example.budgetapp.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.budgetapp.design.ButtonDefaults
@@ -307,12 +308,21 @@ private fun MiuixAssetEditorScreen(
     ) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         // 多图读取 + 解码 + 缩放 + JPEG 压缩落盘，统一在后台 IO 线程执行，避免主线程 ANR
+        val appContext = context.applicationContext
         photoImportScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                val photoDir = File(context.filesDir, "asset_photos").apply { mkdirs() }
+                val photoDir = File(appContext.filesDir, "asset_photos").apply { mkdirs() }
                 val result = mutableListOf<String>()
-                uris.forEachIndexed { idx, uri ->
-                    copyUriToAssetPhoto(context, uri, photoDir, idx)?.let { result.add(it) }
+                for ((idx, uri) in uris.withIndex()) {
+                    if (!isActive) {
+                        result.forEach { runCatching { File(it).delete() } }
+                        return@withContext emptyList()
+                    }
+                    copyUriToAssetPhoto(appContext, uri, photoDir, idx)?.let { result.add(it) }
+                }
+                if (!isActive) {
+                    result.forEach { runCatching { File(it).delete() } }
+                    return@withContext emptyList()
                 }
                 result
             }

@@ -90,8 +90,19 @@ public class BackupManager {
     private static final String KEY_WEBDAV_MOVE_UNSUPPORTED_SET = "webdav_move_unsupported_dirs";
     private static final String WEBDAV_TMP_DIR_NAME = "webdav_tmp";
     private static final long WEBDAV_TEMP_ZIP_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
-    /** 备份 JSON 解析字符上限（64M 字符）：防止超大文件 / ZIP 炸弹在 JSON 解析前把内存读爆。 */
+    /**
+     * 备份 JSON 解析字符上限（64M 字符，UTF-16 堆内存约 128MB）：
+     * 普通单人账本（300~500 字符/条）可容纳约 13~20 万条记录，同时拦截恶意 ZIP 炸弹 / 异常超大响应。
+     */
     private static final int MAX_BACKUP_JSON_CHARS = 64 * 1024 * 1024;
+
+    /** 备份文本读取超过 {@link #MAX_BACKUP_JSON_CHARS} 时抛出的专用异常（避免依赖文案匹配）。 */
+    static final class BackupTooLargeException extends IOException {
+        BackupTooLargeException(String label, int maxChars) {
+            super(label + "内容过大，已超过安全上限（"
+                    + (maxChars / (1024 * 1024)) + "M 字符），已拒绝解析");
+        }
+    }
     /** 本地数据变更代数：每次用户数据变更触发自动同步时 +1，用于判断重试时能否复用上次未传成功的 zip。 */
     private static final AtomicLong DATA_DIRTY_GENERATION = new AtomicLong(0L);
     /** 上次自动上传未成功、留待 15s/60s 重试复用的临时 zip（上传成功或彻底放弃时立即删除）。 */
@@ -2556,30 +2567,32 @@ public class BackupManager {
     }
 
     /**
-     * 有界读取文本：超过 {@link #MAX_BACKUP_JSON_CHARS} 立即抛 {@link IOException}，
+     * 有界读取文本：超过 {@link #MAX_BACKUP_JSON_CHARS} 立即抛 {@link BackupTooLargeException}，
      * 避免恶意 ZIP 炸弹 / 异常大的 WebDAV 响应或本地文件在 JSON 解析前耗尽内存。
-     * 注意：helper 会关闭传入的 Reader（连带关闭底层 ZIP 流），调用方无需重复关闭。
+     * 注意：不关闭 {@code rawReader}，由调用方的 try-with-resources 统一管理底层流生命周期。
      */
-    private static String readBoundedText(java.io.Reader rawReader, String label) throws IOException {
+    static String readBoundedText(java.io.Reader rawReader, String label) throws IOException {
+        return readBoundedText(rawReader, label, MAX_BACKUP_JSON_CHARS);
+    }
+
+    /** 包内可见重载，便于单元测试验证边界与不关流行为。 */
+    static String readBoundedText(java.io.Reader rawReader, String label, int maxChars) throws IOException {
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(rawReader)) {
-            char[] buf = new char[8192];
-            int n;
-            while ((n = reader.read(buf)) > 0) {
-                if (sb.length() + n > MAX_BACKUP_JSON_CHARS) {
-                    throw new IOException(label + "内容过大，已超过安全上限（"
-                            + (MAX_BACKUP_JSON_CHARS / (1024 * 1024)) + "M 字符），已拒绝解析");
-                }
-                sb.append(buf, 0, n);
+        BufferedReader reader = new BufferedReader(rawReader);
+        char[] buf = new char[8192];
+        int n;
+        while ((n = reader.read(buf)) > 0) {
+            if (sb.length() + n > maxChars) {
+                throw new BackupTooLargeException(label, maxChars);
             }
+            sb.append(buf, 0, n);
         }
         return sb.toString();
     }
 
     /** 判断异常是否由 {@link #readBoundedText} 的体积上限触发。 */
-    private static boolean isBackupTooLarge(Throwable t) {
-        return t instanceof IOException && t.getMessage() != null
-                && t.getMessage().contains("已超过安全上限");
+    static boolean isBackupTooLarge(Throwable t) {
+        return t instanceof BackupTooLargeException;
     }
 
     /** 备份导出/导入时需要剔除的敏感偏好键（密码、密钥、Token、房间口令等）——任何方向都不随备份流转。 */
