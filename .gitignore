@@ -35,6 +35,7 @@ aa_sync.local.properties
 .agents-anywhere/
 .kotlin/
 .workbuddy-ai/
+.workbuddy/
 
 # 第三方 APK 反编译分析产物（大文件，仅本地参考，不提交）
 yimu_analysis/

@@ -15,7 +15,7 @@
    - 禁止通过 `workflow_dispatch`、API、网页按钮、修改触发器等方式触发 `.github/workflows/autotrack-v2-tests.yml`（`AutoTrack V2.0 Unit Tests` 工作流）或执行其中对应的 `unit-tests` Job。
 2. **禁止修改现有 CI 工作流**：不得改动 `.github/workflows/android-ci.yml`（实际是 Release 签名发布并推送 Release/提交回仓库的工作流）、`autotrack-v2-tests.yml`、`pages.yml`；不得向 CI 添加性能测试 Job 或自动 benchmark 门禁。
 3. **本地执行也必须先获用户明确授权**：按用户偏好和项目 `AGENTS.md` 纪律，未明确要求“运行测试/构建”时不得主动执行 Gradle 测试或构建。需要执行本地单测时：
-   - 使用本机工具链脚本 `D:\Tally\build.cmd`（内部已设置 `JAVA_HOME=D:\AndroidToolchain\jdk21` 与 `ANDROID_HOME=D:\Android\sdk`，避免默认 PATH JDK 非 21 报“无效的源发行版：21”）；
+   - 使用本机工具链脚本 `build.cmd`（内部已设置 `JAVA_HOME=<JDK 21 目录>` 与 `ANDROID_HOME=<Android SDK 目录>`，避免默认 PATH JDK 非 21 报“无效的源发行版：21”）；
    - 用 `--tests "<全限定类名>"` 精确指定本次新增/目标测试类，例如：
      `.\build.cmd :app:testDebugUnitTest --tests "com.example.budgetapp.dedup.ConfirmDedupPolicyTest"`
    - **禁止**为了“顺便跑全量”去执行整个 `:app:testDebugUnitTest` 或直接跑与历史 `unit-tests` 等价的完整任务流，除非用户明确授权完整本地测试且清楚它不在 CI 环境触发。

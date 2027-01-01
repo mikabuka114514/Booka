@@ -87,10 +87,10 @@ gradlew clean
 ```
 
 ### 本机构建与正式签名约定
-- 本机默认 `PATH` JDK 不是 JDK 21，直接运行 `.\gradlew` 会报 `无效的源发行版：21`。**统一使用 `.\build.cmd`**（内部已设置 `JAVA_HOME=D:\AndroidToolchain\jdk21` 与 `ANDROID_HOME=D:\Android\sdk`）：
+- 本机默认 `PATH` JDK 不是 JDK 21，直接运行 `.\gradlew` 会报 `无效的源发行版：21`。**统一使用 `.\build.cmd`**（内部已设置 `JAVA_HOME=<JDK 21 目录>` 与 `ANDROID_HOME=<Android SDK 目录>`）：
   - Debug 构建：`.\build.cmd`（等价 `:app:assembleDebug`）
   - 正式签名 Release 构建：`.\build.cmd :app:assembleRelease`（产物在 `app/build/outputs/apk/release/`）
   - 单元测试：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`
-- 在受限沙箱环境下访问 `D:\DevCache\gradle` 可能报拒绝访问；需要时使用 `BypassSandbox: true` 运行 Gradle。
+- 在受限沙箱环境下访问 `<Gradle 缓存目录>` 可能报拒绝访问；需要时使用 `BypassSandbox: true` 运行 Gradle。
 - 正式签名配置文件 `keystore.properties` 与 `booka-release.jks`（alias: `booka`）已在 `.gitignore` 中忽略：**禁止提交到 git，禁止在日志或回复中打印/保存密码**。
 - 版本亮点 `app/src/main/assets/release_highlights.json`：发布工作流在打包前自动执行 `.github/scripts/sync_release_highlights.py <tag> release_notes.md` 补齐当前版本条目（已有手写条目优先保留），并在同步 README/官网时一并提交回仓库；本地想提前生成条目可在仓库根目录运行 `python .github/scripts/sync_release_highlights.py v4.2.4 [release_notes.md]`。`ReleaseHighlightsTest` 会校验内置文件包含当前 `versionName`。

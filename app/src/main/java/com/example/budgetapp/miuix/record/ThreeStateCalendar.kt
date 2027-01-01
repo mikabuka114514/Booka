@@ -872,7 +872,7 @@ private fun DailyBudgetCard(
                 val amounts = if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) {
                     "已用 ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT} / 日预算 ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
                 } else {
-                    String.format(Locale.getDefault(), "已用 %.2f / 日预算 %.2f", budget.spent, budget.limit)
+                    String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }, "已用 %.2f / 日预算 %.2f", budget.spent, budget.limit)
                 }
                 Text(amounts, color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
                 LinearProgressIndicator(
@@ -884,7 +884,7 @@ private fun DailyBudgetCard(
                 val status = if (budget.exceeded) "已超支" else "剩余"
                 Text(
                     if (com.example.budgetapp.util.PrivacyMaskManager.isMasked) "$status ${com.example.budgetapp.util.PrivacyMaskManager.MASK_TEXT}"
-                    else String.format(Locale.getDefault(), "%s %.2f", status, abs(budget.limit - budget.spent)),
+                    else String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }, "%s %.2f", status, abs(budget.limit - budget.spent)),
                     color = statusColor,
                     fontSize = 13.sp
                 )

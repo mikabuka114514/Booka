@@ -13,8 +13,23 @@ import java.util.List;
 
 public class BankStatementPdfSuiteTest {
 
-    private static final String SUITE_DIR =
-            "C:/Users/Administrator/.gemini/antigravity/brain/7ead0898-ddc7-4085-b49b-3033cc8e5f45/scratch/bank_pdf_test_suite";
+    /**
+     * 合成账单样本目录：通过系统属性 {@code -Dtally.bank.pdf.suite.dir=...} 或
+     * 环境变量 {@code TALLY_BANK_PDF_SUITE_DIR} 指定；未配置时使用占位相对路径，
+     * 各样本会输出 {@code [MISSING]} 而不影响其他单测。
+     */
+    private static final String SUITE_DIR = resolveSuiteDir();
+
+    private static String resolveSuiteDir() {
+        String dir = System.getProperty("tally.bank.pdf.suite.dir");
+        if (dir == null || dir.trim().isEmpty()) {
+            dir = System.getenv("TALLY_BANK_PDF_SUITE_DIR");
+        }
+        if (dir == null || dir.trim().isEmpty()) {
+            dir = "tools/pdf-corpus/suite";
+        }
+        return dir.trim();
+    }
 
     private static final class Case {
         final String file;

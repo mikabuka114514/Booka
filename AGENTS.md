@@ -31,7 +31,7 @@ app/src/main/java/com/example/budgetapp/
 
 为避免超出桌面端 24KB 规则截断上限，全文无损细则已按领域拆分至 `docs/agents/`：
 
-- [docs/agents/domain-and-data.md](docs/agents/domain-and-data.md)：数据库 v39–v51 约定与迁移、模板/存钱计划/资产快照/批量操作/报销单/导入批次/理财台账/退款抵扣/优惠与已核对/转账手续费/统计聚合/AI Base URL、P2 性能契约、发布包与 `PickerGuard` / Excel 导入约定。
+- [docs/agents/domain-and-data.md](docs/agents/domain-and-data.md)：数据库 v39–v52 约定与迁移、模板/存钱计划/资产快照/批量操作/报销单/导入批次/理财台账/退款抵扣/优惠与已核对/转账手续费/统计聚合/AI Base URL、P2 性能契约、发布包与 `PickerGuard` / Excel 导入约定。
 - [docs/agents/recognition-and-autotrack.md](docs/agents/recognition-and-autotrack.md)：识别规则、资产账户归一与匹配、剪贴板短信/无感 AI、多账本隔离与场景模板、分类兜底与增量学习、置信度门控与确认窗、敏感页守卫、Parser 注册表与共享页面快照、去重/执行器隔离/恢复快照、自动保存防重红线、支付方式与付款人记忆、通话跳过、微信 8.0.81+、支付宝 OCR、语音记账、日志噪声与 Miuix 弹窗约定。
 - [docs/agents/sync-and-build.md](docs/agents/sync-and-build.md)：代码与 UI 规范、WebDAV 自动同步机制与全部触发点、开发/提交流程、本机构建、正式签名与版本亮点同步。
 
@@ -52,7 +52,7 @@ app/src/main/java/com/example/budgetapp/
 
 ### 同步、构建与提交
 - 数据变更后调用 `BackupManager.triggerAutoUploadIfEnabled(context)`（流式临时 zip 统一由 `WebDavUploadExecutor` 执行，禁止改回内存 `byte[]` 打包）。
-- **本机构建统一使用 `.\build.cmd`**（内部设 `JAVA_HOME=D:\AndroidToolchain\jdk21` 与 `ANDROID_HOME=D:\Android\sdk`；直接跑 `.\gradlew` 会因默认 JDK 非 21 报错）：
+- **本机构建统一使用 `.\build.cmd`**（内部设 `JAVA_HOME=<JDK 21 目录>` 与 `ANDROID_HOME=<Android SDK 目录>`；直接跑 `.\gradlew` 会因默认 JDK 非 21 报错）：
   - Debug：`.\build.cmd`（等价 `:app:assembleDebug`）
   - Release：`.\build.cmd :app:assembleRelease`（产物在 `app/build/outputs/apk/release/`）
   - 单测：`.\build.cmd :app:testDebugUnitTest --tests "<类全名>"`

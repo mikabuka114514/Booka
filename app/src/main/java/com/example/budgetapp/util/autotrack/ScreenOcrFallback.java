@@ -2,7 +2,7 @@ package com.example.budgetapp.util.autotrack;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
-import android.annotation.TargetApi;
+import androidx.annotation.RequiresApi;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -187,6 +187,7 @@ public final class ScreenOcrFallback {
                                              Callback callback) {
         if (service == null || callback == null) return false;
         if (!canCaptureScreen(service)) return false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
         if (!isLocalOcrAvailable(service)) return false;
 
         try {
@@ -316,7 +317,7 @@ public final class ScreenOcrFallback {
         return new int[]{0, 0};
     }
 
-    @TargetApi(Build.VERSION_CODES.R)
+    @RequiresApi(Build.VERSION_CODES.R)
     private static void requestScreenshot(final AccessibilityService service,
                                           final ChannelRule channel,
                                           final String packageName,

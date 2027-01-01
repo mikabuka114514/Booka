@@ -139,7 +139,8 @@ class CardFaceCatalogTest {
             if (File(dir, "settings.gradle").isFile || File(dir, "settings.gradle.kts").isFile) {
                 if (File(dir, "app").isDirectory) return dir
             }
-            val parent = dir.parentFile ?: return File("D:/Tally-resume")
+            val parent = dir.parentFile
+                ?: throw IllegalStateException("无法定位项目根目录：未找到包含 app 模块的 settings.gradle(.kts)")
             dir = parent
         }
     }

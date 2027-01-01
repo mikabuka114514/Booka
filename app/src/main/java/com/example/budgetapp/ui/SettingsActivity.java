@@ -38,6 +38,13 @@ public class SettingsActivity extends AppCompatActivity {
     private FinanceViewModel financeViewModel;
     private List<AssetAccount> allAssets = new ArrayList<>();
     private String pendingUniversalImportSource = null;
+    private volatile boolean importInProgress = false;
+
+    /** 在主线程拷贝资产列表快照，避免后台导入线程与 LiveData 回调并发读写同一引用。 */
+    private List<AssetAccount> snapshotAssets() {
+        List<AssetAccount> src = allAssets;
+        return src == null ? java.util.Collections.emptyList() : new ArrayList<>(src);
+    }
 
     // --- 系统页面往返期间保护任务：文件选择器打开时应用会退到后台，
     // 若此时被「后台隐藏与保活」finishAndRemoveTask，ActivityResult 会丢失，导入就表现为没反应。
@@ -78,19 +85,19 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importVerifinLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-                        BackupData data = BackupManager.importFromVerifin(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "Verifin", data, "Verifin 导入");
-                        showImportPreview("Verifin", data, info, () ->
-                                processImportedData(data, "Verifin", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "Verifin 导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri == null || financeViewModel == null) return;
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("Verifin", () -> {
+                    BackupData data = BackupManager.importFromVerifin(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(
+                            appContext, uri, "Verifin", data, "Verifin 导入");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("Verifin", parsed.data, parsed.info, () ->
+                            processImportedData(parsed.data, "Verifin", parsed.info));
+                });
             }
     );
 
@@ -99,14 +106,16 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    BackupData data = BackupManager.importFromFeiya(this, uri, allAssets);
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "飞鸭记账", data, "飞鸭记账账单");
-                    showImportPreview("飞鸭记账", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "飞鸭记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("飞鸭记账", () -> {
+                    BackupData data = BackupManager.importFromFeiya(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, "飞鸭记账", data, "飞鸭记账账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("飞鸭记账", parsed.data, parsed.info, null);
+                });
             }
     );
 
@@ -273,14 +282,16 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    BackupData data = BackupManager.importFromGenericCsv(this, uri, allAssets);
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "通用表格账单", data, "通用表格账单");
-                    showImportPreview("通用表格账单", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "通用表格账单导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("通用表格账单", () -> {
+                    BackupData data = BackupManager.importFromGenericCsv(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, "通用表格账单", data, "通用表格账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("通用表格账单", parsed.data, parsed.info, null);
+                });
             }
     );
 
@@ -288,38 +299,38 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importKapiLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-                        BackupData data = BackupManager.importFromKapi(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "咔皮记账", data, "咔皮记账导入");
-                        showImportPreview("咔皮记账", data, info, () ->
-                                processImportedData(data, "咔皮记账", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "咔皮记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri == null || financeViewModel == null) return;
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("咔皮记账", () -> {
+                    BackupData data = BackupManager.importFromKapi(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(
+                            appContext, uri, "咔皮记账", data, "咔皮记账导入");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("咔皮记账", parsed.data, parsed.info, () ->
+                            processImportedData(parsed.data, "咔皮记账", parsed.info));
+                });
             }
     );
 
     private final ActivityResultLauncher<String[]> importXiaoXingLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-                        BackupData data = BackupManager.importFromXiaoXing(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "小星记账", data, "小星记账导入");
-                        showImportPreview("小星记账", data, info, () ->
-                                processImportedData(data, "小星记账", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "小星记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri == null || financeViewModel == null) return;
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("小星记账", () -> {
+                    BackupData data = BackupManager.importFromXiaoXing(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(
+                            appContext, uri, "小星记账", data, "小星记账导入");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("小星记账", parsed.data, parsed.info, () ->
+                            processImportedData(parsed.data, "小星记账", parsed.info));
+                });
             }
     );
 
@@ -353,14 +364,16 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    BackupData data = BackupManager.importFromBeeCount(this, uri, allAssets);
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "蜜蜂记账", data, "蜜蜂记账账单");
-                    showImportPreview("蜜蜂记账", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "蜜蜂记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("蜜蜂记账", () -> {
+                    BackupData data = BackupManager.importFromBeeCount(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, "蜜蜂记账", data, "蜜蜂记账账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("蜜蜂记账", parsed.data, parsed.info, null);
+                });
             }
     );
 
@@ -558,14 +571,16 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    BackupData data = BackupManager.importFromYimu(this, uri, allAssets);
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "一木记账", data, "一木记账账单");
-                    showImportPreview("一木记账", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "一木记账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("一木记账", () -> {
+                    BackupData data = BackupManager.importFromYimu(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, "一木记账", data, "一木记账账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("一木记账", parsed.data, parsed.info, null);
+                });
             }
     );
 
@@ -574,14 +589,16 @@ public class SettingsActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri == null) return;
-                try {
-                    BackupData data = BackupManager.importFromXiaoqing(this, uri, allAssets);
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, "小青账", data, "小青账账单");
-                    showImportPreview("小青账", data, info, null);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "小青账导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("小青账", () -> {
+                    BackupData data = BackupManager.importFromXiaoqing(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, "小青账", data, "小青账账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("小青账", parsed.data, parsed.info, null);
+                });
             }
     );
 
@@ -589,19 +606,19 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importXiaomiLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        if (financeViewModel == null) return;
-                        BackupData data = BackupManager.importFromXiaomi(this, uri, allAssets);
-                        ImportBatchManager.SourceInfo info = buildImportSourceInfo(
-                                uri, "小米钱包", data, "小米钱包导出账单");
-                        showImportPreview("小米钱包", data, info, () ->
-                                processImportedData(data, "小米钱包", info));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "小米钱包导入失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                }
+                if (uri == null || financeViewModel == null) return;
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask("小米钱包", () -> {
+                    BackupData data = BackupManager.importFromXiaomi(appContext, uri, assetSnapshot);
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(
+                            appContext, uri, "小米钱包", data, "小米钱包导出账单");
+                    return new ParsedImport(data, info);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview("小米钱包", parsed.data, parsed.info, () ->
+                            processImportedData(parsed.data, "小米钱包", parsed.info));
+                });
             }
     );
 
@@ -628,14 +645,84 @@ public class SettingsActivity extends AppCompatActivity {
         }).start();
     }
 
+    /** 后台导入解析任务：允许抛出受检异常，由 {@link #runImportTask} 统一转成带异常类型提示的 Toast。 */
+    private interface ImportTask {
+        Object run() throws Exception;
+    }
+
+    private interface ImportUiCallback {
+        void onSuccess(Object result);
+    }
+
+    /** 解析结果对：账单数据 + 导入批次来源信息（来源信息内含文件 SHA-256，必须在后台线程计算）。 */
+    private static final class ParsedImport {
+        final BackupData data;
+        final ImportBatchManager.SourceInfo info;
+        final String summary;
+
+        ParsedImport(BackupData data, ImportBatchManager.SourceInfo info) {
+            this(data, info, null);
+        }
+
+        ParsedImport(BackupData data, ImportBatchManager.SourceInfo info, String summary) {
+            this.data = data;
+            this.info = info;
+            this.summary = summary;
+        }
+    }
+
+    /**
+     * 导入解析统一后台入口：文件读取 / Excel 解析 / JSON 解析 / 文件哈希绝不允许在主线程执行
+     * （见 docs/agents/domain-and-data.md「账单导入解析必须在后台线程执行」）。
+     * 解析成功后回到主线程执行 UI 回调；失败统一提示异常类型与信息。
+     */
+    private void runImportTask(String sourceName, ImportTask task, ImportUiCallback onSuccess) {
+        final String label = sourceName == null ? "" : sourceName.trim();
+        if (importInProgress) {
+            Toast.makeText(this, "正在解析上一份文件，请稍候", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        importInProgress = true;
+        new Thread(() -> {
+            try {
+                final Object result = task.run();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    onSuccess.onSuccess(result);
+                });
+            } catch (OutOfMemoryError oom) {
+                android.util.Log.e("SettingsActivity", label + " 导入内存不足", oom);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, label + "导入失败：文件过大，内存不足", Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception e) {
+                android.util.Log.e("SettingsActivity", label + " 导入失败", e);
+                final String detail = e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, label + "导入失败：" + detail, Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                importInProgress = false;
+            }
+        }, "import-" + label).start();
+    }
+
     /** 构建导入来源元数据；文件哈希读取失败时留空，不阻断导入。 */
     private ImportBatchManager.SourceInfo buildImportSourceInfo(
             Uri uri, String sourceName, BackupData data, String summary) {
+        return buildImportSourceInfo(this, uri, sourceName, data, summary);
+    }
+
+    private ImportBatchManager.SourceInfo buildImportSourceInfo(
+            android.content.Context context, Uri uri, String sourceName, BackupData data, String summary) {
         int total = data != null && data.records != null ? data.records.size() : 0;
         return new ImportBatchManager.SourceInfo(
                 sourceName,
-                ImportBatchManager.displayName(this, uri),
-                ImportBatchManager.sha256OfUri(this, uri),
+                ImportBatchManager.displayName(context, uri),
+                ImportBatchManager.sha256OfUri(context, uri),
                 total,
                 summary == null ? "" : summary
         );
@@ -1021,19 +1108,21 @@ public class SettingsActivity extends AppCompatActivity {
                 if (uri == null) return;
                 final String source = pendingUniversalImportSource == null
                         ? "其他记账软件" : pendingUniversalImportSource;
-                try {
-                    if (financeViewModel == null) return;
-                    BackupData data = UniversalBookkeepingImporter.importFromUri(this, uri, source, allAssets);
+                pendingUniversalImportSource = null;
+                if (financeViewModel == null) return;
+                final android.content.Context appContext = getApplicationContext();
+                final List<AssetAccount> assetSnapshot = snapshotAssets();
+                runImportTask(source, () -> {
+                    BackupData data = UniversalBookkeepingImporter.importFromUri(
+                            appContext, uri, source, assetSnapshot);
                     String summary = UniversalBookkeepingImporter.INSTANCE.getLastSummary();
-                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(uri, source, data, summary);
-                    showImportPreview(source, data, info, () ->
-                            processUniversalImportedData(data, source, info, summary));
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, source + " 导入失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
-                } finally {
-                    pendingUniversalImportSource = null;
-                }
+                    ImportBatchManager.SourceInfo info = buildImportSourceInfo(appContext, uri, source, data, summary);
+                    return new ParsedImport(data, info, summary);
+                }, result -> {
+                    ParsedImport parsed = (ParsedImport) result;
+                    showImportPreview(source, parsed.data, parsed.info, () ->
+                            processUniversalImportedData(parsed.data, source, parsed.info, parsed.summary));
+                });
             }
     );
 
@@ -1348,64 +1437,73 @@ public class SettingsActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importCategoryJsonLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
             uri -> {
-                if (uri != null) {
-                    try {
-                        // 读取文件内容
-                        java.io.InputStream is = getContentResolver().openInputStream(uri);
-                        BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            sb.append(line);
-                        }
-                        reader.close();
-                        if (is != null) is.close();
-
-                        // 解析 JSON
-                        org.json.JSONObject root = new org.json.JSONObject(sb.toString());
-
-                        // 恢复支出分类
-                        if (root.has("expenseCategories")) {
-                            org.json.JSONArray expArray = root.getJSONArray("expenseCategories");
-                            List<String> expenses = new ArrayList<>();
-                            for (int i = 0; i < expArray.length(); i++) {
-                                expenses.add(expArray.getString(i));
-                            }
-                            CategoryManager.saveExpenseCategories(this, expenses);
-                        }
-
-                        // 恢复收入分类
-                        if (root.has("incomeCategories")) {
-                            org.json.JSONArray incArray = root.getJSONArray("incomeCategories");
-                            List<String> incomes = new ArrayList<>();
-                            for (int i = 0; i < incArray.length(); i++) {
-                                incomes.add(incArray.getString(i));
-                            }
-                            CategoryManager.saveIncomeCategories(this, incomes);
-                        }
-
-                        // 恢复二级分类映射
-                        if (root.has("subCategoryMap")) {
-                            org.json.JSONObject subCatsObj = root.getJSONObject("subCategoryMap");
-                            java.util.Iterator<String> keys = subCatsObj.keys();
-                            while (keys.hasNext()) {
-                                String parentCategory = keys.next();
-                                org.json.JSONArray subArray = subCatsObj.getJSONArray(parentCategory);
-                                List<String> subCategories = new ArrayList<>();
-                                for (int i = 0; i < subArray.length(); i++) {
-                                    subCategories.add(subArray.getString(i));
+                if (uri == null) return;
+                runImportTask("分类预设", () -> {
+                    android.content.Context appContext = getApplicationContext();
+                    // 读取文件内容（跟随调用方关闭流）
+                    StringBuilder sb = new StringBuilder();
+                    try (java.io.InputStream is = appContext.getContentResolver().openInputStream(uri)) {
+                        if (is == null) throw new java.io.IOException("无法打开所选文件");
+                        try (BufferedReader reader = new BufferedReader(
+                                new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                            char[] buf = new char[8192];
+                            int n;
+                            while ((n = reader.read(buf)) > 0) {
+                                if (sb.length() + n > 16 * 1024 * 1024) {
+                                    throw new java.io.IOException("分类预设文件过大");
                                 }
-                                CategoryManager.saveSubCategories(this, parentCategory, subCategories);
+                                sb.append(buf, 0, n);
                             }
                         }
-
-                        Toast.makeText(this, "分类预设导入成功", Toast.LENGTH_SHORT).show();
-
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "分类预设导入失败: 请检查文件格式", Toast.LENGTH_LONG).show();
                     }
-                }
+
+                    // 解析 JSON（先完整解析到内存临时结构，校验通过后再统一写入，避免中途异常留下半套分类）
+                    org.json.JSONObject root = new org.json.JSONObject(sb.toString());
+
+                    List<String> expenses = null;
+                    if (root.has("expenseCategories")) {
+                        org.json.JSONArray expArray = root.getJSONArray("expenseCategories");
+                        expenses = new ArrayList<>(expArray.length());
+                        for (int i = 0; i < expArray.length(); i++) {
+                            expenses.add(expArray.getString(i));
+                        }
+                    }
+
+                    List<String> incomes = null;
+                    if (root.has("incomeCategories")) {
+                        org.json.JSONArray incArray = root.getJSONArray("incomeCategories");
+                        incomes = new ArrayList<>(incArray.length());
+                        for (int i = 0; i < incArray.length(); i++) {
+                            incomes.add(incArray.getString(i));
+                        }
+                    }
+
+                    java.util.Map<String, List<String>> subCategoryMap = new java.util.LinkedHashMap<>();
+                    if (root.has("subCategoryMap")) {
+                        org.json.JSONObject subCatsObj = root.getJSONObject("subCategoryMap");
+                        java.util.Iterator<String> keys = subCatsObj.keys();
+                        while (keys.hasNext()) {
+                            String parentCategory = keys.next();
+                            org.json.JSONArray subArray = subCatsObj.getJSONArray(parentCategory);
+                            List<String> subCategories = new ArrayList<>(subArray.length());
+                            for (int i = 0; i < subArray.length(); i++) {
+                                subCategories.add(subArray.getString(i));
+                            }
+                            subCategoryMap.put(parentCategory, subCategories);
+                        }
+                    }
+
+                    if (expenses != null) {
+                        CategoryManager.saveExpenseCategories(appContext, expenses);
+                    }
+                    if (incomes != null) {
+                        CategoryManager.saveIncomeCategories(appContext, incomes);
+                    }
+                    for (java.util.Map.Entry<String, List<String>> entry : subCategoryMap.entrySet()) {
+                        CategoryManager.saveSubCategories(appContext, entry.getKey(), entry.getValue());
+                    }
+                    return Boolean.TRUE;
+                }, result -> Toast.makeText(this, "分类预设导入成功", Toast.LENGTH_SHORT).show());
             }
     );
 

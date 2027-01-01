@@ -110,6 +110,7 @@ public class AiChatActivity extends AppCompatActivity {
     private String currentScreenshotPath;
     // 刷新按钮状态：true 表示正在识别中，按钮应被禁用
     private volatile boolean isRefreshing = false;
+    private final java.util.concurrent.atomic.AtomicLong imageDecodeSeq = new java.util.concurrent.atomic.AtomicLong();
 
     private ActivityResultLauncher<Intent> imagePickerLauncher;
     private ActivityResultLauncher<Intent> speechRecognizerLauncher;
@@ -645,30 +646,109 @@ public class AiChatActivity extends AppCompatActivity {
     }
 
     private void handleImageUri(Uri uri) {
-        if (!ensureScreenshotReady()) {
+        if (uri == null || !ensureScreenshotReady()) {
             return;
         }
-        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
-            Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
-            if (bitmap == null) {
-                com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "无法读取图片。");
+        final Context appContext = getApplicationContext();
+        final long seq = imageDecodeSeq.incrementAndGet();
+        // 图片降采样解码 / 缩放 / 压缩 / 照片备份落盘均为重 IO，放到后台线程，避免在 onCreate 处理分享或截图重定向时卡主线程。
+        new Thread(() -> {
+            Bitmap rawBitmap = null;
+            Bitmap scaledBitmap = null;
+            final byte[] jpegBytes;
+            final String savedPath;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (InputStream boundsStream = appContext.getContentResolver().openInputStream(uri)) {
+                    if (boundsStream == null) {
+                        postToastSafe("无法读取图片。");
+                        return;
+                    }
+                    BitmapFactory.decodeStream(boundsStream, null, bounds);
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    postToastSafe("无法读取图片。");
+                    return;
+                }
+                BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1080);
+                try (InputStream inputStream = appContext.getContentResolver().openInputStream(uri)) {
+                    if (inputStream == null) {
+                        postToastSafe("无法读取图片。");
+                        return;
+                    }
+                    rawBitmap = BitmapFactory.decodeStream(inputStream, null, decodeOpts);
+                }
+                if (rawBitmap == null) {
+                    postToastSafe("无法读取图片。");
+                    return;
+                }
+                scaledBitmap = scaleBitmap(rawBitmap, 1080);
+                if (scaledBitmap != rawBitmap) {
+                    safeRecycleBitmap(rawBitmap);
+                    rawBitmap = null;
+                }
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+                if (!scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)) {
+                    safeRecycleBitmap(scaledBitmap);
+                    scaledBitmap = null;
+                    postToastSafe("图片处理失败：无法压缩图片。");
+                    return;
+                }
+                jpegBytes = outputStream.toByteArray();
+                // 保存截图到照片备注目录（如果功能已启用）
+                savedPath = screenshotAutoSaveManager.saveScreenshot(scaledBitmap);
+            } catch (OutOfMemoryError oom) {
+                safeRecycleBitmap(rawBitmap);
+                safeRecycleBitmap(scaledBitmap);
+                postToastSafe("图片处理失败：图片过大，内存不足");
+                return;
+            } catch (Exception e) {
+                safeRecycleBitmap(rawBitmap);
+                safeRecycleBitmap(scaledBitmap);
+                final String detail = e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                postToastSafe("图片处理失败：" + detail);
                 return;
             }
+            final Bitmap resultBitmap = scaledBitmap;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || seq != imageDecodeSeq.get()) {
+                    safeRecycleBitmap(resultBitmap);
+                    return;
+                }
+                currentScreenshotPath = savedPath;
+                // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
+                // 收图后直接展示识别状态和结果卡片。
+                removePresetQuestionsIfPresent();
+                processImageAccounting(resultBitmap, jpegBytes, "image/jpeg");
+            });
+        }, "ai-chat-image-decode").start();
+    }
 
-            Bitmap scaledBitmap = scaleBitmap(bitmap, 1080);
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream);
+    private void postToastSafe(String message) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            com.example.budgetapp.miuix.MiuixToastHelper.showShort(AiChatActivity.this, message);
+        });
+    }
 
-            // 不再在聊天列表里回显用户截图和“请识别这张截图里的账单。”占位消息，
-            // 收图后直接展示识别状态和结果卡片。
-            removePresetQuestionsIfPresent();
+    private static int calculateInSampleSize(int width, int height, int targetMaxSide) {
+        int maxSide = Math.max(width, height);
+        int inSampleSize = 1;
+        while (maxSide / (inSampleSize * 2) >= targetMaxSide) {
+            inSampleSize *= 2;
+        }
+        return inSampleSize;
+    }
 
-            // 保存截图到照片备注目录（如果功能已启用）
-            currentScreenshotPath = screenshotAutoSaveManager.saveScreenshot(scaledBitmap);
-            
-            processImageAccounting(scaledBitmap, outputStream.toByteArray(), "image/jpeg");
-        } catch (Exception e) {
-            com.example.budgetapp.miuix.MiuixToastHelper.showShort(this, "图片处理失败：" + e.getMessage());
+    private static void safeRecycleBitmap(Bitmap bitmap) {
+        if (bitmap != null && !bitmap.isRecycled()) {
+            try {
+                bitmap.recycle();
+            } catch (Throwable ignored) {
+            }
         }
     }
 

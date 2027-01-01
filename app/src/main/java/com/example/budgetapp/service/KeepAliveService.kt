@@ -1,5 +1,6 @@
 package com.example.budgetapp.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -163,6 +164,12 @@ class KeepAliveService : Service() {
         return START_STICKY
     }
 
+    /**
+     * 收起系统通知栏/对话框后触发截屏识别。
+     * ACTION_CLOSE_SYSTEM_DIALOGS 在 Android 12+ 需要系统级权限 BROADCAST_CLOSE_SYSTEM_DIALOGS，
+     * 普通应用发送会被拒绝；此处仅尽力尝试，结果由 try/catch 兜底，不影响后续识别流程。
+     */
+    @SuppressLint("MissingPermission")
     private fun triggerScreenshotRecognition() {
         try {
             @Suppress("DEPRECATION")

@@ -979,7 +979,7 @@ internal fun AiDraftCard(
 
             if (!cardItem.editing || cardItem.saved) {
                 val titleText = if (draft.isTransfer) {
-                    "转账 ${draft.currencySymbol}${String.format(Locale.getDefault(), "%.2f", draft.amount)}"
+                    "转账 ${draft.currencySymbol}${String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }, "%.2f", draft.amount)}"
                 } else {
                     val typeLabel = when (draft.type) {
                         1 -> "收入"
@@ -987,7 +987,7 @@ internal fun AiDraftCard(
                         4 -> "借出"
                         else -> "支出"
                     }
-                    "$typeLabel ${draft.currencySymbol}${String.format(Locale.getDefault(), "%.2f", draft.amount)}"
+                    "$typeLabel ${draft.currencySymbol}${String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }, "%.2f", draft.amount)}"
                 }
                 Text(
                     text = titleText,
@@ -1000,7 +1000,7 @@ internal fun AiDraftCard(
                         append("转出: ${resolveAssetName(assets, draft.fromAssetId)}")
                         append("\n转入: ${resolveAssetName(assets, draft.toAssetId)}")
                         if (draft.discount > 0) {
-                            append("\n优惠: ${draft.currencySymbol}${String.format(Locale.getDefault(), "%.2f", draft.discount)}")
+                            append("\n优惠: ${draft.currencySymbol}${String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales.let { if (it.isEmpty) java.util.Locale.getDefault() else it[0] }, "%.2f", draft.discount)}")
                         }
                     } else {
                         val catLine = if (!draft.subCategory.isNullOrBlank()) {
